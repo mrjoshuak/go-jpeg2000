@@ -2848,6 +2848,19 @@ GOEOF
 		# reported pattern, unsigned and signed, so a refusal or a wrong sample
 		# below is not the reference's doing. The signed raster is the same
 		# pattern at the two ends of the int16 range.
+		#
+		# The controls have one component, and in the rows below OpenJPEG only
+		# ever reads this library's files. That is deliberate, and it is not
+		# to be simplified into having opj_compress write a three-component
+		# control or fixture: OpenJPEG 2.5.4's own lossless encoder has the
+		# fault these rows are here for. It writes the standard's exponents
+		# with two guard bits and measures nothing, and the reversible color
+		# transform's extra bit overruns them. Given the three-component form
+		# of this pattern (planes p, not-p, p at 0 and 255, 16x16, -n 3),
+		# opj_compress writes a file that opj_decompress, and this library,
+		# decode with 527 of 768 samples wrong, by up to 158; with -mct 0 the
+		# round trip is exact. OpenJPH round-trips that image, and writes and
+		# reads HT only.
 		python3 -c '
 import struct, sys
 hx, vy = "------+--+++--+-", "--+--+++++++--+-"
