@@ -183,6 +183,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Concurrent decode and encode tests over 54 codestreams and 450 decode
   variants, each result compared with the same operation run alone. Before
   these the only concurrent test was of the encoder.
+- **A coverage floor that is measured.** `scripts/coverage.sh` holds every
+  package at or above 90% on its own tests and the gate runs it. The README had
+  claimed 91 to 100% per component; `internal/codestream` was at 74.2%, the
+  root package at 88.2% and `internal/tcd` at 85.4%. They are at 94.5%, 90.9%
+  and 91.3%. The new tests for the internal packages take their expected
+  values from the standard's equations and tables, from hand-worked cases and
+  from codestreams OpenJPEG and OpenJPH wrote, and 311 deliberate defects
+  tried against them were all caught. Eight more tests hold the standard's
+  answer where the code disagrees, skipped as `DEFECT` and listed in
+  `design/PLAN-test-rigor.md`.
 
 ## [1.5.12] - 2026-08-22
 

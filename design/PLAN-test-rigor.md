@@ -125,6 +125,10 @@ are the contributor's.
 | 32  | Progressive decode misplaces blocks when the precinct is smaller than the code-block | 13 mismatches (audit)                                 | open                  |
 | 33  | `DecodeInt16` saturated at the int16 range, not the declared depth                  | a 12-bit file decoded to -2370..2566                  | fixed                 |
 | 34  | A pooled block coder given a short block keeps the previous one's tail              | 101 bytes written for a block a new coder writes in 9 | fixed (latent)        |
+| 35  | COC with precinct sizes is read two bytes too long; two tests were written to match | the rest of the header fails to parse                 | open                  |
+| 36  | Derived quantization (Sqcd style 1) uses the LL exponent for every band, not E-5    | Mb 14 for every band where E-5 gives 14, 14, 13, 12   | open                  |
+| 37  | PLM reads Nplm as a packet length                                                   | lengths 3, 5, 128, 1, 7 where the segment says 5, 128, 7 | open (nothing reads it) |
+| 38  | Parser errors print a marker's name bytes as a hex number                           | "expected marker 0x534F43" for SOC                    | open                  |
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -237,11 +241,33 @@ ends with the output either right or refused.
   the mistake unrepresentable (measured cost: at most three allocations per
   decode); and recycle the DWT pools' slice headers, which took a 512x512 HT
   decode from 2607 allocations to 686 in a prototype.
-- **B6. Coverage that means something.** Per-package floors enforced in CI at
-  90%, measured on the package's own tests. Delete code with no production
-  caller along with its tests. Replace the README's table with the measured
-  numbers, written by the script that enforces them. Raising the floor above
-  90% is not proposed: every defect above sat on a covered line.
+- **B6. Coverage that means something.** Done: `scripts/coverage.sh` holds
+  every package at or above 90% on its own tests, the gate runs it, and the
+  README's coverage column is gone. The internal packages got there with tests
+  anchored to the standard's equations and tables and to reference
+  codestreams, and each of the 311 mutations tried against them was killed:
+
+  | Package             | Before | After | Live code only |
+  | ------------------- | ------ | ----- | -------------- |
+  | (root)              | 88.2%  | 90.9% |                |
+  | internal/codestream | 74.2%  | 94.5% | 98.6%          |
+  | internal/tcd        | 85.4%  | 91.3% | 96.2%          |
+  | internal/dwt        | 92.5%  | 98.1% | 99.0%          |
+  | internal/entropy    | 92.9%  | 93.7% | 94.3%          |
+  | internal/mct        | 96.0%  | 100%  | 100%           |
+
+  Writing them found defects 35 to 38 and confirmed 9 and 16. Eight tests hold
+  the standard's expectation for those and are skipped as `DEFECT` until each
+  is fixed; `J2K_RUN_DEFECT_TESTS=1` runs them.
+
+  *Still to do:* delete the code no production path reaches, with its tests.
+  `deadcode` finds 122 such functions: all of `internal/bio`, two thirds of
+  `internal/tcd` (its packet coder, tag tree and tile encoder), the tile-part
+  header readers in `internal/codestream`, and smaller pieces elsewhere. About
+  220 tests exist only to cover them. "Live code only" above is what each
+  package would report without them. This waits for the fix branches that
+  touch the same files to land. Raising the floor above 90% is not proposed:
+  every defect in this document sat on a covered line.
 
 ### C. Conformance to 23 of 23
 

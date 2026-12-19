@@ -67,8 +67,12 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       COC, QCC, RGN, PPM, PPT) returning wrong samples with a nil error; they
       are to be refused by name until built. Branch `fix/refuse-undecoded`,
       open.
-- [ ] Tests for the internal packages anchored to the standard, to bring each
-      back above 90% honestly. Branch `test/internal-coverage`, open.
+- [x] Tests for the internal packages anchored to the standard: every package
+      is back above 90% (`internal/codestream` 74.2% to 94.5%), and
+      `scripts/coverage.sh` holds the floor in the gate. Branch
+      `test/internal-coverage`.
+- [ ] Delete the 122 functions no production path reaches, and the tests that
+      exist only to cover them. Waits for the fix branches below.
 
 ## Interoperability audit, 2026-08-18
 

@@ -44,10 +44,11 @@ Feature suggestions are welcome! Please include:
    go test -race ./...
    ```
 
-5. **Coverage**: Maintain or improve test coverage (target: 90%+):
+5. **Coverage**: Every package stays at or above 90%, which the gate checks:
    ```bash
-   go test -cover ./...
+   bash scripts/coverage.sh
    ```
+   A new test has to be able to fail to count for anything; see Testing below.
 
 6. **Commit**: Write clear commit messages:
    ```

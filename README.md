@@ -394,22 +394,32 @@ known-good. [ROADMAP.md](ROADMAP.md) tracks all of it:
 
 ## Implementation Status
 
-| Component                | Status      | Coverage | Notes                                                                                                      |
-| ------------------------ | ----------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| JP2 Box Parsing          | ✅ Complete | 99.3%    | All standard box types                                                                                     |
-| Codestream Parsing       | ✅ Complete | 91.0%    | All main/tile-part markers                                                                                 |
-| 5-3 DWT (Lossless)       | ✅ Complete | 100%     | Reversible wavelet                                                                                         |
-| 9-7 DWT (Lossy)          | ✅ Complete | 100%     | Irreversible wavelet                                                                                       |
-| MCT (Color Transform)    | ✅ Complete | 100%     | RCT and ICT                                                                                                |
-| MQ Coder                 | ✅ Complete | 95.7%    | Arithmetic coding                                                                                          |
-| HTJ2K (Part 15)          | ✅ Complete | 90%+     | Cleanup pass, verified against OpenJPH in both directions; encoder does not emit SPP/MRP                   |
-| EBCOT (Tier-1)           | ✅ Complete | 91.9%    | All coding passes                                                                                          |
-| Packet Assembly (Tier-2) | ✅ Complete | 91.9%    | Conforming packets for both block coders, including tiling, quality layers and all five progression orders |
-| Colorspace Conversion    | ✅ Complete | 92.8%    | All 19 colorspaces                                                                                         |
-| Encoder                  | ✅ Complete | 92.8%    | All image types                                                                                            |
-| Decoder                  | ✅ Complete | 92.8%    | Full colorspace support                                                                                    |
+"Complete" in this table means the component exists and passes this
+repository's own checks against OpenJPEG and OpenJPH. It does not mean every
+codestream the standard allows is decoded. Measured against the standard's
+conformance suite, 5 of 23 class 1 codestreams are; see Standards Compliance
+below for what the rest carry.
 
-**Overall Test Coverage: 91-100% across all packages**
+| Component                | Status      | Notes                                                                                                      |
+| ------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| JP2 Box Parsing          | ✅ Complete | All standard box types                                                                                     |
+| Codestream Parsing       | ✅ Complete | All main/tile-part markers                                                                                 |
+| 5-3 DWT (Lossless)       | ✅ Complete | Reversible wavelet                                                                                         |
+| 9-7 DWT (Lossy)          | ✅ Complete | Irreversible wavelet                                                                                       |
+| MCT (Color Transform)    | ✅ Complete | RCT and ICT                                                                                                |
+| MQ Coder                 | ✅ Complete | Arithmetic coding                                                                                          |
+| HTJ2K (Part 15)          | ✅ Complete | Cleanup pass, verified against OpenJPH in both directions; encoder does not emit SPP/MRP                   |
+| EBCOT (Tier-1)           | ✅ Complete | All coding passes                                                                                          |
+| Packet Assembly (Tier-2) | ✅ Complete | Conforming packets for both block coders, including tiling, quality layers and all five progression orders |
+| Colorspace Conversion    | ✅ Complete | All 19 colorspaces                                                                                         |
+| Encoder                  | ✅ Complete | All image types                                                                                            |
+| Decoder                  | ✅ Complete | Full colorspace support                                                                                    |
+
+Statement coverage is held at or above 90% in every package by
+`scripts/coverage.sh`, which the gate runs. An earlier version of this table
+claimed 91 to 100% per component; one package was at 74% when it was measured.
+Coverage is a floor here and is not offered as evidence that the tests can
+fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 
 ## Supported Image Types
 
@@ -498,7 +508,7 @@ conformance data; it is not kept in this repository.
 
 Contributions are welcome! Please ensure:
 - All tests pass (`go test ./...`)
-- Code coverage remains above 90%
+- `scripts/coverage.sh` passes: every package at or above 90%
 - New features include tests
 - Documentation is updated
 

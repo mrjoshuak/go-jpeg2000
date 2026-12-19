@@ -87,6 +87,19 @@ else
 fi
 
 echo
+echo "=== coverage floor ==="
+# Every package at or above 90% on its own tests. This is a floor, not a
+# measure of the tests: see scripts/coverage.sh for what it does not say. It is
+# checked because the README once claimed 91 to 100% for every package while
+# one stood at 74%, and nothing here would have noticed.
+if out=$(bash scripts/coverage.sh 2>&1); then
+	pass "coverage: $(echo "$out" | tail -1 | sed 's/^coverage: //')"
+else
+	fail "coverage floor"
+	echo "$out" | grep -E 'below the floor|do not pass' | head -10
+fi
+
+echo
 echo "=== external oracles ==="
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/go-jpeg2000-validate.XXXXXX")
