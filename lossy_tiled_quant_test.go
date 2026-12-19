@@ -26,7 +26,7 @@ import (
 //     walk the quantizer uses;
 //   - the step size is Equation E-3 evaluated on the QCD marker the encoder
 //     writes, parsed back from its bytes;
-//   - the index is Equation E-1, sign(c)·floor(|c|/Δ_b).
+//   - the index is the Annex E quantizer, sign(c)·floor(|c|/Δ_b).
 //
 // It also checks what the marker's guard bits promise: Mb = G + ε_b − 1 has to
 // cover the largest index in subband b over every tile, or the block coder
@@ -128,7 +128,7 @@ func TestLossyTiledIndicesAreQuantizedWithQCDSteps(t *testing.T) {
 									for x := 0; x < sb.width(); x++ {
 										i := (sb.oy+y)*tw + sb.ox + x
 										q := coefs[i] / delta
-										// Equation E-1 truncates toward zero. The
+										// The quantizer truncates toward zero. The
 										// tolerance covers only a coefficient that
 										// sits on a bin edge to within floating
 										// point rounding, which is relative: the
