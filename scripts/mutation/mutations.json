@@ -243,6 +243,69 @@
       }
     },
     {
+      "id": "ht-decoder-pooled-before-read",
+      "codec": "HT",
+      "description": "decodeStandardTileData returns the HT block decoder to its pool before reading the coefficients it decoded, as it did until this fix",
+      "spec": "HTDecoder.Decode returns a view of the decoder's own buffer, so the decoder belongs to the caller until the coefficients are copied out. Released early, a concurrent decode can take the same decoder and overwrite them, and Decode returns wrong samples. A sequential decode never sees it: nothing else takes the decoder between the Put and the read, so every round trip and every external-decoder check passes. Only concurrent decodes under the race detector observe the ordering.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps, bg.bandType)\n",
+          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps, bg.bandType)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestReduceResolutionIsStableAcrossPaths"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeHTConcurrentStable",
+          "race": true
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "gray16-scale-int32",
+      "codec": "decode",
+      "description": "the 16-bit output rescale v*65535/maxVal is computed in int32, as it was until this fix",
+      "spec": "A lossless codestream decodes to its source samples. In int32 the product v*65535 passes MaxInt32 for every v above 32768, and the wrapped quotient returns v-1: half the 16-bit range off by one, in Part 1 and HT alike. OpenJPH decodes the same bytes exactly, so the codestream was right and the decoder was not. The pre-existing 16-bit round-trip tests survive it because they check dimensions only.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\treturn int32(int64(v) * 65535 / int64(maxVal))",
+          "new": "\treturn v * 65535 / maxVal"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_Gray16Roundtrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode16BitUpperHalf"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
       "id": "decoder-first-tile-part-only",
       "codec": "decode",
       "description": "the decoder takes only the first tile-part of each tile, as it did before tile-parts per resolution",

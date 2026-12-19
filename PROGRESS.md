@@ -1,5 +1,21 @@
 # go-jpeg2000 Progress
 
+## Contributor pull requests and the test-gap audit, 2026-12-19
+
+Four pull requests from glebmoisseyev (#3, #4, #5, #6) had waited six weeks
+with no reply and no CI result.
+
+### CI on pull requests from forks
+
+- [x] Cause found. The workflow file was never at fault. The repository
+      requires a maintainer's approval before a first-time contributor's run
+      starts, nobody approved, and GitHub failed each of the six runs exactly
+      30 days after it was created (created 2026-11-05 and 2026-11-12, failed
+      2026-12-05 and 2026-12-12), with zero jobs.
+- [x] Branch `ci/fork-pr-runs` opened: adds `workflow_dispatch` so a maintainer
+      can run the workflow on any ref, and documents the approval step in
+      CONTRIBUTING.md.
+
 ## Interoperability audit, 2026-08-18
 
 Branch: `feature/codec-validation`

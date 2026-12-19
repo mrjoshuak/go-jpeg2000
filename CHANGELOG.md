@@ -20,6 +20,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are refused rather than written as something else.
 
 ### Fixed
+- **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
+  is pooled, and `HTDecoder.Decode` returns a view of the decoder's own buffer.
+  `decodeStandardTileData` put the decoder back in the pool before it read the
+  coefficients, so a second goroutine could take the same decoder and overwrite
+  them. `Decode` called from several goroutines at once could then return a
+  different image from the one encoded. The decoder now goes back to the pool
+  after its coefficients are placed. `TileDecoder.DecodeCodeBlock` had the same
+  ordering and now copies the coefficients, as its wide branch already did; it
+  has no caller in the decode path today. A sequential decode cannot see this
+  bug, so neither the round trips nor the external-decoder gate caught it.
+  `TestDecodeHTConcurrentStable` decodes on eight goroutines under `-race`, and
+  the mutation `ht-decoder-pooled-before-read` records that it is the test that
+  catches this.
+- **Every 16-bit sample above 32768 decoded one count low.** `Decode` rescales
+  each sample to `image.Gray16` / `image.RGBA64` as `v*65535/maxVal`, and did it
+  in int32, where the product passes `MaxInt32` for any `v` above 32768; the
+  wrapped quotient is `v-1`. Part 1 and HT alike, any 16-bit lossless image
+  with content in the upper half of the range. The codestreams were right —
+  OpenJPH and OpenJPEG decode them exactly — and only the `image.Image`
+  conversion was wrong. The product is now formed in 64 bits.
+
+  The existing 16-bit round-trip tests check dimensions only, so they survive
+  the defect; mutation `gray16-scale-int32`
+  records that. `TestDecode16BitUpperHalf` and `TestCreateImage16BitScaling`
+  kill it.
 - **A tile split across tile-parts decoded from its first tile-part alone.**
   The decoder indexed only the first SOT it found for each tile, so a
   codestream written with OpenJPH's `-tileparts R` decoded to the right
@@ -33,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or whose TNsot is zero, still has every packet the header implies recorded.
 
 ### Gate
+- Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
+  with a fixture spanning the whole range and compared at full width. Every
+  read check before them was 8-bit, which is why this one was not seen.
+  `scripts/mkpgm.py` takes an optional maxval of 65535 and
+  `scripts/decodecmp` compares 16-bit references sample for sample.
 - Write checks for tile-parts per resolution on both coders, with precincts,
   tiles, three components, layers and 16-bit samples: the tile-part structure
   and TLM are checked from the bytes, OpenJPEG (and OpenJPH, for HT) decode
