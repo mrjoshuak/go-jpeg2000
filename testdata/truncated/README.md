@@ -111,18 +111,20 @@ Measured for the last row: the same source written with `-I` alone decodes
 0.84 counts RMS from the source through OpenJPEG and 0.18 through this
 library, and the two decodes differ by up to 3.
 
-Two fixtures are listed in `truncKnownShortfalls` in the test, for defects that
-have nothing to do with truncation and are present with every pass kept:
+`truncKnownShortfalls` in the test is a ratchet for a fixture that is outside
+its bound for a reason other than truncation: a listed fixture that comes
+within its bound fails the test until its entry is removed. It is empty now.
+Two fixtures were on it, for defects present with every pass kept as well, and
+both were fixed with the tiled irreversible work:
 
-- `rgb8_i_r12`, the irreversible color transform. This library rounds each
+- `rgb8_i_r12`, the irreversible color transform. The decoder rounded each
   component before the transform and again after it, the second time with a
   conversion that rounds negative values up. `opj_compress -i rgb8.ppm -I`
-  decodes 409 of 4608 samples more than one count from OpenJPEG, by up to 3;
+  decoded 409 of 4608 samples more than one count from OpenJPEG, by up to 3;
   this fixture, 435.
 - `g8_i_t48x32_r8`, irreversible tiles away from the image origin.
-  `opj_compress -i gray8.pgm -I -t 48,32` decodes 2768 of 6144 samples more
+  `opj_compress -i gray8.pgm -I -t 48,32` decoded 2768 of 6144 samples more
   than one count from OpenJPEG, by up to 27; this fixture, 2760.
 
-The list is a ratchet: when either defect is fixed the test fails until the
-entry is removed, and the fixture then holds the decoder to the one-count
-bound.
+Both now hold the decoder to the one-count bound, through `Decode`,
+`DecodeConfig` and the `ProgressiveDecoder`.
