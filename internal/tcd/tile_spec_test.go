@@ -732,10 +732,6 @@ func TestApplyInverseDWT_Irreversible(t *testing.T) {
 // Step sizes as in TestDequantize_EquationE3 (2, 1.5, 0.5, 4); every index 1
 // reconstructs to 1.5 * Delta_b.
 func TestDequantize_OddOrigin(t *testing.T) {
-	knownDefect(t, "TileDecoder.dequantize takes subband rectangles from the tile-component's size alone "+
-		"(codestream.ForEachSubband), which is ISO/IEC 15444-1 Equation B-15 only at an even origin: "+
-		"for a component spanning x = 1..3 it scales two columns with the LL step and one with the HL "+
-		"step where the standard, and the inverse transform called next, have one and two")
 	q := codestream.QuantizationDefault{
 		QuantizationStyle: 2, NumGuardBits: 0x42,
 		StepSizes: []codestream.StepSize{

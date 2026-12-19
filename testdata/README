@@ -44,6 +44,78 @@ oracle/
       Its source is two raw planes, given by the expressions in that command,
       which TestRPCLWalksImagePositions recomputes.
 
+lossy/
+  Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
+  0.33.0, most of them tiled.
+
+  Read by lossy_oracle_test.go. Each codestream below was written by the command
+  shown; the raster beside it (same name, .pgm or .ppm) is the same tool's own
+  decode of that file, which is what this library's decode is compared with:
+
+      opj_decompress -i NAME.j2k -o NAME.pgm      (OpenJPEG 2.5.4)
+      ojph_expand    -i NAME.j2c -o NAME.pgm      (OpenJPH 0.33.0)
+
+  `bash testdata/lossy/regen.sh` rebuilds every file here from nothing and checks,
+  for each, that the writer's own decode is within three counts of the source
+  before the fixture is accepted.
+
+  Sources, all from scripts/mkpgm.py (hash noise, so every subband of every tile
+  has nonzero coefficients and about half the samples are below mid-gray):
+
+      g50.pgm   python3 scripts/mkpgm.py g50.pgm 50 38 7
+      g64.pgm   python3 scripts/mkpgm.py g64.pgm 64 48 7
+      g40.pgm   python3 scripts/mkpgm.py g40.pgm 40 30 7
+      w40.pgm   python3 scripts/mkpgm.py w40.pgm 40 30 7 65535
+      c36.ppm   three planes, mkpgm.py 36 28 with seeds 1, 2 and 3, interleaved
+                as R, G, B (the ppm function in regen.sh)
+
+  One line per codestream: file, tool and version, command.
+
+      lossy/opj_gray8_50x38_t19x13.j2k    OpenJPEG 2.5.4   opj_compress -i g50.pgm -o opj_gray8_50x38_t19x13.j2k -I -n 4 -t 19,13
+      lossy/opj_gray8_64x48_t40x24.j2k    OpenJPEG 2.5.4   opj_compress -i g64.pgm -o opj_gray8_64x48_t40x24.j2k -I -n 5 -t 40,24
+      lossy/opj_rgb8_36x28_t20x12.j2k     OpenJPEG 2.5.4   opj_compress -i c36.ppm -o opj_rgb8_36x28_t20x12.j2k -I -n 4 -t 20,12
+      lossy/opj_rgb8_36x28.j2k            OpenJPEG 2.5.4   opj_compress -i c36.ppm -o opj_rgb8_36x28.j2k -I -n 4
+      lossy/opj_gray8_40x30_n1.j2k        OpenJPEG 2.5.4   opj_compress -i g40.pgm -o opj_gray8_40x30_n1.j2k -I -n 1
+      lossy/ojph_gray8_50x38_t19x13.j2c   OpenJPH 0.33.0   ojph_compress -i g50.pgm -o ojph_gray8_50x38_t19x13.j2c -reversible false -num_decomps 3 -tile_size '{19,13}'
+      lossy/ojph_rgb8_36x28_t20x12.j2c    OpenJPH 0.33.0   ojph_compress -i c36.ppm -o ojph_rgb8_36x28_t20x12.j2c -reversible false -num_decomps 3 -tile_size '{20,12}'
+      lossy/ojph_gray16_40x30_t19x13.j2c  OpenJPH 0.33.0   ojph_compress -i w40.pgm -o ojph_gray16_40x30_t19x13.j2c -reversible false -num_decomps 3 -tile_size '{19,13}'
+
+  What each is for:
+
+      opj_gray8_50x38_t19x13, ojph_gray8_50x38_t19x13
+          Tile origins at 19 and 38 across, 13 and 26 down: odd at the first
+          decomposition level or the second, so most tiles have subbands a
+          sample wider or narrower than a tile of the same size at the origin.
+      opj_gray8_64x48_t40x24
+          Tile origins at 40 and 24, even until halved three times: only the
+          fourth and deepest level splits differently.
+      opj_rgb8_36x28_t20x12, ojph_rgb8_36x28_t20x12
+          Three components under the irreversible color transform, tiled.
+      opj_rgb8_36x28
+          The same image untiled, so the inverse color transform's rounding is
+          measured with no tile geometry involved.
+      opj_gray8_40x30_n1
+          No wavelet levels and a step size of one: every nonzero sample
+          reconstructs at an exact half, so the file measures the rule for
+          rounding halves and nothing else.
+      ojph_gray16_40x30_t19x13
+          Sixteen bits. From OpenJPH because OpenJPEG 2.5.4's own decode of a
+          16-bit irreversible file is up to three counts from the source, where
+          OpenJPH's and this library's are within one.
+
+  Two properties of the reference tools that shaped this set, both measured:
+
+    - OpenJPEG 2.5.4 writes a damaged irreversible codestream for a tile grid in
+      which some tile has no samples left at the coarsest resolution, for example
+      `-I -n 6 -t 40,40` on a 60x44 image: its own decode is up to 10 counts from
+      the source. No fixture here uses such a grid, and regen.sh's control
+      rejects one.
+    - On a file like opj_gray8_40x30_n1 the two tools disagree with each other:
+      OpenJPEG rounds an exact half to even, OpenJPH away from zero. This library
+      follows OpenJPEG, so against an OpenJPH codestream with no wavelet levels
+      and a unit step about half the samples differ by one count, with no bias.
+      None of the OpenJPH fixtures is of that kind.
+
 truncated/
   Rate- and quality-limited codestreams from OpenJPEG with its decode of each.
   It has its own README.md and a script that rebuilds it. Two of them,
