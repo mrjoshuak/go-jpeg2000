@@ -1,0 +1,48 @@
+Test fixtures that this library did not write.
+
+oracle/
+  Codestreams written by OpenJPEG 2.5.4 (opj_compress), for features this
+  library's encoder does not produce. Every one is lossless, and
+  opj_decompress 2.5.4 returns the source image from each exactly, so a test
+  holds the decoder to the source. To rebuild one, run its command from this
+  directory.
+
+  mixed48x40.pgm
+      The source image of the files below: 48x40, 8-bit grey, thirds of noise,
+      gradient and flat field with isolated spots and two lines. Checked in
+      because no script in this repository generates it. The flat third is
+      what leaves stripes with nothing significant in them, which is where the
+      run-length mode of the cleanup pass and the vertically causal contexts
+      come into play.
+
+  style-reset.j2k                       code-block style 0x02
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-reset.j2k -M 2 -n 3 -b 16,16
+  style-causal.j2k                      code-block style 0x08
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-causal.j2k -M 8 -n 3 -b 16,16
+  style-segsym.j2k                      code-block style 0x20
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-segsym.j2k -M 32 -n 3 -b 16,16
+  style-reset-causal-pterm-segsym.j2k   code-block style 0x3A
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-reset-causal-pterm-segsym.j2k -M 58 -n 3 -b 16,16
+      Decoded by TestCodeBlockStylesDecodeExactly.
+
+  style-bypass.j2k                      code-block style 0x01
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-bypass.j2k -M 1 -n 3 -b 16,16
+  style-termall.j2k                     code-block style 0x04
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/style-termall.j2k -M 4 -n 3 -b 16,16
+      Refused by name in TestOracleWrittenRefusals: the decoder does not
+      implement either.
+
+  poc.j2k                               POC in a tile-part header, two
+                                        progressions, two layers, precincts
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/poc.j2k -n 3 -b 16,16 -c "[16,16]" -r 2,1 -POC T1=0,0,2,2,1,PCRL/T1=2,0,2,3,1,CPRL
+      Decoded by TestPOCFromOpenJPEG.
+
+  rpcl-subsampled.j2k                   RPCL, precincts, two components, the
+                                        second subsampled 2x1
+      python3 -c "import sys; w, h = 64, 16; sys.stdout.buffer.write(bytes((x*3+y) % 256 for y in range(h) for x in range(w)) + bytes((x*5+y*7) % 256 for y in range(h) for x in range(w//2)))" > yc.raw
+      opj_compress -i yc.raw -o oracle/rpcl-subsampled.j2k -F 64,16,2,8,u@1x1:2x1 -n 2 -r 1 -p RPCL -c "[16,16]"
+      Its source is two raw planes, given by the expressions in that command,
+      which TestRPCLWalksImagePositions recomputes.
+
+8bit_GRAY_DWT.jp2, fuzz/
+  Not described here; see the tests that read them.

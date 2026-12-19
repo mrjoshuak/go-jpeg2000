@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"io"
 	"math"
+	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -29,6 +30,17 @@ type decoder struct {
 	// tile whose tile-parts are out of order, the error its decode returns.
 	tileParts   map[int][][2]int
 	tilePartErr map[int]error
+
+	// tilePartHeaders maps a tile index to the byte ranges of the marker
+	// segments in its tile-part headers, between each SOT segment and its SOD,
+	// for the tile-parts that have any. tileHeaders holds, for a tile whose
+	// tile-part headers change how it is decoded, the header in force for it;
+	// every other tile is decoded from header. Both are filled by
+	// checkSupported, which also replaces header with the main header as the
+	// decode uses it, its COC and QCC folded in.
+	tilePartHeaders map[int][][2]int
+	tileHeaders     map[int]*codestream.Header
+	supportChecked  bool
 
 	// region is the decode area in output coordinates when one is in force,
 	// and the count of code-block bytes decoded and skipped because of it.
@@ -422,8 +434,8 @@ func (d *decoder) numTiles() (int, error) {
 
 // newTileDecoder builds a tile decoder configured with this input's allocation
 // budget and the caller's decode options.
-func (d *decoder) newTileDecoder(cfg *Config, reduce int) *tcd.TileDecoder {
-	td := tcd.NewTileDecoder(d.header)
+func (d *decoder) newTileDecoder(h *codestream.Header, cfg *Config, reduce int) *tcd.TileDecoder {
+	td := tcd.NewTileDecoder(h)
 	td.SetSampleLimit(d.sampleLimit())
 	if cfg != nil && cfg.QualityLayers > 0 {
 		td.SetQualityLayerLimit(cfg.QualityLayers)
@@ -444,7 +456,13 @@ func reducedDimension(size, reduce int) int {
 
 // decodeTiles decodes all tiles and assembles the output image.
 func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
+	if err := d.checkSupported(); err != nil {
+		return nil, err
+	}
 	h := d.header
+	if err := checkImageComponents(h); err != nil {
+		return nil, err
+	}
 
 	reduce := 0
 	if cfg != nil && cfg.ReduceResolution > 0 {
@@ -482,7 +500,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 
 	// Decode each tile
-	tileDecoder := d.newTileDecoder(cfg, reduce)
+	tileDecoder := d.newTileDecoder(h, cfg, reduce)
 	numTiles, err := d.numTiles()
 	if err != nil {
 		return nil, err
@@ -572,7 +590,13 @@ func (d *decoder) decodeTile(
 	imgWidth, imgHeight int,
 	cfg *Config,
 ) error {
+	// A tile whose tile-part headers replace the main header's quantization,
+	// progression or region of interest is decoded from its own header.
 	h := d.header
+	if th := d.tileHeaders[tileIdx]; th != nil {
+		h = th
+		tileDecoder = d.newTileDecoder(th, cfg, tileDecoder.ReduceResolution())
+	}
 
 	// Initialize tile (TileDecoder handles resolution reduction internally)
 	if err := tileDecoder.InitTile(tileIdx); err != nil {
@@ -589,7 +613,7 @@ func (d *decoder) decodeTile(
 	if cfg != nil && cfg.QualityLayers > 0 {
 		qualityLimit = cfg.QualityLayers
 	}
-	if err := d.decodeTileData(tile, tileIdx, qualityLimit); err != nil {
+	if err := d.decodeTileData(h, tile, tileIdx, qualityLimit); err != nil {
 		return fmt.Errorf("decoding tile data: %w", err)
 	}
 
@@ -761,6 +785,11 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 				dataStart = p + 2
 				break
 			}
+			// A reserved marker has no segment to step over (A.1).
+			if codestream.Marker(m).IsReserved() {
+				p += 2
+				continue
+			}
 			if m>>8 != 0xFF || p+4 > tpEnd {
 				break
 			}
@@ -809,6 +838,15 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		} else {
 			out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
 			lastTile, lastEnd = isot, dataEnd
+			// The marker segments between the SOT segment and SOD, where
+			// there are any. They are read by checkSupported, not here: this
+			// scan only finds where things are.
+			if hdrEnd := dataStart - 2; hdrEnd > i+12 {
+				if d.tilePartHeaders == nil {
+					d.tilePartHeaders = map[int][][2]int{}
+				}
+				d.tilePartHeaders[isot] = append(d.tilePartHeaders[isot], [2]int{i + 12, hdrEnd})
+			}
 		}
 
 		// Resume after the tile-part when its length checks out: it ends at
@@ -839,6 +877,11 @@ func firstSOT(cs []byte) int {
 		if marker == uint16(codestream.SOT) {
 			return pos
 		}
+		// A reserved marker has no segment to step over (A.1).
+		if codestream.Marker(marker).IsReserved() {
+			pos += 2
+			continue
+		}
 		segLen := int(binary.BigEndian.Uint16(cs[pos+2 : pos+4]))
 		if marker>>8 != 0xFF || segLen < 2 {
 			return 0
@@ -848,12 +891,70 @@ func firstSOT(cs []byte) int {
 	return 0
 }
 
+// checkSupported is the one place a decode is refused for what the codestream
+// asks of it. Every path that returns samples runs it before the first tile:
+// decodeTiles for Decode and DecodeConfig, decodePlanes for the float and half
+// decodes. DecodeMetadata does not, because the header of such a file is read
+// correctly.
+//
+// It reads the main header and then every tile-part header, since a feature
+// may appear only there: the standard's conformance codestreams carry RGN, POC,
+// PPT and QCD in tile-part headers and nowhere else. On success header is the
+// main header with its per-component marker segments folded in, and tileHeaders
+// holds the header of each tile that has its own.
+func (d *decoder) checkSupported() error {
+	if d.supportChecked {
+		return nil
+	}
+	main := d.header
+	img, err := imageHeader(main, scopeSamples)
+	if err != nil {
+		return err
+	}
+	if d.tileParts == nil {
+		d.tileParts = d.indexTileParts()
+	}
+
+	// In tile order, so that a codestream with several unsupported tiles is
+	// always refused for the same one.
+	tiles := make([]int, 0, len(d.tilePartHeaders))
+	numTiles := uint64(main.NumTilesX) * uint64(main.NumTilesY)
+	for t := range d.tilePartHeaders {
+		if uint64(t) < numTiles {
+			tiles = append(tiles, t)
+		}
+	}
+	sort.Ints(tiles)
+	for _, t := range tiles {
+		tph := &codestream.TilePartHeader{}
+		for _, r := range d.tilePartHeaders[t] {
+			if err := codestream.ParseTilePartHeader(main, d.codestream[r[0]:r[1]], tph); err != nil {
+				return fmt.Errorf("jpeg2000: tile %d: tile-part header: %w", t, err)
+			}
+		}
+		if !tph.Overrides() {
+			continue
+		}
+		th, err := tileHeader(main, img, tph, t, scopeSamples)
+		if err != nil {
+			return err
+		}
+		if d.tileHeaders == nil {
+			d.tileHeaders = map[int]*codestream.Header{}
+		}
+		d.tileHeaders[t] = th
+	}
+	d.header = img
+	d.supportChecked = true
+	return nil
+}
+
 // decodeTileData decodes one tile's packets into its component coefficient
 // arrays.
 //
 // qualityLimit > 0 stops the contributions after that many quality layers,
 // which is what Config.QualityLayers asks for.
-func (d *decoder) decodeTileData(tile *tcd.Tile, tileIdx int, qualityLimit int) error {
+func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx int, qualityLimit int) error {
 	tileData := d.findTileData(tileIdx)
 	if err := d.tilePartErr[tileIdx]; err != nil {
 		return err
@@ -861,7 +962,7 @@ func (d *decoder) decodeTileData(tile *tcd.Tile, tileIdx int, qualityLimit int) 
 	if len(tileData) == 0 {
 		return nil // No tile data
 	}
-	return d.decodeStandardTileData(tile, tileData, qualityLimit)
+	return d.decodeStandardTileData(h, tile, tileData, qualityLimit)
 }
 
 // clampBitPlanes bounds a file-supplied magnitude bit-plane count against the
@@ -1112,6 +1213,9 @@ func (d *decoder) inverseNLT(componentData [][]int32) error {
 // the reconstructed component sample planes. It is shared by the FloatImage
 // and HalfImage decode paths.
 func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, height int, err error) {
+	if err := d.checkSupported(); err != nil {
+		return nil, 0, 0, err
+	}
 	h := d.header
 
 	reduce := 0
@@ -1153,7 +1257,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 		wide = newWideDecode(numComp, width*height)
 	}
 
-	tileDecoder := d.newTileDecoder(cfg, reduce)
+	tileDecoder := d.newTileDecoder(h, cfg, reduce)
 	numTiles, err := d.numTiles()
 	if err != nil {
 		return nil, 0, 0, err

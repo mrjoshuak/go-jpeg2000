@@ -738,7 +738,15 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 // coefficient away from zero.
 func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int) {
 	h := d.header
+	// R_b, the nominal dynamic range a step size is relative to, starts from
+	// the bit depth of the component the subband belongs to (E.1.1.1,
+	// Equation E-3). This used to take the widest component's for all of
+	// them, which is the same number until components differ in depth and
+	// then scales the narrower ones' coefficients by a power of two.
 	prec := h.MaxPrecision()
+	if tc.Index >= 0 && tc.Index < len(h.ComponentInfo) {
+		prec = h.ComponentInfo[tc.Index].Precision()
+	}
 	steps := h.Quantization.StepSizes
 	codestream.ForEachSubband(width, height, numLevels+1, func(sb codestream.SubbandRect) {
 		delta := 1.0

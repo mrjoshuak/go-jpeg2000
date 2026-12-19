@@ -13,6 +13,7 @@ package jpeg2000
 // directions are packets now, and the private container is gone.
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -26,6 +27,9 @@ import (
 // tile data carries the two optional packet-delimiting markers. They are not
 // decorative: a decoder that reads through an SOP segment takes six bytes of
 // marker as packet header and recovers nothing from that point on.
+//
+// ht says the code-blocks are HT ones, which changes what a packet header may
+// say about them; see readPacket.
 type pktReader struct {
 	data    []byte
 	pos     int
@@ -35,10 +39,13 @@ type pktReader struct {
 	overrun bool
 	useSOP  bool
 	useEPH  bool
+	ht      bool
 }
 
-func newPktReader(data []byte, useSOP, useEPH bool) *pktReader {
-	return &pktReader{data: data, useSOP: useSOP, useEPH: useEPH}
+// newPktReader reads the packets of a tile coded as h describes.
+func newPktReader(data []byte, h *codestream.Header) *pktReader {
+	useSOP, useEPH := packetMarkers(h.CodingStyle.CodingStyle)
+	return &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.IsHTJ2K()}
 }
 
 // packetMarkers reports whether an Scod byte declares SOP marker segments
@@ -235,6 +242,9 @@ type cbState struct {
 	lblock     int
 	data       []byte
 	numPasses  int
+	// passesSeen counts every coding pass the packet headers have signalled
+	// for the block, in the layers that are kept and the ones that are not.
+	passesSeen int
 }
 
 // bandGeometry describes one subband's code-block grid.
@@ -446,12 +456,13 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	return j*w + i, true
 }
 
-// step returns the coordinate increment for the positional walk: the largest
-// stride that cannot skip over any precinct boundary.
-func (pi *posInfo) step(numRes, numComp int) (int, int) {
+// step returns the coordinate increment for the positional walk of one
+// progression: the largest stride that cannot skip over a precinct boundary of
+// any resolution of any component the progression covers.
+func (pi *posInfo) step(rg packetRange) (int, int) {
 	sx, sy := 0, 0
-	for c := 0; c < numComp && c < len(pi.dx); c++ {
-		for r := 0; r < numRes && r < len(pi.ppx); r++ {
+	for c := max(rg.compStart, 0); c < rg.compEnd && c < len(pi.dx); c++ {
+		for r := max(rg.resStart, 0); r < rg.resEnd && r < len(pi.ppx); r++ {
 			n := len(pi.ppx) - 1 - r
 			sx = gcdInt(sx, pi.dx[c]<<uint(n+pi.ppx[r]))
 			sy = gcdInt(sy, pi.dy[c]<<uint(n+pi.ppy[r]))
@@ -485,6 +496,22 @@ func ceilDiv(a, b int) int {
 
 func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp int,
 	numPrec func(res, comp int) int, pos *posInfo, visit func(layer, res, comp, prec int) bool) {
+	forEachPacketIn(order, packetRange{numLayers, 0, numRes, 0, numComp}, numPrec, pos, visit)
+}
+
+// packetRange is the part of a tile one progression covers: layers below
+// layEnd, resolutions from resStart up to but not including resEnd, and
+// components likewise. A COD's progression covers the whole tile; a POC entry
+// covers what it names (A.6.6).
+type packetRange struct {
+	layEnd             int
+	resStart, resEnd   int
+	compStart, compEnd int
+}
+
+// forEachPacketIn visits the packets of one progression in its order.
+func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
+	numPrec func(res, comp int) int, pos *posInfo, visit func(layer, res, comp, prec int) bool) {
 
 	// visitAll runs the precinct dimension for one (layer, res, comp) triple.
 	// A packet exists per precinct, so this is where a multi-precinct
@@ -500,9 +527,9 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 
 	switch order {
 	case codestream.RLCP:
-		for r := 0; r < numRes; r++ {
-			for l := 0; l < numLayers; l++ {
-				for c := 0; c < numComp; c++ {
+		for r := rg.resStart; r < rg.resEnd; r++ {
+			for l := 0; l < rg.layEnd; l++ {
+				for c := rg.compStart; c < rg.compEnd; c++ {
 					if !visitAll(l, r, c) {
 						return
 					}
@@ -510,21 +537,47 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 			}
 		}
 	case codestream.RPCL:
-		// Position is outside component here, so the precinct index is walked
-		// by this level rather than by visitAll.
-		for r := 0; r < numRes; r++ {
-			maxP := 0
-			for c := 0; c < numComp; c++ {
-				maxP = max(maxP, numPrec(r, c))
-			}
-			for p := 0; p < maxP; p++ {
-				for c := 0; c < numComp; c++ {
-					if p >= numPrec(r, c) {
-						continue
+		if pos == nil {
+			// No positional information: the caller has one precinct per
+			// resolution, where the position loop has a single step.
+			for r := rg.resStart; r < rg.resEnd; r++ {
+				for c := rg.compStart; c < rg.compEnd; c++ {
+					for p := 0; p < numPrec(r, c); p++ {
+						for l := 0; l < rg.layEnd; l++ {
+							if !visit(l, r, c, p) {
+								return
+							}
+						}
 					}
-					for l := 0; l < numLayers; l++ {
-						if !visit(l, r, c, p) {
-							return
+				}
+			}
+			return
+		}
+		// Position is outside component here, and it is a position in the
+		// image, as it is for PCRL and CPRL (B.12.1.3): at each one, every
+		// component with a precinct starting there contributes it. This used
+		// to walk the precinct index instead, taking precinct p of every
+		// component in turn. That is the same sequence while the components
+		// share a precinct grid and a different one as soon as they do not:
+		// with 4:2:0 chroma a resolution holds a quarter as many chroma
+		// precincts as luma ones, each covering four times the image, and
+		// opj_compress -p RPCL with a precinct partition decoded with two
+		// thirds of every component wrong.
+		for r := rg.resStart; r < rg.resEnd; r++ {
+			one := rg
+			one.resStart, one.resEnd = r, r+1
+			sx, sy := pos.step(one)
+			for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
+				for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
+					for c := rg.compStart; c < rg.compEnd; c++ {
+						pn, ok := pos.precAt(x, y, r, c)
+						if !ok || pn >= numPrec(r, c) {
+							continue
+						}
+						for l := 0; l < rg.layEnd; l++ {
+							if !visit(l, r, c, pn) {
+								return
+							}
 						}
 					}
 				}
@@ -534,9 +587,9 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 		if pos == nil {
 			// No positional information: the caller has one precinct per
 			// resolution, where every order collapses to the same sequence.
-			for c := 0; c < numComp; c++ {
-				for r := 0; r < numRes; r++ {
-					for l := 0; l < numLayers; l++ {
+			for c := rg.compStart; c < rg.compEnd; c++ {
+				for r := rg.resStart; r < rg.resEnd; r++ {
+					for l := 0; l < rg.layEnd; l++ {
 						for p := 0; p < numPrec(r, c); p++ {
 							if !visit(l, r, c, p) {
 								return
@@ -547,16 +600,16 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 			}
 			return
 		}
-		sx, sy := pos.step(numRes, numComp)
-		for c := 0; c < numComp; c++ {
+		sx, sy := pos.step(rg)
+		for c := rg.compStart; c < rg.compEnd; c++ {
 			for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
 				for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
-					for r := 0; r < numRes; r++ {
+					for r := rg.resStart; r < rg.resEnd; r++ {
 						pn, ok := pos.precAt(x, y, r, c)
 						if !ok || pn >= numPrec(r, c) {
 							continue
 						}
-						for l := 0; l < numLayers; l++ {
+						for l := 0; l < rg.layEnd; l++ {
 							if !visit(l, r, c, pn) {
 								return
 							}
@@ -569,9 +622,9 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 		if pos == nil {
 			// No positional information: the caller has one precinct per
 			// resolution, where every order collapses to the same sequence.
-			for c := 0; c < numComp; c++ {
-				for r := 0; r < numRes; r++ {
-					for l := 0; l < numLayers; l++ {
+			for c := rg.compStart; c < rg.compEnd; c++ {
+				for r := rg.resStart; r < rg.resEnd; r++ {
+					for l := 0; l < rg.layEnd; l++ {
 						for p := 0; p < numPrec(r, c); p++ {
 							if !visit(l, r, c, p) {
 								return
@@ -582,16 +635,16 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 			}
 			return
 		}
-		sx, sy := pos.step(numRes, numComp)
+		sx, sy := pos.step(rg)
 		for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
 			for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
-				for c := 0; c < numComp; c++ {
-					for r := 0; r < numRes; r++ {
+				for c := rg.compStart; c < rg.compEnd; c++ {
+					for r := rg.resStart; r < rg.resEnd; r++ {
 						pn, ok := pos.precAt(x, y, r, c)
 						if !ok || pn >= numPrec(r, c) {
 							continue
 						}
-						for l := 0; l < numLayers; l++ {
+						for l := 0; l < rg.layEnd; l++ {
 							if !visit(l, r, c, pn) {
 								return
 							}
@@ -601,9 +654,9 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 			}
 		}
 	default: // LRCP
-		for l := 0; l < numLayers; l++ {
-			for r := 0; r < numRes; r++ {
-				for c := 0; c < numComp; c++ {
+		for l := 0; l < rg.layEnd; l++ {
+			for r := rg.resStart; r < rg.resEnd; r++ {
+				for c := rg.compStart; c < rg.compEnd; c++ {
 					if !visitAll(l, r, c) {
 						return
 					}
@@ -613,10 +666,123 @@ func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp
 	}
 }
 
+// forEachTilePacket visits every packet of one tile in the order the
+// codestream holds them: the COD's progression order, or, where the header in
+// force for the tile carries POC entries, each entry's progression in turn.
+// Visiting stops when visit returns false.
+//
+// A POC entry names a range of resolutions and components, a layer count and
+// an order, and stands for the packets of that range in that order that no
+// earlier entry has already produced (A.6.6, B.12.2). Entries overlap freely:
+// the standard's conformance codestream p0_07 follows resolutions 0 to 2 with
+// an entry for 0 to 7, which means resolution 3. So the walk keeps, for every
+// precinct, how many of its layers have gone by, and an entry skips those.
+// The layers of a precinct always appear in order, so that count is all there
+// is to remember.
+//
+// A POC also replaces the COD's progression order outright, so a tile with one
+// is read in the POC's order even where a single entry covers the whole tile.
+// This decoder used to parse the marker and walk the COD's order regardless.
+//
+// budget bounds the precincts and packets the entries may look at without
+// producing anything. Every entry can name the whole tile, a marker segment
+// holds thousands of entries, and a tile-part header may hold one such segment
+// for each of 255 tile-parts, so without a bound a short file could ask for a
+// walk of the full tile several million times over. Packets that are visited
+// are bounded by the data they consume; these are not. Exceeding it is an
+// error.
+func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(res, comp int) int,
+	pos *posInfo, budget int, visit func(layer, res, comp, prec int) bool) error {
+
+	numLayers := h.CodingStyle.Layers()
+	if len(h.ProgressionOrderChanges) == 0 {
+		forEachPacket(codestream.ProgressionOrder(h.CodingStyle.ProgressionOrder),
+			numLayers, numRes, numComp, numPrec, pos, visit)
+		return nil
+	}
+
+	type precKey struct{ c, r, p int }
+	done := map[precKey]int{} // layers of each precinct already visited
+	skipped := 0
+	stop := false
+	for _, poc := range h.ProgressionOrderChanges {
+		rg := packetRange{
+			layEnd:    min(int(poc.LayerEnd), numLayers),
+			resStart:  int(poc.ResolutionStart),
+			resEnd:    min(int(poc.ResolutionEnd), numRes),
+			compStart: int(poc.ComponentStart),
+			compEnd:   int(poc.ComponentEnd),
+		}
+		// CEpoc is one byte for fewer than 257 components, so the value that
+		// means "through the last component" does not fit and is written as
+		// zero (Table A.32).
+		if rg.compEnd == 0 || rg.compEnd > numComp {
+			rg.compEnd = numComp
+		}
+
+		// What this entry adds. An entry that adds nothing is not walked, and
+		// one that adds something is walked no further than its last packet.
+		left := 0
+		for c := rg.compStart; c < rg.compEnd; c++ {
+			for r := rg.resStart; r < rg.resEnd; r++ {
+				n := numPrec(r, c)
+				skipped += n + 1
+				for p := 0; p < n; p++ {
+					left += max(rg.layEnd-done[precKey{c, r, p}], 0)
+				}
+			}
+			if skipped > budget {
+				break
+			}
+		}
+		if skipped > budget {
+			break
+		}
+		if left == 0 {
+			continue
+		}
+
+		forEachPacketIn(codestream.ProgressionOrder(poc.ProgressionOrder), rg, numPrec, pos,
+			func(layer, res, comp, prec int) bool {
+				k := precKey{comp, res, prec}
+				if layer < done[k] {
+					skipped++
+					return skipped <= budget
+				}
+				done[k] = layer + 1
+				left--
+				if !visit(layer, res, comp, prec) {
+					stop = true
+					return false
+				}
+				return left > 0
+			})
+		if stop {
+			break
+		}
+	}
+	if skipped > budget {
+		return fmt.Errorf("jpeg2000: POC progressions revisit more than %d packets "+
+			"of a tile, more than its data could hold", budget)
+	}
+	return nil
+}
+
+// pocBudget is how many precincts and already-visited packets the progressions
+// of a tile with n bytes of data may look at; see forEachTilePacket. A packet
+// is at least one byte, so a tile holds at most n of them, and this allows each
+// to be looked at eight times, which is several entries that each name the
+// whole tile. The constant covers a tile of a few empty packets.
+func pocBudget(n int) int {
+	return 8*n + 4096
+}
+
 // decodeStandardTileData decodes conforming T2 packets for one tile and writes
 // the recovered coefficients into the tile components.
-func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualityLimit int) error {
-	h := d.header
+//
+// h is the header in force for this tile, which is the main header unless the
+// tile's own tile-part headers replace part of it.
+func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, tileData []byte, qualityLimit int) error {
 	numRes := int(h.CodingStyle.NumDecompositions) + 1
 	if numRes < 1 || numRes > codestream.MaxDecompositionLevels+1 {
 		return fmt.Errorf("jpeg2000: COD declares %d resolution levels", numRes)
@@ -626,11 +792,9 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 	if cbWidth <= 0 || cbHeight <= 0 {
 		return fmt.Errorf("jpeg2000: COD declares a %dx%d code-block", cbWidth, cbHeight)
 	}
-	numLayers := h.CodingStyle.Layers()
-	if numLayers < 1 {
-		numLayers = 1
-	}
 	wide := h.WideSamples()
+	ht := h.IsHTJ2K()
+	cbStyle := h.CodingStyle.CodeBlockStyle
 
 	// Build the code-block grid for every (component, resolution, band).
 	//
@@ -658,14 +822,12 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 		}
 	}
 
-	useSOP, useEPH := packetMarkers(h.CodingStyle.CodingStyle)
-	r := newPktReader(tileData, useSOP, useEPH)
+	r := newPktReader(tileData, h)
 
 	// One packet per precinct. Without an explicit partition there is exactly
 	// one precinct per resolution, which is the geometry this walk used to
 	// assume unconditionally — and why a codestream declaring a real partition
 	// was read against the wrong grid from its second packet onward.
-	order := codestream.ProgressionOrder(h.CodingStyle.ProgressionOrder)
 	numPrec := func(res, c int) int { return len(grid[resKey{c, res}]) }
 
 	pos := &posInfo{tx0: tile.X0, ty0: tile.Y0, tx1: tile.X1, ty1: tile.Y1}
@@ -697,7 +859,7 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 	// even when the coding style allows it, so the absence of SOP is only
 	// evidence of trouble in a stream that has been writing it.
 	sopSeen := false
-	forEachPacket(order, numLayers, numRes, len(tile.Components), numPrec, pos, func(layer, res, c, prec int) bool {
+	visit := func(layer, res, c, prec int) bool {
 		precincts := grid[resKey{c, res}]
 		if prec >= len(precincts) {
 			return true
@@ -730,6 +892,12 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 		}
 		keep := qualityLimit <= 0 || layer < qualityLimit
 		if err := readPacket(r, bands, layer, keep); err != nil {
+			// A packet this decoder cannot read is not a damaged one, and
+			// stepping over it would return the image without it.
+			if errors.Is(err, ErrUnsupportedFeature) {
+				perr = err
+				return false
+			}
 			// With SOP the next packet boundary is findable, so a damaged
 			// packet costs its own contents rather than the rest of the tile.
 			// Without it there is nothing to look for and the error stands:
@@ -748,7 +916,10 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 			return true
 		}
 		return !r.overrun
-	})
+	}
+	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), visit); err != nil {
+		return err
+	}
 	if perr != nil {
 		return perr
 	}
@@ -762,6 +933,10 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 		}
 		tcW := tc.X1 - tc.X0
 		tcH := tc.Y1 - tc.Y0
+		roiShift := 0
+		if c < len(h.ROIShift) {
+			roiShift = int(h.ROIShift[c])
+		}
 		for res := 0; res < numRes; res++ {
 			for _, bands := range grid[resKey{c, res}] {
 				for b, bg := range bands {
@@ -813,6 +988,11 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 							// difference. The clamp bounds a file-supplied count
 							// against the coefficient word being decoded into.
 							mb := h.BandMb(res, b)
+							if roiShift > 0 {
+								if err := checkROIBlock(roiShift, c, mb-cb.zeroPlanes, cb.numPasses, ht); err != nil {
+									return err
+								}
+							}
 							numbps := clampBitPlanes(mb-cb.zeroPlanes, wide)
 							if numbps < 1 {
 								continue
@@ -822,14 +1002,14 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 							var truncated []bool
 							var htDec *entropy.HTDecoder
 							switch {
-							case wide && h.IsHTJ2K():
+							case wide && ht:
 								// The signalled magnitude budget does not fit a
 								// 32-bit coefficient word; see wide.go.
 								dec := entropy.GetHTDecoder(w, hh)
 								coeffs64 = append([]int64(nil),
 									dec.Decode64(cb.data, numbps, bg.bandType)...)
 								entropy.PutHTDecoder(dec)
-							case h.IsHTJ2K():
+							case ht:
 								htDec = entropy.GetHTDecoder(w, hh)
 								coeffs = htDec.Decode(cb.data, numbps, bg.bandType)
 							default:
@@ -844,7 +1024,7 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 								// The block is decoded as far as the packets
 								// that were kept carry it and no further.
 								t1 := entropy.NewT1(w, hh)
-								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, h.CodingStyle.CodeBlockStyle)
+								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, cbStyle)
 								d.mqBlocks++
 								if cb.numPasses < entropy.NumPasses(numbps) {
 									d.truncatedBlocks++
@@ -951,8 +1131,22 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 				// be decoded out of the bytes of the ones that were. Only
 				// the layers whose bytes are kept count towards it.
 				passes := readNumPasses(r)
+				cb.passesSeen += passes
 				if keep {
 					cb.numPasses += passes
+				}
+				// An HT code-block is one cleanup pass, optionally followed by
+				// a significance propagation and a magnitude refinement pass,
+				// and a contribution of more than one pass is two codeword
+				// segments with a length each (ISO/IEC 15444-15, B.3). The one
+				// length read below is then the first of two, and the packet
+				// stream is lost from this code-block on. The HT decoder here
+				// reads the cleanup pass only, so there is nothing to read the
+				// second one for. That holds whether or not this layer's bytes
+				// are kept, since the header has to be read either way.
+				if r.ht && cb.passesSeen > 1 && !r.overrun {
+					return unsupportedf("an HT code-block with refinement passes "+
+						"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
 				}
 
 				// Lblock grows by the number of leading one bits.

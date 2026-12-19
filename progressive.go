@@ -1,6 +1,7 @@
 package jpeg2000
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -35,10 +36,20 @@ type ProgressiveDecoder struct {
 	// decoder was built from a codestream it is derived from that
 	// codestream's length, so a corrupt SIZ cannot outgrow its input.
 	sampleLimit int
+
+	// tileHeaders holds the header in force for each tile whose tile-part
+	// headers replace part of the main header. Only a decoder built from a
+	// codestream has it: a main header alone does not say what the tile-part
+	// headers hold.
+	tileHeaders map[int]*codestream.Header
 }
 
 // NewProgressiveDecoderFromCodestream creates a progressive decoder from a raw
 // J2K codestream. It parses the main header and initializes the decoder.
+//
+// It returns an error wrapping ErrUnsupportedFeature for a codestream that uses
+// something this decoder does not implement, in the main header or in any
+// tile-part header.
 func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error) {
 	header, _, err := parseMainHeader(cs)
 	if err != nil {
@@ -49,6 +60,14 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 		return nil, err
 	}
 	pd.sampleLimit = sampleLimitForInput(len(cs))
+
+	// The tile-part headers, which may refuse the codestream on their own or
+	// replace the quantization or region of interest of single tiles.
+	d := &decoder{codestream: cs, header: header}
+	if err := d.checkSupported(); err != nil {
+		return nil, err
+	}
+	pd.tileHeaders = d.tileHeaders
 
 	// The header alone cannot say how many packets are plausible; the byte
 	// count can. Applied here rather than in NewProgressiveDecoder, which is
@@ -62,12 +81,24 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 
 // NewProgressiveDecoder creates a progressive decoder from a parsed
 // codestream header. The header must contain SIZ, COD, and QCD markers.
+//
+// It returns an error wrapping ErrUnsupportedFeature for a main header that
+// uses something this decoder does not implement. It is given the main header
+// only, so it cannot see what a tile-part header changes for one tile; build
+// the decoder with NewProgressiveDecoderFromCodestream for that.
 func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*ProgressiveDecoder, error) {
 	if header == nil {
 		return nil, fmt.Errorf("header is nil")
 	}
 	if err := header.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid header: %w", err)
+	}
+	header, err := imageHeader(header, scopeSamples)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkProgressive(header); err != nil {
+		return nil, err
 	}
 
 	numComp := int(header.NumComponents)
@@ -95,6 +126,30 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 	}
 
 	return pd, nil
+}
+
+// checkProgressive refuses the two layouts Reconstruct does not implement and
+// the full decoder does.
+//
+// Reconstruct copies each tile-component into its plane sample for sample, so
+// a subsampled component fills a corner of its plane and leaves the rest
+// zero. And it decodes into 32-bit coefficients only: a codestream whose
+// coefficients need 64-bit words, which is what binary32 samples produce, has
+// its inverse wavelet run over the empty 64-bit plane while the 32-bit one is
+// returned untransformed. A constant binary32 image came back as its LL band in
+// one corner and zeros everywhere else, with no error.
+func checkProgressive(h *codestream.Header) error {
+	for c, ci := range h.ComponentInfo {
+		if ci.SubsamplingX != 1 || ci.SubsamplingY != 1 {
+			return unsupportedf("subsampled components in the progressive decoder "+
+				"(component %d is subsampled %dx%d)", c, ci.SubsamplingX, ci.SubsamplingY)
+		}
+	}
+	if h.WideSamples() {
+		return unsupportedf("coefficients wider than 32 bits in the progressive decoder " +
+			"(a magnitude budget above 31 bit-planes, as binary32 samples need)")
+	}
+	return nil
 }
 
 // FeedPacket accepts a single packet. Packets can arrive in any order.
@@ -188,13 +243,23 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		return nil, fmt.Errorf("jpeg2000: tile grid %dx%d is outside the 1..%d tile range",
 			h.NumTilesX, h.NumTilesY, codestream.MaxTiles)
 	}
-	tileDec := tcd.NewTileDecoder(h)
-	tileDec.SetReduceResolution(reduce)
-	tileDec.SetSampleLimit(limit)
+	mainTileDec := tcd.NewTileDecoder(h)
+	mainTileDec.SetReduceResolution(reduce)
+	mainTileDec.SetSampleLimit(limit)
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !d.hasTileData(uint16(tileIdx)) {
 			continue
+		}
+
+		// A tile whose tile-part headers replace part of the main header is
+		// decoded from its own.
+		h, tileDec := h, mainTileDec
+		if th := d.tileHeaders[tileIdx]; th != nil {
+			h = th
+			tileDec = tcd.NewTileDecoder(th)
+			tileDec.SetReduceResolution(reduce)
+			tileDec.SetSampleLimit(limit)
 		}
 
 		if err := tileDec.InitTile(tileIdx); err != nil {
@@ -214,7 +279,6 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		// as far as they run without a gap from the first; a layer that has
 		// arrived ahead of one before it cannot be read yet.
 		numRes := int(h.CodingStyle.NumDecompositions) + 1
-		psop, peph := packetMarkers(h.CodingStyle.CodingStyle)
 		bestRes := numRes - 1 - reduce
 		type precinctKey struct{ comp, res, prec int }
 		seen := map[precinctKey]bool{}
@@ -243,14 +307,9 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 				layers = append(layers, pktData)
 			}
 			if comp < len(tile.Components) && tile.Components[comp] != nil {
-				tc := tile.Components[comp]
-				ppx, ppy := precinctExps(h.CodingStyle, res)
-				decodePacketsIntoTile(tc,
-					numRes, res, layers,
-					psop, peph,
-					h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight(),
-					ppx, ppy, int(addr.Precinct),
-					func(band int) int { return h.BandMb(res, band) }, h.IsHTJ2K())
+				if err := decodePacketsIntoTile(h, tile.Components[comp], comp, res, int(addr.Precinct), layers); err != nil {
+					return nil, fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err)
+				}
 			}
 		}
 
@@ -380,44 +439,53 @@ func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
 // be handed one packet at a time and read each as if it were the first layer,
 // which is right only for a codestream with a single layer.
 //
-// The tile component's absolute coordinates are what the subband geometry is
-// derived from, and its reduced bounds are those of the array being written
-// into. mb reports the magnitude bit-planes the codestream declares for a band
-// of this resolution, which is what the zero-bit-plane count in the header is
-// measured against.
+// h is the header in force for the precinct's tile. The tile component's
+// absolute coordinates are what the subband geometry is derived from, and its
+// reduced bounds are those of the array being written into.
+//
+// The only error is a precinct that holds something this decoder does not
+// implement. A packet that cannot be parsed ends the precinct where it is.
 func decodePacketsIntoTile(
+	h *codestream.Header,
 	tc *tcd.TileComponent,
-	numRes, res int,
+	comp, res, prec int,
 	layers [][]byte,
-	useSOP, useEPH bool,
-	cbWidth, cbHeight int,
-	ppx, ppy, prec int,
-	mb func(band int) int,
-	ht bool,
-) {
+) error {
 	if len(layers) == 0 {
-		return
+		return nil
 	}
 	tileData := tc.Data
 	tcWidth, tcHeight := tc.X1-tc.X0, tc.Y1-tc.Y0
+	numRes := int(h.CodingStyle.NumDecompositions) + 1
+	cbWidth, cbHeight := h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight()
 	// Every dimension below divides or bounds a loop; a zero would spin
 	// forever and a negative would index out of range.
 	if tcWidth <= 0 || tcHeight <= 0 || cbWidth <= 0 || cbHeight <= 0 {
-		return
+		return nil
 	}
 	if numRes < 1 || res < 0 || res >= numRes || tcWidth*tcHeight > len(tileData) {
-		return
+		return nil
 	}
 
+	ppx, ppy := precinctExps(h.CodingStyle, res)
 	precincts := precinctsFor(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
 		numRes, res, cbWidth, cbHeight, ppx, ppy)
 	if prec < 0 || prec >= len(precincts) {
-		return
+		return nil
 	}
 	bands := precincts[prec]
+	ht := h.IsHTJ2K()
+	roiShift := 0
+	if comp >= 0 && comp < len(h.ROIShift) {
+		roiShift = int(h.ROIShift[comp])
+	}
 	for layer, pktData := range layers {
-		r := newPktReader(pktData, useSOP, useEPH)
-		if err := readPacket(r, bands, layer, true); err != nil || r.overrun {
+		r := newPktReader(pktData, h)
+		err := readPacket(r, bands, layer, true)
+		if errors.Is(err, ErrUnsupportedFeature) {
+			return err
+		}
+		if err != nil || r.overrun {
 			// What the earlier layers gave each code-block is still good;
 			// nothing after a packet that cannot be read is.
 			break
@@ -434,13 +502,22 @@ func decodePacketsIntoTile(
 				if !cb.included || len(cb.data) == 0 {
 					continue
 				}
-				bx0 := max(sb.x0, (bg.firstX+cbx)*cbWidth)
-				bx1 := min(sb.x1, (bg.firstX+cbx+1)*cbWidth)
+				// The code-block width in force is the band's, which B.7
+				// clips to the precinct; the declared width placed every
+				// block after the first in the wrong columns wherever a
+				// precinct was narrower than a code-block.
+				bx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)
+				bx1 := min(sb.x1, (bg.firstX+cbx+1)*bg.cbW)
 				w, hh := bx1-bx0, by1-by0
 				if w <= 0 || hh <= 0 {
 					continue
 				}
-				numbps := mb(b) - cb.zeroPlanes
+				numbps := h.BandMb(res, b) - cb.zeroPlanes
+				if roiShift > 0 {
+					if err := checkROIBlock(roiShift, comp, numbps, cb.numPasses, ht); err != nil {
+						return err
+					}
+				}
 				if numbps < 1 {
 					continue
 				}
@@ -454,7 +531,7 @@ func decodePacketsIntoTile(
 					// As far as the packets that have arrived carry the
 					// block, and no further.
 					t1 := entropy.NewT1(w, hh)
-					coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, 0)
+					coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, h.CodingStyle.CodeBlockStyle)
 				}
 				for yy := 0; yy < hh; yy++ {
 					for xx := 0; xx < w; xx++ {
@@ -472,6 +549,7 @@ func decodePacketsIntoTile(
 			}
 		}
 	}
+	return nil
 }
 
 // buildFloatImage converts int32 component data to a FloatImage.

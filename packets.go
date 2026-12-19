@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -98,9 +99,18 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	}
 
 	// Parse main header
-	header, headerEnd, err := parseMainHeader(cs)
+	mainHeader, headerEnd, err := parseMainHeader(cs)
 	if err != nil {
 		return nil, fmt.Errorf("parsing main header: %w", err)
+	}
+	// Refuse what moves packets or reshapes their headers and is not
+	// implemented: an index built by reading such a codestream as if it were
+	// plain names the wrong bytes for every address after the first
+	// difference. What only changes the samples — quantization, a region of
+	// interest — does not move a packet, and is not refused here.
+	header, err := imageHeader(mainHeader, scopeLayout)
+	if err != nil {
+		return nil, err
 	}
 
 	idx := &PacketIndex{
@@ -177,6 +187,11 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				sodPos = p + 2 // data starts after SOD marker
 				break
 			}
+			// A reserved marker has no segment to step over (A.1).
+			if codestream.Marker(m).IsReserved() {
+				p += 2
+				continue
+			}
 			if m>>8 != 0xFF {
 				return nil, fmt.Errorf("expected a marker in the tile-part header at offset %d, got 0x%04X", p, m)
 			}
@@ -212,13 +227,29 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// means the count is not given; such a tile is finished below.
 		w := walks[tileIndex]
 		if w == nil {
-			w = &tileWalk{}
+			w = &tileWalk{header: header}
 			walks[tileIndex] = w
 			walkOrder = append(walkOrder, tileIndex)
 		}
+		// What this tile-part's header declares is added to what the tile's
+		// earlier ones did: a POC in each lists the tile's progressions in
+		// order (A.6.6), and the packets already indexed were walked by the
+		// entries that came first, so adding entries never reorders them.
+		if sodPos-2 > tpHeaderPos {
+			if err := codestream.ParseTilePartHeader(mainHeader, cs[tpHeaderPos:sodPos-2], &w.tph); err != nil {
+				return nil, fmt.Errorf("tile %d: tile-part header: %w", tileIndex, err)
+			}
+			if w.tph.Overrides() {
+				th, err := tileHeader(mainHeader, header, &w.tph, int(tileIndex), scopeLayout)
+				if err != nil {
+					return nil, err
+				}
+				w.header = th
+			}
+		}
 		tpIdx, tpCount := int(cs[pos+10]), int(cs[pos+11])
 		w.finished = tpCount != 0 && tpIdx == tpCount-1
-		if err := idx.indexTilePackets(header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
+		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
 			return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
 		}
 
@@ -232,7 +263,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	for _, t := range walkOrder {
 		if w := walks[t]; !w.finished {
 			w.finished = true
-			if err := idx.indexTilePackets(header, t, cs, len(cs), len(cs), nil, w); err != nil {
+			if err := idx.indexTilePackets(w.header, t, cs, len(cs), len(cs), nil, w); err != nil {
 				return nil, fmt.Errorf("indexing tile %d packets: %w", t, err)
 			}
 		}
@@ -246,10 +277,18 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 // that a later packet's header is coded against, so they cannot be rebuilt
 // per tile-part; done is how many packets of the progression have been
 // indexed.
+//
+// tph is what the tile's tile-part headers have declared so far and header is
+// the header in force for the tile because of it.
 type tileWalk struct {
 	grids    map[crKey][][]*bandGeometry
 	done     int
 	finished bool // this tile-part is the tile's last
+	tph      codestream.TilePartHeader
+	header   *codestream.Header
+	// dataBytes is how much tile data the tile's tile-parts have held so far,
+	// which bounds the work its POC progressions may ask for.
+	dataBytes int
 }
 
 // crKey names one component's resolution.
@@ -297,12 +336,13 @@ func parseMainHeader(cs []byte) (*codestream.Header, int, error) {
 	// Calculate main header size by scanning for first SOT
 	pos := 2 // skip SOC
 	for pos+3 < len(cs) {
-		marker := binary.BigEndian.Uint16(cs[pos : pos+2])
-		if marker == uint16(codestream.SOT) {
+		marker := codestream.Marker(binary.BigEndian.Uint16(cs[pos : pos+2]))
+		if marker == codestream.SOT {
 			return header, pos, nil
 		}
-		// Skip marker segment
-		if marker == uint16(codestream.SOC) || marker == uint16(codestream.SOD) || marker == uint16(codestream.EOC) || marker == uint16(codestream.EPH) {
+		// A marker with no segment behind it, which includes the reserved
+		// ones (A.1), is two bytes.
+		if !marker.HasLength() {
 			pos += 2
 			continue
 		}
@@ -332,6 +372,7 @@ func (idx *PacketIndex) indexTilePackets(
 	numComp := int(header.NumComponents)
 	numRes := header.CodingStyle.NumResolutions()
 	numLayers := header.CodingStyle.Layers()
+	var packetErr error
 
 	if numComp <= 0 || len(header.ComponentInfo) != numComp {
 		return fmt.Errorf("SIZ declares %d components but carries %d component records",
@@ -374,6 +415,7 @@ func (idx *PacketIndex) indexTilePackets(
 	ty1 := min(int(header.TileYOffset)+(tileY+1)*int(header.TileHeight), int(header.ImageHeight))
 
 	tileData := cs[dataStart:dataEnd]
+	walk.dataBytes += len(tileData)
 
 	// Walk the tile's packets. A conforming packet is self-describing — a
 	// tag-tree coded header naming the contributing code-blocks and the byte
@@ -405,8 +447,7 @@ func (idx *PacketIndex) indexTilePackets(
 	}
 	grids := walk.grids
 
-	sop, eph := packetMarkers(header.CodingStyle.CodingStyle)
-	reader := newPktReader(tileData, sop, eph)
+	reader := newPktReader(tileData, header)
 
 	// Where the next packet begins when the lengths come from PLT, and which
 	// entry this tile-part's first packet is, so the two stay aligned.
@@ -420,8 +461,6 @@ func (idx *PacketIndex) indexTilePackets(
 
 	// Generate packet addresses in progression order and record each packet's
 	// own bytes.
-	order := codestream.ProgressionOrder(header.CodingStyle.ProgressionOrder)
-
 	pos := &posInfo{tx0: tx0, ty0: ty0, tx1: tx1, ty1: ty1}
 	for c := 0; c < numComp; c++ {
 		sx, sy := 1, 1
@@ -482,8 +521,12 @@ func (idx *PacketIndex) indexTilePackets(
 				off = dataStart + from
 			} else {
 				// A packet that does not parse ends the walk: the position of
-				// every packet after it is unknown.
+				// every packet after it is unknown. One this reader does not
+				// implement is reported rather than indexed as absent.
 				reader.overrun = true
+				if errors.Is(err, ErrUnsupportedFeature) && packetErr == nil {
+					packetErr = err
+				}
 			}
 		}
 		px0, py0, px1, py1 := packetImageRect(header, tx0, ty0, tx1, ty1, numRes, r, c, p,
@@ -512,7 +555,7 @@ func (idx *PacketIndex) indexTilePackets(
 		}
 		return reader.overrun || reader.pos >= len(tileData)
 	}
-	forEachPacket(order, numLayers, numRes, numComp, numPrec, pos, func(l, r, c, p int) bool {
+	err := forEachTilePacket(header, numRes, numComp, numPrec, pos, pocBudget(walk.dataBytes), func(l, r, c, p int) bool {
 		if seq < walk.done {
 			seq++
 			return true
@@ -523,10 +566,12 @@ func (idx *PacketIndex) indexTilePackets(
 		addPacket(l, r, c, p)
 		seq++
 		walk.done = seq
-		return true
+		return packetErr == nil
 	})
-
-	return nil
+	if packetErr != nil {
+		return packetErr
+	}
+	return err
 }
 
 func ceilDivInt(a, b int) int {

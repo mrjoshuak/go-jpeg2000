@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -82,29 +83,32 @@ var isoClass1 = []isoCase{
 // and is not listed fails the test, so nothing can regress quietly. A file
 // that is listed and passes also fails the test, so a fix has to remove its
 // entry and the list can only shrink. An entry is a debt, not an exemption:
-// each one is a legal codestream this library reads wrongly or refuses.
+// each one is a legal codestream this library refuses.
+//
+// Refuses, and nothing else. The test holds every listed file to an error
+// that wraps ErrUnsupportedFeature, and its entry to quoting that error, so
+// the list cannot record a file that decodes to the wrong samples with no
+// error — which is what thirteen of these did before the decoder refused
+// what it does not implement.
 var isoKnownFailures = map[string]string{
-	// Refused with an error.
-	"p0_02.j2k": "refused: the parser reads a length after the reserved marker 0xFF30, which has none (A.1). Carries COC, code-block style 0x34, SOP and EPH",
-	"p0_03.j2k": "refused: POC with CEpoc = 255 on a one-component image, which A.6.6 allows. Carries signed 4-bit samples, QCC, RGN in tile-part headers, 4 tiles",
-	"p0_13.j2k": "refused: POC with REpoc = 33 on two resolutions, which A.6.6 allows. Carries COC, QCC, RGN, 257 components",
-	"p0_15.j2k": "refused: POC with CEpoc = 255 on a one-component image. Carries QCC, RGN in tile-part headers, 4 tiles",
-	"p1_07.j2k": "refused: the header parse runs off the end of the file. Carries COC, two components subsampled 4x1 and 1x1, precincts",
-
-	// Decoded to the wrong samples with a nil error.
-	"p0_04.j2k": "wrong samples: peak error 19923 against a limit of 5. Carries 9/7 with ICT, QCC, code-block style 0x04, 20 layers, RLCP",
-	"p0_05.j2k": "wrong samples: peak error 146 against a limit of 2. Carries COC and QCC mixing 9/7 and 5/3 components, 2x2 subsampling, PCRL",
-	"p0_06.j2k": "wrong samples: peak error 2852 against a limit of 635. Carries 12-bit samples, RGN with a shift of 11, COC, QCC, subsampling, RPCL",
-	"p0_07.j2k": "wrong samples in one tile of 256: peak error 65398, exact required. Carries signed 12-bit samples, a tile in two tile-parts, POC and PLT in tile-part headers",
-	"p0_08.j2k": "wrong samples: peak error 67106, exact required. Carries signed 12-bit samples, COC, QCC, CPRL, 30 layers; compared one resolution down",
-	"p0_11.j2k": "wrong samples: peak error 103, exact required. Carries code-block style 0x20 (segmentation symbols), SOP, precincts",
-	"p0_12.j2k": "wrong samples: peak error 96, exact required. Carries code-block style 0x04 (termination on each pass), EPH",
-	"p1_01.j2k": "wrong samples: peak error 3186, exact required. Carries COC, code-block style 0x34, SOP and EPH, 2x1 subsampling",
-	"p1_02.j2k": "wrong samples: peak error 22740 against a limit of 5. Carries PPT, code-block style 0x0A, 9/7 with ICT, QCC",
-	"p1_03.j2k": "wrong samples: peak error 9259 against a limit of 2. Carries PPM, COC, QCC, code-block style 0x05, 2x2 subsampling",
-	"p1_04.j2k": "wrong samples: peak error 954 against a limit of 624. Carries 9/7 on 12-bit samples, 64 tiles, QCD in tile-part headers",
-	"p1_05.j2k": "wrong samples: peak error 14769 against a limit of 40. Carries PPM, code-block style 0x19, 9/7 with ICT, 225 tiles, image and tile offsets",
-	"p1_06.j2k": "wrong samples: peak error 1086 against a limit of 2. Carries PPT, code-block style 0x28, 9/7 with ICT, 16 tiles of 3x3",
+	// Each entry quotes the error and then lists what else the file carries
+	// that this decoder does not implement, since the error names only the
+	// first thing it meets.
+	"p0_02.j2k": "refused: code-block style 0x34: termination on each coding pass (0x04) is not supported. Also carries a COC that overrides the COD for its one component, SOP and EPH, 6 layers, and a reserved marker 0xFF30",
+	"p0_03.j2k": "refused: a region of interest coded below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes below it) is not supported. The RGN is in tile 0's tile-part header. Also carries signed 4-bit samples, a QCC that overrides a scalar derived QCD, a POC, 4 tiles",
+	"p0_04.j2k": "refused: quantization that differs between components (QCC: component 1 has step size 0: exponent 14 mantissa 1814 against exponent 16 mantissa 1814 on component 0) is not supported. Also carries code-block style 0x04, 9/7 with ICT, 20 layers, RLCP",
+	"p0_05.j2k": "refused: a coding style that differs between components (COC: component 1 has 3 decomposition levels against 6 on component 0) is not supported. Also carries a 5/3 component among 9/7 ones, QCC with scalar derived quantization, 2x2 subsampling, PCRL",
+	"p0_06.j2k": "refused: quantization that differs between components (QCC: component 1 has 4 guard bits against 3 on component 0) is not supported. Also carries RGN with a shift of 11 and of 9 in the tile-part header, a COC, 12-bit samples, subsampling, RPCL",
+	"p0_08.j2k": "refused: a coding style that differs between components (COC: component 1 has 7 decomposition levels against 6 on component 0) is not supported. Also carries QCC, signed 12-bit samples, CPRL, 30 layers; compared one resolution down",
+	"p0_12.j2k": "refused: code-block style 0x04: termination on each coding pass (0x04) is not supported",
+	"p0_13.j2k": "refused: quantization that differs between components (QCC: component 1 has 3 guard bits against 2 on component 0) is not supported. Also carries a COC, RGN with a shift of 11, a POC of two progressions, 257 components",
+	"p0_15.j2k": "refused: a region of interest coded below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes below it) is not supported. The RGN is in tile 0's tile-part header. Also carries a QCC that overrides a scalar derived QCD, a POC, 4 tiles",
+	"p1_01.j2k": "refused: code-block style 0x34: termination on each coding pass (0x04) is not supported. Also carries a COC that overrides the COD for its one component, SOP and EPH, 2x1 subsampling, image and tile offsets",
+	"p1_02.j2k": "refused: quantization that differs between components (QCC: component 1 has step size 0: exponent 14 mantissa 1814 against exponent 16 mantissa 1814 on component 0) is not supported. Also carries PPT, code-block style 0x0A, 9/7 with ICT",
+	"p1_03.j2k": "refused: a coding style that differs between components (COC: component 1 has 3 decomposition levels against 6 on component 0) is not supported. Also carries PPM, QCC with scalar derived quantization, code-block style 0x05 (bypass and termination), 2x2 subsampling",
+	"p1_05.j2k": "refused: PPM (packet headers packed into the main header) is not supported. Also carries code-block style 0x19 (bypass), 9/7 with ICT, 225 tiles, image and tile offsets",
+	"p1_06.j2k": "refused: PPT (packet headers packed into a tile-part header, tile 0) is not supported. Also carries code-block style 0x28, 9/7 with ICT, 16 tiles of 3x3",
+	"p1_07.j2k": "refused: a coding style that differs between components (COC: component 1 has precinct size 2^1x2^1 against 2^0x2^0 at resolution 0 on component 0) is not supported. Also carries two components subsampled 4x1 and 1x1",
 }
 
 // readPGX reads one component in the PGX format the conformance references
@@ -239,34 +243,56 @@ func isoComponent(plane []int32, w, h int, hdr *codestream.Header, comp int) (ou
 
 // isoCheck decodes one case and returns "" if every listed component is
 // within its limits, or a one-line description of the first thing that is not.
-func isoCheck(root string, c isoCase) string {
+// Where that is the decode returning an error, the error is returned too.
+func isoCheck(root string, c isoCase) (string, error) {
 	data, err := os.ReadFile(filepath.Join(root, "input", "conformance", c.file))
 	if err != nil {
-		return "cannot read the codestream: " + err.Error()
+		return "cannot read the codestream: " + err.Error(), nil
 	}
 	planes, w, h, hdr, err := isoDecode(data, c.reduce)
 	if err != nil {
-		return "decode error: " + firstLine(err.Error())
+		return "decode error: " + firstLine(err.Error()), err
 	}
 	for comp := range c.peak {
 		ref, rw, rh, err := readPGX(filepath.Join(root, "baseline", "conformance",
 			fmt.Sprintf("%s_%d.pgx", c.ref, comp)))
 		if err != nil {
-			return "cannot read the reference: " + err.Error()
+			return "cannot read the reference: " + err.Error(), nil
 		}
 		if comp >= len(planes) {
-			return fmt.Sprintf("component %d: not decoded (%d components returned)", comp, len(planes))
+			return fmt.Sprintf("component %d: not decoded (%d components returned)", comp, len(planes)), nil
 		}
 		got, gw, gh := planes[comp], w, h
 		if c.reduce == 0 && len(got) == w*h {
 			got, gw, gh = isoComponent(got, w, h, hdr, comp)
 		}
 		if rw != gw || rh != gh || len(got) != rw*rh {
-			return fmt.Sprintf("component %d: decoded as %dx%d, the reference is %dx%d", comp, gw, gh, rw, rh)
+			return fmt.Sprintf("component %d: decoded as %dx%d, the reference is %dx%d", comp, gw, gh, rw, rh), nil
+		}
+		// decodePlanes returns each reconstruction as the inverse transform
+		// left it, and a lossy one can land outside the component's range:
+		// p1_04, twelve bits unsigned, comes back spanning -874 to 4495. The
+		// standard leaves what to do with such a sample to the decoder and
+		// names clipping as the usual answer (ISO/IEC 15444-1 G.1.2, note).
+		// The reference images are clipped and Decode clips, so the
+		// comparison does too. Without it p1_04 exceeds its peak limit on
+		// overshoot alone, while agreeing with OpenJPEG's decode of the same
+		// file to within one count.
+		//
+		// A component that must be exact is compared as it came: a lossless
+		// decode has no overshoot to clip, and clipping one would hide a wrong
+		// sample wherever the reference sits at the end of the range.
+		ci := hdr.ComponentInfo[comp]
+		lo, hi := int32(math.MinInt32), int32(math.MaxInt32)
+		if c.peak[comp] > 0 {
+			lo, hi = 0, int32(1)<<uint(ci.Precision())-1
+			if ci.IsSigned() {
+				lo, hi = -(int32(1) << uint(ci.Precision()-1)), int32(1)<<uint(ci.Precision()-1)-1
+			}
 		}
 		peak, sum, wrong := 0, 0.0, 0
 		for i, want := range ref {
-			d := int(got[i]) - int(want)
+			d := int(min(max(got[i], lo), hi)) - int(want)
 			if d < 0 {
 				d = -d
 			}
@@ -281,10 +307,10 @@ func isoCheck(root string, c isoCase) string {
 		mse := sum / float64(len(ref))
 		if peak > c.peak[comp] || mse > c.mse[comp] {
 			return fmt.Sprintf("component %d: peak error %d (limit %d), MSE %s (limit %s), %d of %d samples differ",
-				comp, peak, c.peak[comp], trimFloat(mse), trimFloat(c.mse[comp]), wrong, len(ref))
+				comp, peak, c.peak[comp], trimFloat(mse), trimFloat(c.mse[comp]), wrong, len(ref)), nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 func firstLine(s string) string {
@@ -334,7 +360,7 @@ func TestISOConformanceClass1(t *testing.T) {
 	conform := 0
 	var report []string
 	for _, c := range isoClass1 {
-		got := isoCheck(root, c)
+		got, decodeErr := isoCheck(root, c)
 		known, listed := isoKnownFailures[c.file]
 		switch {
 		case got == "" && !listed:
@@ -345,6 +371,17 @@ func TestISOConformanceClass1(t *testing.T) {
 			t.Errorf("%s does not conform: %s", c.file, got)
 		default:
 			report = append(report, fmt.Sprintf("%s: %s", c.file, got))
+			// A listed file has to be one the decoder refuses, by name. The
+			// list held thirteen files that decoded to the wrong samples with
+			// no error; that is not a state it may record again.
+			var refusal *unsupportedError
+			switch {
+			case !errors.Is(decodeErr, ErrUnsupportedFeature) || !errors.As(decodeErr, &refusal):
+				t.Errorf("%s is listed as a known failure and is not refused as an unsupported feature: %s", c.file, got)
+			case !strings.Contains(known, "refused: "+strings.TrimPrefix(refusal.Error(), "jpeg2000: ")):
+				t.Errorf("%s: its entry does not quote the error it is refused with.\n  entry: %s\n  error: %s",
+					c.file, known, refusal.Error())
+			}
 		}
 	}
 	for name := range isoKnownFailures {
