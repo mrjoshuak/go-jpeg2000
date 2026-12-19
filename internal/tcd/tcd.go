@@ -59,6 +59,27 @@ type TileComponent struct {
 
 	// Floating point data for 9-7 transform
 	DataFloat []float64
+
+	// Truncated marks the entries of Data that were not decoded down to their
+	// last bit-plane, because the codestream holds fewer coding passes for
+	// their code-block than its bit-planes allow. Such an entry already sits
+	// at the midpoint of the interval its missing planes leave open, so
+	// dequantization must not add the half step it adds to a fully decoded
+	// one. It is nil until MarkTruncated is called, which for a codestream
+	// nothing was discarded from is never.
+	Truncated []bool
+}
+
+// MarkTruncated records that entry i of Data was not decoded down to its last
+// bit-plane. See TileComponent.Truncated.
+func (tc *TileComponent) MarkTruncated(i int) {
+	if i < 0 || i >= len(tc.Data) {
+		return
+	}
+	if tc.Truncated == nil {
+		tc.Truncated = make([]bool, len(tc.Data))
+	}
+	tc.Truncated[i] = true
 }
 
 // Resolution represents a resolution level within a tile-component.
@@ -708,6 +729,12 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 // zero. OpenJPH does the same, by construction — its block decoder sets bit 0
 // of every decoded magnitude, which is the half, and scales by Δ_b/2^(31−K_max)
 // to cancel the shift the block coder applied.
+//
+// An index whose low bit-planes were never decoded is the exception
+// (E.1.1.2): its bin is 2^n steps wide for n missing planes, the block decoder
+// has already placed it at the centre of that, and the centre is a whole
+// number of steps. Adding the half step again would bias every such
+// coefficient away from zero.
 func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int) {
 	h := d.header
 	prec := h.MaxPrecision()
@@ -725,11 +752,15 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 					continue
 				}
 				q := tc.Data[i]
+				half := 0.5
+				if tc.Truncated != nil && tc.Truncated[i] {
+					half = 0
+				}
 				switch {
 				case q > 0:
-					tc.DataFloat[i] = (float64(q) + 0.5) * delta
+					tc.DataFloat[i] = (float64(q) + half) * delta
 				case q < 0:
-					tc.DataFloat[i] = -(float64(-q) + 0.5) * delta
+					tc.DataFloat[i] = -(float64(-q) + half) * delta
 				default:
 					tc.DataFloat[i] = 0
 				}

@@ -1124,8 +1124,78 @@ func (t *T1) encodeRunLength(x, y, bp int, bit int32) int {
 	return 4
 }
 
-// Decode decodes a code-block from the given bit-stream.
+// The three kinds of coding pass, in the order they occur within a bit-plane
+// (ISO/IEC 15444-1 D.3).
+const (
+	PassSignificance = iota
+	PassRefinement
+	PassCleanup
+)
+
+// NumPasses returns how many coding passes a code-block of numBPS magnitude
+// bit-planes has when none is missing: one for the most significant plane and
+// three for each plane below it (D.3).
+func NumPasses(numBPS int) int {
+	if numBPS < 1 {
+		return 0
+	}
+	return 3*numBPS - 2
+}
+
+// PassAt returns the bit-plane and the kind of coding pass p, counting from
+// zero, of a code-block with numBPS magnitude bit-planes. Plane numBPS-1 is the
+// most significant and plane 0 the least.
+//
+// D.3: the most significant plane is coded by a cleanup pass alone, since
+// nothing is yet significant for the other two to act on, and every plane
+// below it by a significance propagation pass, a magnitude refinement pass and
+// a cleanup pass, in that order.
+func PassAt(numBPS, p int) (plane, kind int) {
+	if p <= 0 {
+		return numBPS - 1, PassCleanup
+	}
+	return numBPS - 1 - (p+2)/3, (p - 1) % 3
+}
+
+// Decode decodes a code-block that carries every one of its coding passes,
+// which is what a codestream nothing was discarded from holds.
 func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
+	coeffs, _ := t.DecodePasses(data, numBPS, NumPasses(numBPS), bandType)
+	return coeffs
+}
+
+// DecodePasses decodes the first numPasses coding passes of a code-block and
+// stops. numPasses is what the packet headers say the codestream holds for
+// this block, summed over the quality layers being decoded.
+//
+// A rate-controlled encoder discards the trailing passes of most code-blocks,
+// and a decoder asked for fewer quality layers than the file has is given
+// fewer still. The passes that are missing are not zero, they are unknown:
+// decoding on past the last one reads the arithmetic decoder's end-of-data
+// fill as if it were coded decisions, and replaces the low bit-planes of every
+// coefficient with noise.
+//
+// A coefficient whose low planes were not decoded lies somewhere in an
+// interval, and E.1.1.2 reconstructs it inside that interval rather than at its
+// lower edge. This decoder takes the midpoint, as OpenJPEG does (the
+// "oneplushalf" of opj_t1_dec_sigpass_step and the "poshalf" of
+// opj_t1_dec_refpass_step), so the magnitudes are kept in units of half a
+// quantization step while decoding: a coefficient found significant in plane
+// b is 1.5 * 2^b, and each refinement moves it by a quarter of the interval
+// it halves.
+//
+// The returned coefficients are those magnitudes with the half step dropped,
+// signed. truncated reports, for each one, that the half step was not there to
+// drop: the coefficient is nonzero, was last coded in a plane above plane 0,
+// and already holds the midpoint of its interval as a whole number. A
+// coefficient coded down to plane 0 has the usual half step of E.1.1.2 still to
+// come, which the reversible path omits and dequantization adds. truncated is
+// nil when no coefficient is in that state, which is always the case for a
+// code-block decoded in full.
+//
+// A count above NumPasses(numBPS) is treated as NumPasses(numBPS): there are
+// no further planes to decode into.
+func (t *T1) DecodePasses(data []byte, numBPS, numPasses, bandType int) (coeffs []int32, truncated []bool) {
 	t.bandType = bandType
 	t.numBPS = numBPS
 	t.mqDec = NewMQDecoder(data)
@@ -1138,24 +1208,57 @@ func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
 		t.flags[i] = 0
 	}
 
-	// Decode each bit-plane
-	for bp := numBPS - 1; bp >= 0; bp-- {
-		t.decodeSignificancePass(bp)
-		t.decodeMagnitudeRefinementPass(bp)
-		t.decodeCleanupPass(bp)
+	if total := NumPasses(numBPS); numPasses > total {
+		numPasses = total
 	}
-
-	// Apply signs
-	result := make([]int32, len(t.data))
-	for i, v := range t.data {
-		if t.flags[t.flagIndex(i%t.width, i/t.width)]&T1SignNeg != 0 {
-			result[i] = -v
-		} else {
-			result[i] = v
+	for p := 0; p < numPasses; p++ {
+		plane, kind := PassAt(numBPS, p)
+		switch kind {
+		case PassSignificance:
+			t.decodeSignificancePass(plane)
+		case PassRefinement:
+			t.decodeMagnitudeRefinementPass(plane)
+		default:
+			t.decodeCleanupPass(plane)
 		}
 	}
 
-	return result
+	// Drop the half step and apply the signs. The magnitudes are read as
+	// unsigned: with 31 bit-planes the doubled magnitude uses all 32 bits.
+	coeffs = make([]int32, len(t.data))
+	for i, v := range t.data {
+		u := uint32(v)
+		if u == 0 {
+			continue
+		}
+		if u&1 == 0 {
+			if truncated == nil {
+				truncated = make([]bool, len(t.data))
+			}
+			truncated[i] = true
+		}
+		m := int32(u >> 1)
+		if t.flags[t.flagIndex(i%t.width, i/t.width)]&T1SignNeg != 0 {
+			m = -m
+		}
+		coeffs[i] = m
+	}
+
+	return coeffs, truncated
+}
+
+// significantAt returns what a coefficient found significant in bit-plane bp
+// is set to, in the half-step units DecodePasses keeps: the plane's own bit and
+// half of it again, the midpoint of the interval the lower planes leave open.
+func significantAt(bp int) int32 {
+	return int32(uint32(3) << uint(bp))
+}
+
+// refineAt returns how far a magnitude refinement decision in bit-plane bp
+// moves a coefficient, in the same units: up for a one bit and down for a zero
+// bit, to the midpoint of whichever half of its interval the bit selects.
+func refineAt(bp int) int32 {
+	return int32(uint32(1) << uint(bp))
 }
 
 // decodeSignificancePass decodes the significance propagation pass.
@@ -1166,7 +1269,7 @@ func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
 // coefficients but in a different sequence, so each decision was decoded
 // against the state left by the wrong predecessor.
 func (t *T1) decodeSignificancePass(bp int) {
-	bit := int32(1) << bp
+	mag := significantAt(bp)
 
 	for y0 := 0; y0 < t.height; y0 += 4 {
 		for x := 0; x < t.width; x++ {
@@ -1182,7 +1285,7 @@ func (t *T1) decodeSignificancePass(bp int) {
 				sig := t.mqDec.Decode(ctx)
 
 				if sig != 0 {
-					t.data[y*t.width+x] = bit
+					t.data[y*t.width+x] = mag
 					t.decodeSign(x, y)
 					t.setFlag(x, y, T1Sig)
 					t.updateNeighborFlags(x, y)
@@ -1204,7 +1307,7 @@ func (t *T1) decodeSign(x, y int) {
 
 // decodeMagnitudeRefinementPass decodes magnitude refinement.
 func (t *T1) decodeMagnitudeRefinementPass(bp int) {
-	bit := int32(1) << bp
+	step := refineAt(bp)
 
 	for y0 := 0; y0 < t.height; y0 += 4 {
 		for x := 0; x < t.width; x++ {
@@ -1215,7 +1318,9 @@ func (t *T1) decodeMagnitudeRefinementPass(bp int) {
 
 				ctx := t.getMRContext(x, y)
 				if t.mqDec.Decode(ctx) != 0 {
-					t.data[y*t.width+x] |= bit
+					t.data[y*t.width+x] += step
+				} else {
+					t.data[y*t.width+x] -= step
 				}
 				t.setFlag(x, y, T1Refine)
 			}
@@ -1225,12 +1330,12 @@ func (t *T1) decodeMagnitudeRefinementPass(bp int) {
 
 // decodeCleanupPass decodes the cleanup pass.
 func (t *T1) decodeCleanupPass(bp int) {
-	bit := int32(1) << bp
+	mag := significantAt(bp)
 
 	for y := 0; y < t.height; y += 4 {
 		for x := 0; x < t.width; x++ {
 			if t.canUseRunLength(x, y, bp) {
-				t.decodeRunLength(x, y, bit)
+				t.decodeRunLength(x, y, mag)
 				continue
 			}
 
@@ -1247,7 +1352,7 @@ func (t *T1) decodeCleanupPass(bp int) {
 				sig := t.mqDec.Decode(ctx)
 
 				if sig != 0 {
-					t.data[yy*t.width+x] = bit
+					t.data[yy*t.width+x] = mag
 					t.decodeSign(x, yy)
 					t.setFlag(x, yy, T1Sig)
 					t.updateNeighborFlags(x, yy)
@@ -1258,7 +1363,7 @@ func (t *T1) decodeCleanupPass(bp int) {
 }
 
 // decodeRunLength decodes a run-length coded segment.
-func (t *T1) decodeRunLength(x, y int, bit int32) {
+func (t *T1) decodeRunLength(x, y int, mag int32) {
 	if t.mqDec.Decode(CtxRL) == 0 {
 		// All zeros
 		return
@@ -1269,7 +1374,7 @@ func (t *T1) decodeRunLength(x, y int, bit int32) {
 	pos |= t.mqDec.Decode(CtxUni)
 
 	// Set significant
-	t.data[(y+pos)*t.width+x] = bit
+	t.data[(y+pos)*t.width+x] = mag
 	t.decodeSign(x, y+pos)
 	t.setFlag(x, y+pos, T1Sig)
 	t.updateNeighborFlags(x, y+pos)
@@ -1278,7 +1383,7 @@ func (t *T1) decodeRunLength(x, y int, bit int32) {
 	for i := pos + 1; i < 4 && y+i < t.height; i++ {
 		ctx := t.getZCContext(x, y+i, t.bandType)
 		if t.mqDec.Decode(ctx) != 0 {
-			t.data[(y+i)*t.width+x] = bit
+			t.data[(y+i)*t.width+x] = mag
 			t.decodeSign(x, y+i)
 			t.setFlag(x, y+i, T1Sig)
 			t.updateNeighborFlags(x, y+i)

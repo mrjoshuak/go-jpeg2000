@@ -819,6 +819,7 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 							}
 							var coeffs []int32
 							var coeffs64 []int64
+							var truncated []bool
 							var htDec *entropy.HTDecoder
 							switch {
 							case wide && h.IsHTJ2K():
@@ -839,8 +840,15 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 								// produces at least keeps the data flow consistent
 								// with the wide tile-component, rather than
 								// running the HT decoder over MQ bytes.
+								//
+								// The block is decoded as far as the packets
+								// that were kept carry it and no further.
 								t1 := entropy.NewT1(w, hh)
-								coeffs = t1.Decode(cb.data, numbps, bg.bandType)
+								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)
+								d.mqBlocks++
+								if cb.numPasses < entropy.NumPasses(numbps) {
+									d.truncatedBlocks++
+								}
 								if wide {
 									coeffs64 = make([]int64, len(coeffs))
 									for i, v := range coeffs {
@@ -864,6 +872,9 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 										continue
 									}
 									tc.Data[dy*tcW+dx] = coeffs[yy*w+xx]
+									if truncated != nil && truncated[yy*w+xx] {
+										tc.MarkTruncated(dy*tcW + dx)
+									}
 								}
 							}
 							if htDec != nil {
@@ -933,14 +944,16 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 					cb.included = true
 				}
 
-				// The pass count sizes the length field that follows it and
-				// is recorded for that reason. The block decoder derives its
-				// own pass structure from the bit-plane count instead, so a
-				// segment holding fewer passes than its bit-planes imply --
-				// which a rate-controlled encoder produces -- is decoded to the
-				// end of the data rather than to the last signalled pass.
+				// The pass count sizes the length field that follows it, and
+				// it is how far the block decoder may go: a rate-controlled
+				// encoder leaves most blocks with fewer passes than their
+				// bit-planes allow, and a pass that was never written cannot
+				// be decoded out of the bytes of the ones that were. Only
+				// the layers whose bytes are kept count towards it.
 				passes := readNumPasses(r)
-				cb.numPasses += passes
+				if keep {
+					cb.numPasses += passes
+				}
 
 				// Lblock grows by the number of leading one bits.
 				for r.readBit() == 1 {

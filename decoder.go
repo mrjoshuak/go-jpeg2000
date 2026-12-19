@@ -43,6 +43,12 @@ type decoder struct {
 	// survive: the entropy coder tolerates a good deal of damage without
 	// losing its place, so "it still decoded" proves nothing on its own.
 	resyncs int
+	// mqBlocks counts the Part 1 code-blocks entropy-decoded, and
+	// truncatedBlocks those of them the packets gave fewer coding passes than
+	// their bit-planes allow. They are how a test knows that a fixture meant
+	// to exercise truncation does.
+	mqBlocks        int
+	truncatedBlocks int
 
 	// reduceRes is how many of the finest resolution levels the decode is not
 	// reconstructing. Their code-blocks contribute nothing to the output and
