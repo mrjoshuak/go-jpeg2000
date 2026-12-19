@@ -47,6 +47,13 @@ against the external gate.
 Root-package statement coverage was 88.2% throughout. Coverage did not predict
 any of this.
 
+Defect 26 deserves a sentence of its own, because it is the one most users
+would meet first. A rate-controlled lossy file is the ordinary kind, and its
+code-blocks stop partway down their bit-planes. This decoder ran every pass on
+every bit-plane regardless, so the low bits of such a file are whatever the
+arithmetic decoder produced after its data ran out. Every lossy file in the
+gate was written with all passes kept, which is why it went unseen.
+
 ### What the tests assert
 
 All 824 test functions were classified by their strongest assertion.
@@ -89,8 +96,8 @@ are the contributor's.
 | 3   | Only the first tile-part of a tile is read                                          | 6,119 of 6,144 samples wrong                          | fixed (#5)            |
 | 4   | A COM segment that reads as SOT is taken for a tile-part                            | 7,300 of 7,680 wrong, legal file                      | fixed                 |
 | 5   | A tile-part's Psot is trusted without limit                                         | 4 MB input allocates 1 GB                             | fixed                 |
-| 6   | TLM writes a one-byte tile index for any tile count                                 | 33 of 289 entries wrong; OpenJPEG logs an error       | fixed on a branch     |
-| 7   | TLM silently omitted above 13,106 tile-parts                                        | no marker, no error                                   | fixed on a branch     |
+| 6   | TLM writes a one-byte tile index for any tile count                                 | 33 of 289 entries wrong; OpenJPEG logs an error       | fixed                 |
+| 7   | TLM silently omitted above 13,106 tile-parts                                        | no marker, no error                                   | fixed                 |
 | 8   | Lossy encode with tiles writes a corrupt image                                      | max error 101, mean 38, through OpenJPEG and our own  | open                  |
 | 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                   | 3,222 of 6,144 samples differ                         | open                  |
 | 10  | Code-block style flags ignored on read (bypass, reset, termall, causal, segsym)     | about 6,110 of 6,144 wrong per flag                   | open                  |
@@ -108,7 +115,16 @@ are the contributor's.
 | 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                   | 731 to 958 of 960 samples (audit)                     | open                  |
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                  | 131 KB takes 10 s (review of #5)                      | open                  |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                           | read from source, not measured                        | open                  |
-| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                        | review of #5, not checked against the text            | open                  |
+| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                        | the packet index is six bytes early per SOP (audit)   | open                  |
+| 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full    | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ | open                  |
+| 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt     | 181 of 256 samples wrong; HT file refused by both     | open                  |
+| 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                  | a later `Encode` writes 3145 bytes instead of 5893    | fixed                 |
+| 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order                     | 21 different images in 24 runs of a 3-layer file      | repeatable; not yet right |
+| 30  | A truncated raw codestream decodes with a nil error                                 | 2,157 of 2,232 prefixes return wrong samples (review) | open, needs a decision |
+| 31  | A reduced decode fails when a tile reduces to zero rows                             | "empty bounds" error (audit)                          | open                  |
+| 32  | Progressive decode misplaces blocks when the precinct is smaller than the code-block | 13 mismatches (audit)                                 | open                  |
+| 33  | `DecodeInt16` saturated at the int16 range, not the declared depth                  | a 12-bit file decoded to -2370..2566                  | fixed                 |
+| 34  | A pooled block coder given a short block keeps the previous one's tail              | 101 bytes written for a block a new coder writes in 9 | fixed (latent)        |
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -210,11 +226,17 @@ ends with the output either right or refused.
   - Every exported `Options` and `Config` field must change the output bytes
     or the decoded result when set to a non-default value.
   - Every field the parser stores must have a reader outside the parser.
-- **B5. Concurrency.** One concurrent test per pooled object, on different
-  inputs of different sizes, compared with the sequential result, in the
-  `-race` job. Change the pooled coders so `Decode` copies into a destination
-  the caller owns and no pooled object returns a slice of itself. (Audit in
-  progress when this was written.)
+- **B5. Concurrency.** The audit found no use-after-Put left once #6 was in,
+  and three defects of other kinds (28, 29, 34). Done: every pooled buffer is
+  overwritten with a sentinel on Put under `-race` or the `j2kpoison` tag,
+  which turns a read-after-Put into a failure on every run in one goroutine,
+  and CI runs the suite that way on every platform; concurrent decode and
+  encode tests over 54 codestreams, each compared with the same call run
+  alone. *Still to do:* change the pooled HT decoder so it copies into a
+  destination the caller owns and never leaves `internal/entropy`, which makes
+  the mistake unrepresentable (measured cost: at most three allocations per
+  decode); and recycle the DWT pools' slice headers, which took a 512x512 HT
+  decode from 2607 allocations to 686 in a prototype.
 - **B6. Coverage that means something.** Per-package floors enforced in CI at
   90%, measured on the package's own tests. Delete code with no production
   caller along with its tests. Replace the README's table with the measured
@@ -275,4 +297,9 @@ file. Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
 4. **`TilePartsPerResolution bool`.** It is unreleased. OpenJPH also divides by
    component, and OpenJPEG by layer. A flags type now
    (`TileParts TilePartDivision`) costs callers one line; changing a released
-   `bool` later breaks them.
+   `bool` later breaks them. `design/SPEC-deferred-dicom.md` has the shape.
+5. **A codestream that ends early** (defect 30). JPEG 2000 is built so a prefix
+   decodes to something, and the tile-part split in #5 depends on that. But a
+   file cut off by a failed transfer now returns wrong samples and a nil
+   error. Either `Decode` reports truncation unless a `Config` field allows it,
+   or it returns the image with an error value a caller can test for.

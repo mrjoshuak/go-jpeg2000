@@ -14,7 +14,61 @@ with no reply and no CI result.
       2026-12-05 and 2026-12-12), with zero jobs.
 - [x] Branch `ci/fork-pr-runs` opened: adds `workflow_dispatch` so a maintainer
       can run the workflow on any ref, and documents the approval step in
-      CONTRIBUTING.md.
+      CONTRIBUTING.md. Merged to `main` (a8ac179) and closed.
+- [x] CI on `main` green on all eight jobs, the first run since August.
+- [x] His later runs start without approval: once #6 merged he was no longer a
+      first-time contributor.
+
+### The four pull requests
+
+Each was merged with `main`, run through `go vet`, the suite, the suite under
+`-race`, the mutation harness and the STRICT gate here, then through CI on
+three operating systems and both architectures, and the tree that landed was
+compared with the tree that was validated. Each also had a review that did not
+start from the contributor's description.
+
+- [x] **#6** pooled HT decoder, merged 461659d. Reproduced on `main`: its test
+      fails there without `-race`.
+- [x] **#3** 16-bit samples one count low, merged baed434. Reproduced with
+      fixtures holding every 16-bit value, written by OpenJPEG and by OpenJPH:
+      32,767 of 65,536 wrong before, none after.
+- [x] **#5** tile-parts per resolution, merged 91963f5, followed at once by
+      e943d2c (branch `fix/tile-part-scan`, closed). The review found the new
+      tile-part scan quadratic, able to allocate 256 times its input, and
+      wrong on a legal file whose COM segment reads as an SOT. The follow-up
+      fixes those, refuses tile-parts out of TPsot order, and writes an empty
+      tile-part for an empty resolution so tile-part k is resolution k.
+- [x] **#4** signed 16-bit samples, merged a669933. The change itself checked
+      out against both oracles. Follow-up on branch `feat/int16-bitdepth`:
+      `Int16Image.BitDepth`, saturation at the declared depth, and the read
+      direction gated, which it was not at any depth.
+
+### What the reviews and audits found beyond them
+
+`design/PLAN-test-rigor.md` has the measurements, the causes and the order of
+work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
+
+- [x] The ISO/IEC 15444-4 class 1 conformance codestreams, run for the first
+      time: 4 of 23 inside the standard's limits, 5 after #5; OpenJPEG 23 of
+      23. `TestISOConformanceClass1` holds the failures as a ratchet, in the
+      gate and in CI. Branch `test/iso-conformance`, merged 93b2658, closed.
+- [x] TLM wrote a one-byte tile index for any tile count, and was dropped
+      silently above 13,106 tile-parts. Branch `fix/tlm-tile-index-width`,
+      merged 5647447, closed.
+- [x] Pooled buffers poisoned on Put, `EncodeFloat` no longer writing the
+      caller's `Options`, and concurrent decode tests. Branch `fix/pool-audit`.
+- [ ] Lossy coding with tiles, wrong in both directions, and the lossless
+      encoder's QCD exponents, which can corrupt full-range 16-bit data.
+      Branch `fix/lossy-tiles`, open.
+- [ ] Code-blocks with fewer coding passes than bit-planes, which is every
+      rate-controlled lossy file, decoded as if complete. Branch
+      `fix/truncated-passes`, open.
+- [ ] Features the decoder parses and does not apply (code-block styles, POC,
+      COC, QCC, RGN, PPM, PPT) returning wrong samples with a nil error; they
+      are to be refused by name until built. Branch `fix/refuse-undecoded`,
+      open.
+- [ ] Tests for the internal packages anchored to the standard, to bring each
+      back above 90% honestly. Branch `test/internal-coverage`, open.
 
 ## Interoperability audit, 2026-08-18
 
