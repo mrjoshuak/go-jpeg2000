@@ -43,10 +43,9 @@ branch; the gate block and the mutation entries were executed as written.
 ### Changed
 
 - **Refused by name instead of decoded wrongly:** selective arithmetic coding
-  bypass and termination on each coding pass (code-block style 0x01, 0x04); the
-  HT block coder beside any style bit but vertically causal; HT mixed with
-  Part 1 code-blocks; a CAP segment declaring HTJ2K over a style that selects
-  the Part 1 coder; components whose coding styles or quantization differ (COC,
+  bypass and termination on each coding pass (code-block style 0x01, 0x04); HT
+  mixed with Part 1 code-blocks (style bit 7); a CAP segment declaring HTJ2K
+  over a style that selects the Part 1 coder; components whose coding styles or quantization differ (COC,
   QCC); PPM and PPT; scalar derived quantization with at least one
   decomposition level; a region of interest whose code-blocks carry bit-planes
   below the shift (RGN); a COD or COC in a tile-part header that changes the
@@ -213,15 +212,16 @@ really shifted is refused by name rather than decoded unscaled.
 
 ## scripts/mutation/mutations.json
 
-40 entries, to append to the "mutations" array. Each was run through
+39 entries, to append to the "mutations" array. Each was run through
 `scripts/mutation/run.py` (loaded with its manifest path pointed at these
 entries): every `added_tests` entry fails under its mutation, every
 `existing_tests` entry passes, and no mutation fails to build. The
 `existing_tests` are tests that were here before this branch and exercise the
 same code; that they survive is the measurement that the behavior was untested.
 
-For each refusal the mutation is the one-line edit that removes it. The last
-group are the features that are decoded rather than refused.
+For each refusal the mutation is the one-line edit that removes it. The
+entries after `tile-part-headers-not-read` are the features that are decoded
+rather than refused.
 
 ```json
   {
@@ -295,41 +295,10 @@ group are the features that are decoded rather than refused.
     }
   },
   {
-    "id": "refusal-ht-with-part1-style-bits-dropped",
-    "codec": "HT",
-    "description": "the HT block coder beside bypass, reset, termination, predictable termination or segmentation symbols is no longer refused",
-    "spec": "ISO/IEC 15444-15 Table A.4: with HT code-blocks only, bits 0, 1, 2, 4 and 5 of the code-block style shall be zero. ojph_expand refuses each (\"wrong settings in a COD-SPcod parameter\").",
-    "symmetric": false,
-    "edits": [
-      {
-        "file": "unsupported.go",
-        "count": 1,
-        "old": "if bad := style &^ (codestream.CodeBlockHT | codestream.CodeBlockVerticalCausal); bad != 0 {",
-        "new": "if bad := style &^ 0xFF; bad != 0 {"
-      }
-    ],
-    "existing_tests": [
-      {
-        "pkg": "./",
-        "run": "TestRoundtrip_Grayscale_Lossless"
-      }
-    ],
-    "added_tests": [
-      {
-        "pkg": "./",
-        "run": "TestUnsupportedFeaturesAreRefusedByName"
-      }
-    ],
-    "expect": {
-      "added": "killed",
-      "existing": "survived"
-    }
-  },
-  {
     "id": "refusal-ht-mixed-dropped",
     "codec": "HT",
     "description": "code-block style bit 7 (HT mixed with Part 1 code-blocks, or the bit alone) is no longer refused",
-    "spec": "ISO/IEC 15444-15 Table A.4: bits 6 and 7 both set means a tile-component mixes HT and Part 1 code-blocks, chosen block by block in the packet header. The decoder reads every block as HT. Both ojph_expand and opj_decompress refuse it.",
+    "spec": "ISO/IEC 15444-15 (code-block style): bits 6 and 7 both set means a tile-component mixes HT and Part 1 code-blocks, chosen block by block in the packet header. The decoder reads every block as HT. Both ojph_expand and opj_decompress refuse it.",
     "symmetric": false,
     "edits": [
       {
@@ -360,7 +329,7 @@ group are the features that are decoded rather than refused.
     "id": "refusal-cap-without-ht-bit-dropped",
     "codec": "HT",
     "description": "a codestream whose CAP declares HTJ2K and whose code-block style selects the Part 1 coder is no longer refused",
-    "spec": "ISO/IEC 15444-15 A.3 and Table A.4: CAP says HT code-blocks may be present; bit 6 of the style is what selects them. The decoder takes either as HT, so MQ codewords went through the HT decoder: an opj_compress file given a CAP segment decoded with 6119 of 6144 samples wrong and a peak error of 1.9e9, where opj_decompress read it exactly.",
+    "spec": "ISO/IEC 15444-15 (CAP and code-block style): CAP says HT code-blocks may be present; bit 6 of the style is what selects them. The decoder takes either as HT, so MQ codewords went through the HT decoder: an opj_compress file given a CAP segment decoded with 6119 of 6144 samples wrong and a peak error of 1.9e9, where opj_decompress read it exactly.",
     "symmetric": false,
     "edits": [
       {
@@ -639,7 +608,7 @@ group are the features that are decoded rather than refused.
     "id": "refusal-ht-refinement-passes-dropped",
     "codec": "HT",
     "description": "an HT code-block contributing more than one coding pass is no longer refused",
-    "spec": "ISO/IEC 15444-15 B.3: an HT contribution of more than the cleanup pass is two codeword segments with a length each. The packet reader takes one length and the HT decoder reads the cleanup pass only.",
+    "spec": "ISO/IEC 15444-15 (packet headers of HT code-blocks): an HT contribution of more than the cleanup pass is two codeword segments with a length each. The packet reader takes one length and the HT decoder reads the cleanup pass only.",
     "symmetric": false,
     "edits": [
       {
