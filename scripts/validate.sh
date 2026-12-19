@@ -1413,6 +1413,15 @@ SUBWEOF
 	plt_write "tiled" 128 3 64 1 8 1 0 0 5 1
 	plt_write "rgb" 64 3 0 3 8 1 0 0 5 1
 	plt_write "layers3" 64 3 0 1 8 3 0 0 5 1
+	# Past the limits of the smallest TLM. 289 tiles is the first count whose
+	# indices do not fit the one-byte Ttlm this library always wrote: tile 256
+	# was listed as tile 0, and opj_dump said "tile 256 has no registered
+	# tile-part in TLM marker segments" while decoding every pixel correctly.
+	# 13225 tiles is more entries than one segment holds, where TLM used to be
+	# left out without a word; it now continues into a second segment. Every
+	# case above has at most four tiles.
+	plt_write "289_tiles" 136 2 8 1 8 1 0 0 0 1
+	plt_write "13225_tiles" 230 1 2 1 8 1 0 0 0 1
 
 	# One tile-part per resolution: Options.TilePartsPerResolution, OpenJPH's
 	# "-tileparts R". DICOM HTJ2K Lossless RPCL relies on TLM marking where

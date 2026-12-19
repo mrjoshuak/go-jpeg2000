@@ -459,6 +459,37 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "tlm-tile-index-one-byte",
+      "codec": "T2",
+      "description": "TLM writes every tile index in one byte, as it did until this fix",
+      "spec": "ISO/IEC 15444-1 A.7.1: Stlm says how many bytes each Ttlm takes, and a tile index above 255 needs two. Written in one, tile 256 is listed as tile 0 and every later tile as the wrong one. A decoder that ignores TLM returns the right pixels, and OpenJPEG, which reads it, reports the inconsistency on stderr and falls back to walking the codestream. The only test of the marker listed three tiles.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "lengthmarkers.go",
+          "count": 1,
+          "old": "\t\t\tidxBytes = 2",
+          "new": "\t\t\tidxBytes = 1"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestGenerateTLMShape"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTLMListsEveryTilePartBeyond256Tiles"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

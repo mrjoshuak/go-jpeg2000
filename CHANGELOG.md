@@ -75,6 +75,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The walk, and the tag-tree state packet headers are coded against, now
   carries across a tile's tile-parts. A tile whose last tile-part is missing,
   or whose TNsot is zero, still has every packet the header implies recorded.
+- **TLM listed the wrong tile for every tile past the 256th.** The marker wrote
+  each tile index in one byte whatever the tile count, so in an image of 289
+  tiles the last 33 entries named tiles 0 to 32. The pixels were unaffected,
+  because a decoder that ignores TLM does not need it; OpenJPEG reads it,
+  reported "tile 256 has no registered tile-part in TLM marker segments" and
+  fell back to walking the codestream. A reader that trusts TLM to seek to a
+  tile would have been sent to the wrong one. The index is now two bytes
+  (Stlm 0x60) when any tile needs it, and one byte otherwise, so codestreams
+  of up to 256 tiles are unchanged.
+- **TLM was left out, silently, above 13,106 tile-parts.** That is what one
+  segment holds. The list now continues into further segments, numbered by
+  Ztlm, and a list too long for the 256 segments a main header can hold is an
+  error from `Encode` instead of a codestream missing the marker it was asked
+  for.
 
 ### Gate
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
@@ -89,6 +103,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read checks of OpenJPH `-tileparts R -tlm_marker true`: decoded exactly, and
   `BuildPacketIndex` finds the same packets with the same bytes as in the
   unsplit codestream.
+- Two PLT/TLM write checks past the limits of the smallest marker: 289 tiles
+  and 13,225 tiles, each decoded exactly by OpenJPEG with no diagnostic from
+  its header parse. Every earlier check had at most four tiles.
 
 ## [1.5.12] - 2026-08-22
 
