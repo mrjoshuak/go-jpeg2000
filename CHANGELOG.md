@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
+  is pooled, and `HTDecoder.Decode` returns a view of the decoder's own buffer.
+  `decodeStandardTileData` put the decoder back in the pool before it read the
+  coefficients, so a second goroutine could take the same decoder and overwrite
+  them. `Decode` called from several goroutines at once could then return a
+  different image from the one encoded. The decoder now goes back to the pool
+  after its coefficients are placed. `TileDecoder.DecodeCodeBlock` had the same
+  ordering and now copies the coefficients, as its wide branch already did; it
+  has no caller in the decode path today. A sequential decode cannot see this
+  bug, so neither the round trips nor the external-decoder gate caught it.
+  `TestDecodeHTConcurrentStable` decodes on eight goroutines under `-race`, and
+  the mutation `ht-decoder-pooled-before-read` records that it is the test that
+  catches this.
 - **Every 16-bit sample above 32768 decoded one count low.** `Decode` rescales
   each sample to `image.Gray16` / `image.RGBA64` as `v*65535/maxVal`, and did it
   in int32, where the product passes `MaxInt32` for any `v` above 32768; the
