@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`Options.TilePartsPerResolution`: one tile-part per resolution level**,
+  lowest first — OpenJPH's `-tileparts R`. With `WritePacketLengths` the TLM
+  marker then lists each resolution's tile-part, so where every resolution
+  ends is known from the main header alone and, for an image of one tile, a
+  prefix of the codestream decodes to the lower resolutions. Tile-part k of a
+  tile is always resolution k: a resolution with no packets, which a small
+  tile has at its lowest levels, gets an empty tile-part, as OpenJPH writes.
+  With several tiles the tile-parts are written tile by tile. This is what DICOM's HTJ2K Lossless RPCL
+  transfer syntax (1.2.840.10008.1.2.4.202) means by TLM finding "the
+  resolution breakpoints". TPsot counts up from zero and TNsot gives the count;
+  each tile-part's PLT lists only its own packets. RPCL, RLCP and single-layer
+  LRCP are accepted; PCRL, CPRL and multi-layer LRCP interleave resolutions and
+  are refused rather than written as something else.
 - **Signed 16-bit input: `Int16Image`, `EncodeInt16`, `DecodeInt16` and
   `DecodeInt16Config`.** Go's `image.Image` types are unsigned, so a signed
   source — CT in Hounsfield units is the common one — had to be offset into an
@@ -20,6 +33,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (float) components rather than reinterpreting them.
 
 ### Fixed
+- **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
+  is pooled, and `HTDecoder.Decode` returns a view of the decoder's own buffer.
+  `decodeStandardTileData` put the decoder back in the pool before it read the
+  coefficients, so a second goroutine could take the same decoder and overwrite
+  them. `Decode` called from several goroutines at once could then return a
+  different image from the one encoded. The decoder now goes back to the pool
+  after its coefficients are placed. `TileDecoder.DecodeCodeBlock` had the same
+  ordering and now copies the coefficients, as its wide branch already did; it
+  has no caller in the decode path today. A sequential decode cannot see this
+  bug, so neither the round trips nor the external-decoder gate caught it.
+  `TestDecodeHTConcurrentStable` decodes on eight goroutines under `-race`, and
+  the mutation `ht-decoder-pooled-before-read` records that it is the test that
+  catches this.
+- **Every 16-bit sample above 32768 decoded one count low.** `Decode` rescales
+  each sample to `image.Gray16` / `image.RGBA64` as `v*65535/maxVal`, and did it
+  in int32, where the product passes `MaxInt32` for any `v` above 32768; the
+  wrapped quotient is `v-1`. Part 1 and HT alike, any 16-bit lossless image
+  with content in the upper half of the range. The codestreams were right —
+  OpenJPH and OpenJPEG decode them exactly — and only the `image.Image`
+  conversion was wrong. The product is now formed in 64 bits.
+
+  The existing 16-bit round-trip tests check dimensions only, so they survive
+  the defect; mutation `gray16-scale-int32`
+  records that. `TestDecode16BitUpperHalf` and `TestCreateImage16BitScaling`
+  kill it.
+- **A tile split across tile-parts decoded from its first tile-part alone.**
+  The decoder indexed only the first SOT it found for each tile, so a
+  codestream written with OpenJPH's `-tileparts R` decoded to the right
+  dimensions holding the lowest resolution. Every tile-part of a tile is now
+  read, in TPsot order; a later one is accepted only when its TPsot is the next
+  index and it does not lie inside data already attributed to a tile-part.
+- **A marker segment that read as an SOT was taken for a tile-part.** The
+  decoder searched for tile-parts byte by byte, through the main header and
+  through tile-part headers, and a marker segment may hold any bytes: a COM
+  segment whose text is an SOT segment followed by SOD is a legal file, and it
+  decoded with 7300 of 7680 samples wrong and no error. The search now starts
+  where the main header ends and resumes after each tile-part, never inside
+  its header.
+- **A tile-part's claimed length was trusted without limit.** Tile-parts are
+  now recorded so that they cannot overlap, which bounds a tile's data by the
+  size of the codestream. Without that, 256 tile-part headers each claiming
+  the rest of the file made a 4 MB input allocate 1 GB, and checking each new
+  tile-part against all the earlier ones made the search quadratic: 6 s for
+  2 MB of empty tile-parts. Neither reached a release.
+- **A tile whose tile-parts are out of TPsot order is refused.** It used to
+  decode from whichever parts happened to be in sequence and return a nil
+  error: an image of the right size missing whole resolutions.
+- **`BuildPacketIndex` restarted the packet walk at every tile-part**, so the
+  second tile-part of a tile was indexed as that tile's first packets again.
+  The walk, and the tag-tree state packet headers are coded against, now
+  carries across a tile's tile-parts. A tile whose last tile-part is missing,
+  or whose TNsot is zero, still has every packet the header implies recorded.
 - **The JP2 `ihdr` box declared signed codestreams unsigned.** BPC was written
   as precision minus one with the sign bit always clear, contradicting SIZ for
   every signed codestream — which until now meant the `EncodeFloat` and
@@ -27,6 +92,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (I.5.3.1).
 
 ### Gate
+- Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
+  with a fixture spanning the whole range and compared at full width. Every
+  read check before them was 8-bit, which is why this one was not seen.
+  `scripts/mkpgm.py` takes an optional maxval of 65535 and
+  `scripts/decodecmp` compares 16-bit references sample for sample.
+- Write checks for tile-parts per resolution on both coders, with precincts,
+  tiles, three components, layers and 16-bit samples: the tile-part structure
+  and TLM are checked from the bytes, OpenJPEG (and OpenJPH, for HT) decode
+  them exactly, and `opj_dump` parses them without a diagnostic.
+- Read checks of OpenJPH `-tileparts R -tlm_marker true`: decoded exactly, and
+  `BuildPacketIndex` finds the same packets with the same bytes as in the
+  unsplit codestream.
 - Signed 16-bit write checks: `scripts/int16gen` writes CT-like frames (air,
   soft tissue, a bone ring, dense spots, noise), among them the DICOM HTJ2K
   Lossless RPCL parameters at 736x736, and the int16 extremes, on both coders.

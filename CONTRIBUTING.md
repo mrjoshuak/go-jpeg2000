@@ -62,6 +62,31 @@ Feature suggestions are welcome! Please include:
 
 7. **Push and PR**: Push to your fork and create a pull request.
 
+   If this is your first pull request here, CI will not start until a
+   maintainer approves the run. A run that shows no jobs is waiting for that
+   approval; it is not a problem with your change. Say so on the pull request
+   if it sits for more than a few days.
+
+### Maintainers: CI on pull requests from forks
+
+GitHub holds the workflow run of a first-time contributor's pull request until a
+maintainer approves it, and the hold is silent: the pull request shows no
+checks, and nothing is sent to the maintainer beyond the pull request's own
+notification. A run left unapproved is failed by GitHub 30 days after it was
+created, with no jobs started and the message "This run likely failed because
+of a workflow file issue", and it can no longer be re-run.
+
+- Approve the run when the pull request arrives: the "Approve and run" button
+  on the pull request, or
+  `gh api -X POST repos/mrjoshuak/go-jpeg2000/actions/runs/<run id>/approve`.
+  Read the diff of `.github/` and `scripts/` first; an approved run executes
+  the contributor's code on the runners.
+- `gh run list --status action_required` lists the runs that are waiting.
+- If a run has already expired, a new push to the pull request's branch starts
+  a fresh one. Without a push, fetch the branch into this repository and run
+  the workflow on it by hand:
+  `git fetch origin pull/<n>/head:validate/pr-<n> && git push origin validate/pr-<n> && gh workflow run ci.yml --ref validate/pr-<n>`.
+
 ## Coding Standards
 
 ### Go Style

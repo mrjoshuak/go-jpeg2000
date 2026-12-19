@@ -115,6 +115,38 @@ ignores `TLM` gets the right pixels; the only sign was a line on stderr from
 `opj_dump` — "TLM marker not of expected size". The gate now fails on any
 diagnostic from the reference's header parse, not merely on wrong pixels.
 
+`Options.TilePartsPerResolution` writes each tile as one tile-part per
+resolution, which is what gives `TLM` something to say about resolutions: the
+offset at which each one ends follows by summation from the main header, and
+for an image of one tile a prefix ending there decodes to the image at that
+resolution. `TestTilePartsPrefixIsLowResolution` measures it on a 736x736
+16-bit frame at five resolutions, HT and RPCL: 46x46 from the first 4664 bytes,
+92x92 from 17625, 184x184 from 68217, 368x368 from 256851, of 952701. OpenJPEG
+and OpenJPH decode it exactly, and the gate asserts the tile-part structure and
+`TLM` from the bytes.
+
+Two limits, both measured. With several tiles the tile-parts are written tile
+by tile, as OpenJPH writes them, so a prefix of the file is whole tiles and not
+the whole image at a lower resolution; interleaving them by resolution is
+allowed by the standard and not written yet. And tile-part k is resolution k
+for every tile only because a resolution with no packets gets an empty
+tile-part: a 101x101 image in 50x50 tiles at six resolutions has five tiles
+whose three lowest resolutions hold nothing.
+
+Reading needed the same. This decoder took only the first tile-part of each
+tile, so OpenJPH's `-tileparts R` decoded to the right dimensions holding the
+lowest resolution, and `BuildPacketIndex` restarted the packet walk at every
+tile-part. Both now follow a tile across its tile-parts.
+
+Following them made finding them matter. The scan for SOT ran through marker
+segments, whose bodies are arbitrary bytes, so a COM segment that read as an
+SOT was taken for a tile-part: a legal file, 7300 of 7680 samples wrong, no
+error. It also took every Psot at its word, and 256 nested headers each
+claiming the rest of the file made a 4 MB input allocate 1 GB. The scan now
+starts after the main header, never looks inside a tile-part header, and
+records tile-parts that cannot overlap; a tile whose tile-parts are out of
+TPsot order is an error instead of a partial image.
+
 ## Next
 
 ### ~~Multiple quality layers~~ — done, both directions, gated

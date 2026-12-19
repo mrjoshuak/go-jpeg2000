@@ -241,6 +241,224 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "ht-decoder-pooled-before-read",
+      "codec": "HT",
+      "description": "decodeStandardTileData returns the HT block decoder to its pool before reading the coefficients it decoded, as it did until this fix",
+      "spec": "HTDecoder.Decode returns a view of the decoder's own buffer, so the decoder belongs to the caller until the coefficients are copied out. Released early, a concurrent decode can take the same decoder and overwrite them, and Decode returns wrong samples. A sequential decode never sees it: nothing else takes the decoder between the Put and the read, so every round trip and every external-decoder check passes. Only concurrent decodes under the race detector observe the ordering.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps, bg.bandType)\n",
+          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps, bg.bandType)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestReduceResolutionIsStableAcrossPaths"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeHTConcurrentStable",
+          "race": true
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "gray16-scale-int32",
+      "codec": "decode",
+      "description": "the 16-bit output rescale v*65535/maxVal is computed in int32, as it was until this fix",
+      "spec": "A lossless codestream decodes to its source samples. In int32 the product v*65535 passes MaxInt32 for every v above 32768, and the wrapped quotient returns v-1: half the 16-bit range off by one, in Part 1 and HT alike. OpenJPH decodes the same bytes exactly, so the codestream was right and the decoder was not. The pre-existing 16-bit round-trip tests survive it because they check dimensions only.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\treturn int32(int64(v) * 65535 / int64(maxVal))",
+          "new": "\treturn v * 65535 / maxVal"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_Gray16Roundtrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode16BitUpperHalf"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decoder-first-tile-part-only",
+      "codec": "decode",
+      "description": "the decoder takes only the first tile-part of each tile, as it did before tile-parts per resolution",
+      "spec": "ISO/IEC 15444-1 A.4.2: a tile may be carried by several tile-parts, and its packets continue from each into the next. Reading only the first one decodes a codestream written with OpenJPH's -tileparts R to the right dimensions holding the lowest resolution. Every pre-existing codestream this library wrote had one tile-part per tile, so no round trip could see it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\tif tpsot := int(cs[i+10]); tpsot != len(out[isot]) {",
+          "new": "\t\tif len(out[isot]) > 0 {\n\t\t\tlastTile = -1\n\t\t} else if tpsot := int(cs[i+10]); tpsot != len(out[isot]) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution$"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packet-index-walk-per-tile-part",
+      "codec": "T2",
+      "description": "BuildPacketIndex starts a fresh packet walk at every tile-part, as it did before",
+      "spec": "A tile's packet sequence and the tag-tree state its packet headers are coded against run on from one tile-part into the next (ISO/IEC 15444-1 A.4.2, B.10.2). Restarting the walk per tile-part indexes a tile's second tile-part as its first packets again: the wrong addresses on the right bytes. OpenJPH writes such codestreams with -tileparts R.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tw := walks[tileIndex]\n\t\tif w == nil {",
+          "new": "\t\tw := walks[tileIndex]\n\t\tif true {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBuildPacketIndex_Basic"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution$"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "sot-searched-inside-marker-segments",
+      "codec": "decode",
+      "description": "the search for tile-parts resumes one byte after an SOT it has accepted, so it runs through that tile-part's header",
+      "spec": "A marker segment's body is arbitrary bytes, and a COM segment whose text reads as an SOT segment followed by SOD is a legal file. Searched, it is taken for the tile's next tile-part and the real one is refused as out of order. Every codestream this library writes has headers that hold no such bytes, so the tile-part tests that came with the feature pass either way.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\ti = next - 1\n",
+          "new": "\t\t_ = next\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeDoesNotSearchMarkerSegmentsForSOT"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-out-of-order-not-reported",
+      "codec": "decode",
+      "description": "a tile-part whose TPsot is not the next index for its tile is skipped without an error, as it was before tile-parts were checked at all",
+      "spec": "A.4.2 requires a tile's tile-parts in TPsot order. Skipping the one that is out of place and decoding the rest returns an image of the right size missing whole resolutions, with a nil error. No encoder under test writes tile-parts out of order, so only a codestream rearranged by hand reaches this.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\t\tif d.tilePartErr[isot] == nil {",
+          "new": "\t\t\tif false {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeRefusesTilePartsOutOfOrder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-per-resolution-skips-empty-resolutions",
+      "codec": "T2",
+      "description": "a packet opens only its own resolution's tile-part, so a resolution with no packets gets no tile-part, as the encoder first wrote them",
+      "spec": "One tile-part per resolution is only addressable by index if tile-part k is resolution k for every tile. A tile too small to have samples at its lowest resolutions has no packets there (B.6); without an empty tile-part for each, its first tile-part is a higher resolution and TNsot is short. OpenJPH writes the empty ones. Every fixture in the original tests is large enough that no resolution is empty.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_encode.go",
+          "count": 1,
+          "old": "nextRes <= upTo; nextRes++ {",
+          "new": "nextRes <= upTo; nextRes = upTo + 1 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartPerResolutionHoldsForEmptyResolutions"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
