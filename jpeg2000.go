@@ -248,7 +248,8 @@ type Options struct {
 	// image is held to the same relative accuracy. The quantization step sizes
 	// the QCD marker carries are derived from that budget and the synthesis
 	// gain of each subband, so the guarantee holds for any conforming decoder,
-	// not only for this one. See "Lossy 9/7" in the README.
+	// not only for this one. "Interoperability" in the README says what
+	// OpenJPEG and OpenJPH were measured doing with such files.
 	//
 	// Half a count cannot survive rounding to an integer sample, so 100
 	// reproduces an 8-bit gray image exactly. A color image spends the budget

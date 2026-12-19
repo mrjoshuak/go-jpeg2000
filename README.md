@@ -16,7 +16,7 @@ untiled, across resolution levels and quality layers, wherever the coding is
 lossless. An irreversible 9/7 file is lossy and is held to its own markers
 instead: OpenJPEG and OpenJPH decode this library's inside the error the
 file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. `scripts/validate.sh` runs 405 checks, 396 of them
+of their own decode. `scripts/validate.sh` runs 466 checks, 457 of them
 against those two implementations, and fails the build on any regression.
 
 No cgo. The codec, both wavelets, the MQ arithmetic coder, the HT block coder
@@ -390,14 +390,15 @@ tools and fails the build if any regresses.
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 405 checks, 396 of them against OpenJPEG and
+`scripts/validate.sh` runs 466 checks, 457 of them against OpenJPEG and
 OpenJPH, and fails the build on any regression. The matrix spans both block
 coders, 8- and 16-bit integer greyscale, three-component colour, binary32
 float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
 sizes that both do and do not divide the image, irreversible coding in such
-tiles in both directions, 2 to 8 quality layers, all five progression orders,
-SOP/EPH packet markers, and rate- and quality-limited files decoded whole and
-at each prefix of their quality layers.
+tiles in both directions, lossless coding of samples at both ends of their
+range, 2 to 8 quality layers, all five progression orders, SOP/EPH packet
+markers, and rate- and quality-limited files decoded whole and at each prefix
+of their quality layers.
 
 Float cases are compared through PFM: `ojph_expand` cannot write a 32-bit
 component to PGM or PPM — it emits an all-zero raster with maxval 0, for its own

@@ -67,9 +67,14 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       and OpenJPH decode this library's tiled lossy files inside the bound
       each file's QCD implies, and theirs decode here to within one count of
       their own decode. Branch `fix/lossy-tiles`, merged, closed.
-- [ ] The lossless encoder's QCD exponents, which can corrupt full-range
-      data (defect 27 in the plan). Branch `fix/lossless-bit-planes`, cut
-      from `main` once `fix/lossy-tiles` has landed.
+- [x] The lossless encoder under-declared bit-planes in QCD and could write
+      full-range data that no decoder reads back, at 8 bits as at 16, signed
+      and unsigned (defect 27 in the plan). The exponents are the standard's
+      and the guard bits are measured, to seven and then an error. OpenJPEG
+      decodes 1,080 full-range lossless files exactly and OpenJPH the 540 HT
+      ones; 132 of them decoded wrong or were refused before. Branch
+      `fix/lossless-bit-planes`, cut from `fix/lossy-tiles` while that was
+      landing and rebased onto `main` once it had, merged.
 - [x] Code-blocks with fewer coding passes than bit-planes, which is every
       rate-controlled lossy file, decoded as if complete; and
       `ProgressiveDecoder` reading every layer's packet as a first layer. Both

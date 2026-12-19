@@ -126,8 +126,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same size; the other, Part 1 at Quality 100 with one resolution, is 15%
   larger, because the rounded coefficients had left its lowest bit-plane
   empty. Untiled lossy gray output, 8- and 16-bit, is byte-identical (24 files
-  compared), and so is everything lossless (48). Tiled lossy output changes
-  for the reason given under Fixed.
+  compared), and this change leaves lossless output alone (48); the next entry
+  is what changes that. Tiled lossy output changes for the reason given under
+  Fixed.
+- **Every lossless codestream's QCD marker changes**, and with it the count of
+  empty bit-planes in its packet headers: the exponents are the standard's,
+  and the guard bits are measured (two, as before, unless the image needs
+  more). The samples a file decodes to do not change, except for the
+  full-range images described under Fixed, which were wrong before. A tiled
+  lossless image is now transformed before the header is written, so the
+  coefficients of all its tiles are held at once, and each component's plane
+  is released when it has been cut into tiles.
 
 ### Fixed
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
@@ -384,6 +393,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a file from OpenJPH about half the samples still differ from its decode by
   one count, in both directions equally. With one or more wavelet levels an
   exact half all but never occurs.
+- **A lossless encode of samples at both ends of their range could write a
+  file that decodes to different samples.** A reversible QCD marker promises
+  how many magnitude bit-planes each subband occupies, Mb = G + exponent - 1
+  (ISO/IEC 15444-1 Equation E-2), and a code-block with more than that cannot
+  be described in a packet header. The exponents written were precision + i/3
+  over the subband's index in the marker, where the standard has the precision
+  plus the band's gain (Table E.1: 0 for LL, 1 for HL and LH, 2 for HH): one
+  short for the three detail bands of the coarsest level. Two guard bits were
+  always declared, and nothing measured whether that covered the coefficients.
+  A 16x16 `image.Gray16` of 0 and 65535 at three resolutions decoded with 181
+  of 256 samples wrong and no error, from this library and from OpenJPEG
+  alike; with `HighThroughput` the same image produced a file OpenJPEG and
+  OpenJPH both refuse. It is not a 16-bit fault: the same pattern at 8 bits
+  fails the same way, and so does signed data through `EncodeInt16`. On a
+  matrix of 1,080 full-range images (8- and 16-bit gray, RGB, 16-bit RGBA,
+  signed 16-bit in one and three components; untiled and tiled; 1 to 6
+  resolutions; Part 1 and HT) 66 Part 1 files decoded wrong through OpenJPEG
+  and 66 HT files were refused by both references. Ordinary images were not
+  affected: every failure had samples at both ends of the range, in an
+  arrangement that makes a subband outgrow its nominal range, and uniform
+  noise over the whole range never failed.
+
+  The exponents are now the standard's, which are also the ones OpenJPEG
+  writes, from one function used by the marker and by the packet headers. The
+  guard bits are measured: every tile of a reversible image is transformed
+  before the header is written, the largest coefficient of each subband is
+  taken over all of them, and G is raised from two until every subband fits,
+  to at most seven; an image that would need more is refused with an error.
+  With this all 1,080 files decode exactly through OpenJPEG, and all 540 HT
+  files through OpenJPH (the 90 signed three-component ones on their
+  non-negative samples, which is all its tool can write). 102 of the 1,080,
+  all coded with the reversible color transform, carry three guard bits, which
+  that transform's extra bit requires; no image in the matrix needs more. The
+  binary32 path already measured each subband over every tile and refused
+  what QCD cannot signal, and is unchanged.
 
 ### Gate
 - **CI builds both oracles at pinned releases**, OpenJPEG 2.5.4 and OpenJPH
@@ -574,6 +618,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the two origin-zero subband walks reached are unreachable and marked for
   deletion in `scripts/deadcode-known.txt`, which now holds 5 held entries and
   126 marked for deletion.
+- **Lossless coding of samples at the ends of their range**, which no check
+  reached: every lossless fixture before these was a ramp or noise that stays
+  inside each subband's nominal range. Sixty-one checks. OpenJPEG decodes 38
+  lossless files of this library's exactly, 19 on each coder, and OpenJPH 17
+  of the HT ones, all but two signed three-component files its tool has no
+  raster for: the pattern that was reported, unsigned 16-bit and
+  signed 16-bit through `EncodeInt16`, at two, three and four resolutions; the
+  same at 8 bits; three components with the middle one inverted, 8-bit and
+  signed 16-bit; the demanding content in the last of four tiles only; and
+  noise over the whole 16-bit range at one to six resolutions, tiled and
+  untiled, which never failed and is there because every lossless header
+  changed. Four more compare the QCD marker with the one OpenJPEG writes for
+  the same image, at 8 and 16 bits and three and six resolutions, as `opj_dump`
+  prints both. The controls are each reference's own lossless round trip of
+  the reported pattern, unsigned and signed. Run against the encoder as it
+  was, 32 of the 61 fail: the four marker rows, ten Part 1 files that OpenJPEG
+  decodes to different samples, and eighteen decodes of ten HT files that
+  OpenJPEG or OpenJPH refuses. The 29 that pass are the two controls, the
+  reported pattern at two and four resolutions, and the noise.
+- Three mutations record it. `lossless-exponent-by-band-index` puts
+  `precision + i/3` back: every round trip still passes, because the measured
+  guard bits make up the difference, and the two tests that hold the exponents
+  to values taken from `opj_dump` fail (`TestReversibleExponentsMatchOpenJPEG`,
+  `TestLosslessQCDMatchesOpenJPEG`). `lossless-guard-bits-not-measured` and
+  `lossless-guard-bits-first-tile-only` put back two guard bits whatever the
+  coefficients need, and a measurement that stops at the first tile; the
+  lossless tests that were here pass with each, and
+  `TestLosslessQCDDeclaresEveryBitPlane` and
+  `TestLosslessFullRangeRoundTripsExactly` fail. The second of those is a
+  round trip and says so: on the HT coder this library decodes the old files
+  exactly although no other decoder does, so it is the first, which checks
+  every coefficient against the bit-planes the marker declares, that covers
+  HT.
 
 ## [1.5.12] - 2026-08-22
 

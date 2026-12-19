@@ -124,7 +124,7 @@ are the contributor's.
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                   | read from source, not measured                                                                | open                                            |
 | 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                | the packet index is six bytes early per SOP (audit)                                           | open                                            |
 | 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full                                                            | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ                                        | fixed                                           |
-| 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt                                                             | 181 of 256 samples wrong; HT file refused by both                                             | open                                            |
+| 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt                                                             | 181 of 256 samples wrong; HT file refused by both                                             | fixed                                           |
 | 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                                                                          | a later `Encode` writes 3145 bytes instead of 5893                                            | fixed                                           |
 | 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order, and reads every layer's packet as a first layer                            | 21 different images in 24 runs of a 3-layer file; 6,137 of 6,144 samples off against OpenJPEG | fixed: right, not only repeatable               |
 | 30  | A truncated raw codestream decodes with a nil error                                                                                         | 2,157 of 2,232 prefixes return wrong samples (review)                                         | open, needs a decision                          |
@@ -217,6 +217,33 @@ not yet arrived, reduces, and fails on the tile that reduces to nothing, with
 the error of defect 31. `ojph_gray16_40x30_t19x13.j2c` is left out of the
 progressive half of `TestLossyOracleFixturesOtherEntryPoints` for it.
 
+Defect 27 was two faults, and wider than its row says. The exponents were
+`precision + i/3` over the subband's index, where E.1 has the precision plus
+the band's gain: one short for all three detail bands of the coarsest level,
+HH as well as HL and LH, right for the next level, and one too many for each
+level after it. And two guard bits were declared whatever the coefficients
+needed. It was not a 16-bit fault. Of 1,080 full-range images (8- and 16-bit
+gray, RGB, 16-bit RGBA, signed 16-bit in one and three components through
+`EncodeInt16`; untiled and tiled; 1 to 6 resolutions; both coders) 66 Part 1
+files decoded wrong through OpenJPEG and 66 HT files were refused by OpenJPEG
+and OpenJPH: 4 of 90 for each one-component kind, 8-bit included, all at three
+resolutions, and 18 of 90 for each kind under the reversible color transform,
+at two, three and four. The exponents are now the standard's, from one
+function the marker and the packet headers share, and the guard bits are
+measured over every tile and raised as far as seven, past which `Encode`
+returns an error. All 1,080 decode exactly through OpenJPEG and the 540 HT
+ones through OpenJPH, the 90 signed three-component ones compared on their
+non-negative samples, which is all its tool writes. The standard's exponents
+alone would not have been enough: 102 of the 1,080, every one under the color
+transform, need a third guard bit. The binary32 path was checked and left
+alone; it already measured
+each subband over every tile and refused what QCD cannot signal. Both block
+coders need the same thing of the marker, a magnitude's bit length no greater
+than Mb: with Mb = 7, OpenJPEG and OpenJPH decode an HT block whose largest
+magnitude is 127 exactly, and OpenJPH decodes 128 wrong. The lossy path's
+`guardBitsFor` asks for one plane more than that, which costs a guard bit in
+some files and harms nothing.
+
 One thing measured about a reference belongs here because it shaped fixtures,
 and is not a defect of this library: OpenJPEG 2.5.4 does not decode a 16-bit
 irreversible codestream to within a count.
@@ -238,6 +265,27 @@ bytes on 104, by one. With an 8-bit source (the first command without the
 from it. So the 16-bit lossy fixtures and gate rows come from OpenJPH, and
 `truncOracleBound` allows the one 16-bit truncated fixture three counts; the
 cause inside OpenJPEG has not been traced.
+
+A second thing measured about OpenJPEG, while fixing defect 27: its own
+lossless encoder has that fault for three components. It writes the standard's
+exponents with two guard bits and measures nothing, and the reversible color
+transform's extra bit overruns them.
+
+    python3 -c "
+    hx, vy = '------+--+++--+-', '--+--+++++++--+-'
+    on = [2 <= y <= 14 and (hx[x] == '+') == (vy[y] == '+') for y in range(16) for x in range(16)]
+    open('adv3.ppm', 'wb').write(b'P6\n16 16\n255\n' + b''.join(bytes([255*v, 255*(not v), 255*v]) for v in on))"
+    opj_compress   -i adv3.ppm -o adv3.j2k -n 3
+    opj_decompress -i adv3.j2k -o out.ppm
+
+out.ppm differs from adv3.ppm on 527 of 768 samples, by up to 158. This
+library decodes adv3.j2k to the same 527, so the file is what is wrong, and
+with `-mct 0` the round trip is exact. OpenJPH round-trips the image: for it
+`ojph_compress` writes one guard bit and exponents of 10 and 11 where OpenJPEG
+writes 8 to 10. This library now writes OpenJPEG's exponents with three guard
+bits for it; OpenJPEG decodes that exactly, and OpenJPH the HT form. So
+OpenJPEG reads the gate's full-range files and writes only the one-component
+control.
 
 Two claims in this repository's own documents were false and passed review:
 
