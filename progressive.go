@@ -18,10 +18,14 @@ type DecoderOption func(*ProgressiveDecoder)
 // each call to Reconstruct produces the best image possible from the
 // packets received so far.
 //
-// Each packet is decoded on its own: a conforming packet header names the
-// code-blocks that contribute and the bytes each contributes, so a packet
-// carries everything needed to place its coefficients. The resolutions that
-// have arrived fix the reduction level the reconstruction is produced at.
+// Each precinct is decoded on its own: a conforming packet header names the
+// code-blocks that contribute, the coding passes each contributes and the
+// bytes those occupy, so a precinct's packets carry everything needed to place
+// its coefficients. Where the codestream has several quality layers, a
+// precinct's packets are used in layer order from the first and as far as
+// they have arrived without a gap, because each continues the one before.
+// The resolutions that have arrived fix the reduction level the
+// reconstruction is produced at.
 type ProgressiveDecoder struct {
 	header        *codestream.Header
 	receivedPkts  map[PacketAddress][]byte
@@ -201,12 +205,20 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			continue
 		}
 
-		// Decode received packets into tile component data
+		// Decode received packets into tile component data.
+		//
+		// The packets of one precinct, one per quality layer, are a single
+		// description that each layer continues: a code-block's inclusion,
+		// its length field width and its coding passes all carry over from
+		// the layers before. So they are decoded together and in layer order,
+		// as far as they run without a gap from the first; a layer that has
+		// arrived ahead of one before it cannot be read yet.
 		numRes := int(h.CodingStyle.NumDecompositions) + 1
 		psop, peph := packetMarkers(h.CodingStyle.CodingStyle)
 		bestRes := numRes - 1 - reduce
+		type precinctKey struct{ comp, res, prec int }
+		seen := map[precinctKey]bool{}
 		for _, addr := range d.ReceivedPackets() {
-			pktData := d.receivedPkts[addr]
 			if addr.Tile != uint16(tileIdx) {
 				continue
 			}
@@ -215,14 +227,26 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			}
 			comp := int(addr.Component)
 			res := int(addr.Resolution)
+			key := precinctKey{comp, res, int(addr.Precinct)}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			var layers [][]byte
+			for l := 0; l < h.CodingStyle.Layers(); l++ {
+				a := addr
+				a.Layer = uint16(l)
+				pktData, ok := d.receivedPkts[a]
+				if !ok || len(pktData) == 0 {
+					break
+				}
+				layers = append(layers, pktData)
+			}
 			if comp < len(tile.Components) && tile.Components[comp] != nil {
 				tc := tile.Components[comp]
-				tcWidth := tc.X1 - tc.X0
-				tcHeight := tc.Y1 - tc.Y0
 				ppx, ppy := precinctExps(h.CodingStyle, res)
-				decodePacketIntoTile(tc.Data, tcWidth, tcHeight,
-					tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
-					numRes, res, pktData,
+				decodePacketsIntoTile(tc,
+					numRes, res, layers,
 					psop, peph,
 					h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight(),
 					ppx, ppy, int(addr.Precinct),
@@ -344,34 +368,38 @@ func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
 	return false
 }
 
-// decodePacketIntoTile decodes one conforming packet into tile component data.
+// decodePacketsIntoTile decodes the packets of one precinct into tile component
+// data. layers holds the precinct's packets in quality-layer order from the
+// first, without a gap.
 //
-// The packet is self-contained: its header names the contributing code-blocks,
-// their zero bit-planes and the byte count each contributes, so it can be
-// decoded on its own with no reference to the packets around it. That holds for
-// a single quality layer, which is what this decoder is fed; a later layer of a
-// multi-layer codestream continues state its predecessors established.
+// A precinct's packets are self-contained as a group: their headers name the
+// contributing code-blocks, their zero bit-planes, and the coding passes and
+// byte count each layer adds, so the group can be decoded with no reference to
+// any other precinct. One packet of the group cannot be decoded apart from the
+// layers before it, whose state its header continues. This function used to
+// be handed one packet at a time and read each as if it were the first layer,
+// which is right only for a codestream with a single layer.
 //
-// x0, y0, x1, y1 are the tile component's absolute coordinates, which is what
-// the subband geometry is derived from; tcWidth and tcHeight bound the array
-// being written into. mb reports the magnitude bit-planes the codestream
-// declares for a band of this resolution, which is what the zero-bit-plane
-// count in the header is measured against.
-func decodePacketIntoTile(
-	tileData []int32,
-	tcWidth, tcHeight int,
-	x0, y0, x1, y1 int,
+// The tile component's absolute coordinates are what the subband geometry is
+// derived from, and its reduced bounds are those of the array being written
+// into. mb reports the magnitude bit-planes the codestream declares for a band
+// of this resolution, which is what the zero-bit-plane count in the header is
+// measured against.
+func decodePacketsIntoTile(
+	tc *tcd.TileComponent,
 	numRes, res int,
-	pktData []byte,
+	layers [][]byte,
 	useSOP, useEPH bool,
 	cbWidth, cbHeight int,
 	ppx, ppy, prec int,
 	mb func(band int) int,
 	ht bool,
 ) {
-	if len(pktData) == 0 {
+	if len(layers) == 0 {
 		return
 	}
+	tileData := tc.Data
+	tcWidth, tcHeight := tc.X1-tc.X0, tc.Y1-tc.Y0
 	// Every dimension below divides or bounds a loop; a zero would spin
 	// forever and a negative would index out of range.
 	if tcWidth <= 0 || tcHeight <= 0 || cbWidth <= 0 || cbHeight <= 0 {
@@ -381,14 +409,19 @@ func decodePacketIntoTile(
 		return
 	}
 
-	precincts := precinctsFor(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy)
+	precincts := precinctsFor(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
+		numRes, res, cbWidth, cbHeight, ppx, ppy)
 	if prec < 0 || prec >= len(precincts) {
 		return
 	}
 	bands := precincts[prec]
-	r := newPktReader(pktData, useSOP, useEPH)
-	if err := readPacket(r, bands, 0, true); err != nil {
-		return
+	for layer, pktData := range layers {
+		r := newPktReader(pktData, useSOP, useEPH)
+		if err := readPacket(r, bands, layer, true); err != nil || r.overrun {
+			// What the earlier layers gave each code-block is still good;
+			// nothing after a packet that cannot be read is.
+			break
+		}
 	}
 
 	for b, bg := range bands {
@@ -412,13 +445,16 @@ func decodePacketIntoTile(
 					continue
 				}
 				var coeffs []int32
+				var truncated []bool
 				if ht {
 					dec := entropy.GetHTDecoder(w, hh)
 					coeffs = append([]int32(nil), dec.Decode(cb.data, numbps, bg.bandType)...)
 					entropy.PutHTDecoder(dec)
 				} else {
+					// As far as the packets that have arrived carry the
+					// block, and no further.
 					t1 := entropy.NewT1(w, hh)
-					coeffs = t1.Decode(cb.data, numbps, bg.bandType)
+					coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)
 				}
 				for yy := 0; yy < hh; yy++ {
 					for xx := 0; xx < w; xx++ {
@@ -428,6 +464,9 @@ func decodePacketIntoTile(
 							continue
 						}
 						tileData[dy*tcWidth+dx] = coeffs[yy*w+xx]
+						if truncated != nil && truncated[yy*w+xx] {
+							tc.MarkTruncated(dy*tcWidth + dx)
+						}
 					}
 				}
 			}
