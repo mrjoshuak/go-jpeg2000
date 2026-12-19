@@ -659,53 +659,68 @@ func TestDequantizationUsesEachComponentsPrecision(t *testing.T) {
 	}
 }
 
-// TestProgressiveDecoderReadsLayersInOrder feeds the progressive decoder a
-// three-layer codestream.
+// TestProgressiveDecoderReadsLayersInOrder feeds the progressive decoder
+// codestreams of several quality layers: one this library wrote, in three,
+// and one opj_compress wrote, in two, where a code-block may first appear in
+// the second.
 //
 // Every layer after a precinct's first is read against the state the earlier
-// ones left (B.10), and the decoder used to read each packet as if it were a
+// ones left, and a code-block's first appearance is coded against the layer
+// it happens in (B.10). The decoder used to read each packet as if it were a
 // first: fed every packet, it reconstructed nearly every sample wrong. Now a
 // precinct's packets are read in layer order, as far as they run without a
 // gap.
 func TestProgressiveDecoderReadsLayersInOrder(t *testing.T) {
-	cs := refusalEncode(t, refusalGray(48, 40), Options{Lossless: true, NumLayers: 3})
-	pkts, err := ExtractPackets(cs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reconstruct := func(keep func(layer int) bool) *FloatImage {
-		pd, err := NewProgressiveDecoderFromCodestream(cs)
+	for name, cs := range map[string][]byte{
+		"three layers from this library": refusalEncode(t, refusalGray(48, 40), Options{Lossless: true, NumLayers: 3}),
+		"two layers from OpenJPEG":       readOracle(t, "poc.j2k"),
+	} {
+		pkts, err := ExtractPackets(cs)
 		if err != nil {
 			t.Fatal(err)
 		}
+		numLayers := 0
 		for _, p := range pkts {
-			if keep(int(p.Address.Layer)) {
-				pd.FeedPacket(p)
+			numLayers = max(numLayers, int(p.Address.Layer)+1)
+		}
+		reconstruct := func(keep func(layer int) bool) *FloatImage {
+			pd, err := NewProgressiveDecoderFromCodestream(cs)
+			if err != nil {
+				t.Fatal(err)
 			}
+			for _, p := range pkts {
+				if keep(int(p.Address.Layer)) {
+					pd.FeedPacket(p)
+				}
+			}
+			img, err := pd.Reconstruct()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return img
 		}
-		img, err := pd.Reconstruct()
-		if err != nil {
-			t.Fatal(err)
+		layers := func(n int) *FloatImage {
+			img, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{QualityLayers: n})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return img
 		}
-		return img
-	}
-	layers := func(n int) *FloatImage {
-		img, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{QualityLayers: n})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return img
-	}
 
-	full := planes(t, cs)
-	if d, _ := samePlanes(layers(1), full); d == 0 {
-		t.Fatal("one layer decodes to the same samples as three; the codestream does not exercise layers")
+		full := planes(t, cs)
+		if d, _ := samePlanes(layers(1), full); d == 0 {
+			t.Fatalf("%s: one layer decodes to the same samples as all of them; the codestream does not exercise layers", name)
+		}
+		requireSame(t, name+": every packet", reconstruct(func(int) bool { return true }), full)
+		for n := 1; n < numLayers; n++ {
+			requireSame(t, name+": the first "+strconv.Itoa(n)+" layer(s)",
+				reconstruct(func(l int) bool { return l < n }), layers(n))
+		}
+		// The last layer cannot be read without the ones before it, so it
+		// waits, and the reconstruction is that of the first layer alone.
+		requireSame(t, name+": the first and last layers",
+			reconstruct(func(l int) bool { return l == 0 || (l == numLayers-1 && numLayers > 2) }), layers(1))
 	}
-	requireSame(t, "every packet", reconstruct(func(int) bool { return true }), full)
-	requireSame(t, "the first layer", reconstruct(func(l int) bool { return l == 0 }), layers(1))
-	requireSame(t, "the first two layers", reconstruct(func(l int) bool { return l < 2 }), layers(2))
-	// The third layer cannot be read without the second, so it waits.
-	requireSame(t, "the first and third layers", reconstruct(func(l int) bool { return l != 1 }), layers(1))
 }
 
 // TestProgressiveDecoderPlacesClippedCodeBlocks feeds the progressive decoder
