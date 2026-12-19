@@ -352,7 +352,7 @@ func refusalCases() []refusalCase {
 		{"reserved style bit", style(grayLossless, 0x80),
 			"code-block style 0x80: the reserved bit 0x80 is not supported", true, true},
 
-		// The HT block coder (ISO/IEC 15444-15 Table A.4): five of the six
+		// The HT block coder (ISO/IEC 15444-15, code-block style): five of the six
 		// Part 1 bits must be zero beside it.
 		{"HT with bypass", style(grayHT, 0x41),
 			"code-block style 0x41: selective arithmetic coding bypass (0x01) with the HT block coder is not supported", true, true},
@@ -563,7 +563,7 @@ func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 //
 // For a Part 1 code-block that is ordinary. For an HT one it means a cleanup
 // pass followed by a refinement pass, in two codeword segments with a length
-// each (ISO/IEC 15444-15, B.3), and the reader takes one length. The packet is
+// each (ISO/IEC 15444-15), and the reader takes one length. The packet is
 // therefore refused, by name, rather than read as if it held one segment.
 //
 // The header is, bit by bit (B.10): 1, the packet is not empty; 1, the

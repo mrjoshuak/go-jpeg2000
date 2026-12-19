@@ -22,10 +22,10 @@ type Header struct {
 	// ROIShift is the max-shift value from an RGN marker, per component, or 0
 	// where no RGN applies. See H.2: coefficients belonging to the region of
 	// interest are scaled up by this many bits before encoding, and a decoder
-	// must scale them back down. Ignoring it is invisible on a lossless
-	// untruncated stream — the shift up and the shift down cancel exactly —
-	// and produces a wrongly scaled image on any stream where rate allocation
-	// actually discarded something, which is what the marker exists for.
+	// must scale them back down. The decoder does not: it decodes a
+	// code-block that carries nothing below the shift, for which leaving the
+	// shift out is exact, and refuses any other. See checkROIBlock in the
+	// package above.
 	ROIShift []uint8
 
 	// Derived values

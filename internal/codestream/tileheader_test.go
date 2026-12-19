@@ -251,6 +251,9 @@ func TestParseTilePartHeader(t *testing.T) {
 			"an RGN of an undefined style":      seg(RGN, 0, 3, 7),
 			"a segment cut short":               seg(QCD, 0x60, 0x40)[:5],
 			"a COD too short to hold SPcod":     seg(COD, 0, 0, 0, 1),
+			// Lpoc counts itself, so nothing below two is a length; one used to
+			// reach make as a negative entry count.
+			"a POC whose length is below two": {0xFF, 0x5F, 0x00, 0x01},
 		} {
 			if err := ParseTilePartHeader(main, segs, &TilePartHeader{}); err == nil {
 				t.Errorf("%s: no error", name)

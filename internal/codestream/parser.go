@@ -1456,6 +1456,11 @@ func (p *Parser) readPOCEntries() ([]ProgressionOrderChange, error) {
 		entrySize = 9
 	}
 
+	// Lpoc counts itself; anything less leaves a negative entry count, which
+	// make would panic on.
+	if err := checkSegmentLen("POC", length, 2); err != nil {
+		return nil, err
+	}
 	numEntries := (int(length) - 2) / entrySize
 	entries := make([]ProgressionOrderChange, 0, numEntries)
 

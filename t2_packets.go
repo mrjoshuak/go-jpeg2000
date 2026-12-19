@@ -1138,7 +1138,7 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 				// An HT code-block is one cleanup pass, optionally followed by
 				// a significance propagation and a magnitude refinement pass,
 				// and a contribution of more than one pass is two codeword
-				// segments with a length each (ISO/IEC 15444-15, B.3). The one
+				// segments with a length each (ISO/IEC 15444-15). The one
 				// length read below is then the first of two, and the packet
 				// stream is lost from this code-block on. The HT decoder here
 				// reads the cleanup pass only, so there is nothing to read the

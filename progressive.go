@@ -27,6 +27,13 @@ type DecoderOption func(*ProgressiveDecoder)
 // they have arrived without a gap, because each continues the one before.
 // The resolutions that have arrived fix the reduction level the
 // reconstruction is produced at.
+//
+// It reconstructs integer samples. A codestream carrying an NLT point
+// transform comes back as the integers that transform maps from, not as the
+// floating-point values DecodeFloat returns. It refuses, with an error wrapping
+// ErrUnsupportedFeature, everything the full decoder refuses, and two layouts
+// the full decoder reads: subsampled components, and coefficients wider than
+// 32 bits.
 type ProgressiveDecoder struct {
 	header        *codestream.Header
 	receivedPkts  map[PacketAddress][]byte

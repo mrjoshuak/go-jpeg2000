@@ -60,7 +60,8 @@ const (
 )
 
 // codeBlockStyleNames names the bits of the SPcod and SPcoc code-block style
-// (ISO/IEC 15444-1 Table A.19; bits 6 and 7 are ISO/IEC 15444-15 Table A.4).
+// (ISO/IEC 15444-1 Table A.19; bits 6 and 7 are ISO/IEC 15444-15's additions
+// to that table).
 var codeBlockStyleNames = []struct {
 	bit  uint8
 	name string
@@ -109,7 +110,7 @@ func describeStyleBits(mask uint8) string {
 // refinement passes form their contexts and leaves the cleanup pass alone.
 // This decoder reads the cleanup pass and refuses a code-block that carries
 // more (see readPacket), so the causal bit has nothing left to change.
-func checkCodeBlockStyle(style uint8, capHT bool, scope featureScope) error {
+func checkCodeBlockStyle(style uint8, capHT bool) error {
 	if style&codeBlockHTMixed != 0 {
 		if style&codestream.CodeBlockHT == 0 {
 			return unsupportedf("code-block style 0x%02X: the reserved bit 0x80", style)
@@ -137,7 +138,7 @@ func checkCodeBlockStyle(style uint8, capHT bool, scope featureScope) error {
 }
 
 // codingDifference describes the first way two components' coding styles
-// differ, or returns "" when a decode cannot tell them apart. In layoutScope
+// differ, or returns "" when a decode cannot tell them apart. In scopeLayout
 // only the parameters that place packets and their code-blocks count.
 func codingDifference(a, b codestream.CodingStyleDefault, scope featureScope) string {
 	if a.NumDecompositions != b.NumDecompositions {
@@ -248,7 +249,7 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 		return unsupportedf("PPM (packet headers packed into the main header)")
 	}
 	capHT := h.Capabilities != nil && h.Capabilities.IsHTJ2K()
-	if err := checkCodeBlockStyle(h.CodingStyle.CodeBlockStyle, capHT, scope); err != nil {
+	if err := checkCodeBlockStyle(h.CodingStyle.CodeBlockStyle, capHT); err != nil {
 		return err
 	}
 	if scope == scopeLayout {
