@@ -67,8 +67,8 @@ branch; the gate block and the mutation entries were executed as written.
   segment.** CAP says a codestream may hold HT code-blocks; bit 6 of the style
   says a tile-component's are. The decoder took either as HT, so a Part 1
   codestream carrying a CAP segment had its MQ codewords run through the HT
-  decoder: an  file given one decoded with more than 1900 of 1920
-  samples wrong and no error. It now decodes exactly, as  reads
+  decoder: an `opj_compress` file given one decoded with more than 1900 of 1920
+  samples wrong and no error. It now decodes exactly, as `opj_decompress` reads
   it. This library's own HT output sets both and is unaffected.
 - **Reserved markers 0xFF30 to 0xFF3F are two bytes** (A.1). The parser read a
   segment length after one. Conformance file p0_02 was refused for running off
