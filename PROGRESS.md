@@ -1,5 +1,16 @@
 # go-jpeg2000 Progress
 
+## One block encoder, no `unsafe`, 2026-12-19
+
+Branch `refactor/one-block-encoder` opened from `main` (b22e0e6), in the
+worktree `.worktrees/one-encoder`. Not merged by the session that wrote it.
+
+- [x] A byte-identity corpus taken from `main` before any change: 4394 cases
+      through the public API (4351 encodes, 43 refusals), each with the
+      SHA-256 of its codestream and of five decodes of it. Every step below
+      left all of them unchanged.
+- [x] `EncodeFast5` indexes its slices; `unsafe` is gone from the module.
+
 ## Capability inventory, 2026-12-19
 
 Branch `docs/capability-inventory` opened from `main` (c5587fd), in the
