@@ -651,6 +651,290 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "t1-decode-every-pass",
+      "codec": "T1",
+      "description": "The tile decoder runs every coding pass of every code-block whatever the packet headers say, as it did until this fix",
+      "spec": "ISO/IEC 15444-1 B.10.6 and Table B.4: each packet header gives the number of coding passes a code-block contributes to that layer, and Annex D codes one cleanup pass for the most significant bit-plane and three passes for each plane below, so the passes a codestream holds for a block stop wherever the encoder's rate control stopped. Decoding past them reads the arithmetic decoder's end-of-data fill as coded decisions. Measured on OpenJPEG 2.5.4's own output: 4692 of 6144 samples of an 8-bit image written with 'opj_compress -I -r 10' came back more than one count from OpenJPEG's decode. The pre-existing layer tests decode only this library's own files and ask for an error that shrinks from one layer to the next, which noise in the low bit-planes still does.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)",
+          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        },
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_LosslessMultiLayer"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesThroughDecodeConfig"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "t1-truncated-lower-edge",
+      "codec": "T1",
+      "description": "A coefficient whose low bit-planes were not decoded is reconstructed at the lower edge of its interval instead of the midpoint",
+      "spec": "ISO/IEC 15444-1 E.1.1.2: a coefficient with Mb - Nb undecoded bit-planes is reconstructed at (q + r 2^(Mb-Nb)) step sizes with 0 <= r < 1, and r = 1/2 is the midpoint OpenJPEG takes (the 'oneplushalf' and 'poshalf' of opj_t1_dec_sigpass_step and opj_t1_dec_refpass_step in t1.c). The lower edge, r = 0, biases every truncated coefficient towards zero by half its interval. A block decoded in full has no interval left, so every test of a lossless or untruncated file is blind to which is chosen.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1.go",
+          "count": 1,
+          "old": "\t\tm := int32(u >> 1)",
+          "new": "\t\tm := int32((u & (u - 1)) >> 1)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1DecodeOpenJPEGBlock|TestT1DecodeOpenJPEGBands"
+        },
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1DecodePassesStopsAtEveryPass"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "t2-dropped-layers-count-passes",
+      "codec": "T2",
+      "description": "A decode limited to the first quality layers still counts the coding passes of the layers it dropped",
+      "spec": "ISO/IEC 15444-1 B.10.6: the pass count in a packet header belongs to that packet's contribution. A decoder that keeps the bytes of the first k layers holds the passes of those k layers and no others; counting the passes of the layers it discarded sends the block decoder past the end of the bytes it kept, which is the truncated-pass defect again by another route. The reference is 'opj_decompress -l k' on a file OpenJPEG wrote.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "if keep {\n\t\t\t\t\tcb.numPasses += passes",
+          "new": "{\n\t\t\t\t\tcb.numPasses += passes"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        },
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_DecodeAllLayers"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "t2-quality-limit-one-layer-short",
+      "codec": "T2",
+      "description": "A decode limited to k quality layers, k above one, drops the contributions of the last of them and decodes k-1",
+      "spec": "ISO/IEC 15444-1 B.8: a code-block's coded data is the concatenation of its contributions to the layers decoded, so Config.QualityLayers = k is the first k of them, which is what 'opj_decompress -l k' returns. The December 2026 test audit planted a dropped last layer and no test noticed. The layer tests ask that the error shrinks from one layer count to the next, and it still does when every count is one layer short; TestAuditFirstLayerIsNotEmpty, added since, notices only a first layer that decodes to nothing, which this leaves alone.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "keep := qualityLimit <= 0 || layer < qualityLimit",
+          "new": "keep := qualityLimit <= 0 || layer < max(qualityLimit-1, 1)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_DecodeAllLayers"
+        },
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tcd-half-step-added-twice",
+      "codec": "quantization",
+      "description": "Dequantization adds its half step to an index the block decoder already placed at the midpoint of its interval",
+      "spec": "ISO/IEC 15444-1 E.1.1.2: an index with n undecoded bit-planes stands for 2^n steps and its midpoint is a whole number of steps above its decoded bits, so it is reconstructed at exactly that many steps; only an index decoded to its last plane takes (q + 1/2) steps. Adding the half step to both puts every truncated coefficient half a step off center, away from zero. OpenJPEG carries one fractional bit through its block decoder and multiplies by half the step size (opj_t1_clbl_decode_processor), which is the same rule.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/tcd/tcd.go",
+          "count": 1,
+          "old": "\t\t\t\t\thalf = 0\n",
+          "new": "\t\t\t\t\thalf = 0.5\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/tcd",
+          "run": "TestDequantizeLeavesATruncatedIndexAtItsMidpoint"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "t2-truncation-not-marked",
+      "codec": "T2",
+      "description": "The tile decoder does not tell the dequantizer which coefficients were cut short",
+      "spec": "As tcd-half-step-added-twice, one step earlier: the block decoder reports which coefficients already hold their midpoint and the tile decoder has to carry that to the tile-component, or dequantization adds the half step to all of them.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "tc.MarkTruncated(dy*tcW + dx)",
+          "new": "_ = dy*tcW + dx"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_ProgressiveQuality"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-decode-every-pass",
+      "codec": "T1",
+      "description": "ProgressiveDecoder runs every coding pass of every code-block whatever the packets it was fed say",
+      "spec": "As t1-decode-every-pass, through the other caller of the block decoder. ProgressiveDecoder decodes whatever packets have arrived, so a block short of its passes is its ordinary case and not only a property of the file.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)",
+          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_IncrementalQuality"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed$"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesThroughProgressiveDecoder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-every-packet-first-layer",
+      "codec": "T2",
+      "description": "ProgressiveDecoder reads the packet of every quality layer as if it were the first",
+      "spec": "ISO/IEC 15444-1 B.10: a packet header is read against state the earlier layers of its precinct left behind. A code-block's first inclusion is coded in a tag tree against the layer index (B.10.4), later inclusions in one bit, and Lblock (B.10.7.1) and the pass count carry over. Read as a first layer, every packet after the first names the wrong blocks and lengths. The pre-existing tests feed single-layer codestreams, where every packet is a first layer.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "readPacket(r, bands, layer, true)",
+          "new": "readPacket(r, bands, layer*0, true)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_IncrementalQuality"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed$"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesThroughProgressiveDecoder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

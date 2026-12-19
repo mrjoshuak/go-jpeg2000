@@ -52,6 +52,13 @@ gap() {
 	printf '  gap  - %s\n' "$*"
 }
 
+# skip is a gap: a check that did not run because its tool is not installed.
+#
+# Five checks called skip before anything defined it. With the tool missing
+# each printed "skip: command not found" and was counted as neither a gap nor a
+# failure, so STRICT=1 passed a gate that had measured nothing there.
+skip() { gap "$@"; }
+
 echo "go-jpeg2000 validation gate"
 echo "repo: $REPO"
 echo "go:   $(go version)"
@@ -1828,13 +1835,18 @@ GOEOF
 	# Quality layers in the read direction: a prefix of someone else's
 	# codestream must reconstruct a complete image at lower quality.
 	#
-	# The write direction above asserts the mirror of this. What is asserted
-	# here is not that our reconstruction equals OpenJPEG's at every layer
-	# count — reconstructing a coefficient whose low bits were not transmitted
-	# is implementation-defined, and the two libraries choose differently — but
-	# the three properties that are not: each further layer improves the
-	# result, the image is complete at every layer count rather than partial,
-	# and decoding every layer is exact.
+	# The write direction above asserts the mirror of this. Agreement with
+	# OpenJPEG at every layer count is asserted by the truncated-pass checks
+	# below; what is asserted here are three properties that agreement alone
+	# does not show: each further layer improves the result, the image is
+	# complete at every layer count rather than partial, and decoding every
+	# layer is exact.
+	#
+	# This comment used to say the two libraries reconstruct a coefficient
+	# with untransmitted low bits differently and so could not be compared.
+	# They could not be compared because this decoder ran coding passes the
+	# codestream did not hold. The errors printed here are now OpenJPEG's own
+	# at every layer count.
 	#
 	# Decoding every layer alone would be a weak check: a codestream whose
 	# first layer held everything would pass it. The monotone improvement is
@@ -1874,6 +1886,163 @@ GOEOF
 		else
 			pass "read quality layers: each prefix of OpenJPEG's codestream improves our reconstruction and all five are exact ($detail )"
 		fi
+	fi
+
+	# ---- truncated coding passes, written by the reference --------------------
+	#
+	# A rate or quality target makes an encoder discard the trailing coding passes
+	# of most code-blocks, and each prefix of a file's quality layers holds fewer
+	# still. That is every lossy JPEG 2000 file there is. Until the pass count in
+	# the packet headers reached the block decoder, this library decoded such a
+	# file as if every pass were present and read the arithmetic decoder's
+	# end-of-data fill as coded bits: 5660 of 6144 samples of "opj_compress -I
+	# -r 10" came back different from OpenJPEG's.
+	#
+	# Each check has OpenJPEG write a file and decode it, whole and with "-l k"
+	# for each prefix of its layers, and holds this library's decode of the same
+	# thing, with Config.QualityLayers = k, to OpenJPEG's: exactly for a reversible
+	# file, where every step of the decode is integer arithmetic, and within one
+	# count for an irreversible one, where OpenJPEG works in 32-bit floats and this
+	# library in 64-bit. The 16-bit irreversible file is allowed three: beside a
+	# 16-bit sample a 32-bit float has about eight fractional bits left, and
+	# OpenJPEG's decode of the untruncated file is itself 0.84 counts RMS from the
+	# source where this library's is 0.18.
+	#
+	# The comparison is scripts/pgxcmp and not decodecmp. decodecmp counts samples
+	# that are not equal, which is the wrong question for a lossy file, and reads
+	# the decode through image.Image, which scales a 12-bit sample to 16 bits and
+	# has no signed sample. pgxcmp reads every component at its own precision and
+	# sign through DecodeFloatConfig and compares it with the PGX files
+	# opj_decompress writes, so a 12- or 16-bit sample is compared at full width.
+	#
+	# Three controls stand between a result and a pass, and failing one is a gap:
+	#   oracle   OpenJPEG returns the source exactly from a lossless file with the
+	#            same tiling and component settings.
+	#   signal   OpenJPEG's decode of the truncated file is not its decode of the
+	#            same file written with nothing discarded. A target OpenJPEG can
+	#            meet without discarding anything writes a file any decoder passes.
+	#   teeth    for a layered file, this library's decode of two layers is not
+	#            within the tolerance of OpenJPEG's decode of one.
+	if ! have opj_compress || ! have opj_decompress; then
+		gap "read truncated passes: OpenJPEG is not installed"
+	elif ! mkdir -p "$WORK/trunc" || ! python3 testdata/truncated/mksrc.py "$WORK/trunc" >/dev/null 2>&1; then
+		gap "read truncated passes: could not build the source rasters"
+	elif ! go build -o "$WORK/trunc/pgxcmp" ./scripts/pgxcmp >/dev/null 2>&1; then
+		fail "read truncated passes: scripts/pgxcmp does not build"
+	else
+		TRD="$WORK/trunc"
+
+		# trunc_check <name> <source> <tolerance> <layers> <geometry> <transform> <target>
+		#
+		# The fixture is "opj_compress <geometry> <transform> <target>". Without
+		# the target nothing is discarded, which is the signal control; without
+		# the transform as well it is lossless, which is the oracle control.
+		trunc_check() {
+			local name=$1 src=$2 tol=$3 layers=$4 geom=$5 xf=$6 target=$7
+			local f="$TRD/$name.j2k" ext=${src##*.} k out stem first detail="" bad=""
+			local beyond peak differ total
+
+			# A raw source is compared with the raster of the PGX OpenJPEG decodes
+			# to, which is the same big-endian sign-extended words. OpenJPEG's own
+			# raw writer masks a signed sample to its precision, so its raw output
+			# is not the file it was given even when nothing was lost.
+			[ "$ext" = raw ] && ext=pgx
+			# shellcheck disable=SC2086  # the three argument strings are word lists
+			if ! opj_compress -i "$TRD/$src" -o "$TRD/$name.ctl.j2k" $geom >/dev/null 2>&1 ||
+				! opj_decompress -i "$TRD/$name.ctl.j2k" -o "$TRD/$name.ctl.$ext" >/dev/null 2>&1; then
+				gap "read truncated $name: OpenJPEG could not round-trip the source"
+				return
+			fi
+			if [ "$ext" = pgx ]; then
+				cmp -s <(tail -c "$(wc -c <"$TRD/$src" | tr -d ' ')" "$TRD/$name.ctl_0.pgx") "$TRD/$src" || bad=1
+			elif [ "$(cmp_raster "$TRD/$name.ctl.$ext" "$TRD/$src")" != "exact" ]; then
+				bad=1
+			fi
+			if [ -n "$bad" ]; then
+				gap "read truncated $name: oracle control failed, measurement would be meaningless"
+				return
+			fi
+
+			# shellcheck disable=SC2086
+			if ! opj_compress -i "$TRD/$src" -o "$TRD/$name.whole.j2k" $geom $xf >/dev/null 2>&1 ||
+				! opj_decompress -i "$TRD/$name.whole.j2k" -o "$TRD/$name.whole.pgx" >/dev/null 2>&1 ||
+				! opj_compress -i "$TRD/$src" -o "$f" $geom $xf $target >/dev/null 2>&1 ||
+				! opj_decompress -i "$f" -o "$TRD/$name.pgx" >/dev/null 2>&1; then
+				gap "read truncated $name: OpenJPEG could not produce a fixture"
+				return
+			fi
+			for ((k = 1; k < layers; k++)); do
+				if ! opj_decompress -i "$f" -l "$k" -o "$TRD/$name.l$k.pgx" >/dev/null 2>&1; then
+					gap "read truncated $name: OpenJPEG could not decode $k of $layers layers"
+					return
+				fi
+			done
+
+			first="$TRD/$name"
+			[ "$layers" -gt 1 ] && first="$TRD/$name.l1"
+			if cmp -s "${first}_0.pgx" "$TRD/$name.whole_0.pgx"; then
+				gap "read truncated $name: OpenJPEG discarded nothing, so the file has no signal"
+				return
+			fi
+			if [ "$layers" -gt 1 ]; then
+				out=$("$TRD/pgxcmp" "$f" "$TRD/$name.l1" 2 "$tol" 2>&1)
+				if [ "${out%% *}" = "0" ]; then
+					gap "read truncated $name: two layers pass against the reference for one, so the comparison has no teeth"
+					return
+				fi
+			fi
+
+			for ((k = 0; k < layers; k++)); do
+				stem="$TRD/$name"
+				[ "$k" -gt 0 ] && stem="$TRD/$name.l$k"
+				out=$("$TRD/pgxcmp" "$f" "$stem" "$k" "$tol" 2>&1)
+				beyond="" total=""
+				read -r beyond peak differ total <<<"$out"
+				if [ "$beyond" != "0" ] || [ -z "$total" ]; then
+					if [ "$k" = 0 ]; then
+						bad="all layers: $out"
+					else
+						bad="first $k of $layers layers: $out"
+					fi
+					break
+				fi
+				detail="$detail $differ/$total"
+			done
+			# shellcheck disable=SC2086  # joined with single spaces for the message
+			local args scope="of its own file"
+			args=$(echo $geom $xf $target)
+			[ "$layers" -gt 1 ] && scope="of its own file, whole and at each prefix of its $layers layers"
+			if [ -n "$bad" ]; then
+				fail "read truncated $name ($args): not within $tol of OpenJPEG's decode; $bad (beyond, peak, differing, samples)"
+			elif [ "$tol" = 0 ]; then
+				pass "read truncated $name ($args): equal to OpenJPEG's decode $scope"
+			else
+				pass "read truncated $name ($args): within $tol of OpenJPEG's decode $scope (samples differing:$detail )"
+			fi
+		}
+
+		# Irreversible, 8-bit gray: one layer cut by rate and by quality, then
+		# three layers by each.
+		trunc_check irrev_r10 gray8.pgm 1 1 "" "-I" "-r 10"
+		trunc_check irrev_q40 gray8.pgm 1 1 "" "-I" "-q 40"
+		trunc_check irrev_r20_8_2 gray8.pgm 1 3 "" "-I" "-r 20,8,2"
+		trunc_check irrev_q30_40_50 gray8.pgm 1 3 "" "-I" "-q 30,40,50"
+
+		# Reversible: cut as written, cut at every layer count, and in four tiles.
+		trunc_check rev_r12 gray8.pgm 0 1 "" "" "-r 12"
+		trunc_check rev_r40_20_10 gray8.pgm 0 3 "" "" "-r 40,20,10"
+		trunc_check rev_tiles_r12 gray8.pgm 0 1 "-t 48,32" "" "-r 12"
+
+		# Three components: the reversible color transform, and 9/7 with no
+		# color transform and the layers innermost.
+		trunc_check rgb_rev_r24_12_6 rgb8.ppm 0 3 "" "" "-r 24,12,6"
+		trunc_check rgb_irrev_rlcp rgb8.ppm 1 3 "-mct 0 -p RLCP" "-I" "-q 28,34,40"
+
+		# Past 8 bits, compared at full width: signed 12-bit, and 16-bit over the
+		# whole range through both transforms.
+		trunc_check s12_irrev_r4 s12.raw 1 1 "-F 48,40,1,12,s" "-I" "-r 4"
+		trunc_check g16_rev_r6 gray16.pgm 0 1 "" "" "-r 6"
+		trunc_check g16_irrev_r6 gray16.pgm 3 1 "" "-I" "-r 6"
 	fi
 
 	# Tiled Part 1: same geometry, MQ-coded rather than HT.
