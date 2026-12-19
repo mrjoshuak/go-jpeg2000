@@ -300,6 +300,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenJPEG's decode to within one count.
 
 ### Gate
+- **CI builds both oracles at pinned releases**, OpenJPEG 2.5.4 and OpenJPH
+  0.33.0, with `scripts/build-oracles.sh`. OpenJPEG had come from apt, which
+  gave the amd64 runner 2.5.4 and the arm64 runner 2.5.0, and OpenJPH from the
+  head of its repository. The gate's results are statements about what an
+  oracle did, and the three builds in use did not agree: 2.5.0 fails its own
+  round-trip control on a fixture 2.5.4 returns exactly, and Homebrew's 2.5.4,
+  built without JPIP, writes a file with `-jpip` that no decoder reads. The
+  gate now prints the OpenJPEG release it found beside the one CI runs.
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
   with a fixture spanning the whole range and compared at full width. Every
   read check before them was 8-bit, which is why this one was not seen.

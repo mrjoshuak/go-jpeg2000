@@ -129,6 +129,18 @@ codestreams this library writes and reads against OpenJPH and OpenJPEG. Install
 those first (`brew install openjph openjpeg` on macOS); the gate reports their
 absence as a skipped check rather than failing.
 
+CI does not use a package manager's build. It builds both at pinned releases
+with `scripts/build-oracles.sh`, because the packaged builds differ from one
+system to the next and the gate's results are statements about what a particular
+oracle did. The gate prints the OpenJPEG release it found and the one CI runs.
+When a result on your machine differs from CI's, build the pinned pair into a
+scratch directory and put it first on `PATH` before looking anywhere else:
+
+```bash
+bash scripts/build-oracles.sh /tmp/oracles
+PATH=/tmp/oracles/bin:$PATH bash scripts/validate.sh
+```
+
 **A round-trip test is not sufficient evidence in this codebase, and historically
 was not sufficient in practice.** Every codec defect found in v1.4.0 was
 self-inverse: the encoder and the decoder deviated from the standard in exactly

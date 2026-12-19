@@ -89,6 +89,11 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       `gate/dead-code-and-docs`.
 - [x] `Options.WriteTilePartLengths`, TLM without PLT. Branch
       `feat/tlm-without-plt`.
+- [x] CI builds OpenJPEG 2.5.4 and OpenJPH 0.33.0 from pinned commits
+      (`scripts/build-oracles.sh`). The first CI run of the capability
+      inventory showed the gate had been running against three different
+      OpenJPEG builds: Homebrew's 2.5.4 here, apt's 2.5.4 on the amd64 runner
+      and apt's 2.5.0 on the arm64 runner. Branch `ci/pin-oracles`, open.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

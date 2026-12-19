@@ -144,6 +144,24 @@ trap 'rm -rf "$WORK"' EXIT
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# Which oracles the results below are statements about. CI builds the pinned
+# releases (scripts/build-oracles.sh). Locally it is whatever is installed, and
+# a different release is not a failure, but it is the first thing to rule out
+# when a result here differs from CI's. OpenJPH's tools do not report their
+# version, so only its location is shown.
+if have opj_compress; then
+	pinned=$(bash scripts/build-oracles.sh --versions | sed -n 's/^openjpeg //p')
+	opjv=$(opj_compress -h 2>&1 | sed -n 's/.*openjp2 library v\([0-9.]*[0-9]\).*/\1/p')
+	if [ "$opjv" = "$pinned" ]; then
+		note "OpenJPEG $opjv, the pinned release, at $(command -v opj_compress)"
+	else
+		note "OpenJPEG ${opjv:-of an unknown version} at $(command -v opj_compress); CI runs $pinned"
+	fi
+fi
+if have ojph_compress; then
+	note "OpenJPH at $(command -v ojph_compress)"
+fi
+
 # Source rasters both oracles read back. Written once so the Part 1 checks still
 # run when OpenJPH is absent.
 python3 - "$WORK/src.pgm" "$WORK/src32.pgm" <<'PYEOF'
@@ -251,7 +269,6 @@ PYEOF
 if ! have ojph_compress || ! have ojph_expand; then
 	gap "OpenJPH not installed; HTJ2K interoperability unchecked"
 else
-	note "OpenJPH: $(ojph_expand 2>&1 | head -1 | tr -d '\n' | cut -c1-60)"
 
 	# Build the probe that writes a codestream through the public API.
 	cat >"$WORK/enc.go" <<'GOEOF'

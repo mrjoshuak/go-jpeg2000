@@ -92,20 +92,22 @@ jobs:
           go-version: "1.24"
           cache: true
 
-      - name: Install OpenJPEG
+      # Both oracles are built at pinned releases, the same on both runners.
+      # OpenJPEG used to come from apt, which gave the two runners different
+      # releases (2.5.4 on Ubuntu 26.04, 2.5.0 on 24.04) and so two different
+      # sets of results; OpenJPH was built from the head of its repository,
+      # which is a different oracle every time it moves. The releases and the
+      # reasons are in scripts/build-oracles.sh.
+      - name: Install what the oracles are built with
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopenjp2-tools
+          sudo apt-get install -y cmake build-essential \
+            libpng-dev libtiff-dev liblcms2-dev zlib1g-dev
 
-      - name: Build OpenJPH
+      - name: Build OpenJPEG and OpenJPH at their pinned releases
         run: |
-          sudo apt-get install -y cmake build-essential
-          git clone --depth 1 https://github.com/aous72/OpenJPH.git /tmp/openjph
-          cmake -S /tmp/openjph -B /tmp/openjph/build \
-            -DCMAKE_BUILD_TYPE=Release -DOJPH_ENABLE_TIFF_SUPPORT=OFF
-          cmake --build /tmp/openjph/build -j"$(nproc)"
-          sudo cmake --install /tmp/openjph/build
-          sudo ldconfig
+          bash scripts/build-oracles.sh "$HOME/oracles"
+          echo "$HOME/oracles/bin" >> "$GITHUB_PATH"
 
       # The ISO/IEC 15444-4 conformance codestreams, which the gate below
       # runs the decoder against. They are fetched at a pinned commit rather
@@ -120,10 +122,13 @@ jobs:
       - name: Fetch the ISO conformance codestreams
         run: bash scripts/fetch-conformance.sh
 
+      # A later step that found an oracle from somewhere else on PATH would be
+      # measuring against the wrong one, so say which are in use.
       - name: Report the oracles in use
         run: |
-          opj_compress -h 2>&1 | head -2 || true
-          ojph_compress 2>&1 | head -2 || true
+          bash scripts/build-oracles.sh --versions
+          command -v opj_compress opj_decompress ojph_compress ojph_expand
+          (opj_compress -h 2>&1 || true) | grep "openjp2 library"
 
       # STRICT makes a section that cannot find its oracle a failure instead of
       # a skip, so this job cannot pass by measuring nothing.

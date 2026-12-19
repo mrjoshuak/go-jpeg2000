@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+#
+# Build the two reference implementations the gate measures against, at pinned
+# releases, and install them under a prefix.
+#
+#   scripts/build-oracles.sh PREFIX      build both into PREFIX/bin
+#   scripts/build-oracles.sh --versions  print the pinned versions and exit
+#
+# Every result scripts/validate.sh reports is a statement about what OpenJPEG
+# or OpenJPH did with a file, so the result is only reproducible if the oracle
+# is. A package manager does not give that: on 2026-12-19 the same gate ran
+# against three OpenJPEG builds in three places (Homebrew's 2.5.4 on macOS,
+# Ubuntu 26.04's 2.5.4 on the amd64 runner and Ubuntu 24.04's 2.5.0 on the
+# arm64 runner), and they disagreed: 2.5.0 failed its own round-trip control
+# on a fixture 2.5.4 returns exactly, and of the two 2.5.4 builds only Ubuntu's
+# wrote a file with -jpip that anything could read back. CI therefore builds
+# both oracles here, from the commits below, and puts PREFIX/bin first on PATH.
+#
+# Locally the gate runs against whatever is installed (`brew install openjph
+# openjpeg` gives these same versions at the time of writing). Use this script
+# when a result differs between a machine and CI and the oracle has to be
+# ruled out.
+#
+# The commits are pinned beside the tags, so a tag that is moved upstream is a
+# failure here and not a silent change of oracle. Changing a version means
+# changing both lines and re-running the gate: grades measured against the old
+# oracle are not evidence about the new one.
+#
+# Both are built static, so the installed tools need no library path. OpenJPEG
+# is built with BUILD_JPIP: without it (Homebrew's build) opj_compress -jpip
+# writes a box with no type where the codestream box belongs, and no decoder
+# reads the file; with it the file carries iptr, cidx and fidx boxes and both
+# builds decode it. It links the system's libpng, libtiff and lcms2 when their
+# headers are installed, as the packaged builds do (on Debian and Ubuntu:
+# libpng-dev libtiff-dev liblcms2-dev zlib1g-dev). Needs git, cmake and a C and
+# C++ compiler.
+
+set -euo pipefail
+
+OPENJPEG_URL=https://github.com/uclouvain/openjpeg.git
+OPENJPEG_VERSION=2.5.4
+OPENJPEG_TAG=v2.5.4
+OPENJPEG_COMMIT=6c4a29b00211eb0430fa0e5e890f1ce5c80f409f
+
+OPENJPH_URL=https://github.com/aous72/OpenJPH.git
+OPENJPH_VERSION=0.33.0
+OPENJPH_TAG=0.33.0
+OPENJPH_COMMIT=345a8bcd1c7a3908e3870797057277660a412073
+
+if [ "${1:-}" = "--versions" ]; then
+	echo "openjpeg $OPENJPEG_VERSION"
+	echo "openjph $OPENJPH_VERSION"
+	exit 0
+fi
+if [ $# -ne 1 ] || [ -z "$1" ] || [ "${1#-}" != "$1" ]; then
+	echo "usage: scripts/build-oracles.sh PREFIX | --versions" >&2
+	exit 2
+fi
+
+mkdir -p "$1"
+PREFIX=$(cd "$1" && pwd)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/oracles.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+
+# fetch NAME URL TAG COMMIT: a shallow clone of the tag, refused unless it is
+# the pinned commit.
+fetch() {
+	git clone --quiet --depth 1 --branch "$3" "$2" "$WORK/$1" 2>/dev/null ||
+		{ echo "$1: could not clone $3 from $2" >&2; exit 1; }
+	local got
+	got=$(git -C "$WORK/$1" rev-parse HEAD)
+	if [ "$got" != "$4" ]; then
+		echo "$1: tag $3 is at $got, and the pinned commit is $4" >&2
+		exit 1
+	fi
+}
+
+# build NAME [cmake options...]: configure, build and install into PREFIX.
+# The output is kept out of the way unless a step fails.
+build() {
+	local name=$1
+	shift
+	if ! {
+		cmake -S "$WORK/$name" -B "$WORK/$name-build" \
+			-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+			-DBUILD_SHARED_LIBS=OFF "$@" &&
+			cmake --build "$WORK/$name-build" --parallel &&
+			cmake --install "$WORK/$name-build"
+	} >"$WORK/$name.log" 2>&1; then
+		tail -40 "$WORK/$name.log" >&2
+		echo "$name: build failed; the last of its log is above" >&2
+		exit 1
+	fi
+}
+
+fetch openjpeg "$OPENJPEG_URL" "$OPENJPEG_TAG" "$OPENJPEG_COMMIT"
+build openjpeg -DBUILD_CODEC=ON -DBUILD_JPIP=ON -DBUILD_DOC=OFF -DBUILD_TESTING=OFF
+
+fetch openjph "$OPENJPH_URL" "$OPENJPH_TAG" "$OPENJPH_COMMIT"
+build openjph -DOJPH_ENABLE_TIFF_SUPPORT=OFF
+
+# What was built has to be what was asked for, and has to run from where it
+# was installed.
+for tool in opj_compress opj_decompress opj_dump ojph_compress ojph_expand; do
+	if [ ! -x "$PREFIX/bin/$tool" ]; then
+		echo "$tool was not installed in $PREFIX/bin" >&2
+		exit 1
+	fi
+done
+# opj_compress -h exits non-zero, so its text is taken first and parsed after.
+help=$("$PREFIX/bin/opj_compress" -h 2>&1 || true)
+got=$(printf '%s\n' "$help" | sed -n 's/.*openjp2 library v\([0-9.]*[0-9]\).*/\1/p')
+if [ "$got" != "$OPENJPEG_VERSION" ]; then
+	echo "opj_compress reports openjp2 '$got', and $OPENJPEG_VERSION was built" >&2
+	exit 1
+fi
+
+echo "OpenJPEG $OPENJPEG_VERSION ($OPENJPEG_COMMIT) and OpenJPH $OPENJPH_VERSION ($OPENJPH_COMMIT) in $PREFIX/bin"
