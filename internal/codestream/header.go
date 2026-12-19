@@ -57,6 +57,12 @@ type Header struct {
 	PackedPacketHeaders     []byte
 	Comment                 string
 	CommentType             uint16
+
+	// HasPackedPacketHeaders records that the main header carries at least one
+	// PPM marker segment, which moves every packet header of the codestream
+	// out of the tile data (A.7.4). It is separate from PackedPacketHeaders
+	// because a PPM segment may be empty.
+	HasPackedPacketHeaders bool
 }
 
 // ComponentInfo holds per-component size information from the SIZ marker.
@@ -355,6 +361,108 @@ type TilePartHeader struct {
 	ComponentQuantization   map[uint16]QuantizationComponent
 	ProgressionOrderChanges []ProgressionOrderChange
 	PackedPacketHeaders     []byte
+
+	// ROIShift is the max-shift value of each RGN marker segment in the
+	// tile-part headers, by component.
+	ROIShift map[uint16]uint8
+
+	// HasPackedPacketHeaders records a PPT marker segment, which moves the
+	// tile's packet headers out of its data (A.7.5).
+	HasPackedPacketHeaders bool
+}
+
+// Overrides reports whether the tile-part headers declared anything that
+// changes how the tile is decoded. PLT and COM do not, and are not recorded.
+func (t *TilePartHeader) Overrides() bool {
+	return t.CodingStyle != nil || len(t.ComponentCodingStyles) > 0 ||
+		t.Quantization != nil || len(t.ComponentQuantization) > 0 ||
+		len(t.ProgressionOrderChanges) > 0 || len(t.ROIShift) > 0 ||
+		t.HasPackedPacketHeaders
+}
+
+// CodingStyleFor returns the coding style in force for one component: the
+// COD's, with the parameters of that component's COC in place of the COD's
+// where it has one (A.6.2). A COC carries the precinct bit of the coding style
+// and the SPcoc parameters and nothing else, so the progression order, the
+// layer count, the component transform and the SOP and EPH bits stay the
+// COD's.
+func (h *Header) CodingStyleFor(component int) CodingStyleDefault {
+	cs := h.CodingStyle
+	coc, ok := h.ComponentCodingStyles[uint16(component)]
+	if !ok || component < 0 || component > 0xFFFF {
+		return cs
+	}
+	cs.CodingStyle = cs.CodingStyle&^CodingStylePrecincts | coc.CodingStyle&CodingStylePrecincts
+	cs.NumDecompositions = coc.NumDecompositions
+	cs.CodeBlockWidthExp = coc.CodeBlockWidthExp
+	cs.CodeBlockHeightExp = coc.CodeBlockHeightExp
+	cs.CodeBlockStyle = coc.CodeBlockStyle
+	cs.WaveletTransform = coc.WaveletTransform
+	cs.PrecinctSizes = coc.PrecinctSizes
+	return cs
+}
+
+// QuantizationFor returns the quantization in force for one component: its
+// QCC where it has one, the QCD otherwise (A.6.5).
+func (h *Header) QuantizationFor(component int) QuantizationDefault {
+	qcc, ok := h.ComponentQuantization[uint16(component)]
+	if !ok || component < 0 || component > 0xFFFF {
+		return h.Quantization
+	}
+	return QuantizationDefault{
+		QuantizationStyle: qcc.QuantizationStyle,
+		NumGuardBits:      qcc.NumGuardBits,
+		StepSizes:         qcc.StepSizes,
+	}
+}
+
+// ForTile returns the header in force for a tile whose tile-part headers
+// declared t. A marker segment in a tile-part header overrides the main
+// header's for that tile, and in either header a per-component segment
+// overrides the default, so the order of precedence is tile-part COC, tile-part
+// COD, main COC, main COD, and the same for QCC and QCD (A.6.2, A.6.5). A
+// tile's RGN replaces the main header's for its component (A.6.3) and a tile's
+// POC replaces the main header's whole list (A.6.6).
+func (h *Header) ForTile(t *TilePartHeader) *Header {
+	out := *h
+
+	out.ComponentCodingStyles = make(map[uint16]CodingStyleComponent)
+	if t.CodingStyle != nil {
+		out.CodingStyle = *t.CodingStyle
+	} else {
+		for c, coc := range h.ComponentCodingStyles {
+			out.ComponentCodingStyles[c] = coc
+		}
+	}
+	for c, coc := range t.ComponentCodingStyles {
+		out.ComponentCodingStyles[c] = coc
+	}
+
+	out.ComponentQuantization = make(map[uint16]QuantizationComponent)
+	if t.Quantization != nil {
+		out.Quantization = *t.Quantization
+	} else {
+		for c, qcc := range h.ComponentQuantization {
+			out.ComponentQuantization[c] = qcc
+		}
+	}
+	for c, qcc := range t.ComponentQuantization {
+		out.ComponentQuantization[c] = qcc
+	}
+
+	if len(t.ROIShift) > 0 {
+		out.ROIShift = make([]uint8, h.NumComponents)
+		copy(out.ROIShift, h.ROIShift)
+		for c, s := range t.ROIShift {
+			if int(c) < len(out.ROIShift) {
+				out.ROIShift[c] = s
+			}
+		}
+	}
+	if len(t.ProgressionOrderChanges) > 0 {
+		out.ProgressionOrderChanges = t.ProgressionOrderChanges
+	}
+	return &out
 }
 
 // MaxPrecision returns the largest component precision the SIZ marker
@@ -607,19 +715,22 @@ func (h *Header) validateAuxMarkers() error {
 				i, p, MaxPrecision)
 		}
 	}
-	numRes := h.CodingStyle.NumResolutions()
-	for i, poc := range h.ProgressionOrderChanges {
+	return ValidateProgressions(h.ProgressionOrderChanges)
+}
+
+// ValidateProgressions checks the entries of a POC marker segment.
+//
+// Only the progression order is checked. A.6.6 lets REpoc run to 33 and CEpoc
+// to 255 (or 16384) whatever the image holds, and three of the standard's own
+// conformance codestreams do exactly that: an end past the last resolution or
+// component means all of them, and the reader clamps it. This used to compare
+// both ends with the image and refuse those files as invalid. Nothing here
+// sizes an allocation or indexes a slice, so there is nothing else to bound.
+func ValidateProgressions(pocs []ProgressionOrderChange) error {
+	for i, poc := range pocs {
 		if poc.ProgressionOrder > MaxProgressionOrder {
 			return fmt.Errorf("POC %d: progression order %d is not defined (max %d)",
 				i, poc.ProgressionOrder, MaxProgressionOrder)
-		}
-		if int(poc.ComponentStart) > int(h.NumComponents) || int(poc.ComponentEnd) > int(h.NumComponents) {
-			return fmt.Errorf("POC %d: component range %d..%d is out of range (%d components)",
-				i, poc.ComponentStart, poc.ComponentEnd, h.NumComponents)
-		}
-		if int(poc.ResolutionStart) > numRes || int(poc.ResolutionEnd) > numRes {
-			return fmt.Errorf("POC %d: resolution range %d..%d is out of range (%d resolutions)",
-				i, poc.ResolutionStart, poc.ResolutionEnd, numRes)
 		}
 	}
 	return nil

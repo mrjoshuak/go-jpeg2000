@@ -637,7 +637,13 @@ func TestValidate_FieldRanges(t *testing.T) {
 		}, "NLT 0: sample precision 39 exceeds the 38 limit"},
 
 		// POC, A.6.6. The header has three components and NL = 2, so three
-		// resolutions; the end indices are exclusive.
+		// resolutions; the end indices are exclusive. Only the progression
+		// order is checked. Table A.32 gives REpoc the range RSpoc+1 to 33
+		// and CEpoc CSpoc+1 to 255 (or 16384) whatever the image holds: an
+		// end past the last resolution or component means all of them, which
+		// is how conformance files p0_03, p0_13 and p0_15 write it, and the
+		// packet walk clamps it. A range that selects nothing is a
+		// progression of no packets, not an invalid header.
 		{"POC covering everything", func(h *Header) {
 			h.ProgressionOrderChanges = []ProgressionOrderChange{
 				{ResolutionStart: 0, ComponentStart: 0, LayerEnd: 5, ResolutionEnd: 3, ComponentEnd: 3, ProgressionOrder: 4}}
@@ -645,19 +651,26 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"POC progression 5", func(h *Header) {
 			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionEnd: 3, ComponentEnd: 3, ProgressionOrder: 5}}
 		}, "POC 0: progression order 5 is not defined (max 4)"},
-		{"POC component start past the end", func(h *Header) {
-			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionEnd: 3, ComponentStart: 4, ComponentEnd: 3}}
-		}, "POC 0: component range 4..3 is out of range (3 components)"},
-		{"POC component end past the end", func(h *Header) {
+		{"POC progression 5 in a later entry", func(h *Header) {
+			h.ProgressionOrderChanges = []ProgressionOrderChange{
+				{ResolutionEnd: 3, ComponentEnd: 3}, {ResolutionEnd: 3, ComponentEnd: 3, ProgressionOrder: 5}}
+		}, "POC 1: progression order 5 is not defined (max 4)"},
+		{"POC ends at the largest values the fields allow", func(h *Header) {
+			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionEnd: 33, ComponentEnd: 255, LayerEnd: 65535}}
+		}, ""},
+		{"POC component end past the last component", func(h *Header) {
 			h.ProgressionOrderChanges = []ProgressionOrderChange{
 				{ResolutionEnd: 3, ComponentEnd: 3}, {ResolutionEnd: 3, ComponentEnd: 4}}
-		}, "POC 1: component range 0..4 is out of range (3 components)"},
-		{"POC resolution start past the end", func(h *Header) {
-			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionStart: 4, ResolutionEnd: 3, ComponentEnd: 3}}
-		}, "POC 0: resolution range 4..3 is out of range (3 resolutions)"},
-		{"POC resolution end past the end", func(h *Header) {
+		}, ""},
+		{"POC resolution end past the last resolution", func(h *Header) {
 			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionEnd: 4, ComponentEnd: 3}}
-		}, "POC 0: resolution range 0..4 is out of range (3 resolutions)"},
+		}, ""},
+		{"POC component start past its end", func(h *Header) {
+			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionEnd: 3, ComponentStart: 4, ComponentEnd: 3}}
+		}, ""},
+		{"POC resolution start past its end", func(h *Header) {
+			h.ProgressionOrderChanges = []ProgressionOrderChange{{ResolutionStart: 4, ResolutionEnd: 3, ComponentEnd: 3}}
+		}, ""},
 	}
 	for _, c := range cases {
 		h := specValidHeader()

@@ -117,8 +117,16 @@ func (m Marker) HasLength() bool {
 	case SOC, SOD, EOC, EPH:
 		return false
 	default:
-		return true
+		return !m.IsReserved()
 	}
+}
+
+// IsReserved reports whether this is one of the sixteen markers 0xFF30 to
+// 0xFF3F, which ISO/IEC 15444-1 A.1 reserves for use without parameters: each
+// is the two marker bytes and nothing else. A reader that takes the two bytes
+// after one as a segment length skips whatever number they happen to spell.
+func (m Marker) IsReserved() bool {
+	return m >= 0xFF30 && m <= 0xFF3F
 }
 
 // IsDelimiter returns true if this is a delimiting marker.

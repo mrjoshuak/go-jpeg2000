@@ -1,6 +1,7 @@
 package codestream
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -123,9 +124,14 @@ func (p *Parser) ReadHeader() (*Header, error) {
 			}
 			return p.header, nil
 		default:
-			// Skip unknown markers
+			// A reserved marker is two bytes with no segment behind it (A.1).
+			if marker.IsReserved() {
+				continue
+			}
+			// Skip unknown markers. The marker is printed as a number: Marker
+			// has a String method, and %X of that is the hex of its name.
 			if err := p.skipMarkerSegment(); err != nil {
-				return nil, fmt.Errorf("failed to skip marker 0x%04X: %w", marker, err)
+				return nil, fmt.Errorf("failed to skip marker 0x%04X: %w", uint16(marker), err)
 			}
 		}
 	}
@@ -398,95 +404,7 @@ func (p *Parser) readCOD() error {
 
 // readCOC reads the COC (coding style component) marker segment.
 func (p *Parser) readCOC() error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-	minLen := 9
-	if p.header.NumComponents >= 257 {
-		minLen = 10
-	}
-	if err := checkSegmentLen("COC", length, minLen); err != nil {
-		return err
-	}
-
-	var compIndex uint16
-	if p.header.NumComponents < 257 {
-		b, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		compIndex = uint16(b)
-	} else {
-		compIndex, err = p.readUint16()
-		if err != nil {
-			return err
-		}
-	}
-
-	coc := CodingStyleComponent{ComponentIndex: compIndex}
-
-	scoc, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.CodingStyle = scoc
-
-	numDecomp, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.NumDecompositions = numDecomp
-
-	cbWidth, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.CodeBlockWidthExp = cbWidth
-
-	cbHeight, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.CodeBlockHeightExp = cbHeight
-
-	cbStyle, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.CodeBlockStyle = cbStyle
-
-	wavelet, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	coc.WaveletTransform = wavelet
-
-	// Calculate remaining bytes for precinct sizes
-	baseLen := 7
-	if p.header.NumComponents >= 257 {
-		baseLen = 8
-	}
-
-	if scoc&CodingStylePrecincts != 0 {
-		numPrecinct := int(length) - baseLen
-		if numPrecinct > 0 {
-			coc.PrecinctSizes = make([]PrecinctSize, numPrecinct)
-			for i := 0; i < numPrecinct; i++ {
-				pp, err := p.readByte()
-				if err != nil {
-					return err
-				}
-				coc.PrecinctSizes[i] = PrecinctSize{
-					WidthExp:  pp & 0x0F,
-					HeightExp: (pp >> 4) & 0x0F,
-				}
-			}
-		}
-	}
-
-	p.header.ComponentCodingStyles[compIndex] = coc
-	return nil
+	return p.readCOCInto(p.header.ComponentCodingStyles)
 }
 
 // readQCD reads the QCD (quantization default) marker segment.
@@ -862,6 +780,7 @@ func (p *Parser) readPPM() error {
 	if err != nil {
 		return err
 	}
+	p.header.HasPackedPacketHeaders = true
 	p.header.PackedPacketHeaders = append(p.header.PackedPacketHeaders, data...)
 
 	return nil
@@ -882,51 +801,9 @@ func (p *Parser) readPPM() error {
 // skipped entirely: on a lossy stream, 94% of samples wrong with nothing
 // reported.
 func (p *Parser) readRGN() error {
-	length, err := p.readUint16()
+	comp, sprgn, err := p.readRGNSegment()
 	if err != nil {
 		return err
-	}
-	crgnWidth := 1
-	if p.header != nil && p.header.NumComponents >= 257 {
-		crgnWidth = 2
-	}
-	want := 2 + crgnWidth + 2
-	if int(length) != want {
-		return fmt.Errorf("RGN: segment is %d bytes, expected %d for %d components",
-			length, want, p.header.NumComponents)
-	}
-
-	var comp uint16
-	if crgnWidth == 1 {
-		b, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		comp = uint16(b)
-	} else {
-		v, err := p.readUint16()
-		if err != nil {
-			return err
-		}
-		comp = v
-	}
-	srgn, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	sprgn, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	if srgn != 0 {
-		return fmt.Errorf("RGN: ROI style %d is not defined; only 0, the "+
-			"max-shift method, exists in ISO/IEC 15444-1", srgn)
-	}
-	if p.header == nil {
-		return fmt.Errorf("RGN: no SIZ marker seen before it")
-	}
-	if int(comp) >= int(p.header.NumComponents) {
-		return fmt.Errorf("RGN: names component %d of %d", comp, p.header.NumComponents)
 	}
 	if len(p.header.ROIShift) < int(p.header.NumComponents) {
 		grown := make([]uint8, p.header.NumComponents)
@@ -935,6 +812,57 @@ func (p *Parser) readRGN() error {
 	}
 	p.header.ROIShift[comp] = sprgn
 	return nil
+}
+
+// readRGNSegment reads one RGN marker segment, from the main header or a
+// tile-part header, and returns the component it names and its shift.
+func (p *Parser) readRGNSegment() (comp uint16, sprgn uint8, err error) {
+	length, err := p.readUint16()
+	if err != nil {
+		return 0, 0, err
+	}
+	if p.header == nil {
+		return 0, 0, fmt.Errorf("RGN: no SIZ marker seen before it")
+	}
+	crgnWidth := 1
+	if p.header.NumComponents >= 257 {
+		crgnWidth = 2
+	}
+	want := 2 + crgnWidth + 2
+	if int(length) != want {
+		return 0, 0, fmt.Errorf("RGN: segment is %d bytes, expected %d for %d components",
+			length, want, p.header.NumComponents)
+	}
+
+	if crgnWidth == 1 {
+		b, err := p.readByte()
+		if err != nil {
+			return 0, 0, err
+		}
+		comp = uint16(b)
+	} else {
+		v, err := p.readUint16()
+		if err != nil {
+			return 0, 0, err
+		}
+		comp = v
+	}
+	srgn, err := p.readByte()
+	if err != nil {
+		return 0, 0, err
+	}
+	sprgn, err = p.readByte()
+	if err != nil {
+		return 0, 0, err
+	}
+	if srgn != 0 {
+		return 0, 0, fmt.Errorf("RGN: ROI style %d is not defined; only 0, the "+
+			"max-shift method, exists in ISO/IEC 15444-1", srgn)
+	}
+	if int(comp) >= int(p.header.NumComponents) {
+		return 0, 0, fmt.Errorf("RGN: names component %d of %d", comp, p.header.NumComponents)
+	}
+	return comp, sprgn, nil
 }
 
 func (p *Parser) readCRG() error {
@@ -1101,47 +1029,99 @@ func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
 		if err != nil {
 			return nil, err
 		}
-
-		switch marker {
-		case COD:
-			cod := &CodingStyleDefault{}
-			if err := p.readCODInto(cod); err != nil {
-				return nil, err
-			}
-			tph.CodingStyle = cod
-		case COC:
-			if err := p.readCOCInto(tph.ComponentCodingStyles); err != nil {
-				return nil, err
-			}
-		case QCD:
-			qcd := &QuantizationDefault{}
-			if err := p.readQCDInto(qcd); err != nil {
-				return nil, err
-			}
-			tph.Quantization = qcd
-		case QCC:
-			if err := p.readQCCInto(tph.ComponentQuantization); err != nil {
-				return nil, err
-			}
-		case POC:
-			poc, err := p.readPOCEntries()
-			if err != nil {
-				return nil, err
-			}
-			tph.ProgressionOrderChanges = poc
-		case PPT:
-			data, err := p.readPPT()
-			if err != nil {
-				return nil, err
-			}
-			tph.PackedPacketHeaders = append(tph.PackedPacketHeaders, data...)
-		case SOD:
+		if marker == SOD {
 			p.state = stateData
 			return tph, nil
-		default:
-			if err := p.skipMarkerSegment(); err != nil {
-				return nil, err
-			}
+		}
+		if err := p.readTilePartSegment(tph, marker); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// readTilePartSegment reads the marker segment that follows marker in a
+// tile-part header into tph. A.4.2 lets COD, COC, QCD, QCC, RGN, POC, PPT, PLT
+// and COM appear there; each of the first seven changes how the tile is
+// decoded, so each is recorded, and one that is merely stepped over is a
+// silent wrong decode waiting for the file that carries it.
+func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
+	switch marker {
+	case COD:
+		cod := &CodingStyleDefault{}
+		if err := p.readCODInto(cod); err != nil {
+			return err
+		}
+		tph.CodingStyle = cod
+	case COC:
+		return p.readCOCInto(tph.ComponentCodingStyles)
+	case QCD:
+		qcd := &QuantizationDefault{}
+		if err := p.readQCDInto(qcd); err != nil {
+			return err
+		}
+		tph.Quantization = qcd
+	case QCC:
+		return p.readQCCInto(tph.ComponentQuantization)
+	case RGN:
+		comp, shift, err := p.readRGNSegment()
+		if err != nil {
+			return err
+		}
+		if tph.ROIShift == nil {
+			tph.ROIShift = make(map[uint16]uint8)
+		}
+		tph.ROIShift[comp] = shift
+	case POC:
+		poc, err := p.readPOCEntries()
+		if err != nil {
+			return err
+		}
+		// One POC is allowed in each tile-part header, and together they list
+		// the tile's progressions in order (A.6.6).
+		tph.ProgressionOrderChanges = append(tph.ProgressionOrderChanges, poc...)
+	case PPT:
+		data, err := p.readPPT()
+		if err != nil {
+			return err
+		}
+		tph.HasPackedPacketHeaders = true
+		tph.PackedPacketHeaders = append(tph.PackedPacketHeaders, data...)
+	default:
+		// A reserved marker is two bytes with no segment behind it (A.1).
+		if marker.IsReserved() {
+			return nil
+		}
+		return p.skipMarkerSegment()
+	}
+	return nil
+}
+
+// ParseTilePartHeader reads the marker segments of one tile-part header — the
+// bytes between its SOT marker segment and its SOD marker — and adds what they
+// declare to tph, so that a tile split across tile-parts accumulates one
+// record. main supplies the component count, which fixes how wide a component
+// index is in COC, QCC, RGN and POC.
+func ParseTilePartHeader(main *Header, segments []byte, tph *TilePartHeader) error {
+	if tph.ComponentCodingStyles == nil {
+		tph.ComponentCodingStyles = make(map[uint16]CodingStyleComponent)
+	}
+	if tph.ComponentQuantization == nil {
+		tph.ComponentQuantization = make(map[uint16]QuantizationComponent)
+	}
+	p := &Parser{r: bytes.NewReader(segments), buf: make([]byte, 8), header: main}
+	for {
+		marker, err := p.readMarker()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if marker>>8 != 0xFF {
+			return fmt.Errorf("expected a marker, found 0x%04X", uint16(marker))
+		}
+		if err := p.readTilePartSegment(tph, marker); err != nil {
+			return fmt.Errorf("%s marker segment: %w", marker, err)
 		}
 	}
 }
@@ -1282,25 +1262,32 @@ func (p *Parser) readCOCInto(m map[uint16]CodingStyleComponent) error {
 		return err
 	}
 
-	baseLen := 7
-	if p.header.NumComponents >= 257 {
-		baseLen = 8
-	}
-
-	if coc.CodingStyle&CodingStylePrecincts != 0 {
-		numPrecinct := int(length) - baseLen
-		if numPrecinct > 0 {
-			coc.PrecinctSizes = make([]PrecinctSize, numPrecinct)
-			for i := 0; i < numPrecinct; i++ {
-				pp, err := p.readByte()
-				if err != nil {
-					return err
-				}
-				coc.PrecinctSizes[i] = PrecinctSize{
-					WidthExp:  pp & 0x0F,
-					HeightExp: (pp >> 4) & 0x0F,
-				}
+	// What is left of the segment is the precinct sizes, one byte for each
+	// resolution: Lcoc counts itself (2), Ccoc (1 or 2), Scoc (1) and the five
+	// fixed SPcoc bytes, which is minLen (Table A.22). This used to subtract
+	// two less than that, so a COC carrying precinct sizes read two bytes of
+	// the marker segment after it as two more of them and lost its place in
+	// the header.
+	rest := int(length) - minLen
+	if coc.CodingStyle&CodingStylePrecincts != 0 && rest > 0 {
+		coc.PrecinctSizes = make([]PrecinctSize, rest)
+		for i := 0; i < rest; i++ {
+			pp, err := p.readByte()
+			if err != nil {
+				return err
 			}
+			coc.PrecinctSizes[i] = PrecinctSize{
+				WidthExp:  pp & 0x0F,
+				HeightExp: (pp >> 4) & 0x0F,
+			}
+		}
+		rest = 0
+	}
+	// Bytes the segment declares and the coding style gives no meaning to
+	// still belong to it.
+	if rest > 0 {
+		if _, err := io.CopyN(io.Discard, p.r, int64(rest)); err != nil {
+			return err
 		}
 	}
 

@@ -560,20 +560,22 @@ func TestParser_ReadCOCWithPrecincts(t *testing.T) {
 	addCOD(buf, false)
 	addQCD(buf, QuantizationScalarDerived)
 
-	// Add COC marker with precincts
-	// baseLen = 7 for <257 components (2 length + 1 comp + 1 scoc + 5 params = 9, but baseLen used is 7)
-	// We need numPrecinct = length - baseLen = 9 - 7 = 2, so length = 9
+	// Add COC marker with precincts. Lcoc counts itself (2), Ccoc (1), Scoc
+	// (1), the five fixed SPcoc bytes and one byte per precinct size (Table
+	// A.22): 9 + 2 here. This test used to declare 9, which is what the parser
+	// subtracted two too few from to arrive at the right count for a segment
+	// whose length was wrong.
 	binary.Write(buf, binary.BigEndian, uint16(COC))
-	binary.Write(buf, binary.BigEndian, uint16(9)) // Length
-	buf.WriteByte(2)                               // Component index
-	buf.WriteByte(CodingStylePrecincts)            // Scoc with precincts
-	buf.WriteByte(4)                               // NumDecompositions
-	buf.WriteByte(3)                               // CodeBlockWidthExp
-	buf.WriteByte(3)                               // CodeBlockHeightExp
-	buf.WriteByte(0)                               // CodeBlockStyle
-	buf.WriteByte(0)                               // WaveletTransform
-	buf.WriteByte(0x44)                            // Precinct size 1
-	buf.WriteByte(0x55)                            // Precinct size 2
+	binary.Write(buf, binary.BigEndian, uint16(11)) // Length
+	buf.WriteByte(2)                                // Component index
+	buf.WriteByte(CodingStylePrecincts)             // Scoc with precincts
+	buf.WriteByte(4)                                // NumDecompositions
+	buf.WriteByte(3)                                // CodeBlockWidthExp
+	buf.WriteByte(3)                                // CodeBlockHeightExp
+	buf.WriteByte(0)                                // CodeBlockStyle
+	buf.WriteByte(0)                                // WaveletTransform
+	buf.WriteByte(0x44)                             // Precinct size 1
+	buf.WriteByte(0x55)                             // Precinct size 2
 
 	binary.Write(buf, binary.BigEndian, uint16(SOT))
 
@@ -1464,19 +1466,19 @@ func TestParser_TileCOCWithPrecincts(t *testing.T) {
 	buf.WriteByte(0)
 	buf.WriteByte(1)
 
-	// Tile COC with precincts
-	// baseLen=7 for <257 components, so numPrecinct = length - baseLen = 9 - 7 = 2
+	// Tile COC with precincts: Lcoc is 9 plus one byte per precinct size
+	// (Table A.22).
 	binary.Write(buf, binary.BigEndian, uint16(COC))
-	binary.Write(buf, binary.BigEndian, uint16(9)) // baseLen=7 + 2 precincts
-	buf.WriteByte(0)                               // Component index
-	buf.WriteByte(CodingStylePrecincts)            // Scoc with precincts
-	buf.WriteByte(3)                               // NumDecompositions
-	buf.WriteByte(2)                               // CodeBlockWidthExp
-	buf.WriteByte(2)                               // CodeBlockHeightExp
-	buf.WriteByte(0)                               // CodeBlockStyle
-	buf.WriteByte(1)                               // WaveletTransform
-	buf.WriteByte(0x44)                            // Precinct size 1
-	buf.WriteByte(0x55)                            // Precinct size 2
+	binary.Write(buf, binary.BigEndian, uint16(11)) // 9 + 2 precincts
+	buf.WriteByte(0)                                // Component index
+	buf.WriteByte(CodingStylePrecincts)             // Scoc with precincts
+	buf.WriteByte(3)                                // NumDecompositions
+	buf.WriteByte(2)                                // CodeBlockWidthExp
+	buf.WriteByte(2)                                // CodeBlockHeightExp
+	buf.WriteByte(0)                                // CodeBlockStyle
+	buf.WriteByte(1)                                // WaveletTransform
+	buf.WriteByte(0x44)                             // Precinct size 1
+	buf.WriteByte(0x55)                             // Precinct size 2
 
 	binary.Write(buf, binary.BigEndian, uint16(SOD))
 
@@ -1991,10 +1993,10 @@ func TestParser_ReadCOC_ManyComponentsWithPrecincts(t *testing.T) {
 	addCOD(buf, false)
 	addQCD(buf, QuantizationScalarDerived)
 
-	// Add COC marker for >256 components with precincts
-	// baseLen=8 for >=257 components, so numPrecinct = length - baseLen = 10 - 8 = 2
+	// Add COC marker for >256 components with precincts. Ccoc is two bytes
+	// here, so Lcoc is 10 plus one byte per precinct size (Table A.22).
 	binary.Write(buf, binary.BigEndian, uint16(COC))
-	binary.Write(buf, binary.BigEndian, uint16(10))  // Length
+	binary.Write(buf, binary.BigEndian, uint16(12))  // Length
 	binary.Write(buf, binary.BigEndian, uint16(100)) // Component index (2 bytes)
 	buf.WriteByte(CodingStylePrecincts)              // Scoc with precincts
 	buf.WriteByte(4)                                 // NumDecompositions
@@ -2157,10 +2159,10 @@ func TestParser_TileCOC_ManyComponentsWithPrecincts(t *testing.T) {
 	buf.WriteByte(0)
 	buf.WriteByte(1)
 
-	// Tile COC for >256 components with precincts
-	// baseLen=8 for >=257 components, so numPrecinct = length - baseLen = 10 - 8 = 2
+	// Tile COC for >256 components with precincts: Lcoc is 10 plus one byte
+	// per precinct size (Table A.22).
 	binary.Write(buf, binary.BigEndian, uint16(COC))
-	binary.Write(buf, binary.BigEndian, uint16(10))
+	binary.Write(buf, binary.BigEndian, uint16(12))
 	binary.Write(buf, binary.BigEndian, uint16(150))
 	buf.WriteByte(CodingStylePrecincts)
 	buf.WriteByte(3)
