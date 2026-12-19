@@ -1,0 +1,9 @@
+# Rasters and codestreams, not text. Every file here happens to hold a zero
+# byte today, so git already takes it for binary; a fixture regenerated from
+# other content might not, and a checkout that converts line endings (the
+# default on Windows, which CI runs) would then rewrite every sample equal to
+# 10.
+*.pgm binary
+*.ppm binary
+*.j2k binary
+*.j2c binary
