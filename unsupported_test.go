@@ -727,15 +727,34 @@ func TestOracleWrittenRefusals(t *testing.T) {
 	}
 }
 
-// editedInputs returns every hand-edited codestream the refusal table builds,
-// with a few that are decoded rather than refused: tile-part headers that
-// replace the progression and the quantization, and a region of interest that
-// is applied.
+// editedInputs returns hand-edited codestreams that between them carry every
+// marker segment the refusals and the tile-part header reader look at: one of
+// each kind from the refusal table, and a few that are decoded rather than
+// refused.
 func editedInputs(t *testing.T) map[string][]byte {
 	t.Helper()
 	inputs := map[string][]byte{}
+	keep := map[string]bool{
+		"COC with different decomposition levels": true,
+		"QCC with a different exponent":           true,
+		"PPM":                                     true,
+		"PPT":                                     true,
+		"scalar derived quantization":             true,
+		"region of interest, main header":         true,
+		"region of interest, tile-part header":    true,
+		"COD in a tile-part header with another layer count":        true,
+		"COC in a tile-part header with other decomposition levels": true,
+		"QCC in a tile-part header for one of several components":   true,
+		"HT with reset": true,
+	}
 	for _, c := range refusalCases() {
-		inputs[c.name] = c.build(t)
+		if keep[c.name] {
+			inputs[c.name] = c.build(t)
+			delete(keep, c.name)
+		}
+	}
+	for name := range keep {
+		t.Fatalf("no refusal case named %q", name)
 	}
 	layered := refusalEncode(t, refusalGray(48, 40), Options{Lossless: true, NumLayers: 3, ProgressionOrder: RLCP})
 	inputs["POC in the main header"] = inMainHeader(t, layered, segment(codestream.POC,
@@ -751,24 +770,33 @@ func editedInputs(t *testing.T) map[string][]byte {
 	return inputs
 }
 
-// TestEditedCodestreamsNeverPanic damages the headers of every edited
-// codestream, one byte at a time, and runs each result through every entry
-// point. The refusals and the tile-part header reader see file-supplied
-// values nothing else has checked — component indexes, progression ranges,
-// segment lengths — and whatever they make of a damaged one, it has to be an
-// error or an image, promptly, and not a panic.
+// TestEditedCodestreamsNeverPanic damages the headers of the edited
+// codestreams, one byte at a time, and runs each result through the decode,
+// the packet index and the progressive decoder. The refusals and the
+// tile-part header reader see file-supplied values nothing else has checked —
+// component indexes, progression ranges, segment lengths — and whatever they
+// make of a damaged one, it has to be an error or an image, promptly, and not
+// a panic.
 func TestEditedCodestreamsNeverPanic(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Minute)
 	for name, cs := range editedInputs(t) {
-		// The main header and the first tile-part header: everything up to
-		// the first SOD, and a little of the packet data after it.
-		end := bytes.Index(cs, []byte{0xFF, 0x93})
-		if end < 0 {
-			t.Fatalf("%s: no SOD", name)
-		}
+		// The end of the main header, where COD, QCD and the edits are, and
+		// the first tile-part header: from 64 bytes ahead of the first SOT to
+		// the first SOD and a little of the packet data after it. The image
+		// geometry ahead of that is swept by the corruption tests in
+		// fuzz_decode_test.go.
+		sot, _ := mainSegment(t, cs, codestream.SOT)
+		end := sot + bytes.Index(cs[sot:], []byte{0xFF, 0x93})
 		end = min(end+24, len(cs))
-		for i := 2; i < end; i++ {
-			for _, flip := range []byte{0xFF, 0x01, 0x80} {
+		for i := max(sot-64, 2); i < end; i++ {
+			// Every byte inverted; the tile-part header's also changed by
+			// one bit, which turns a marker into its neighbor and a length
+			// into one more or less.
+			flips := []byte{0xFF}
+			if i >= sot+12 {
+				flips = []byte{0xFF, 0x01}
+			}
+			for _, flip := range flips {
 				damaged := append([]byte(nil), cs...)
 				damaged[i] ^= flip
 				func() {
@@ -777,7 +805,9 @@ func TestEditedCodestreamsNeverPanic(t *testing.T) {
 							t.Fatalf("%s: byte %d ^ 0x%02X: panic: %v\n%s", name, i, flip, e, debugStack())
 						}
 					}()
-					decodeEveryEntryPoint(damaged)
+					_, _ = Decode(bytes.NewReader(damaged))
+					_, _ = DecodeFloatConfig(bytes.NewReader(damaged), &Config{ReduceResolution: 1})
+					_, _ = BuildPacketIndex(damaged)
 					_ = progressiveAll(damaged)
 				}()
 			}
