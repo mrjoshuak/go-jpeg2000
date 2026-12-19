@@ -427,6 +427,12 @@ func DefaultOptions() *Options {
 }
 
 // Decode reads a JPEG 2000 image from r and returns it as an image.Image.
+//
+// A codestream that uses a part of the standard this decoder does not
+// implement is refused with an error that wraps ErrUnsupportedFeature and
+// names the feature; so are components of different precisions, which an
+// image.Image cannot hold and DecodeFloat returns as they are. The same holds
+// for every Decode function in this package.
 func Decode(r io.Reader) (image.Image, error) {
 	return DecodeConfig(r, nil)
 }

@@ -93,6 +93,12 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 
 // BuildPacketIndex parses a J2K codestream and records byte offsets for each
 // packet. More memory-efficient than ExtractPackets for large codestreams.
+//
+// It returns an error wrapping ErrUnsupportedFeature for a codestream that
+// uses something this package does not implement and that changes where
+// packets are or what their headers hold: an index built past it would name
+// the wrong bytes. A feature that only changes the decoded samples is not
+// refused here, so such a codestream can be indexed though not decoded.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	if len(cs) < 2 {
 		return nil, fmt.Errorf("codestream too short")
