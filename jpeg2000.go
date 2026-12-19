@@ -251,9 +251,13 @@ type Options struct {
 	// not only for this one. See "Lossy 9/7" in the README.
 	//
 	// Half a count cannot survive rounding to an integer sample, so 100
-	// reproduces 8-bit input exactly. Two limits can widen the steps past what
-	// was asked at deep decompositions: the five-bit QCD exponent field, and
-	// the 30 bit-plane ceiling the block coder imposes.
+	// reproduces an 8-bit gray image exactly. A color image spends the budget
+	// in Y, Cb and Cr, and the inverse color transform can carry it past half
+	// a count in R, G or B: measured through OpenJPEG, OpenJPH and this
+	// decoder, 8-bit RGB at 100 comes back exactly with two or more
+	// resolutions and within one count with one. Two limits can widen the
+	// steps past what was asked at deep decompositions: the five-bit QCD
+	// exponent field, and the 30 bit-plane ceiling the block coder imposes.
 	Quality int
 
 	// CompressionRatio specifies the target compression ratio.

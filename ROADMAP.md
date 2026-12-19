@@ -95,9 +95,12 @@ Counting only what is refused: termination on each coding pass is all that
 stands in front of p0_12, p0_02 and p1_01; the region of interest, of p0_03 and
 p0_15; the per-component coding style, of p0_08 and p1_07; PPT, of p1_06.
 Whether each then lands inside its limits is not known until it decodes. p1_05
-and p1_06 are irreversible with tiles at odd origins, which this decoder still
-reconstructs wrongly (see the lossy tiled work in `design/PLAN-test-rigor.md`),
-so neither is expected inside its limits when its refusals are gone.
+and p1_06 are irreversible with tiles at odd origins, which this decoder
+reconstructed wrongly until the dequantizer walked each tile at its own origin
+(see the lossy tiled work in `design/PLAN-test-rigor.md`). Tiled irreversible
+files from OpenJPEG and OpenJPH now decode to within one count of each
+writer's own decode, so that no longer stands behind either file; neither can
+be measured while it is refused.
 
 `TestISOConformanceClass1` holds the list and is checked both ways in the gate
 and in CI, so the count can only move by someone moving it. It also holds every
@@ -233,10 +236,10 @@ What is the decoder's choice is where in its interval a truncated coefficient
 is put, the r of E.1.1.2. This library takes the midpoint, as OpenJPEG does,
 and the tests would need a wider bound for any other value.
 
-Two irreversible cases are outside one count for reasons that are not
-truncation, and each has a fixture waiting for its fix: a file with the color
-transform, and tiles away from the image origin (`design/PLAN-test-rigor.md`,
-defects 14 and 9).
+Two irreversible cases were outside one count for reasons that were not
+truncation: a file with the color transform, and tiles away from the image
+origin (`design/PLAN-test-rigor.md`, defects 14 and 9). Both are fixed, and
+the fixture that waited for each now holds the decoder to one count.
 
 ### ~~Progression orders~~ — done, all five, both directions
 
@@ -272,7 +275,9 @@ Writing is done too, through `Options.ComponentSubsampling`. Samples are taken
 by decimation rather than averaging, because the format specifies no filter and
 decimation is the one choice a decoder can invert exactly. 4:2:0, 4:2:2, 4:1:1,
 tiled and lossy are gated, and OpenJPEG places every component exactly in all of
-them.
+them. Tiled and lossy at once is gated as well, for 4:2:0 and 4:2:2; until
+lossy tiles were quantized with the steps the QCD carries, OpenJPEG decoded
+both with every component wrong.
 
 Three things had to become component-aware rather than image-aware: the wavelet
 and the quantiser walk each component's own plane; a tile cuts each component's

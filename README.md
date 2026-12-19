@@ -10,11 +10,14 @@ A pure Go implementation of the JPEG 2000 image codec (ISO/IEC 15444-1) with HTJ
 
 **Every codestream this library writes is decoded to the exact source samples by
 OpenJPEG and OpenJPH, and every codestream they write is decoded to the exact
-source samples by this library.** That holds for Part 1 and for HTJ2K, lossless
-5/3 and irreversible 9/7, 8- and 16-bit integer and binary32 float, one and
-three components, tiled and untiled, across resolution levels and quality
-layers. 169 checks against those two implementations run in
-`scripts/validate.sh` and fail the build on any regression.
+source samples by this library.** That holds for Part 1 and for HTJ2K, 8- and
+16-bit integer and binary32 float, one and three components, tiled and
+untiled, across resolution levels and quality layers, wherever the coding is
+lossless. An irreversible 9/7 file is lossy and is held to its own markers
+instead: OpenJPEG and OpenJPH decode this library's inside the error the
+file's step sizes allow, and this library decodes theirs to within one count
+of their own decode. `scripts/validate.sh` runs 405 checks, 396 of them
+against those two implementations, and fails the build on any regression.
 
 No cgo. The codec, both wavelets, the MQ arithmetic coder, the HT block coder
 and the packet layer are all Go.
@@ -379,19 +382,20 @@ tools and fails the build if any regresses.
 
 | Direction                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3 and irreversible 9/7                                                                                                                                                                                                                                      |
-| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float                                                                                                                                                                                                                                                                                                                                          |
-| Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Two 9/7 cases are outside one count and are not in the gate: with the color transform, and in tiles away from the image origin |
-| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3 and 9/7                                                                                                                                                                                                                                                |
+| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3; and irreversible 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB |
+| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float; its irreversible ones to within one count of OpenJPH's own decode, tiled and untiled, 8- and 16-bit, with and without the color transform |
+| Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Its irreversible codestreams with every pass kept are within one count of OpenJPEG's own decode as well: tiled and untiled, at tile origins that are odd at some decomposition level, with and without the color transform |
+| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB |
 
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 308 external checks against OpenJPEG and OpenJPH and
-fails the build on any regression. The matrix spans both block coders, 8- and
-16-bit integer greyscale, three-component colour, binary32 float, reversible and
-irreversible transforms, 1 to 6 resolution levels, tile sizes that both do and
-do not divide the image, 2 to 8 quality layers, all five progression orders,
+`scripts/validate.sh` runs 405 checks, 396 of them against OpenJPEG and
+OpenJPH, and fails the build on any regression. The matrix spans both block
+coders, 8- and 16-bit integer greyscale, three-component colour, binary32
+float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
+sizes that both do and do not divide the image, irreversible coding in such
+tiles in both directions, 2 to 8 quality layers, all five progression orders,
 SOP/EPH packet markers, and rate- and quality-limited files decoded whole and
 at each prefix of their quality layers.
 

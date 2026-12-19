@@ -105,20 +105,20 @@ are the contributor's.
 | 5   | A tile-part's Psot is trusted without limit                                                                                                 | 4 MB input allocates 1 GB                                                                     | fixed                                           |
 | 6   | TLM writes a one-byte tile index for any tile count                                                                                         | 33 of 289 entries wrong; OpenJPEG logs an error                                               | fixed                                           |
 | 7   | TLM silently omitted above 13,106 tile-parts                                                                                                | no marker, no error                                                                           | fixed                                           |
-| 8   | Lossy encode with tiles writes a corrupt image                                                                                              | max error 101, mean 38, through OpenJPEG and our own                                          | open                                            |
-| 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                                                                           | 3,222 of 6,144 samples differ                                                                 | open                                            |
+| 8   | Lossy encode with tiles writes a corrupt image                                                                                              | max error 101, mean 38, through OpenJPEG and our own                                          | fixed                                           |
+| 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                                                                           | 3,222 of 6,144 samples differ                                                                 | fixed                                           |
 | 10  | Code-block style flags ignored on read (bypass, reset, termall, causal, segsym)                                                             | about 6,110 of 6,144 wrong per flag                                                           | three fixed; bypass and termall refused by name |
 | 11  | POC ignored on read, or refused when its ranges exceed the image as A.6.6 allows                                                            | 6,117 of 6,144 wrong; three conformance files refused                                         | fixed                                           |
 | 12  | Reserved markers 0xFF30 to 0xFF3F parsed as if they had a length                                                                            | conformance file refused; 6,128 of 6,144 wrong in a tile-part header                          | fixed                                           |
 | 13  | COC, QCC, RGN, PPM, PPT and tile-part COD/QCD are parsed and not applied                                                                    | conformance files decode wrong                                                                | fixed in part; the rest refused by name         |
-| 14  | Inverse ICT rounds negatives toward zero                                                                                                    | mean error +0.99 below mid-grey; OpenJPEG 0.00                                                | open                                            |
+| 14  | Inverse ICT rounds negatives toward zero                                                                                                    | mean error +0.99 below mid-grey; OpenJPEG 0.00                                                | fixed                                           |
 | 15  | Signed integer components clamp negatives to zero in `Decode`                                                                               | 958 of 960 differ from the oracle (audit)                                                     | open, needs a decision                          |
 | 16  | Mixed-precision components all scaled by component 0's depth                                                                                | 255 returned as 4080 (audit)                                                                  | refused by name in `Decode`                     |
 | 17  | sYCC converted with BT.709 coefficients; OpenJPEG uses BT.601                                                                               | max error 51 against OpenJPEG (audit)                                                         | open, check the text                            |
 | 18  | `*image.NRGBA` in, `*image.RGBA` out holding unpremultiplied values; no `cdef`                                                              | 762 of 768 pixels a different color (audit)                                                   | open                                            |
 | 19  | `ReduceResolution` with an image offset gives the wrong size                                                                                | 38x25 where the oracle gives 37x25 (audit)                                                    | open                                            |
 | 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize`                                                       | read by no production code (grep, confirmed twice)                                            | open, needs a decision                          |
-| 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                                                                            | MAE 0.33 (audit)                                                                              | open                                            |
+| 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                                                                            | MAE 0.33 (audit)                                                                              | fixed above one resolution; see below           |
 | 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                                                                           | 731 to 958 of 960 samples (audit)                                                             | open                                            |
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                          | 131 KB takes 10 s (review of #5)                                                              | open                                            |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                   | read from source, not measured                                                                | open                                            |
@@ -141,6 +141,7 @@ are the contributor's.
 | 41  | A CAP marker segment sends Part 1 code-blocks to the HT block decoder                                                                       | more than 1,900 of 1,920 samples wrong on an OpenJPEG file given one                          | fixed                                           |
 | 42  | Irreversible step sizes are taken relative to the widest component's depth, not the component's own (E-3)                                   | every sample of the 8-bit components wrong, by up to 1,927                                    | fixed                                           |
 | 43  | `ProgressiveDecoder` returns a subsampled component in a corner of its plane, and a binary32 codestream untransformed                       | a constant binary32 image comes back as its LL band in one corner                             | refused by name                                 |
+| 44  | `ProgressiveDecoder.Reconstruct` takes a resolution a narrow tile does not have for packets that have not arrived                           | "empty bounds 0x2" with every packet of an OpenJPH 40x30 file in 19x13 tiles fed              | open                                            |
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived
@@ -184,6 +185,59 @@ mutation that takes the refusal out. It is a state and not a fix: the feature
 is still to be built, under C below. Defects 40 to 43 were found on the way,
 each by holding a decode to OpenJPEG's on a file this library's encoder would
 not have written.
+
+Defects 8, 9, 14 and 21 were the lossy path. For 8, a tiled image was
+quantized after QCD had been written, with a step the marker did not carry;
+tiles are now transformed first and quantized with the marker's steps, and
+OpenJPEG and OpenJPH decode 360 tiled configurations inside the bound each
+file's own QCD implies. For 9, the tile decoder dequantized every tile as if
+it began at the origin; it walks the subbands at the tile-component's own
+coordinates (Equation B-15), and tiled irreversible files from both references
+decode to within one count of each writer's own decode, with image and tile
+offsets as well. One part of 9 is left and reaches no sample: the band
+rectangles `TileDecoder.initBand` builds are still not Equation B-15, nothing
+on the decode path reads them, and `TestInitTile_BandBounds` waits on it. For
+14, the inverse color transform read components already rounded to integers
+and truncated its own result; the three components stay in floating point
+through it and are rounded once, an exact half to even, as OpenJPEG's
+`lrintf` rounds. For 21, the forward transform's output was rounded before
+the wavelet; it is not now, and 8-bit RGB at Quality 100 decodes exactly
+through OpenJPEG, OpenJPH and this library at two to six resolutions (90
+files, tiled and untiled, both coders). At one resolution it is within one
+count, on at most 6% of samples (18 files), and that part is open: the file's
+QCD there gives a step of half a count in each of Y, Cb and Cr, and the
+inverse transform's rows can carry a quarter of a count in each past a half.
+`Options.Quality` now says what was measured.
+
+Defect 44 was met while holding `ProgressiveDecoder` to the committed lossy
+fixtures and has nothing to do with quantization. `bestReduction` asks every
+tile that has data for a packet at each resolution; a tile two samples wide
+has none at a resolution it does not reach, so the decoder takes the data for
+not yet arrived, reduces, and fails on the tile that reduces to nothing, with
+the error of defect 31. `ojph_gray16_40x30_t19x13.j2c` is left out of the
+progressive half of `TestLossyOracleFixturesOtherEntryPoints` for it.
+
+One thing measured about a reference belongs here because it shaped fixtures,
+and is not a defect of this library: OpenJPEG 2.5.4 does not decode a 16-bit
+irreversible codestream to within a count.
+
+    python3 scripts/mkpgm.py w40.pgm 40 30 7 65535
+    ojph_compress  -i w40.pgm -o w40.j2c -reversible false -num_decomps 3
+    ojph_expand    -i w40.j2c -o a.pgm
+    opj_decompress -i w40.j2c -o b.pgm
+    opj_compress   -i w40.pgm -o w40.j2k -I -n 4
+    opj_decompress -i w40.j2k -o c.pgm
+
+OpenJPH's decode of its own file, a.pgm, is within one count of the source
+(110 of 1,200 samples differ) and this library's differs from it on 2 samples,
+by one; OpenJPEG's decode of that file, b.pgm, differs from the source on 776
+samples, by up to 3. OpenJPEG's decode of its own file, c.pgm, differs from
+the source on 747 samples by up to 3, and this library's decode of the same
+bytes on 104, by one. With an 8-bit source (the first command without the
+65535) c.pgm is within one count of the source and this library is 2 samples
+from it. So the 16-bit lossy fixtures and gate rows come from OpenJPH, and
+`truncOracleBound` allows the one 16-bit truncated fixture three counts; the
+cause inside OpenJPEG has not been traced.
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -255,10 +309,13 @@ ends with the output either right or refused.
   `unsupported.go` gives the argument and refuses the block for which it
   fails.
 - **A3. Lossy with tiles,** both directions (defects 8, 9). The tiled encoder
-  quantizes with a step the QCD marker does not describe, and the tiled decoder
-  runs the 9/7 at origin zero. *Done when* OpenJPEG and OpenJPH decode our
+  quantized with a step the QCD marker did not describe, and the tiled decoder
+  dequantized at origin zero. *Done when* OpenJPEG and OpenJPH decode our
   lossy tiled output inside the bound the file's QCD implies, we decode theirs
-  the same, and both are gate checks.
+  the same, and both are gate checks. Done: 63 gate checks, in which OpenJPEG
+  and OpenJPH decode 26 tiled files of ours inside that bound and this library
+  decodes 16 files of theirs to within one count of each writer's own decode;
+  59 of the 63 fail on the code as it was.
 - **A4. TLM beyond 256 tiles and beyond one segment** (defects 6, 7). (Written;
   branch `fix/tlm-tile-index-width`.) *Done when* the gate has a 289-tile check
   that `opj_dump` reads without a diagnostic.
@@ -266,17 +323,21 @@ ends with the output either right or refused.
   standard's text has been read (defect 17). Rounding to nearest in place of
   `int32(v + 0.5)` is not all of defect 14: tried, it left 26 of 4,608 samples
   of a truncated file two counts from OpenJPEG, because each component is
-  rounded to an integer before the transform as well as after it.
+  rounded to an integer before the transform as well as after it. The rounding
+  is done: the components reach the transform unrounded and are rounded once,
+  and against OpenJPEG's and OpenJPH's decodes of their own RGB files this
+  library is within one count on under 1% of samples with no bias, where it
+  was +0.50 on average. The sYCC matrix is not started.
 - **A6. Decode the coding passes a code-block holds, and no others** (defects
   26, 29). Done: through `Decode`, `Config.QualityLayers` and
   `ProgressiveDecoder`, a rate- or quality-limited file from OpenJPEG decodes
   to what OpenJPEG decodes, whole and at every prefix of its layers, exactly
   for 5/3 and within one count for 9/7; a truncated coefficient is
   reconstructed at the midpoint of its interval (E.1.1.2, r = 1/2). Two
-  fixtures wait in `truncKnownShortfalls` in `truncated_passes_test.go` for A3
-  and A5: an irreversible tiled file and an irreversible file with the color
-  transform, each outside one count with every pass kept as well. The test
-  fails when either is fixed, until its entry is removed.
+  fixtures waited in `truncKnownShortfalls` in `truncated_passes_test.go` for
+  A3 and A5: an irreversible tiled file and an irreversible file with the
+  color transform, each outside one count with every pass kept as well. Both
+  are within one count now, the test said so, and the list is empty.
 
 ### B. Instruments that would have shown this
 
@@ -346,13 +407,14 @@ ends with the output either right or refused.
 
   Writing them found defects 35 to 38 and confirmed 9 and 16. Eight tests held
   the standard's expectation for those, skipped as `DEFECT` until each was
-  fixed. Three run now: `TestCOC_UserDefinedPrecincts`,
-  `TestErrorsNameMarkerCodes` and `TestDequantize_ComponentBitDepth`. Five
-  still wait, and `J2K_RUN_DEFECT_TESTS=1` runs them:
-  `TestBandMb_ScalarDerived` and `TestDequantize_ScalarDerived` (defect 36,
-  which a decode refuses and the two functions still get wrong),
-  `TestPLM_HandAssembled` (37), and `TestInitTile_BandBounds` and
-  `TestDequantize_OddOrigin` (9).
+  fixed. Four run now: `TestCOC_UserDefinedPrecincts`,
+  `TestErrorsNameMarkerCodes`, `TestDequantize_ComponentBitDepth` and
+  `TestDequantize_OddOrigin`. Four still wait, and `J2K_RUN_DEFECT_TESTS=1`
+  runs them: `TestBandMb_ScalarDerived` and `TestDequantize_ScalarDerived`
+  (defect 36, which a decode refuses and the two functions still get wrong),
+  `TestPLM_HandAssembled` (37), and `TestInitTile_BandBounds` (the part of 9
+  that is left: the band rectangles `initBand` builds, which nothing on the
+  decode path reads).
 
   Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
   `deadcode` finds, in six build configurations, with a list that has to be
@@ -417,6 +479,19 @@ with a POC and a QCD in their tile-part headers, and p0_03 and p0_15 are
 refused for the RGN in theirs. The raw bit coder stays held for the bypass
 code-block style, which is refused by name until C2 builds it.
 
+Six functions joined the list with the lossy tiled fix, and are marked for
+deletion: `ForEachSubband`, `BandDims`, `SubbandOffset`, `SubbandDims`,
+`ResolutionDims` and `BandTypeOf` in `internal/codestream`. They were reached
+only through the quantizer's and the dequantizer's subband walks at origin
+zero, which `ForEachSubbandAt` replaced. Deleting them takes the root
+package's `bandDims` and `computeSubbandOffset`, which wrap two of them and
+were on the list already, and the seven tests in
+`internal/codestream/subband_spec_test.go` that call them; the hand-worked
+origin-zero cases in those carry over unchanged to
+`ForEachSubbandAt(0, 0, w, h, ...)`. `tcd.TileEncoder`, on the list since it
+was drawn up, still transforms a tile as if it began at the origin and rounds
+the 9/7 coefficients to integers where QCD's steps belong.
+
 Three things the trace showed besides:
 
 - `design/REQUIREMENTS-go-jpeg2000-progressive.md`, written in February, plans
@@ -447,7 +522,7 @@ the known-failure list and the gate has a check in both directions.
 | C5   | PPT                                                                      | refused by name                                              | p1_06                  | p1_02                                    |
 | C6   | RGN, the max-shift region of interest                                    | refused by name where a code-block reaches below the shift   | p0_03, p0_15           | p0_06, p0_13                             |
 | C7   | QCD and QCC in tile-part headers                                         | done; p1_04 is inside its limits                             |                        |                                          |
-| C7   | Lossy with tiles (A3); image and tile offsets                            | open; not what any file is refused for                       |                        |                                          |
+| C7   | Lossy with tiles (A3); image and tile offsets                            | tiles done (A3); offsets open; neither refuses any file      |                        |                                          |
 | C8   | Signed and odd-depth samples end to end                                  | open; not what any file is refused for                       |                        |                                          |
 
 The last two columns come from reading each file's headers, main and
@@ -462,12 +537,15 @@ p0_05 COC, QCC and derived quantization, and p1_03 six of the eight.
 
 Two steps are not what any file is refused for and may still stand behind
 some. p1_05 and p1_06 are irreversible with tiles at odd origins (37x37 from
-an offset, and 3x3), which is defect 9 and open, so neither is expected inside
-its limits when its refusals are gone; p1_01 and p1_05 have image and tile
-offsets as well. And the conformance test reads each component at its own
-depth and sign, so C8 does not show there: p0_07, signed 12-bit, is inside its
-limits read that way, while `Decode` clamps a signed component's negatives to
-zero (defect 15).
+an offset, and 3x3), which was defect 9. That is fixed, and measured on other
+files: irreversible tiled codestreams from OpenJPEG and OpenJPH, 48 of
+OpenJPEG's with image or tile offsets, decode to within one count of each
+writer's own decode. Neither conformance file can be measured while it is
+refused, so whether it lands inside its limits is still not known; p1_01 and
+p1_05 have image and tile offsets as well. And the conformance test reads each
+component at its own depth and sign, so C8 does not show there: p0_07, signed
+12-bit, is inside its limits read that way, while `Decode` clamps a signed
+component's negatives to zero (defect 15).
 
 Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
 (`file1.jp2` to `file9.jp2`) come after class 1.

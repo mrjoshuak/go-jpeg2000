@@ -59,9 +59,17 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
 - [x] Pooled buffers poisoned on Put, `EncodeFloat` no longer writing the
       caller's `Options`, and concurrent decode tests. Branch `fix/pool-audit`,
       merged aa8b126, closed.
-- [ ] Lossy coding with tiles, wrong in both directions, and the lossless
-      encoder's QCD exponents, which can corrupt full-range 16-bit data.
-      Branch `fix/lossy-tiles`, open.
+- [x] Lossy coding with tiles, wrong in both directions: a tiled image was
+      quantized with steps its QCD did not carry, and a tiled file from
+      another encoder was dequantized as if every tile began at the origin.
+      Both are fixed, with the inverse color transform's double rounding and
+      the rounding between the forward transform and the wavelet. OpenJPEG
+      and OpenJPH decode this library's tiled lossy files inside the bound
+      each file's QCD implies, and theirs decode here to within one count of
+      their own decode. Branch `fix/lossy-tiles`, merged.
+- [ ] The lossless encoder's QCD exponents, which can corrupt full-range
+      data (defect 27 in the plan). Branch `fix/lossless-bit-planes`, cut
+      from `main` once `fix/lossy-tiles` has landed.
 - [x] Code-blocks with fewer coding passes than bit-planes, which is every
       rate-controlled lossy file, decoded as if complete; and
       `ProgressiveDecoder` reading every layer's packet as a first layer. Both

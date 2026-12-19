@@ -109,6 +109,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for still decodes.** ISO/IEC 15444-15 requires five of them to be zero
   beside HT; `ojph_expand` refuses such a file and `opj_decompress` reads it as
   if they were clear, which is what this decoder has always done.
+- **Lossy color is no longer rounded between the color transform and the
+  wavelet.** The forward irreversible color transform's output went to the 9/7
+  transform through an integer, which put up to half a count of error into each
+  of Y, Cb and Cr that no step size could remove: at Quality 100, where a gray
+  image decodes exactly through OpenJPEG, an RGB one came back with a mean
+  absolute error of 0.32 counts. It now stays in floating point. An 8-bit RGB
+  image at Quality 100 decodes exactly through OpenJPEG, OpenJPH and this
+  library at two to six resolutions, tiled and untiled, on both coders (90
+  files). With one resolution it is within one count, on at most 6% of
+  samples (18 files), where a file written before was up to two counts out on
+  44% of them. `Options.Quality` said 100 reproduces 8-bit input exactly and
+  now says which images that was measured for.
+  **Every lossy RGB or RGBA encode therefore produces different bytes** from
+  the previous release. Untiled, 23 of 24 files compared are within 0.4% of
+  the same size; the other, Part 1 at Quality 100 with one resolution, is 15%
+  larger, because the rounded coefficients had left its lowest bit-plane
+  empty. Untiled lossy gray output, 8- and 16-bit, is byte-identical (24 files
+  compared), and so is everything lossless (48). Tiled lossy output changes
+  for the reason given under Fixed.
 
 ### Fixed
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
@@ -227,11 +246,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   64-bit. A lossless file was never affected: the only passes it lacks are
   ones that code nothing.
 
-  Two cases stay outside one count for reasons that are not truncation and are
-  present with every pass kept: an irreversible file with the color transform
+  Two cases stayed outside one count for reasons that were not truncation,
+  with every pass kept as well: an irreversible file with the color transform
   (435 of 4608 samples, by up to 3) and irreversible tiles away from the image
-  origin. Both are listed in the test's `truncKnownShortfalls`, which fails
-  when either is fixed until its entry is removed.
+  origin. Both are fixed, by the entries on lossy color and on tiled lossy
+  codestreams below, and the test's `truncKnownShortfalls`, which held the two
+  fixtures and fails when a listed one comes within its bound, is empty.
 
   The layer tests decoded this library's own files and asked only that the
   error shrink from one layer count to the next, which noise in the low
@@ -298,6 +318,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparing, as the reference images and OpenJPEG are clipped: p1_04's planes
   span -874 to 4495 for twelve unsigned bits, and clipped they agree with
   OpenJPEG's decode to within one count.
+- **A tiled lossy image was written with step sizes its QCD marker did not
+  carry.** The tiles of an irreversible image were transformed while they were
+  being coded, after the main header had been written, and each was quantized
+  with a private step of `1/Quality`. QCD was written from step sizes nothing
+  had been quantized with. A smooth 96x64 image at the default quality in 32x32
+  tiles decoded through OpenJPEG with a mean error of 38 counts and a maximum
+  of 101; with one resolution the tiles were not quantized at all. Part 1 and
+  HT alike, any `TileSize` smaller than the image with `Lossless` unset, and
+  OpenJPEG and OpenJPH refused some HT files outright (every 16-bit one tried).
+  This library's decoder returned the same wrong image as the others, because
+  every decoder believes the marker, so encode and decode agreed and no test
+  compared a tiled lossy decode with its source. Tiles are now transformed
+  before the header is written, each at its own origin; the largest coefficient
+  per subband is taken over every tile and component; one set of step sizes and
+  guard bits is chosen exactly as for an untiled image; and each tile-component
+  is quantized subband by subband with them. Across 360 tiled configurations
+  (Part 1 and HT; 8- and 16-bit gray, RGB, 16-bit RGBA; tiles that do and do
+  not divide the image; 1 to 5 resolutions; Quality 100, 75 and 40) OpenJPEG
+  and OpenJPH decode every file inside the bound its own QCD implies, 8-bit
+  gray exactly at Quality 100, with a mean error within 10% of the untiled
+  encode of the same image. `TestLossyTiledIndicesAreQuantizedWithQCDSteps`
+  recomputes every quantization index from the marker and Equation B-15, and
+  `TestLossyTiledRoundTripWithinQCDBound` holds 136 configurations to the
+  bound the marker implies.
+- **A tiled lossy codestream from another encoder decoded wrong in every tile
+  that did not start at an even coordinate.** The tile decoder dequantized each
+  tile as if it began at the origin. A subband's size depends on where the
+  tile-component starts (ISO/IEC 15444-1 Equation B-15), so a tile whose origin
+  is odd at some decomposition level got the neighboring band's step size along
+  its band edges. On OpenJPEG's own 96x64 codestream in 40x40 tiles, 3222 of
+  6144 samples differed from OpenJPEG's decode, where the untiled file differed
+  on 9; a 16-bit OpenJPH file came back up to 20750 counts out. `Decode`,
+  `DecodeFloat` and the `ProgressiveDecoder` all went through it. The
+  dequantizer now walks the subbands at the tile-component's own coordinates
+  (`codestream.ForEachSubbandAt`, held to hand-worked cases of Equation B-15
+  in `TestForEachSubbandAtMatchesEquationB15`), which is also what the encoder
+  quantizes with. Image and tile offsets go through the same walk: on 48
+  tiled files `opj_compress -I` wrote with `-d`, `-T` or both, every sample is
+  within one count of OpenJPEG's decode. The rate-limited tiled fixture the
+  truncated-pass tests held on their list of known shortfalls for this
+  (`g8_i_t48x32_r8`) is within one count and off the list.
+- **Lossy color decoded half a count high below mid-gray, and was rounded
+  twice.** The inverse irreversible color transform converted its result with
+  `int32(v + 0.5)`, which truncates toward zero and so rounds a negative value
+  up; the samples are still level shifted there, so every one below mid-gray
+  was affected. And it read the 9/7 output after that had been rounded to
+  integers, so the first rounding went through the transform's coefficients
+  before the second. Against OpenJPEG's own decode of a lossy RGB codestream
+  this library was +0.50 counts on average and up to 3 on a sample. The first
+  three components now stay in floating point from the wavelet through the
+  color transform and are rounded once: in `Decode`, in the plane decoder that
+  `DecodeFloat`, `DecodeHalf` and `DecodeInt16` share, and in
+  `ProgressiveDecoder.Reconstruct`. The difference from OpenJPEG's and
+  OpenJPH's decodes is then at most one count, on under 1% of samples, with
+  no bias, and the truncated-pass tests' other known shortfall (`rgb8_i_r12`)
+  is off their list as well.
+- **A reconstructed sample that was an exact half was rounded upward.** With a
+  step size of one and no wavelet levels, which is what `opj_compress -I -n 1`
+  writes, every nonzero sample reconstructs at an exact half, and
+  `floor(v + 0.5)` sent every positive one up and left every negative one
+  alone: 599 of 1200 samples differed from OpenJPEG's decode, mean +0.50. An
+  exact half is now rounded to even, which is what OpenJPEG's `lrintf` does,
+  and the difference is zero. OpenJPH rounds a half away from zero, so on such
+  a file from OpenJPH about half the samples still differ from its decode by
+  one count, in both directions equally. With one or more wavelet levels an
+  exact half all but never occurs.
 
 ### Gate
 - **CI builds both oracles at pinned releases**, OpenJPEG 2.5.4 and OpenJPH
@@ -446,6 +532,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing, and nothing defined it: each printed "command not found" and was
   counted as neither a gap nor a failure, so `STRICT=1` passed without
   measuring them. It is a gap now.
+- **Irreversible coding in tiles, which had no check in either direction.**
+  Sixty-three checks. Written: 39 decodes, by OpenJPEG and for HT by OpenJPH as
+  well, of this library's tiled 9/7 codestreams (8- and 16-bit gray and 8-bit
+  RGB; tiles of 32, 20 and 13 on 64 samples; 1 to 5 resolutions; Quality 100,
+  75 and 40), each inside the reconstruction error the file's own QCD implies
+  and with a mean error no more than a quarter above the same image written
+  untiled; four at Quality 100 that have to be exact; and two with 4:2:0 and
+  4:2:2 components in tiles. Read: sixteen irreversible codestreams OpenJPEG
+  and OpenJPH write during the run, twelve of them tiled, at origins odd from
+  the first decomposition level and odd only at the fourth, with and without
+  the color transform, 8- and 16-bit, each decoded to within one count of its
+  writer's own decode, on at most 2% of samples and with no bias. Each
+  direction has a control, and failing one is a gap: each reference
+  round-trips its own tiled reversible codestream exactly, and a reference's
+  decode of its own irreversible file has to be within three counts of the
+  source. The second is not a formality: `opj_compress -I` writes a damaged
+  codestream for a tile grid in which some tile has no samples at the coarsest
+  resolution. Run against the encoder and decoder as they were, 59 of the 63
+  fail; the four that pass are the two reversible controls and two read rows
+  that reach none of the defects, an untiled gray file and 32x32 tiles on
+  96x64, whose origins stay even at every level.
+- Eight irreversible codestreams written by OpenJPEG 2.5.4 and OpenJPH 0.33.0
+  are committed in `testdata/lossy`, each with its writer's own decode and
+  with the script that rebuilds them under the same control, so `go test`
+  holds tiled lossy decoding and the color transform's rounding to another
+  implementation with no tool installed (`TestLossyOracleFixturesDecode`,
+  `TestLossyOracleFixturesOtherEntryPoints`). The 16-bit one is from OpenJPH;
+  `design/PLAN-test-rigor.md` says why.
+- Eight mutations record the lossy work: `lossy-tile-private-step`,
+  `lossy-tile-dequantize-origin-zero`, `lossy-tile-origin-zero-both-ends`,
+  `ict-inverse-truncates`, `ict-inverse-rounds-twice`,
+  `ict-inverse-rounds-twice-progressive`, `irreversible-round-half-up` and
+  `ict-forward-rounds-before-wavelet`. Each passes two tests that were here
+  before and fails one added here. The third makes the same origin-zero
+  mistake in the quantizer and the dequantizer at once, and the round trip
+  passes 132 of its 136 configurations with it; the committed fixtures and the
+  recomputation from Equation B-15 are what see it.
+- A fourth of the eight tests held back as `DEFECT` runs,
+  `TestDequantize_OddOrigin`. Six helpers in `internal/codestream` that only
+  the two origin-zero subband walks reached are unreachable and marked for
+  deletion in `scripts/deadcode-known.txt`, which now holds 5 held entries and
+  126 marked for deletion.
 
 ## [1.5.12] - 2026-08-22
 
