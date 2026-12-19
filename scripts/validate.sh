@@ -3631,6 +3631,21 @@ else
 	gap "ISO conformance: the codestreams are not here; run scripts/fetch-conformance.sh"
 fi
 
+# The README says how many checks this script runs, in two places, and every
+# branch that added a check had to remember to edit both; three did it by hand
+# on one day. The number is only defined for a strict run that passed, since a
+# gap or a failure changes it, so that is when it is held: what the README
+# states has to be this run's total, counting this check.
+if [ "$STRICT" = "1" ] && [ "$FAILURES" -eq 0 ]; then
+	total=$((CHECKS + 1))
+	stated=$(grep -oE 'runs [0-9]+ checks' README.md | grep -oE '[0-9]+' | sort -u | tr '\n' ' ')
+	if [ "$stated" = "$total " ]; then
+		pass "README: the number of checks it says this script runs is the number it ran ($total)"
+	else
+		fail "README: it says this script runs ${stated:-no stated number of }checks, and this run made $total; correct each sentence that says so"
+	fi
+fi
+
 echo
 echo "=== result ==="
 echo "checks run: $CHECKS, failures: $FAILURES, known gaps: $GAPS"

@@ -436,6 +436,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the cost of a reduced decode, PLT reading and indexing, precinct byte ranges,
   the RGN parser and SOP resynchronization. They go through `named_tests`,
   which wants each test's own pass line.
+- **The README's count of gate checks is held to the gate's own.** A strict
+  run that passes compares the total the README states with the total it
+  made. Each branch that added a check had been editing the two sentences by
+  hand. The second figure they carried, how many of the checks were "against
+  the two implementations", counted every check in the oracle sections,
+  including Go tests there that call neither; it is gone, and the sentences
+  say "most".
 - **`go vet` for linux/386**, so a 32-bit target is at least type-checked,
   tests included. A test in `internal/box` passed an untyped constant wider
   than 32 bits to a format verb and had not compiled for 386 or arm since it

@@ -4,7 +4,8 @@
 
 Branch `docs/capability-inventory` opened from `main` (c5587fd), in the
 worktree `.worktrees/capabilities`, and rebased onto 5d5142b once the
-refusals had landed. Not merged by the session that wrote it.
+refusals had landed, then onto each branch that landed ahead of it. Merged
+b22e0e6, closed.
 
 - [x] `capabilities/`: 333 records from four sources (the two standards
       against OpenJPEG's source, OpenJPEG as shipped, OpenJPH as shipped, this
@@ -164,7 +165,9 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
 - [x] Seven gate rows ran a named test and trusted the exit status, which is 0
       when the name matches nothing; they now require the test's own pass
       line. `go vet` for linux/386 is in the gate, after a test file that had
-      never compiled there. Branch `gate/named-tests-and-386`, open.
+      never compiled there. The README's count of gate checks is compared
+      with the gate's own on a strict run. Branch `gate/named-tests-and-386`,
+      open.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
