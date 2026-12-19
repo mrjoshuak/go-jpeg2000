@@ -8,11 +8,12 @@
 #
 # Every result scripts/validate.sh reports is a statement about what OpenJPEG
 # or OpenJPH did with a file, so the result is only reproducible if the oracle
-# is. A package manager does not give that: on 2026-12-19 the same gate ran
-# against three OpenJPEG builds in three places (Homebrew's 2.5.4 on macOS,
-# Ubuntu 26.04's 2.5.4 on the amd64 runner and Ubuntu 24.04's 2.5.0 on the
-# arm64 runner), and they disagreed: 2.5.0 failed its own round-trip control
-# on a fixture 2.5.4 returns exactly, and of the two 2.5.4 builds only Ubuntu's
+# is. A package manager does not give that. On 2026-12-19 the same gate was
+# running against three OpenJPEG builds in three places (Homebrew's 2.5.4 on
+# macOS, Ubuntu 26.04's 2.5.4 on the amd64 runner, Ubuntu 24.04's 2.5.0 on the
+# arm64 runner) and against whatever the head of OpenJPH's repository was that
+# day, and nothing recorded which of them a result had been measured with. The
+# builds were not interchangeable either: of the two at 2.5.4, only Ubuntu's
 # wrote a file with -jpip that anything could read back. CI therefore builds
 # both oracles here, from the commits below, and puts PREFIX/bin first on PATH.
 #
@@ -34,6 +35,16 @@
 # headers are installed, as the packaged builds do (on Debian and Ubuntu:
 # libpng-dev libtiff-dev liblcms2-dev zlib1g-dev). Needs git, cmake and a C and
 # C++ compiler.
+#
+# One difference between machines that pinning does not remove: OpenJPEG's
+# tools read a signed 8-bit raw or PGX sample through plain char (convert.c),
+# which is unsigned on Linux arm64. opj_compress encodes the wrong samples
+# there and fails its own round trip, at any release. A check must not hand it
+# signed 8-bit input; the gate's signed fixtures are 12 bits and deeper.
+#
+# PREFIX/oracle-versions records what was built, because OpenJPH's tools do not
+# report a version: a script that finds ojph_compress on PATH can read
+# ../oracle-versions beside its bin directory to learn which release it is.
 
 set -euo pipefail
 
@@ -114,5 +125,10 @@ if [ "$got" != "$OPENJPEG_VERSION" ]; then
 	echo "opj_compress reports openjp2 '$got', and $OPENJPEG_VERSION was built" >&2
 	exit 1
 fi
+
+{
+	echo "openjpeg $OPENJPEG_VERSION $OPENJPEG_COMMIT"
+	echo "openjph $OPENJPH_VERSION $OPENJPH_COMMIT"
+} >"$PREFIX/oracle-versions"
 
 echo "OpenJPEG $OPENJPEG_VERSION ($OPENJPEG_COMMIT) and OpenJPH $OPENJPH_VERSION ($OPENJPH_COMMIT) in $PREFIX/bin"

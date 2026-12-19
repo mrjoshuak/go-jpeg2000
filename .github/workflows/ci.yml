@@ -94,10 +94,10 @@ jobs:
 
       # Both oracles are built at pinned releases, the same on both runners.
       # OpenJPEG used to come from apt, which gave the two runners different
-      # releases (2.5.4 on Ubuntu 26.04, 2.5.0 on 24.04) and so two different
-      # sets of results; OpenJPH was built from the head of its repository,
-      # which is a different oracle every time it moves. The releases and the
-      # reasons are in scripts/build-oracles.sh.
+      # releases (2.5.4 on Ubuntu 26.04, 2.5.0 on 24.04), and OpenJPH was built
+      # from the head of its repository, which is a different oracle every
+      # time it moves. The releases and the reasons are in
+      # scripts/build-oracles.sh.
       - name: Install what the oracles are built with
         run: |
           sudo apt-get update

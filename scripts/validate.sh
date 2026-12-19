@@ -148,7 +148,8 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # releases (scripts/build-oracles.sh). Locally it is whatever is installed, and
 # a different release is not a failure, but it is the first thing to rule out
 # when a result here differs from CI's. OpenJPH's tools do not report their
-# version, so only its location is shown.
+# version, so its release is known only when scripts/build-oracles.sh built it
+# and left a record beside it.
 if have opj_compress; then
 	pinned=$(bash scripts/build-oracles.sh --versions | sed -n 's/^openjpeg //p')
 	opjv=$(opj_compress -h 2>&1 | sed -n 's/.*openjp2 library v\([0-9.]*[0-9]\).*/\1/p')
@@ -159,7 +160,9 @@ if have opj_compress; then
 	fi
 fi
 if have ojph_compress; then
-	note "OpenJPH at $(command -v ojph_compress)"
+	built=$(dirname "$(command -v ojph_compress)")/../oracle-versions
+	ojphv=$(sed -n 's/^openjph \([0-9.]*\).*/\1/p' "$built" 2>/dev/null)
+	note "OpenJPH ${ojphv:-of a release its tools do not report} at $(command -v ojph_compress)"
 fi
 
 # Source rasters both oracles read back. Written once so the Part 1 checks still

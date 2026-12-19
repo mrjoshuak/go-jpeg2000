@@ -93,7 +93,10 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       (`scripts/build-oracles.sh`). The first CI run of the capability
       inventory showed the gate had been running against three different
       OpenJPEG builds: Homebrew's 2.5.4 here, apt's 2.5.4 on the amd64 runner
-      and apt's 2.5.0 on the arm64 runner. Branch `ci/pin-oracles`, open.
+      and apt's 2.5.0 on the arm64 runner. Its two failures were neither a
+      release difference: Homebrew builds without JPIP, and OpenJPEG reads
+      signed 8-bit raw input through plain `char`, which is unsigned on Linux
+      arm64. Branch `ci/pin-oracles`, open.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
