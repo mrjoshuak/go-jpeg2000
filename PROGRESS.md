@@ -67,10 +67,18 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       `ProgressiveDecoder` reading every layer's packet as a first layer. Both
       now decode to what OpenJPEG decodes, whole and at every prefix of the
       quality layers. Branch `fix/truncated-passes`, merged, closed.
-- [ ] Features the decoder parses and does not apply (code-block styles, POC,
-      COC, QCC, RGN, PPM, PPT) returning wrong samples with a nil error; they
-      are to be refused by name until built. Branch `fix/refuse-undecoded`,
-      open.
+- [x] Features the decoder parsed and did not apply (code-block styles, POC,
+      COC, QCC, RGN, PPM, PPT, everything in a tile-part header) returned wrong
+      samples with a nil error. Each is now decoded or refused by name with
+      `ErrUnsupportedFeature`. Decoded: the reset, causal and
+      segmentation-symbol code-block styles, POC, QCD and QCC in a tile-part
+      header, a COC or QCC in force for every component, RPCL across
+      components on different grids, and a Part 1 codestream that carries CAP.
+      Refused: bypass, termination on each pass, components that differ in
+      coding style or quantization, derived quantization, real regions of
+      interest, PPM, PPT, HT refinement passes. 8 of 23 conformance files are
+      inside the limits, the other 15 are refused, and none decodes wrong.
+      Branch `fix/refuse-undecoded`, merged, closed.
 - [x] Tests for the internal packages anchored to the standard: every package
       is back above 90% (`internal/codestream` 74.2% to 94.5%), and
       `scripts/coverage.sh` holds the floor in the gate. Branch

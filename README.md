@@ -29,7 +29,7 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 
 - **Pure Go**: No CGO dependencies, works on all Go-supported platforms
 - **Format Support**: JP2 file format and raw J2K codestream
-- **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass; the decoder reads cleanup, SPP and MRP
+- **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name
 - **Interoperable Output**: HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release
 - **Tiling**: `Options.TileSize` partitions the image into independently coded tiles, with subband geometry derived from absolute tile coordinates (ISO/IEC 15444-1 B.5) so tiles at any origin split correctly
 - **Progressive Decode**: Incremental decoding via `ProgressiveDecoder` — feed packets as they arrive, reconstruct at any point
@@ -73,6 +73,21 @@ func main() {
     // Use img...
 }
 ```
+
+A well-formed file that uses a part of the standard this decoder does not
+implement is refused with an error that names the feature and wraps
+`ErrUnsupportedFeature`. It is never decoded to something else:
+
+```go
+img, err := jpeg2000.Decode(file)
+if errors.Is(err, jpeg2000.ErrUnsupportedFeature) {
+    // err says which feature, for example
+    // "jpeg2000: PPM (packet headers packed into the main header) is not supported"
+}
+```
+
+`DecodeMetadata` reads the header of such a file as it does any other. Known
+Limitations lists what is refused.
 
 ### Encoding
 
@@ -194,6 +209,13 @@ floatImg, err := decoder.Reconstruct()
 fmt.Printf("Received %d packets, complete: %v\n",
     len(decoder.ReceivedPackets()), decoder.Complete())
 ```
+
+The progressive decoder refuses what `Decode` refuses, and two layouts `Decode`
+reads: subsampled components, and coefficients wider than 32 bits, which is
+what a lossless `EncodeFloat` codestream has. It reconstructs integer
+samples: a codestream carrying an NLT point transform comes back as the
+integers that transform maps from, not as the floating-point values
+`DecodeFloat` returns.
 
 ### Packet Extraction (Server-Side)
 
@@ -355,12 +377,12 @@ what an *external* decoder was measured doing, not in terms of test coverage.
 `scripts/validate.sh` runs these checks against separately installed reference
 tools and fails the build if any regresses.
 
-| Direction                              | Status                                                                                                                                                                                                                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3 and irreversible 9/7 |
-| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float                                                                                                     |
-| Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Two 9/7 cases are outside one count and are not in the gate: with the color transform, and in tiles away from the image origin                                                                                                                |
-| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3 and 9/7           |
+| Direction                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3 and irreversible 9/7                                                                                                                                                                                                                                      |
+| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float                                                                                                                                                                                                                                                                                                                                          |
+| Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Two 9/7 cases are outside one count and are not in the gate: with the color transform, and in tiles away from the image origin |
+| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3 and 9/7                                                                                                                                                                                                                                                |
 
 
 ### What these measurements cover
@@ -399,19 +421,19 @@ known-good. [ROADMAP.md](ROADMAP.md) tracks all of it:
 "Complete" in this table means the component exists and passes this
 repository's own checks against OpenJPEG and OpenJPH. It does not mean every
 codestream the standard allows is decoded. Measured against the standard's
-conformance suite, 5 of 23 class 1 codestreams are; see Standards Compliance
-below for what the rest carry.
+conformance suite, 8 of 23 class 1 codestreams are, and the other 15 are
+refused by name; see Standards Compliance below for what they carry.
 
 | Component                | Status      | Notes                                                                                                      |
 | ------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | JP2 Box Parsing          | ✅ Complete | All standard box types                                                                                     |
-| Codestream Parsing       | ✅ Complete | All main/tile-part markers                                                                                 |
+| Codestream Parsing       | ✅ Complete | All main and tile-part header markers are read; see Known Limitations for the ones a decode then refuses   |
 | 5-3 DWT (Lossless)       | ✅ Complete | Reversible wavelet                                                                                         |
 | 9-7 DWT (Lossy)          | ✅ Complete | Irreversible wavelet                                                                                       |
 | MCT (Color Transform)    | ✅ Complete | RCT and ICT                                                                                                |
 | MQ Coder                 | ✅ Complete | Arithmetic coding                                                                                          |
 | HTJ2K (Part 15)          | ✅ Complete | Cleanup pass, verified against OpenJPH in both directions; encoder does not emit SPP/MRP                   |
-| EBCOT (Tier-1)           | ✅ Complete | All coding passes                                                                                          |
+| EBCOT (Tier-1)           | ✅ Complete | All coding passes; reset, causal and segmentation-symbol styles. Bypass and termination per pass refused   |
 | Packet Assembly (Tier-2) | ✅ Complete | Conforming packets for both block coders, including tiling, quality layers and all five progression orders |
 | Colorspace Conversion    | ✅ Complete | All 19 colorspaces                                                                                         |
 | Encoder                  | ✅ Complete | All image types                                                                                            |
@@ -478,7 +500,21 @@ This implementation aims to conform to:
 ## Known Limitations
 
 - Part 2 (JPX) extensions are not fully supported
-- Some advanced features (ROI, progression order changes mid-stream) are limited
+- A decode returns an error wrapping `ErrUnsupportedFeature`, naming the
+  feature, for a codestream that uses any of these:
+  - selective arithmetic coding bypass, or termination on each coding pass
+    (code-block style 0x01, 0x04)
+  - HT code-blocks with refinement passes, or mixed with Part 1 code-blocks
+  - coding styles or quantization that differ between components (COC, QCC)
+  - packet headers packed into the main or a tile-part header (PPM, PPT)
+  - scalar derived quantization
+  - a region of interest whose code-blocks reach below the shift (RGN); the
+    marker alone, as `opj_compress -ROI` writes it, decodes
+  - a COD or COC in a tile-part header that changes the tile's coding style
+- `Decode` returns an `image.Image`, whose channels share one depth, and
+  refuses components of different precisions; `DecodeFloat` returns them
+- Progression order changes (POC), quantization declared per tile, and the
+  reset, vertically causal and segmentation-symbol code-block styles are read
 
 ## Standards Compliance
 
@@ -486,11 +522,13 @@ This library aims at ISO/IEC 15444-1 and 15444-15. How far it gets is measured
 against the standard's own conformance suite, ISO/IEC 15444-4: reference
 codestreams, the image each must decode to, and an error limit per component.
 
-**5 of the 23 class 1 conformance codestreams decode within the standard's
-limits.** OpenJPEG decodes all 23 against the same table. Of the other 18, five
-are refused with an error and thirteen decode to wrong samples.
-`conformance_iso_test.go` lists each with what it carries, and the gate fails if
-that list stops matching what the decoder does, in either direction.
+**8 of the 23 class 1 conformance codestreams decode within the standard's
+limits.** OpenJPEG decodes all 23 against the same table. The other 15 are
+refused with an error that names the feature the decoder lacks, and none
+decodes to wrong samples. `conformance_iso_test.go` lists each with the error
+it returns and what else it carries, and the gate fails if that list stops
+matching what the decoder does, in either direction, or if a listed file is
+anything but refused.
 [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) is the plan for closing
 it.
 
@@ -499,7 +537,9 @@ codestreams OpenJPEG and OpenJPH write at the settings the gate asks for, and
 those this library reads and writes exactly. The conformance suite is about
 everything the standard allows, including what an encoder rarely chooses:
 code-block styles, progression order changes, packed packet headers,
-per-component coding styles and regions of interest. Those are where it fails.
+per-component coding styles and regions of interest. Progression order changes
+and the reset, vertically causal and segmentation-symbol code-block styles are
+read now; the rest are where it stops, with an error and not an image.
 
 The [OpenJPEG](https://github.com/uclouvain/openjpeg) project serves as the
 official ISO/IEC reference implementation and was consulted for clarification

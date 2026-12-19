@@ -16,15 +16,19 @@ ISO/IEC 15444-4 ships reference codestreams, the decoded image each must
 produce, and a peak-error and mean-squared-error limit per component. This
 library had never been run against them.
 
-| Decoder                           | Class 1 files within the limits |
-| --------------------------------- | ------------------------------- |
-| OpenJPEG 2.5.4 (the control)      | 23 of 23                        |
-| go-jpeg2000 at v1.5.12            | 4 of 23                         |
-| go-jpeg2000 after pull request #5 | 5 of 23                         |
+| Decoder                                           | Class 1 files within the limits |
+| ------------------------------------------------- | ------------------------------- |
+| OpenJPEG 2.5.4 (the control)                      | 23 of 23                        |
+| go-jpeg2000 at v1.5.12                            | 4 of 23                         |
+| go-jpeg2000 after pull request #5                 | 5 of 23                         |
+| go-jpeg2000 with what it cannot read refused (A2) | 8 of 23                         |
 
-Of the 18 that fail today, 5 are refused with an error and 13 decode to wrong
-samples with a nil error. `conformance_iso_test.go` lists each with what it
-carries. The control matters: the same limits table and the same reference
+Of the 18 that failed after #5, 5 were refused with an error and 13 decoded to
+wrong samples with a nil error. Today 15 are outside the limits, and every one
+of them is refused with an error that names the feature it needs: none decodes
+to wrong samples. `conformance_iso_test.go` lists each with the error it
+returns and what else it carries, and fails if a listed file is anything but
+refused. The control matters: the same limits table and the same reference
 reader pass OpenJPEG on every file, so the failures are the decoder's.
 
 ### Against deliberate defects
@@ -54,7 +58,7 @@ every bit-plane regardless, so the low bits of such a file are whatever the
 arithmetic decoder produced after its data ran out. Every lossy file in the
 gate was written with all passes kept, which is why it went unseen. It is
 fixed: the block decoder stops at the pass count the packet headers give, and
-fourteen committed files and twelve gate checks hold rate- and quality-limited
+sixteen committed files and fourteen gate checks hold rate- and quality-limited
 decodes to OpenJPEG's own.
 
 ### What the tests assert
@@ -92,55 +96,62 @@ table should move into the gate itself under B1 below).
 "Fixed" means on `main` with a test that fails without the fix. The first three
 are the contributor's.
 
-| #   | Defect                                                                              | Measured                                              | State                 |
-| --- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------- |
-| 1   | 16-bit samples above 32768 decode one count low                                     | 32,767 of 65,536 values wrong                         | fixed (#3)            |
-| 2   | Pooled HT decoder released before its output is copied                              | wrong samples under concurrent decode                 | fixed (#6)            |
-| 3   | Only the first tile-part of a tile is read                                          | 6,119 of 6,144 samples wrong                          | fixed (#5)            |
-| 4   | A COM segment that reads as SOT is taken for a tile-part                            | 7,300 of 7,680 wrong, legal file                      | fixed                 |
-| 5   | A tile-part's Psot is trusted without limit                                         | 4 MB input allocates 1 GB                             | fixed                 |
-| 6   | TLM writes a one-byte tile index for any tile count                                 | 33 of 289 entries wrong; OpenJPEG logs an error       | fixed                 |
-| 7   | TLM silently omitted above 13,106 tile-parts                                        | no marker, no error                                   | fixed                 |
-| 8   | Lossy encode with tiles writes a corrupt image                                      | max error 101, mean 38, through OpenJPEG and our own  | open                  |
-| 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                   | 3,222 of 6,144 samples differ                         | open                  |
-| 10  | Code-block style flags ignored on read (bypass, reset, termall, causal, segsym)     | about 6,110 of 6,144 wrong per flag                   | open                  |
-| 11  | POC ignored on read, or refused when its ranges exceed the image as A.6.6 allows    | 6,117 of 6,144 wrong; three conformance files refused | open                  |
-| 12  | Reserved markers 0xFF30 to 0xFF3F parsed as if they had a length                    | conformance file refused                              | open                  |
-| 13  | COC, QCC, RGN, PPM, PPT and tile-part COD/QCD are parsed and not applied            | conformance files decode wrong                        | open                  |
-| 14  | Inverse ICT rounds negatives toward zero                                            | mean error +0.99 below mid-grey; OpenJPEG 0.00        | open                  |
-| 15  | Signed integer components clamp negatives to zero in `Decode`                       | 958 of 960 differ from the oracle (audit)             | open, needs a decision |
-| 16  | Mixed-precision components all scaled by component 0's depth                        | 255 returned as 4080 (audit)                          | open                  |
-| 17  | sYCC converted with BT.709 coefficients; OpenJPEG uses BT.601                       | max error 51 against OpenJPEG (audit)                 | open, check the text  |
-| 18  | `*image.NRGBA` in, `*image.RGBA` out holding unpremultiplied values; no `cdef`      | 762 of 768 pixels a different color (audit)           | open                  |
-| 19  | `ReduceResolution` with an image offset gives the wrong size                        | 38x25 where the oracle gives 37x25 (audit)            | open                  |
-| 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize` | read by no production code (grep, confirmed twice)    | open, needs a decision |
-| 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                    | MAE 0.33 (audit)                                      | open                  |
-| 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                   | 731 to 958 of 960 samples (audit)                     | open                  |
-| 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                  | 131 KB takes 10 s (review of #5)                      | open                  |
-| 24  | `generatePLT` drops packet lengths past the 256th segment                           | read from source, not measured                        | open                  |
-| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                        | the packet index is six bytes early per SOP (audit)   | open                  |
-| 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ | fixed |
-| 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt     | 181 of 256 samples wrong; HT file refused by both     | open                  |
-| 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                  | a later `Encode` writes 3145 bytes instead of 5893    | fixed                 |
-| 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order, and reads every layer's packet as a first layer | 21 different images in 24 runs of a 3-layer file; 6,137 of 6,144 samples off against OpenJPEG | fixed: right, not only repeatable |
-| 30  | A truncated raw codestream decodes with a nil error                                 | 2,157 of 2,232 prefixes return wrong samples (review) | open, needs a decision |
-| 31  | A reduced decode fails when a tile reduces to zero rows                             | "empty bounds" error (audit)                          | open                  |
-| 32  | Progressive decode misplaces blocks when the precinct is smaller than the code-block | 13 mismatches (audit)                                 | open                  |
-| 33  | `DecodeInt16` saturated at the int16 range, not the declared depth                  | a 12-bit file decoded to -2370..2566                  | fixed                 |
-| 34  | A pooled block coder given a short block keeps the previous one's tail              | 101 bytes written for a block a new coder writes in 9 | fixed (latent)        |
-| 35  | COC with precinct sizes is read two bytes too long; two tests were written to match | the rest of the header fails to parse                 | open                  |
-| 36  | Derived quantization (Sqcd style 1) uses the LL exponent for every band, not E-5    | Mb 14 for every band where E-5 gives 14, 14, 13, 12   | open                  |
-| 37  | PLM reads Nplm as a packet length                                                   | lengths 3, 5, 128, 1, 7 where the segment says 5, 128, 7 | open (nothing reads it) |
-| 38  | Parser errors print a marker's name bytes as a hex number                           | "expected marker 0x534F43" for SOC                    | open                  |
-| 39  | An HT code-block contributing more than one coding pass is read with one length where it carries two, and the rest of the packet is misread | read from the source; nothing here writes such a block | open |
+| #   | Defect                                                                                                                                      | Measured                                                                                      | State                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 1   | 16-bit samples above 32768 decode one count low                                                                                             | 32,767 of 65,536 values wrong                                                                 | fixed (#3)                                      |
+| 2   | Pooled HT decoder released before its output is copied                                                                                      | wrong samples under concurrent decode                                                         | fixed (#6)                                      |
+| 3   | Only the first tile-part of a tile is read                                                                                                  | 6,119 of 6,144 samples wrong                                                                  | fixed (#5)                                      |
+| 4   | A COM segment that reads as SOT is taken for a tile-part                                                                                    | 7,300 of 7,680 wrong, legal file                                                              | fixed                                           |
+| 5   | A tile-part's Psot is trusted without limit                                                                                                 | 4 MB input allocates 1 GB                                                                     | fixed                                           |
+| 6   | TLM writes a one-byte tile index for any tile count                                                                                         | 33 of 289 entries wrong; OpenJPEG logs an error                                               | fixed                                           |
+| 7   | TLM silently omitted above 13,106 tile-parts                                                                                                | no marker, no error                                                                           | fixed                                           |
+| 8   | Lossy encode with tiles writes a corrupt image                                                                                              | max error 101, mean 38, through OpenJPEG and our own                                          | open                                            |
+| 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                                                                           | 3,222 of 6,144 samples differ                                                                 | open                                            |
+| 10  | Code-block style flags ignored on read (bypass, reset, termall, causal, segsym)                                                             | about 6,110 of 6,144 wrong per flag                                                           | three fixed; bypass and termall refused by name |
+| 11  | POC ignored on read, or refused when its ranges exceed the image as A.6.6 allows                                                            | 6,117 of 6,144 wrong; three conformance files refused                                         | fixed                                           |
+| 12  | Reserved markers 0xFF30 to 0xFF3F parsed as if they had a length                                                                            | conformance file refused; 6,128 of 6,144 wrong in a tile-part header                          | fixed                                           |
+| 13  | COC, QCC, RGN, PPM, PPT and tile-part COD/QCD are parsed and not applied                                                                    | conformance files decode wrong                                                                | fixed in part; the rest refused by name         |
+| 14  | Inverse ICT rounds negatives toward zero                                                                                                    | mean error +0.99 below mid-grey; OpenJPEG 0.00                                                | open                                            |
+| 15  | Signed integer components clamp negatives to zero in `Decode`                                                                               | 958 of 960 differ from the oracle (audit)                                                     | open, needs a decision                          |
+| 16  | Mixed-precision components all scaled by component 0's depth                                                                                | 255 returned as 4080 (audit)                                                                  | refused by name in `Decode`                     |
+| 17  | sYCC converted with BT.709 coefficients; OpenJPEG uses BT.601                                                                               | max error 51 against OpenJPEG (audit)                                                         | open, check the text                            |
+| 18  | `*image.NRGBA` in, `*image.RGBA` out holding unpremultiplied values; no `cdef`                                                              | 762 of 768 pixels a different color (audit)                                                   | open                                            |
+| 19  | `ReduceResolution` with an image offset gives the wrong size                                                                                | 38x25 where the oracle gives 37x25 (audit)                                                    | open                                            |
+| 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize`                                                       | read by no production code (grep, confirmed twice)                                            | open, needs a decision                          |
+| 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                                                                            | MAE 0.33 (audit)                                                                              | open                                            |
+| 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                                                                           | 731 to 958 of 960 samples (audit)                                                             | open                                            |
+| 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                          | 131 KB takes 10 s (review of #5)                                                              | open                                            |
+| 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                   | read from source, not measured                                                                | open                                            |
+| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                | the packet index is six bytes early per SOP (audit)                                           | open                                            |
+| 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full                                                            | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ                                        | fixed                                           |
+| 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt                                                             | 181 of 256 samples wrong; HT file refused by both                                             | open                                            |
+| 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                                                                          | a later `Encode` writes 3145 bytes instead of 5893                                            | fixed                                           |
+| 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order, and reads every layer's packet as a first layer                            | 21 different images in 24 runs of a 3-layer file; 6,137 of 6,144 samples off against OpenJPEG | fixed: right, not only repeatable               |
+| 30  | A truncated raw codestream decodes with a nil error                                                                                         | 2,157 of 2,232 prefixes return wrong samples (review)                                         | open, needs a decision                          |
+| 31  | A reduced decode fails when a tile reduces to zero rows                                                                                     | "empty bounds" error (audit)                                                                  | open                                            |
+| 32  | Progressive decode misplaces blocks when the precinct is smaller than the code-block                                                        | 13 mismatches (audit); 6,121 of 6,144 samples wrong on an OpenJPEG file                       | fixed                                           |
+| 33  | `DecodeInt16` saturated at the int16 range, not the declared depth                                                                          | a 12-bit file decoded to -2370..2566                                                          | fixed                                           |
+| 34  | A pooled block coder given a short block keeps the previous one's tail                                                                      | 101 bytes written for a block a new coder writes in 9                                         | fixed (latent)                                  |
+| 35  | COC with precinct sizes is read two bytes too long; two tests were written to match                                                         | the rest of the header fails to parse                                                         | fixed                                           |
+| 36  | Derived quantization (Sqcd style 1) uses the LL exponent for every band, not E-5                                                            | Mb 14 for every band where E-5 gives 14, 14, 13, 12                                           | refused by name                                 |
+| 37  | PLM reads Nplm as a packet length                                                                                                           | lengths 3, 5, 128, 1, 7 where the segment says 5, 128, 7                                      | open (nothing reads it)                         |
+| 38  | Parser errors print a marker's name bytes as a hex number                                                                                   | "expected marker 0x534F43" for SOC                                                            | fixed                                           |
+| 39  | An HT code-block contributing more than one coding pass is read with one length where it carries two, and the rest of the packet is misread | read from the source; nothing here writes such a block                                        | refused by name                                 |
+| 40  | RPCL walked by precinct index, where B.12.1.3 walks positions in the image                                                                  | 839 of 2,048 samples wrong with one component subsampled 2x1                                  | fixed                                           |
+| 41  | A CAP marker segment sends Part 1 code-blocks to the HT block decoder                                                                       | more than 1,900 of 1,920 samples wrong on an OpenJPEG file given one                          | fixed                                           |
+| 42  | Irreversible step sizes are taken relative to the widest component's depth, not the component's own (E-3)                                   | every sample of the 8-bit components wrong, by up to 1,927                                    | fixed                                           |
+| 43  | `ProgressiveDecoder` returns a subsampled component in a corner of its plane, and a binary32 codestream untransformed                       | a constant binary32 image comes back as its LL band in one corner                             | refused by name                                 |
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived
 without a gap, and a three-layer file reconstructs what OpenJPEG decodes at
 every prefix of its layers: exactly for a reversible file, within one count
 for an irreversible one (`TestTruncatedPassesThroughProgressiveDecoder`).
-Defect 32, the precinct smaller than its code-block, is a different fault in
-the same function and is still open.
+Defect 32, the precinct smaller than its code-block, was a different fault in
+the same function: a code-block was placed by the declared code-block size,
+where B.7 clips the partition to the precinct. It is fixed, and held to an
+OpenJPEG file with 32x32 and 16x16 precincts under 64x64 code-blocks
+(`TestProgressiveDecoderPlacesClippedCodeBlocks`).
 
 Defect 39 was found while fixing 26 and is not the same fault: 26 decoded
 passes the codestream did not hold, and 39 cannot find passes it does hold.
@@ -149,8 +160,30 @@ cleanup pass and its refinement passes are separate segments with a length
 each, which is how OpenJPEG's `opj_t2_read_packet_header` reads them. The HT
 block decoder is also handed all of a block's bytes as one cleanup segment.
 No tool here writes an HT block of more than one pass, so this is read and not
-measured. It belongs with A2: a contribution of more than one HT pass can be
-refused by name where the pass count is read.
+measured. It is refused by name now, where the pass count is read: a packet
+that signals a second pass for an HT code-block ends the decode with
+`ErrUnsupportedFeature` before the missing length can be misread
+(`TestHTRefinementPassesAreRefused`). Reading the two lengths is still to do.
+
+Defects 10, 13 and 16 are each several things, and they did not all end the
+same way. Of the code-block styles, reset, vertically causal context and
+segmentation symbols are decoded, and bypass and termination on each coding
+pass are refused. Of the markers in defect 13, QCD, QCC and POC in a
+tile-part header are applied, and so is a COC or QCC that is in force for
+every component; a COC or QCC that sets one component apart, an RGN whose
+code-blocks reach below its shift, PPM, PPT, and a COD or COC in a tile-part
+header that changes the tile's coding style are refused. For defect 16,
+`Decode` refuses components of different precisions, which an `image.Image`
+cannot hold, and `DecodeFloat` returns each at its own.
+
+"Refused by name" in the table means a decode returns an error that wraps
+`ErrUnsupportedFeature` and says which feature the file needs, at every entry
+point that returns samples, with a test for the refusal, a test that the
+nearest thing the decoder does read still decodes to the same samples, and a
+mutation that takes the refusal out. It is a state and not a fix: the feature
+is still to be built, under C below. Defects 40 to 43 were found on the way,
+each by holding a decode to OpenJPEG's on a file this library's encoder would
+not have written.
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -207,7 +240,20 @@ ends with the output either right or refused.
   code-block style bit, marker or component layout the decoder does not honor:
   defects 10, 11, 13, 16. *Done when* no conformance file and no gate fixture
   decodes to wrong samples with a nil error, and each refusal has a test that
-  names the feature.
+  names the feature. Done: every one of the 23 conformance files is inside its
+  limits (8) or refused with `ErrUnsupportedFeature` (15), and
+  `TestISOConformanceClass1` fails if a listed file does anything else. Where
+  reading a feature was within reach it is read and not refused: the reset,
+  causal and segmentation-symbol code-block styles, POC, quantization in
+  tile-part headers, and a COC or QCC in force for every component.
+  `TestUnsupportedFeaturesAreRefusedByName` gives each refused feature to
+  every entry point, `TestSupportedNeighborsDecodeAsBefore` holds the nearest
+  legal codestream to its samples, and 40 mutations record both. One marker is
+  accepted without being applied, and on purpose: an RGN over a codestream
+  that holds nothing below its shift, which is what `opj_compress -ROI`
+  writes, decodes exactly with the shift left out, and `checkROIBlock` in
+  `unsupported.go` gives the argument and refuses the block for which it
+  fails.
 - **A3. Lossy with tiles,** both directions (defects 8, 9). The tiled encoder
   quantizes with a step the QCD marker does not describe, and the tiled decoder
   runs the 9/7 at origin zero. *Done when* OpenJPEG and OpenJPH decode our
@@ -252,9 +298,10 @@ ends with the output either right or refused.
   version and hash that made it. The gate needs tools installed; reading a file
   needs none, so the unit suite stops depending on our own encoder for every
   decoded sample. *Done when* the three planted defects only the gate caught
-  are caught by `go test` alone. Done so far: `testdata/int16`, and
-  `testdata/truncated`, fourteen truncated files from OpenJPEG with its decode
-  of each.
+  are caught by `go test` alone. Done so far: `testdata/int16`;
+  `testdata/truncated`, sixteen truncated files from OpenJPEG with its decode
+  of each; and `testdata/oracle`, eight OpenJPEG files that carry code-block
+  styles, POC and RPCL over subsampled components, with the command for each.
 - **B3. Mutation as the measure.** The manifest gains a whole-suite phase, so
   "existing: survived" means the suite and not one named test. Every fix adds
   an entry that reintroduces the defect. Add the four defects that survive
@@ -297,9 +344,15 @@ ends with the output either right or refused.
   | internal/entropy    | 92.9%  | 93.7% | 94.3%          |
   | internal/mct        | 96.0%  | 100%  | 100%           |
 
-  Writing them found defects 35 to 38 and confirmed 9 and 16. Eight tests hold
-  the standard's expectation for those and are skipped as `DEFECT` until each
-  is fixed; `J2K_RUN_DEFECT_TESTS=1` runs them.
+  Writing them found defects 35 to 38 and confirmed 9 and 16. Eight tests held
+  the standard's expectation for those, skipped as `DEFECT` until each was
+  fixed. Three run now: `TestCOC_UserDefinedPrecincts`,
+  `TestErrorsNameMarkerCodes` and `TestDequantize_ComponentBitDepth`. Five
+  still wait, and `J2K_RUN_DEFECT_TESTS=1` runs them:
+  `TestBandMb_ScalarDerived` and `TestDequantize_ScalarDerived` (defect 36,
+  which a decode refuses and the two functions still get wrong),
+  `TestPLM_HandAssembled` (37), and `TestInitTile_BandBounds` and
+  `TestDequantize_OddOrigin` (9).
 
   Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
   `deadcode` finds, in six build configurations, with a list that has to be
@@ -307,9 +360,12 @@ ends with the output either right or refused.
   list is marked for deletion.
 
   *Still to do:* delete the code no production path reaches, with its tests.
-  `deadcode` finds 122 such functions: all of `internal/bio`, two thirds of
-  `internal/tcd` (its packet coder, tag tree and tile encoder), the tile-part
-  header readers in `internal/codestream`, and smaller pieces elsewhere. About
+  `deadcode` found 122 such functions when this was written: all of
+  `internal/bio`, two thirds of `internal/tcd` (its packet coder, tag tree and
+  tile encoder), the tile-part header readers in `internal/codestream`, and
+  smaller pieces elsewhere. The tile-part header readers have a caller since
+  (see below), and the gate's list stands at 125 entries over its six
+  configurations: 5 held and 120 marked for deletion. About
   220 tests exist only to cover them. "Live code only" above is what each
   package would report without them. This waits for the fix branches that
   touch the same files to land. Raising the floor above 90% is not proposed:
@@ -335,25 +391,31 @@ with and without `purego`).
   of its caller and wired in later; what remains is what nobody came back for.
 - Every one is unreachable in every configuration its file compiles in.
 
-| Group                                                                 | Count        | Ever reachable            | What does the job now                                             | Action |
-| --------------------------------------------------------------------- | ------------ | ------------------------- | ----------------------------------------------------------------- | ------ |
-| Packet layer in `internal/tcd/t2.go`, and all of `internal/bio`       | 47           | never                     | `t2_packets.go`, `t2_encode.go`, verified against both references | delete |
-| `internal/tcd` tag tree, tile encoder, `DecodeCodeBlock`, accessors   | 12           | never                     | the root encoder and `decodeStandardTileData`                     | delete |
-| Single-level wavelet entry points                                     | 6            | until c3a484f, 2026-08-18 | the multi-level transforms                                        | delete |
-| `internal/dwt` `Quantize`, `Dequantize`, `CalculateSubbands`, "fast" stubs and their assembly | 3, and 5 per architecture | never | `quant.go` and the shared subband geometry             | delete |
-| Plain T1 encoder passes and their helpers                             | 12           | never                     | the inlined passes and `EncodeFast5`, two later generations       | delete |
-| `internal/mct` clamps, converters, `CustomMCT`                        | 13           | one, until be914d6        | nothing; `CustomMCT` is a Part 2 feature                          | delete |
-| Accessors in `internal/codestream` and `internal/box`                 | 7            | never                     | nothing needs them                                                | delete |
-| Root package helpers, and `reconstructionBound`                       | 6            | three, briefly            | later geometry work; `reconstructionBound` is used by tests       | delete five, move one to a test file |
-| Tile-part header readers in `internal/codestream`                     | 8            | never                     | nothing: steps C3 to C5 need what they parse                      | hold   |
-| `RawDecoder`, `RawEncoder`                                            | 5            | never                     | nothing: the bypass code-block style in C2 needs them             | hold   |
+| Group                                                                                         | Count                     | Ever reachable                      | What does the job now                                              | Action                                                       |
+| --------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Packet layer in `internal/tcd/t2.go`, and all of `internal/bio`                               | 47                        | never                               | `t2_packets.go`, `t2_encode.go`, verified against both references  | delete                                                       |
+| `internal/tcd` tag tree, tile encoder, `DecodeCodeBlock`, accessors                           | 12                        | never                               | the root encoder and `decodeStandardTileData`                      | delete                                                       |
+| Single-level wavelet entry points                                                             | 6                         | until c3a484f, 2026-08-18           | the multi-level transforms                                         | delete                                                       |
+| `internal/dwt` `Quantize`, `Dequantize`, `CalculateSubbands`, "fast" stubs and their assembly | 3, and 5 per architecture | never                               | `quant.go` and the shared subband geometry                         | delete                                                       |
+| Plain T1 encoder passes and their helpers                                                     | 12                        | never                               | the inlined passes and `EncodeFast5`, two later generations        | delete                                                       |
+| `internal/mct` clamps, converters, `CustomMCT`                                                | 13                        | one, until be914d6                  | nothing; `CustomMCT` is a Part 2 feature                           | delete                                                       |
+| Accessors in `internal/codestream` and `internal/box`                                         | 7                         | never                               | nothing needs them                                                 | delete                                                       |
+| Root package helpers, and `reconstructionBound`                                               | 6                         | three, briefly                      | later geometry work; `reconstructionBound` is used by tests        | delete five, move one to a test file                         |
+| Tile-part header readers in `internal/codestream`                                             | 8                         | never, until `fix/refuse-undecoded` | they do: `ParseTilePartHeader` runs them on every tile-part header | in use; the one that read from a stream moved to a test file |
+| `RawDecoder`, `RawEncoder`                                                                    | 5                         | never                               | nothing: the bypass code-block style in C2 needs them              | hold                                                         |
 
-The two held groups are the only code here that was written for something still
-to come. Neither has been checked against a reference, and the tile-part
-readers repeat the main-header readers, defect 35 included. They stay until the
-branch that refuses undecoded features lands: if it uses them they are no
-longer dead, and if it does not they go too, with this section as the pointer
-to where they were.
+The two held groups were the only code here written for something still to
+come. Neither had been checked against a reference, and the tile-part readers
+repeated the main-header readers, defect 35 included. The branch that refuses
+undecoded features used the first group: the decoder now reads every
+tile-part header through `ParseTilePartHeader`, which calls six of the seven
+functions the gate's list held, with defect 35 fixed in the one place both
+headers share. The seventh, `Parser.ReadTilePartHeader`, read a tile-part
+header from a stream; only tests call it, so it lives in a test file.
+Conformance files p0_07 and p1_04 decode inside their limits through them,
+with a POC and a QCD in their tile-part headers, and p0_03 and p0_15 are
+refused for the RGN in theirs. The raw bit coder stays held for the bypass
+code-block style, which is refused by name until C2 builds it.
 
 Three things the trace showed besides:
 
@@ -371,19 +433,43 @@ Three things the trace showed besides:
 In the order that unlocks the most files. Each is done when its files leave
 the known-failure list and the gate has a check in both directions.
 
-| Step | Feature                                                       | Conformance files it stands behind |
-| ---- | ------------------------------------------------------------- | ---------------------------------- |
-| C1   | Reserved markers; POC ranges per A.6.6                        | p0_02, p0_03, p0_13, p0_15, p1_07  |
-| C2   | Code-block styles in the MQ coder (Annex D)                   | p0_04, p0_11, p0_12, p1_01 to p1_06 |
-| C3   | COC and QCC, per-component wavelet and quantization           | p0_04 to p0_06, p0_08, p1_01 to p1_03 |
-| C4   | POC applied, including in tile-part headers                   | p0_03, p0_07, p0_13, p0_15         |
-| C5   | Packed packet headers, PPM and PPT                            | p1_02, p1_03, p1_05, p1_06         |
-| C6   | RGN, the max-shift region of interest                         | p0_03, p0_06, p0_13, p0_15         |
-| C7   | Lossy with tiles; QCD in tile-part headers; image and tile offsets | p1_04, p1_05, p1_06            |
-| C8   | Signed and odd-depth samples end to end                       | p0_03, p0_07, p0_08                |
+| Step | Feature                                                                  | State                                                        | Refused for this alone | Refused for this and more                |
+| ---- | ------------------------------------------------------------------------ | ------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
+| C1   | Reserved markers; POC ranges per A.6.6                                   | done                                                         |                        |                                          |
+| C2   | Code-block styles reset, causal, segmentation symbols (0x02, 0x08, 0x20) | done; p0_11 is inside its limits                             |                        |                                          |
+| C2   | Termination on each coding pass (0x04)                                   | refused by name                                              | p0_02, p0_12, p1_01    | p0_04, p1_03                             |
+| C2   | Selective arithmetic coding bypass (0x01)                                | refused by name                                              |                        | p1_03, p1_05                             |
+| C3   | COC: a coding style that differs between components                      | refused by name; one in force for every component is applied | p0_08, p1_07           | p0_05, p0_06, p0_13, p1_03               |
+| C3   | QCC: quantization that differs between components                        | refused by name; one in force for every component is applied |                        | p0_04, p0_05, p0_06, p0_13, p1_02, p1_03 |
+| C3   | Scalar derived quantization (defect 36)                                  | refused by name                                              |                        | p0_05, p1_03                             |
+| C4   | POC applied, including in tile-part headers                              | done; p0_07 is inside its limits                             |                        |                                          |
+| C5   | PPM                                                                      | refused by name                                              |                        | p1_03, p1_05                             |
+| C5   | PPT                                                                      | refused by name                                              | p1_06                  | p1_02                                    |
+| C6   | RGN, the max-shift region of interest                                    | refused by name where a code-block reaches below the shift   | p0_03, p0_15           | p0_06, p0_13                             |
+| C7   | QCD and QCC in tile-part headers                                         | done; p1_04 is inside its limits                             |                        |                                          |
+| C7   | Lossy with tiles (A3); image and tile offsets                            | open; not what any file is refused for                       |                        |                                          |
+| C8   | Signed and odd-depth samples end to end                                  | open; not what any file is refused for                       |                        |                                          |
 
-A file appears under each feature it carries, so one step alone rarely frees a
-file. Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
+The last two columns come from reading each file's headers, main and
+tile-part, against what the decoder refuses. "For this alone" means the
+decoder has no other refusal to give the file once the feature is built; it
+does not mean the file then lands inside its limits, which is known only when
+it decodes. So the next step that can free files by itself is termination on
+each coding pass, with three; then the region of interest and the
+per-component coding style, with two each. p0_04 needs termination and QCC,
+p1_02 QCC and PPT, p1_05 bypass and PPM, p0_06 and p0_13 COC, QCC and RGN,
+p0_05 COC, QCC and derived quantization, and p1_03 six of the eight.
+
+Two steps are not what any file is refused for and may still stand behind
+some. p1_05 and p1_06 are irreversible with tiles at odd origins (37x37 from
+an offset, and 3x3), which is defect 9 and open, so neither is expected inside
+its limits when its refusals are gone; p1_01 and p1_05 have image and tile
+offsets as well. And the conformance test reads each component at its own
+depth and sign, so C8 does not show there: p0_07, signed 12-bit, is inside its
+limits read that way, while `Decode` clamps a signed component's negatives to
+zero (defect 15).
+
+Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
 (`file1.jp2` to `file9.jp2`) come after class 1.
 
 ### D. Process

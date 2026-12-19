@@ -63,18 +63,46 @@ load-bearing for the use above, which is the reason they moved.
 
 ## Now
 
-### ISO conformance — 5 of 23 class 1 codestreams, measured for the first time
+### ISO conformance — 8 of 23 class 1 codestreams, the other 15 refused by name
 
 Everything below was established against two encoders run at settings this
 project chose. ISO/IEC 15444-4 exists for the rest: its codestreams carry what
 an encoder rarely picks, and each comes with the image it must decode to and a
 limit on the error. Run in December 2026, this decoder was inside the limits on
 4 of the 23 class 1 files, and on 5 once tiles split across tile-parts were
-read. OpenJPEG is inside them on all 23. Five of the other 18 are refused;
-thirteen decode to wrong samples with a nil error.
+read. OpenJPEG is inside them on all 23. Five of the other 18 were refused, and
+thirteen decoded to wrong samples with a nil error.
 
-`TestISOConformanceClass1` holds the list of failures and is checked both ways
-in the gate and in CI, so the count can only move by someone moving it.
+It is inside them on 8 now, and none decodes wrong. Progression order changes,
+quantization declared for a single tile, and the reset, vertically causal and
+segmentation-symbol code-block styles are read, which brought in p0_07, p0_11
+and p1_04. The other 15 are refused with an error that wraps
+`ErrUnsupportedFeature` and names what the file asks for. What each is refused
+for, and what else it would be refused for next, read from its headers:
+
+| Feature, refused by name                        | Conformance files that carry it          |
+| ----------------------------------------------- | ---------------------------------------- |
+| Termination on each coding pass (style 0x04)    | p0_02, p0_04, p0_12, p1_01, p1_03        |
+| Selective arithmetic coding bypass (style 0x01) | p1_03, p1_05                             |
+| Coding style that differs by component (COC)    | p0_05, p0_06, p0_08, p0_13, p1_03, p1_07 |
+| Quantization that differs by component (QCC)    | p0_04, p0_05, p0_06, p0_13, p1_02, p1_03 |
+| Scalar derived quantization                     | p0_05, p1_03                             |
+| Region of interest, max-shift (RGN)             | p0_03, p0_06, p0_13, p0_15               |
+| PPM                                             | p1_03, p1_05                             |
+| PPT                                             | p1_02, p1_06                             |
+
+Counting only what is refused: termination on each coding pass is all that
+stands in front of p0_12, p0_02 and p1_01; the region of interest, of p0_03 and
+p0_15; the per-component coding style, of p0_08 and p1_07; PPT, of p1_06.
+Whether each then lands inside its limits is not known until it decodes. p1_05
+and p1_06 are irreversible with tiles at odd origins, which this decoder still
+reconstructs wrongly (see the lossy tiled work in `design/PLAN-test-rigor.md`),
+so neither is expected inside its limits when its refusals are gone.
+
+`TestISOConformanceClass1` holds the list and is checked both ways in the gate
+and in CI, so the count can only move by someone moving it. It also holds every
+listed file to being refused with `ErrUnsupportedFeature`, and its entry to
+quoting the error, so a file cannot go back to decoding wrong unnoticed.
 `design/PLAN-test-rigor.md` has the order of work, and the audits that explain
 why none of this was visible before. Every "done" below should be read as "done
 for the codestreams the two reference encoders write by default".
@@ -198,7 +226,7 @@ different from OpenJPEG's decode. The block decoder now stops at the pass
 count, and the two agree at every layer count: exactly on a reversible file,
 within one count on an irreversible one. `TestTruncatedPassesMatchOpenJPEG`
 and its two companions hold that through `Decode`, `Config.QualityLayers` and
-`ProgressiveDecoder` on fourteen committed files, and twelve gate checks hold
+`ProgressiveDecoder` on sixteen committed files, and fourteen gate checks hold
 it on files OpenJPEG writes during the run.
 
 What is the decoder's choice is where in its interval a truncated coefficient
@@ -270,14 +298,17 @@ option and writes `numlayers=1` cleanup-only blocks, and OpenJPEG does not
 encode HT at all, so nothing can produce a multi-pass HT code-block for this
 library to read. "We decode theirs" has no *theirs*.
 
-What the decoder does with one, read from the source and not run: it does not
-read it. The packet reader takes one length per contribution, and an HT block
-that contributes a cleanup pass and refinement passes carries two; the second
-is taken for the next block's header bits, and the rest of the packet header
-is misread, with no error. `HTDecoder.DecodeSegments` decodes SPP
-and MRP given the cleanup length and nothing calls it with one. Until this is
-built, a contribution of more than one HT pass should be refused by name
-(`design/PLAN-test-rigor.md`, defect 39).
+What the decoder does with one: it refuses it, with an error that wraps
+`ErrUnsupportedFeature` and says an HT code-block carries refinement passes.
+It cannot read one. The packet reader takes one length per contribution, and
+an HT block that contributes a cleanup pass and refinement passes carries two;
+the second would be taken for the next block's header bits and the rest of
+the packet header misread, with no error. That is read from the source and
+not run, and it is why the refusal sits where the pass count is read.
+`HTDecoder.DecodeSegments` decodes SPP and MRP given the cleanup length and
+nothing calls it with one (`design/PLAN-test-rigor.md`, defect 39). The
+refusal is tested on a packet header assembled by hand, bit by bit, since no
+encoder here writes one.
 
 The write half is testable, through OpenJPH's decoder, and was tested. An
 implementation of SPP/MRP encoding lived in `internal/entropy` and was never
@@ -392,6 +423,19 @@ with no ROI at all — differs by exactly the same 1439. That divergence is abou
 lossy rate-truncated decoding on noise, not about RGN, and the ROI had nothing
 to do with it. It was the decoder running coding passes the file did not hold.
 With that fixed, both streams decode to exactly what OpenJPEG decodes.
+
+**What a decode does with the marker now.** A code-block that holds nothing
+below the shift is decoded as if the marker were absent, which for such a
+block is exactly what the standard asks: every coefficient it yields is in the
+region, scaled up by the shift, and decoding the bit-planes it has yields each
+one scaled back down. That is the whole of an `opj_compress -ROI` file, and
+`checkROIBlock` in `unsupported.go` gives the argument in bit-planes, where the
+reverted attempt worked on dequantized coefficients. A code-block that does
+reach below the shift holds background, or a region coded past the shift, and
+the decode is refused by name. Conformance files p0_03 and p0_15 are, and so
+is a lossless `opj_compress` file edited by hand to declare a shift of 3 with
+the bit-planes to hold it, which used to decode with 4198 of 6144 samples
+different from OpenJPEG's and no error.
 
 **What would lift the block:** an encoder that actually applies the max-shift,
 so the reconstruction has something to be right against. The gate re-measures
@@ -523,12 +567,12 @@ command-line wall clock and carry about 5.5 ms of process start and file I/O
 that an in-process Go call does not pay; that is stated rather than subtracted,
 because subtracting an estimate would be inventing a number.
 
-| implementation      | encode | decode |
-| :------------------ | -----: | -----: |
-| this library, HT    |   48.4 |  106.4 |
-| OpenJPH, HT         |   85.0 |   72.0 |
-| this library, Part 1|   84.6 | 1029.2 |
-| OpenJPEG, Part 1    |  521.0 |  502.0 |
+| implementation       | encode | decode |
+| :------------------- | -----: | -----: |
+| this library, HT     |   48.4 |  106.4 |
+| OpenJPH, HT          |   85.0 |   72.0 |
+| this library, Part 1 |   84.6 | 1029.2 |
+| OpenJPEG, Part 1     |  521.0 |  502.0 |
 
 Compressed sizes are equivalent where the algorithms are — ours 263059 bytes
 against OpenJPH's 263082 on the 512x512 fixture — so this is the same work,

@@ -44,5 +44,14 @@ oracle/
       Its source is two raw planes, given by the expressions in that command,
       which TestRPCLWalksImagePositions recomputes.
 
+truncated/
+  Rate- and quality-limited codestreams from OpenJPEG with its decode of each.
+  It has its own README.md and a script that rebuilds it. Two of them,
+  g8_r_m42_r20_8_2 and g8_i_m58_r10, carry the code-block styles above.
+
+int16/
+  Signed codestreams from OpenJPEG and OpenJPH; scripts/mkint16fixtures.sh
+  rebuilds them.
+
 8bit_GRAY_DWT.jp2, fuzz/
   Not described here; see the tests that read them.

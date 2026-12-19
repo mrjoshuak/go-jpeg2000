@@ -42,6 +42,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-tlm_marker` does, for a reader that wants to find tile-parts and never
   opens a packet length. With `TilePartsPerResolution` that is where each
   resolution ends.
+- **`ErrUnsupportedFeature`: the decoder says what it cannot read.** A
+  well-formed codestream that uses a part of ISO/IEC 15444-1 or 15444-15 this
+  decoder does not implement is refused with an error that wraps
+  `ErrUnsupportedFeature` and names the feature, for example
+  `jpeg2000: code-block style 0x04: termination on each coding pass (0x04) is
+  not supported`. Every entry point that returns samples does it: `Decode`,
+  `DecodeConfig`, `DecodeConfigCost`, `DecodeFloat`, `DecodeHalf`,
+  `DecodeInt16`, the `Config` forms of the last three, and
+  `ProgressiveDecoder`. What a header declares is refused before the first
+  tile is decoded, and the two things only a packet shows, a code-block below
+  a region-of-interest shift and an HT refinement pass, where they are met.
+  `BuildPacketIndex` and `ExtractPackets` refuse the features that move
+  packets and index the rest. `DecodeMetadata`
+  refuses nothing: the header of such a file is read correctly. Until now each
+  of these features was parsed, ignored, and decoded to samples off by
+  thousands with a nil error; thirteen of the 23 ISO/IEC 15444-4 class 1
+  conformance codestreams did that. What is refused is listed under Changed.
+- **Code-block styles reset, vertically causal context and segmentation
+  symbols are decoded** (Table A.19 bits 0x02, 0x08, 0x20), and predictable
+  termination (0x10) is accepted as needing nothing from a decoder. The block
+  decoder was never told the style. `opj_compress -M 2`, `-M 8` and `-M 32`
+  each decoded with about 6110 of 6144 samples wrong and no error. They and
+  their combinations are now exact on 787 OpenJPEG-written files across ten
+  images, and on files cut short by a rate or quality target the styled decode
+  stops at the last coded pass like any other: 480 such decodes, whole and
+  layer by layer, equal OpenJPEG's for 5/3 and are within one count for 9/7.
+- **POC is applied**, in the main header and in tile-part headers, including
+  progressions that overlap (A.6.6, B.12.2). The parser stored the marker and
+  the packet walk read the COD's order regardless: a three-component
+  `opj_compress -POC` file decoded with 18302 of 18432 samples wrong.
+  `BuildPacketIndex` follows it too. A POC whose progressions would revisit
+  more packets than its tile's data could hold is an error, not a long walk.
+- **QCD and QCC in a tile-part header are applied to their tile** (A.6.4,
+  A.6.5). Conformance file p1_04 gives 63 of its 64 tiles a QCD of their own.
+- **A COC or QCC that is in force for every component is used.** One on the
+  only component of an image, or the same one on all of them, replaces the COD
+  or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
+
+### Changed
+- **Refused by name where it used to decode wrongly.** Each of these returns
+  an error wrapping `ErrUnsupportedFeature`:
+  - selective arithmetic coding bypass and termination on each coding pass
+    (code-block style 0x01 and 0x04), which divide a code-block's data into
+    codeword segments the packet reader does not read;
+  - HT code-blocks mixed with Part 1 ones (style bit 7), and an HT code-block
+    carrying more than its cleanup pass;
+  - components whose coding styles or quantization differ (COC, QCC);
+  - PPM and PPT;
+  - scalar derived quantization with at least one decomposition level;
+  - a region of interest whose code-blocks carry bit-planes below the shift
+    (RGN);
+  - a COD or COC in a tile-part header that changes the tile's coding style.
+
+  `Decode` also refuses components of different precisions, which an
+  `image.Image` cannot hold and `DecodeFloat` returns as they are.
+  `ProgressiveDecoder` also refuses subsampled components and coefficients
+  wider than 32 bits (binary32 samples); `Reconstruct` returned the first in a
+  corner of its plane and the second as untransformed wavelet coefficients.
+- **An RGN marker over a codestream that holds nothing below its shift still
+  decodes**, exactly, as it always has. That is what `opj_compress -ROI`
+  writes: the marker, and nothing scaled. Decoding such a code-block as if the
+  marker were absent is what the standard asks for, and `checkROIBlock` gives
+  the argument; a block that does reach below the shift is what is refused.
+- **An HT codestream that sets Part 1 style bits an HT code-block has no use
+  for still decodes.** ISO/IEC 15444-15 requires five of them to be zero
+  beside HT; `ojph_expand` refuses such a file and `opj_decompress` reads it as
+  if they were clear, which is what this decoder has always done.
 
 ### Fixed
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
@@ -192,6 +259,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TestTruncatedPassesThroughProgressiveDecoder`; mutations
   `progressive-decode-every-pass` and `progressive-every-packet-first-layer`,
   which pass every test that existed before).
+- **The block coder is chosen by the code-block style, not by the CAP marker
+  segment.** CAP says a codestream may hold HT code-blocks; bit 6 of the style
+  says a tile-component's are. The decoder took either as HT, so a Part 1
+  codestream carrying a CAP segment had its MQ codewords run through the HT
+  decoder: an `opj_compress` file given one decoded with more than 1900 of 1920
+  samples wrong and no error. It now decodes exactly, as `opj_decompress` reads
+  it. This library's own HT output sets both and is unaffected.
+- **Reserved markers 0xFF30 to 0xFF3F are two bytes** (A.1). The parser read a
+  segment length after one. Conformance file p0_02 was refused for running off
+  the end of the file, and one in a tile-part header made the tile vanish:
+  6128 of 6144 samples wrong, no error.
+- **A COC carrying precinct sizes read two bytes of the next marker segment as
+  two more** (Table A.22). Conformance file p1_07 was refused for it. Four
+  parser tests had been written to the wrong arithmetic and are corrected.
+- **A POC whose ranges end past the image is valid** (A.6.6: REpoc to 33, CEpoc
+  to 255). `Validate` refused three conformance files as invalid headers.
+- **RPCL walks image positions** (B.12.1.3), not the precinct index. With
+  components on different grids the two differ: `opj_compress -p RPCL` with a
+  precinct partition on 4:2:0 planes decoded with 2637, 3392 and 3420 of the
+  4096 samples of its three planes wrong, and no error.
+- **Step sizes are relative to their own component's bit depth** (Equation
+  E-3), not the widest component's. An irreversible codestream whose
+  components differ in depth decoded the narrower ones scaled by a power of
+  two: every sample of the 8-bit components wrong, by up to 1927, on an
+  OpenJPEG file with one component declared 12 bits.
+- **`ProgressiveDecoder` places code-blocks clipped to a narrow precinct**
+  (B.7). Fed every packet of a codestream whose precincts are narrower than
+  its code-blocks, it reconstructed 6121 of 6144 samples wrong.
+- **A marker is named by its number in parser errors.** `Marker` has a
+  `String` method, so `%X` printed the hex of its name: SOC came out as
+  `0x534F43` and every unnamed marker as `0x554E4B4E4F574E`.
+- **ISO/IEC 15444-4 class 1 conformance: 8 of 23 decode within the limits, up
+  from 5** (p0_07, p0_11 and p1_04 are new), and the other 15 are refused by
+  name. None decodes to wrong samples. `TestISOConformanceClass1` now holds
+  every listed file to an `ErrUnsupportedFeature` error and its entry to
+  quoting it, and clips a lossy component to its declared range before
+  comparing, as the reference images and OpenJPEG are clipped: p1_04's planes
+  span -874 to 4495 for twelve unsigned bits, and clipped they agree with
+  OpenJPEG's decode to within one count.
 
 ### Gate
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
@@ -212,11 +318,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ISO/IEC 15444-4 conformance codestreams, for the first time.**
   `TestISOConformanceClass1` decodes the 23 class 1 files and holds each
   component to the standard's peak and mean-squared-error limits, against the
-  reference images the standard ships. 5 of 23 are inside the limits; OpenJPEG
-  2.5.4, run through the same table as a control, is inside them on all 23. The
-  18 that fail are listed in the test with what each carries, and the list is
-  checked in both directions, so a regression fails and so does a fix that
-  leaves its entry behind. The data is fetched at a pinned commit by
+  reference images the standard ships. 5 of 23 were inside the limits on that
+  first run and 8 are now (see Fixed); OpenJPEG 2.5.4, run through the same
+  table as a control, is inside them on all 23. The files that are not are
+  listed in the test with what each carries, and the list is checked in both
+  directions, so a regression fails and so does a fix that leaves its entry
+  behind. The data is fetched at a pinned commit by
   `scripts/fetch-conformance.sh`, not kept here; CI fetches and caches it, and
   the gate counts its absence as a gap.
 - Signed 16-bit write checks: `scripts/int16gen` writes CT-like frames (air,
@@ -296,6 +403,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   layered decoding to another implementation with no tool installed. They are
   marked binary: seventeen of the reference rasters hold no zero byte, and a
   checkout that converts line endings would rewrite every sample equal to 10.
+- **Codestream features: decoded exactly or refused by name.** Twenty-three
+  checks against OpenJPEG, which writes each feature and decodes it: eight
+  code-block styles at two block and tile settings, exact; bypass and
+  termination on each pass, refused with the feature named in the error; POC
+  with two progressions, with and without layers; RPCL with a precinct
+  partition on 4:2:0 components; and the eighteen tests that feed every entry
+  point a codestream carrying one unimplemented feature each, counted as they
+  pass, since `go test -run` of a name that matches nothing exits 0. Run
+  against the decoder as it was, 21 of the 23 fail, each decode by more than
+  6000 of 6144 samples; the two that pass are predictable termination, which
+  asks nothing of a decoder. Two more rows in the truncated read checks hold
+  the styled decode to OpenJPEG on files cut short.
+- Eight small OpenJPEG-written codestreams are committed in `testdata/oracle`
+  with the command for each, for the features this library's encoder does not
+  write, and two styled files join `testdata/truncated`. The refusals and
+  their legal neighbors are tested on codestreams this library wrote, edited by
+  hand to carry one marker segment each, laid out as Annex A lays it out.
+- Forty mutations record the refusals and the features decoded in their place:
+  one that removes each refusal, one for each entry point that has to reach
+  them, and one for each thing that is now decoded. Each fails a test added
+  here and passes a test that was here before.
+- The conformance test allows one decode 60 s, and five times that under the
+  race detector. p0_07, 2048x2048 in three components, takes under 3 s
+  without the detector and 64 s with it; while it was on the failure list a
+  timeout there counted as the failure the list expected. The gate's race run
+  is given 20 minutes for the same reason.
+- Three of the eight tests held back as `DEFECT` now run: the COC precinct
+  sizes, the marker names in parser errors and the step size of a component
+  narrower than the widest. The tile-part header readers are no longer
+  unreachable and come off `scripts/deadcode-known.txt`, which now holds 5
+  held entries and 120 marked for deletion.
 - **`skip` is defined.** Five checks called it where a reference tool was
   missing, and nothing defined it: each printed "command not found" and was
   counted as neither a gap nor a failure, so `STRICT=1` passed without
