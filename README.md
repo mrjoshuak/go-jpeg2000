@@ -468,7 +468,29 @@ This implementation aims to conform to:
 
 ## Standards Compliance
 
-This library implements the JPEG 2000 standards as defined by ISO/IEC 15444. The [OpenJPEG](https://github.com/uclouvain/openjpeg) project serves as the official ISO/IEC reference implementation and was consulted for clarification of standard behavior.
+This library aims at ISO/IEC 15444-1 and 15444-15. How far it gets is measured
+against the standard's own conformance suite, ISO/IEC 15444-4: reference
+codestreams, the image each must decode to, and an error limit per component.
+
+**5 of the 23 class 1 conformance codestreams decode within the standard's
+limits.** OpenJPEG decodes all 23 against the same table. Of the other 18, five
+are refused with an error and thirteen decode to wrong samples.
+`conformance_iso_test.go` lists each with what it carries, and the gate fails if
+that list stops matching what the decoder does, in either direction.
+[design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) is the plan for closing
+it.
+
+The two are different claims. The interoperability table above is about the
+codestreams OpenJPEG and OpenJPH write at the settings the gate asks for, and
+those this library reads and writes exactly. The conformance suite is about
+everything the standard allows, including what an encoder rarely chooses:
+code-block styles, progression order changes, packed packet headers,
+per-component coding styles and regions of interest. Those are where it fails.
+
+The [OpenJPEG](https://github.com/uclouvain/openjpeg) project serves as the
+official ISO/IEC reference implementation and was consulted for clarification
+of standard behavior. Run `scripts/fetch-conformance.sh` to fetch the
+conformance data; it is not kept in this repository.
 
 ## Contributing
 

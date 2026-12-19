@@ -1413,6 +1413,15 @@ SUBWEOF
 	plt_write "tiled" 128 3 64 1 8 1 0 0 5 1
 	plt_write "rgb" 64 3 0 3 8 1 0 0 5 1
 	plt_write "layers3" 64 3 0 1 8 3 0 0 5 1
+	# Past the limits of the smallest TLM. 289 tiles is the first count whose
+	# indices do not fit the one-byte Ttlm this library always wrote: tile 256
+	# was listed as tile 0, and opj_dump said "tile 256 has no registered
+	# tile-part in TLM marker segments" while decoding every pixel correctly.
+	# 13225 tiles is more entries than one segment holds, where TLM used to be
+	# left out without a word; it now continues into a second segment. Every
+	# case above has at most four tiles.
+	plt_write "289_tiles" 136 2 8 1 8 1 0 0 0 1
+	plt_write "13225_tiles" 230 1 2 1 8 1 0 0 0 1
 
 	# One tile-part per resolution: Options.TilePartsPerResolution, OpenJPH's
 	# "-tileparts R". DICOM HTJ2K Lossless RPCL relies on TLM marking where
@@ -2304,6 +2313,36 @@ PYEOF
 			fi
 		done <"$WORK/matrix.tsv"
 	fi
+fi
+
+echo
+echo "=== ISO/IEC 15444-4 conformance ==="
+# The standard's own codestreams, with its own reference images and limits.
+# Everything above compares this library with two encoders run at the settings
+# this script thought to ask for. These files were written by neither, and
+# carry what an encoder rarely chooses: code-block styles, progression order
+# changes, packed packet headers, per-component coding styles, regions of
+# interest, signed and odd-depth samples. The first time they were run, in
+# December 2026, this decoder was inside the limits on 4 of 23 while OpenJPEG
+# was inside them on all 23.
+#
+# The test holds a list of the files that fail and why, checked both ways: a
+# file that starts failing fails here, and so does one that starts passing
+# without being taken off the list. Fetch the data with
+# scripts/fetch-conformance.sh; without it this is a gap, and under STRICT a
+# failure.
+CONF=${J2K_CONFORMANCE_DIR:-$REPO/reference/openjpeg-data}
+if [ -f "$CONF/input/conformance/p0_01.j2k" ]; then
+	if out=$(J2K_CONFORMANCE=required J2K_CONFORMANCE_DIR="$CONF" \
+		go test -count=1 -run 'TestISOConformanceClass1$' -v . 2>&1); then
+		n=$(echo "$out" | grep -o '[0-9]* of [0-9]* class 1 conformance codestreams' | head -1)
+		pass "ISO conformance: $n decode within the limits, and the known-failure list is exact"
+	else
+		fail "ISO conformance: the known-failure list no longer matches what the decoder does"
+		echo "$out" | grep -E 'does not conform|now conforms|conformance data' | head -20
+	fi
+else
+	gap "ISO conformance: the codestreams are not here; run scripts/fetch-conformance.sh"
 fi
 
 echo

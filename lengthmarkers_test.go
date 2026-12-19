@@ -120,7 +120,10 @@ func TestParsePLTRejectsTruncated(t *testing.T) {
 func TestGenerateTLMShape(t *testing.T) {
 	idx := []int{0, 1, 2}
 	lens := []uint32{100, 200, 300}
-	seg := generateTLM(idx, lens)
+	seg, err := generateTLM(idx, lens)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(seg) == 0 {
 		t.Fatal("generateTLM returned nothing")
 	}

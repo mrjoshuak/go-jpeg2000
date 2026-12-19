@@ -1,0 +1,278 @@
+# Plan: tests that can fail, and data that did not come from us
+
+Written 2026-12-19, after four pull requests from an outside contributor each
+fixed a defect no test here had seen. That prompted three audits and a first run
+of the standard's own conformance suite. This document records what they
+measured, why review did not catch it, and the work that follows.
+
+Every number below was measured on this repository on that date. Where a number
+came from an audit and was not re-run by a second party, the table says so.
+
+## What was measured
+
+### Against the standard's conformance suite
+
+ISO/IEC 15444-4 ships reference codestreams, the decoded image each must
+produce, and a peak-error and mean-squared-error limit per component. This
+library had never been run against them.
+
+| Decoder                           | Class 1 files within the limits |
+| --------------------------------- | ------------------------------- |
+| OpenJPEG 2.5.4 (the control)      | 23 of 23                        |
+| go-jpeg2000 at v1.5.12            | 4 of 23                         |
+| go-jpeg2000 after pull request #5 | 5 of 23                         |
+
+Of the 18 that fail today, 5 are refused with an error and 13 decode to wrong
+samples with a nil error. `conformance_iso_test.go` lists each with what it
+carries. The control matters: the same limits table and the same reference
+reader pass OpenJPEG on every file, so the failures are the decoder's.
+
+### Against deliberate defects
+
+An audit applied eight plausible bugs, one at a time, to lines the suite
+executes, and ran `go test ./...`. The seven that survived were then run
+against the external gate.
+
+| Defect planted                                    | `go test` | External gate |
+| ------------------------------------------------- | --------- | ------------- |
+| RCT chroma definitions exchanged                  | survives  | caught        |
+| Red and blue swapped in 8-bit RGB output          | survives  | caught        |
+| RLCP walked in LRCP order                         | survives  | caught        |
+| JP2 `ihdr` bit depth off by one                   | survives  | survives      |
+| Last quality layer dropped on decode              | survives  | survives      |
+| EPH omitted on empty packets                      | survives  | survives      |
+| `PacketsForRegion` precinct rectangles not scaled | survives  | survives      |
+| Reduced decode skips one resolution too many      | caught    | caught        |
+
+Root-package statement coverage was 88.2% throughout. Coverage did not predict
+any of this.
+
+### What the tests assert
+
+All 824 test functions were classified by their strongest assertion.
+
+| Class | Meaning                                                           | Count |
+| ----- | ----------------------------------------------------------------- | ----- |
+| A     | Exact equality with a value from outside the code under test      | 242   |
+| B     | Exact equality with the test's own input after a round trip       | 132   |
+| C     | Weaker than equality: dimensions, non-nil, a count, a loose bound | 219   |
+| D     | No assertion that can fail                                        | 43    |
+| other | Rejection tests, fuzz targets, benchmarks                         | 188   |
+
+- In the root package 116 of 243 tests are class C or D, and none of the 55
+  class A tests compares a decoded sample: they check constants, header bytes
+  and `String()` methods.
+- Roughly a quarter of all tests target code with no production caller. One
+  file says so: "not used by the main code path ... but we test them for
+  coverage".
+- Seven tests named `Roundtrip` compare no pixel.
+
+### What the gate exercises
+
+The gate crosses many settings when this library writes and an oracle reads.
+In the other direction nearly every integer check reuses two rasters, both
+8-bit, one component, 8x8 and 32x32, values 20 to 219. The comparator behind
+those checks looks at the top eight bits of each sample and cannot see alpha or
+the Go type returned. The full matrix is in the audit report
+(`.claude/audits/gate-audit-2026-12-19.md` on the machine that ran it; its
+table should move into the gate itself under B1 below).
+
+### Defects confirmed
+
+"Fixed" means on `main` with a test that fails without the fix. The first three
+are the contributor's.
+
+| #   | Defect                                                                              | Measured                                              | State                 |
+| --- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------- |
+| 1   | 16-bit samples above 32768 decode one count low                                     | 32,767 of 65,536 values wrong                         | fixed (#3)            |
+| 2   | Pooled HT decoder released before its output is copied                              | wrong samples under concurrent decode                 | fixed (#6)            |
+| 3   | Only the first tile-part of a tile is read                                          | 6,119 of 6,144 samples wrong                          | fixed (#5)            |
+| 4   | A COM segment that reads as SOT is taken for a tile-part                            | 7,300 of 7,680 wrong, legal file                      | fixed                 |
+| 5   | A tile-part's Psot is trusted without limit                                         | 4 MB input allocates 1 GB                             | fixed                 |
+| 6   | TLM writes a one-byte tile index for any tile count                                 | 33 of 289 entries wrong; OpenJPEG logs an error       | fixed on a branch     |
+| 7   | TLM silently omitted above 13,106 tile-parts                                        | no marker, no error                                   | fixed on a branch     |
+| 8   | Lossy encode with tiles writes a corrupt image                                      | max error 101, mean 38, through OpenJPEG and our own  | open                  |
+| 9   | Lossy tiled files from OpenJPEG decode wrong after the first tile                   | 3,222 of 6,144 samples differ                         | open                  |
+| 10  | Code-block style flags ignored on read (bypass, reset, termall, causal, segsym)     | about 6,110 of 6,144 wrong per flag                   | open                  |
+| 11  | POC ignored on read, or refused when its ranges exceed the image as A.6.6 allows    | 6,117 of 6,144 wrong; three conformance files refused | open                  |
+| 12  | Reserved markers 0xFF30 to 0xFF3F parsed as if they had a length                    | conformance file refused                              | open                  |
+| 13  | COC, QCC, RGN, PPM, PPT and tile-part COD/QCD are parsed and not applied            | conformance files decode wrong                        | open                  |
+| 14  | Inverse ICT rounds negatives toward zero                                            | mean error +0.99 below mid-grey; OpenJPEG 0.00        | open                  |
+| 15  | Signed integer components clamp negatives to zero in `Decode`                       | 958 of 960 differ from the oracle (audit)             | open, needs a decision |
+| 16  | Mixed-precision components all scaled by component 0's depth                        | 255 returned as 4080 (audit)                          | open                  |
+| 17  | sYCC converted with BT.709 coefficients; OpenJPEG uses BT.601                       | max error 51 against OpenJPEG (audit)                 | open, check the text  |
+| 18  | `*image.NRGBA` in, `*image.RGBA` out holding unpremultiplied values; no `cdef`      | 762 of 768 pixels a different color (audit)           | open                  |
+| 19  | `ReduceResolution` with an image offset gives the wrong size                        | 38x25 where the oracle gives 37x25 (audit)            | open                  |
+| 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize` | read by no production code (grep, confirmed twice)    | open, needs a decision |
+| 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                    | MAE 0.33 (audit)                                      | open                  |
+| 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                   | 731 to 958 of 960 samples (audit)                     | open                  |
+| 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                  | 131 KB takes 10 s (review of #5)                      | open                  |
+| 24  | `generatePLT` drops packet lengths past the 256th segment                           | read from source, not measured                        | open                  |
+| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                        | review of #5, not checked against the text            | open                  |
+
+Two claims in this repository's own documents were false and passed review:
+
+- `ROADMAP.md` records the tile-origin case as "Exact". `Options.TileOffset` is
+  read by nothing, so the gate check for it compares two files written without
+  an offset.
+- `tile_test.go` says its 16-bit samples "stay under 15 bits because the block
+  coder loses the least significant bit", measured at 445 of 1,073 samples off
+  by one. That was defect 1, observed, attributed to the wrong component, and
+  designed around.
+
+## Why review did not catch it
+
+1. **Nothing declares what is claimed.** The settings under test are literals
+   inside 53 hand-written loops and 35 helper calls. No table says "bit depth:
+   8, 16", so nothing could report that reading had one value of it.
+2. **The write side has a parametric helper and the read side has none.** So
+   writing got crossed and reading did not.
+3. **The read comparator is narrower than the claim.** Eight bits, no alpha,
+   no type.
+4. **Fixtures do not reach the range they are named for.** Two 16-bit gate
+   fixtures hold values 20 to 219.
+5. **A test's name was trusted over its assertions,** and a block of tests was
+   written to raise coverage: `jpeg2000_test.go` lines 1315 to 2273, headed
+   "Additional tests for hitting missing coverage branches", holds most of the
+   root package's class C.
+6. **A measured discrepancy was explained instead of filed.** See the
+   `tile_test.go` comment above.
+7. **The parser stores what the decoder ignores,** and nothing flags a parsed
+   field with no reader. The same holds for `Options` fields.
+8. **Every encoder under test is one of three,** run at settings this project
+   chose. The conformance suite exists to cover what an encoder rarely picks,
+   and it was not in use.
+9. **Document claims are prose.** The README's coverage table says 91 to 100%
+   per package. Measured: root 89.1%, `internal/codestream` 74.2%,
+   `internal/tcd` 85.2%.
+10. **Outside contributions had no intake.** CI on a first-time contributor's
+    pull request waits for an approval that nobody was told to give, and GitHub
+    fails the run after 30 days. Four pull requests sat for six weeks.
+
+## The work
+
+Each item says what makes it done. Nothing is done on a round trip alone.
+
+### A. Stop silent wrong output
+
+Wrong samples with a nil error is the worst thing a codec does. Every item here
+ends with the output either right or refused.
+
+- **A1. Conformance ratchet.** `TestISOConformanceClass1` in the gate and in CI,
+  with a known-failure list checked in both directions. *Done when* it runs on
+  both architectures. (Written; branch `test/iso-conformance`.)
+- **A2. Refuse what is not decoded.** A decode returns an error for any
+  code-block style bit, marker or component layout the decoder does not honor:
+  defects 10, 11, 13, 16. *Done when* no conformance file and no gate fixture
+  decodes to wrong samples with a nil error, and each refusal has a test that
+  names the feature.
+- **A3. Lossy with tiles,** both directions (defects 8, 9). The tiled encoder
+  quantizes with a step the QCD marker does not describe, and the tiled decoder
+  runs the 9/7 at origin zero. *Done when* OpenJPEG and OpenJPH decode our
+  lossy tiled output inside the bound the file's QCD implies, we decode theirs
+  the same, and both are gate checks.
+- **A4. TLM beyond 256 tiles and beyond one segment** (defects 6, 7). (Written;
+  branch `fix/tlm-tile-index-width`.) *Done when* the gate has a 289-tile check
+  that `opj_dump` reads without a diagnostic.
+- **A5. Inverse ICT rounding** (defect 14) and the sYCC matrix once the
+  standard's text has been read (defect 17).
+
+### B. Instruments that would have shown this
+
+- **B1. A declared matrix in the gate.** One table of settings and claimed
+  values, per direction and per coder. Each check records what it covers. The
+  gate ends by printing claimed minus covered and, under `STRICT`, fails on an
+  empty claimed cell. Read-side helpers `p1_read` and `ht_read` take oracle
+  flags the way `p1_write` takes ours. One comparator works at native width,
+  asserts the Go type, and is self-tested by flipping a low byte and an alpha
+  sample. A fixture reports its minimum and maximum, and a 16-bit check whose
+  fixture stays under 2^15 fails. Define `skip`, which five branches call and
+  nothing defines. *Done when* the README's interoperability table is
+  generated from the gate's records.
+- **B2. Oracle-written fixtures inside `go test`.** Small OpenJPEG and OpenJPH
+  files with reference pixels in `testdata/`, each with the command, tool
+  version and hash that made it. The gate needs tools installed; reading a file
+  needs none, so the unit suite stops depending on our own encoder for every
+  decoded sample. *Done when* the three planted defects only the gate caught
+  are caught by `go test` alone.
+- **B3. Mutation as the measure.** The manifest gains a whole-suite phase, so
+  "existing: survived" means the suite and not one named test. Every fix adds
+  an entry that reintroduces the defect. Add the four defects that survive
+  both nets today, each with the test that kills it. Then a generic sweep
+  (arithmetic, comparison and boundary mutants) over the codec files, reported
+  as a score in CI. *Done when* the score is published per package and the
+  contributing guide asks for it next to coverage.
+- **B4. Four mechanical checks in CI.**
+  - A round-trip test that calls an encoder and a decoder and never reads a
+    decoded sample fails, unless it carries a `// no-samples: <reason>` line.
+    A prototype flags 52 of the 81 such tests in the root package.
+  - A test with no reachable failure call fails.
+  - Every exported `Options` and `Config` field must change the output bytes
+    or the decoded result when set to a non-default value.
+  - Every field the parser stores must have a reader outside the parser.
+- **B5. Concurrency.** One concurrent test per pooled object, on different
+  inputs of different sizes, compared with the sequential result, in the
+  `-race` job. Change the pooled coders so `Decode` copies into a destination
+  the caller owns and no pooled object returns a slice of itself. (Audit in
+  progress when this was written.)
+- **B6. Coverage that means something.** Per-package floors enforced in CI at
+  90%, measured on the package's own tests. Delete code with no production
+  caller along with its tests. Replace the README's table with the measured
+  numbers, written by the script that enforces them. Raising the floor above
+  90% is not proposed: every defect above sat on a covered line.
+
+### C. Conformance to 23 of 23
+
+In the order that unlocks the most files. Each is done when its files leave
+the known-failure list and the gate has a check in both directions.
+
+| Step | Feature                                                       | Conformance files it stands behind |
+| ---- | ------------------------------------------------------------- | ---------------------------------- |
+| C1   | Reserved markers; POC ranges per A.6.6                        | p0_02, p0_03, p0_13, p0_15, p1_07  |
+| C2   | Code-block styles in the MQ coder (Annex D)                   | p0_04, p0_11, p0_12, p1_01 to p1_06 |
+| C3   | COC and QCC, per-component wavelet and quantization           | p0_04 to p0_06, p0_08, p1_01 to p1_03 |
+| C4   | POC applied, including in tile-part headers                   | p0_03, p0_07, p0_13, p0_15         |
+| C5   | Packed packet headers, PPM and PPT                            | p1_02, p1_03, p1_05, p1_06         |
+| C6   | RGN, the max-shift region of interest                         | p0_03, p0_06, p0_13, p0_15         |
+| C7   | Lossy with tiles; QCD in tile-part headers; image and tile offsets | p1_04, p1_05, p1_06            |
+| C8   | Signed and odd-depth samples end to end                       | p0_03, p0_07, p0_08                |
+
+A file appears under each feature it carries, so one step alone rarely frees a
+file. Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
+(`file1.jp2` to `file9.jp2`) come after class 1.
+
+### D. Process
+
+- **D1. Review rules,** in `CONTRIBUTING.md` and the pull request template.
+  - A fixture may not be narrowed to make a test pass. An unexplained measured
+    discrepancy becomes an issue and a failing test at full range.
+  - Every expected value says where it came from: a clause, a tool with its
+    version and command, or "this library", which makes the test a round trip.
+  - A test's name may not promise more than its assertions.
+  - A change that adds or claims a setting names the gate check for it in each
+    direction.
+  - A fix adds a mutation entry.
+- **D2. Intake.** The approval step is documented and CI can be dispatched by
+  hand (done). Add a daily job, outside any session, that reports only when a
+  pull request or issue has had no maintainer reply for three days or a
+  workflow run is waiting for approval.
+- **D3. Documents say what was measured.** Replace "Complete" in the README's
+  status table with the conformance count and the gate's matrix. Remove
+  `QUALITY.md`'s grades or regenerate them. Correct the `ROADMAP.md` tile-offset
+  entry.
+
+## Decisions needed
+
+1. **`Decode` on signed components** (defect 15). Offset into the unsigned
+   range as OpenJPEG's PGM writer does, or refuse and point to `DecodeInt16`.
+   Clamping negatives to zero, which is what happens now, is neither.
+2. **The five unread `Options` fields** (defect 20). Implement, or remove in the
+   next minor release with a note. `TileOffset` and `ImageOffset` are real
+   features; `CompressionRatio` and `PrecinctSize` duplicate `Quality` and
+   `PrecinctSizes`.
+3. **Straight alpha** (defect 18). Write `cdef` and return `*image.NRGBA`, or
+   document that alpha is always treated as premultiplied.
+4. **`TilePartsPerResolution bool`.** It is unreleased. OpenJPH also divides by
+   component, and OpenJPEG by layer. A flags type now
+   (`TileParts TilePartDivision`) costs callers one line; changing a released
+   `bool` later breaks them.
