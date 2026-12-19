@@ -26,6 +26,18 @@ So an item below is done when, and only when:
 
 A passing round-trip test is not evidence. Neither is a green suite.
 
+## What there is to do
+
+[CAPABILITIES.md](CAPABILITIES.md) is the full list this roadmap chooses from:
+every capability ISO/IEC 15444-1 and 15444-15 define, every option OpenJPEG and
+OpenJPH offer and everything this package exports, each with a measured grade
+for reading and for writing. It was written from those four sources and not
+from this library's own menu, which is how the earlier feature list missed
+everything the conformance suite then found. An item below is a choice among
+its rows; a row graded wrong, refused, not offered or untested and not
+mentioned below has not been chosen yet. `scripts/capabilities.py` keeps the
+grades true, and the gate runs it.
+
 ## Why this order
 
 The ordering below follows a use this codec is unusually well suited to, and
@@ -241,7 +253,12 @@ truncation: a file with the color transform, and tiles away from the image
 origin (`design/PLAN-test-rigor.md`, defects 14 and 9). Both are fixed, and
 the fixture that waited for each now holds the decoder to one count.
 
-### ~~Progression orders~~ — done, all five, both directions
+### ~~Progression orders~~ — done, all five, both directions, with one write defect
+
+One combination is written wrong, measured after this section was closed: RPCL
+and PCRL over subsampled components with more than one precinct per resolution
+(defect 50 in `design/PLAN-test-rigor.md`). OpenJPEG reads such a file as a
+different image. Reading it from OpenJPEG is exact.
 
 The standard defines five (LRCP, RLCP, RPCL, PCRL, CPRL). This library used to
 emit and expect one packet walk, which agrees with all five only in the
@@ -254,7 +271,12 @@ value. PCRL and CPRL needed the coordinate walk of B.12.1.4 rather than a
 precinct-index walk; the other three are index walks with the precinct
 dimension in the right place.
 
-### ~~Component subsampling~~ — done, read and written, gated both ways
+### ~~Component subsampling~~ — done, read and written, gated both ways, with one write defect
+
+Writing subsampled components is exact in LRCP, RLCP and CPRL and with one
+precinct per resolution. In RPCL and PCRL with a precinct partition it is
+wrong (defect 50): the encoder walks positions as if no component were
+subsampled.
 
 `XRsiz`/`YRsiz` above 1 put each component on its own grid, where one sample
 covers `XRsiz` by `YRsiz` samples of the reference grid (A.5.1). This library
@@ -466,6 +488,13 @@ save. And the paragraph's guess at the likely gaps was off: palette, channel
 definition and component mapping boxes are written for palettised images, which
 this library does not produce, so they were never candidates.
 
+That was about writing. Reading them was not measured until the capability
+inventory, and is wrong: a palette is ignored and the indices come back as a
+grayscale image (defect 48), a channel definition that reorders the color
+channels is ignored (defect 49), a CMYK file comes back with K as its alpha
+(defect 47), and `ColorSpaceSYCC` is written as enumeration 1 where sYCC is 18
+(defect 46).
+
 What the exercise did add is the check that can see the class. Mutation 63
 swaps the colr box's enumerated colourspace — sRGB for greyscale and back —
 and **the pre-existing JP2 round-trip test survives it**, because our decoder
@@ -495,12 +524,17 @@ matrix had been square in every case. The reference decodes all four exactly.
 
 **Non-zero image offset.** Our encoder does not write `XOsiz`/`YOsiz`, so a
 round trip cannot reach this at all; the gate has `opj_compress -d 7,5` write
-one and compares our decode against the reference's own. Exact. A decoder that
-ignored the offset would return a plausible image of the right size holding the
-wrong samples.
+one and compares our decode against the reference's own. Exact for the
+reversible wavelet, which is what that check uses. With the irreversible one
+an odd offset decoded wrong on both block coders until the wavelet took the
+image's own origin (defect 51, fixed with defect 9); it is within one count
+now. A decoder that ignored the offset would return a plausible image of the
+right size holding the wrong samples.
 
-**Tile origin offset from the image origin.** `Options.TileOffset`, which makes
-the first tile partial in a way a zero origin never does. Exact.
+**Tile origin offset from the image origin.** Reading a file OpenJPEG or OpenJPH
+wrote with one is exact. Writing one is not possible: `Options.TileOffset` is
+read by nothing (defect 20), and the "Exact" this paragraph used to record
+compared two files written without an offset.
 
 **Signed components and bit depths other than 8/16/32 are not expressible**, and
 finding that out was the axis that paid. The integer API is Go's `image.Image`,

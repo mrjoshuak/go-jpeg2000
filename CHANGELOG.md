@@ -438,6 +438,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interchangeable either, since Homebrew's 2.5.4, built without JPIP, writes a
   file with `-jpip` that no decoder reads. The gate now prints the releases
   it found beside the one CI runs.
+- **A capability inventory, measured: `CAPABILITIES.md`.** The feature list
+  this project kept was written from its own menu, so nothing outside the
+  menu could say what was missing, and parsing a marker had been counted as
+  supporting it. `capabilities/` now holds 333 records drawn from four outside
+  sources: ISO/IEC 15444-1 Annexes A to I and 15444-15, checked against
+  OpenJPEG's source; every option of `opj_compress`, `opj_decompress` and
+  `opj_dump` and every field, function and constant of `openjpeg.h`; every
+  option of `ojph_compress` and `ojph_expand`; and every identifier this
+  package exports. Each has a grade for reading and a grade for writing, and
+  `scripts/capabilities.py` measures 392 of them on every gate run: it has the
+  oracle write a file that reaches the feature (checked from the file's
+  bytes, not from the flags), runs the oracle's own round trip as a control,
+  and compares every sample at its own depth and sign. It fails if a measured
+  grade differs from the recorded one in either direction, if a record graded
+  wrong carries no defect number, if a test a record cites does not exist,
+  run and pass, if `CAPABILITIES.md` is not what the records generate, or if
+  an installed tool prints an option no record covers. A refusal counts as
+  "by name" only if it wraps `ErrUnsupportedFeature` or is otherwise the
+  library's own, and its text names the record's feature; a file refused for
+  something else it carries is graded as that, and says nothing about the
+  record. Measured on the day it was written, after the refusals, the
+  lossy-tile fixes and the lossless bit-plane fix landed: of 292 reading
+  capabilities, 185 exact, 27 within a stated bound, 23 refused by name, 4
+  behind a refusal of something else, 1 refused without a name, 8 wrong, 6
+  decode controls with no API, 38 untested; of 260 writing capabilities, 122
+  verified, 10 offered and unverified, 114 not offered, 5 options that do
+  nothing, 4 wrong, 5 untested.
+- For what no installed tool writes, the runner derives the file: an OpenJPEG
+  codestream with its syntax rewritten and no coded bit touched (packet
+  headers moved into PPM or PPT, a COD or QCD made wrong with the right values
+  in COC, QCC or a tile-part header, two codestreams joined into one image
+  whose components are coded differently, a JP2 wrapper with the boxes under
+  test), accepted only if OpenJPEG decodes it to the same samples. That
+  isolates features the conformance files carry several at a time.
+- The inventory found seven defects that were on no list, numbered 45 to 51
+  in `design/PLAN-test-rigor.md`: integer samples deeper than 24 bits lose
+  their low bits; `ColorSpaceSYCC` is written as a Part 2 enumeration; a CMYK
+  file decodes with its K channel as alpha; palettes are ignored; channel
+  definitions are ignored; RPCL and PCRL with subsampled components and more
+  than one precinct are written in an order OpenJPEG reads as another image;
+  and an irreversible file with an odd image offset decoded wrong. The last
+  shared its cause with defect 9 and was fixed with it. The inventory also
+  showed why defect 9 had been seen so rarely: a tile whose origin stays even
+  at every decomposition level decodes within one count, and every tiling in
+  the gate was of that kind.
+- The inventory's grades are recorded with pinned oracles, and a run says so
+  when it is made with others. The first run on the gate's Linux runners
+  found three different OpenJPEG builds in the three places the gate runs.
+  With the pinned versions installed every rule holds. With another version
+  that fact is one gap, and a grade that differs or cannot be measured is a
+  gap with both versions named and not a mismatch; under `STRICT` a gap
+  fails, so a strict run is made with the pinned oracles or does not pass.
+  `--update` refuses to record grades made with any other.
+- Two fixtures no longer depend on how an oracle was built. A JP2 file with
+  JPIP index boxes is committed (`testdata/oracle/jpip-index.jp2`): a build
+  of OpenJPEG without JPIP writes an unreadable file for `-jpip`, and every
+  build reads this one. Signed 8-bit files are derived by setting the sign
+  bit of an unsigned file's SIZ entry: `opj_compress` reads a signed 8-bit
+  raw sample through plain `char`, which is unsigned on Linux arm64, where
+  its own round trip fails.
+- When grades cannot be measured the gate prints every one, whole. The first
+  red run named one of four and cut its reason off.
+- The README's "Implementation Status" table, twelve rows of "Complete", is
+  now generated from the inventory, and `design/PLAN-test-rigor.md` carries a
+  generated list of every grade that is wrong today with the command that
+  reproduces it; `scripts/capabilities.py --check` holds both.
+- The inventory has a row for a property of the reference encoder that
+  someone moving from it should know: `opj_compress` does not write a
+  full-range three-component image losslessly with the reversible color
+  transform on (`lossless.fullrange.rgb`; 527 of 768 samples of the plan's
+  16x16 pattern come back wrong from its own decoder). The row's probe is the
+  demonstration, and beside it is what this library writes for the same
+  image, which OpenJPEG decodes exactly.
+- `scripts/capprobe` is the Go half of the runner: it calls the public API and
+  reports what came back, a refusal or a panic included, so a grade is a
+  statement about what a caller of this package gets.
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
   with a fixture spanning the whole range and compared at full width. Every
   read check before them was 8-bit, which is why this one was not seen.

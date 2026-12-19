@@ -1,5 +1,56 @@
 # go-jpeg2000 Progress
 
+## Capability inventory, 2026-12-19
+
+Branch `docs/capability-inventory` opened from `main` (c5587fd), in the
+worktree `.worktrees/capabilities`, and rebased onto 5d5142b once the
+refusals had landed. Not merged by the session that wrote it.
+
+- [x] `capabilities/`: 333 records from four sources (the two standards
+      against OpenJPEG's source, OpenJPEG as shipped, OpenJPH as shipped, this
+      package's exports), each graded for reading and for writing.
+- [x] `scripts/capabilities.py` and `scripts/capprobe`: 392 grades measured
+      against OpenJPEG 2.5.4 and OpenJPH 0.33 in about eight seconds, with a
+      control before every measurement; `--update` rewrites the recorded
+      grades, `--check` holds `CAPABILITIES.md` to the records.
+- [x] Parity as a check: every option the five installed tools print, every
+      declaration of `openjpeg.h` (snapshot in `capabilities/openjpeg-api.txt`)
+      and every export of this package has to be covered by a record.
+- [x] In the gate (`scripts/validate.sh`, "capability inventory"), linked from
+      the README and the roadmap.
+- [x] Seven new defects, 45 to 51 in `design/PLAN-test-rigor.md`; the last was fixed with defect 9.
+- [x] Re-measured on the base that refuses what it does not decode: every
+      grade that came from a run was run again. 36 grades moved: 17 from
+      wrong to refused by name, 12 from wrong to exact, 2 from wrong to
+      refused for another feature, and 5 refusals that had named nothing now
+      name the feature, name another, or are gone. A refusal is "by name" only where the error names the row's
+      own feature.
+- [x] The documents the inventory contradicted are corrected: the README's
+      overview, colorspace, precision, profile and decoding-output claims,
+      its status table (now generated), and four entries of the roadmap.
+- [x] Grades are recorded with pinned oracles. With another version
+      installed that is a gap, a differing grade is a gap naming both
+      versions, and `--update` refuses; under `STRICT` a gap fails.
+- [x] First Linux run (d911fa2): everything matched on amd64 and on arm64
+      but two things, both the oracle's build and not its version. `-jpip`
+      needs a JPIP build (now a committed fixture), and signed 8-bit raw
+      input is read as unsigned where plain `char` is unsigned (now a
+      derived fixture).
+- [x] Re-measured on eadf696, where irreversible tiles and the inverse
+      color transform are fixed: ten grades moved, all to within a bound or
+      verified (irreversible tiles in both directions and on both coders,
+      the color transform on both coders, the two cinema profiles, and the
+      odd image offset, which shared defect 9's cause).
+- [x] Re-measured on 7562f05, where lossless bit-planes are counted and not
+      assumed: no grade moved, because no fixture here had reached defect 27.
+      Seven rows now do, with the arrangement the plan found, and one of
+      them records that `opj_compress` itself writes that image wrong in
+      three components.
+- [x] Rebased onto dcbbffb, where CI builds both oracles at pinned
+      releases. The runner reads the pins from `scripts/build-oracles.sh
+      --versions`, and the pinned build writes the committed JPIP fixture
+      byte for byte.
+
 ## Contributor pull requests and the test-gap audit, 2026-12-19
 
 Four pull requests from glebmoisseyev (#3, #4, #5, #6) had waited six weeks
