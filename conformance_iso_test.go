@@ -92,19 +92,19 @@ var isoKnownFailures = map[string]string{
 	"p1_07.j2k": "refused: the header parse runs off the end of the file. Carries COC, two components subsampled 4x1 and 1x1, precincts",
 
 	// Decoded to the wrong samples with a nil error.
-	"p0_04.j2k": "wrong samples: peak error 20408 against a limit of 5. Carries 9/7 with ICT, QCC, code-block style 0x04, 20 layers, RLCP",
-	"p0_05.j2k": "wrong samples: peak error 147 against a limit of 2. Carries COC and QCC mixing 9/7 and 5/3 components, 2x2 subsampling, PCRL",
+	"p0_04.j2k": "wrong samples: peak error 19923 against a limit of 5. Carries 9/7 with ICT, QCC, code-block style 0x04, 20 layers, RLCP",
+	"p0_05.j2k": "wrong samples: peak error 146 against a limit of 2. Carries COC and QCC mixing 9/7 and 5/3 components, 2x2 subsampling, PCRL",
 	"p0_06.j2k": "wrong samples: peak error 2852 against a limit of 635. Carries 12-bit samples, RGN with a shift of 11, COC, QCC, subsampling, RPCL",
-	"p0_07.j2k": "wrong samples in one tile of 256: peak error 63585, exact required. Carries signed 12-bit samples, a tile in two tile-parts, POC and PLT in tile-part headers",
-	"p0_08.j2k": "wrong samples: peak error 67146, exact required. Carries signed 12-bit samples, COC, QCC, CPRL, 30 layers; compared one resolution down",
+	"p0_07.j2k": "wrong samples in one tile of 256: peak error 65398, exact required. Carries signed 12-bit samples, a tile in two tile-parts, POC and PLT in tile-part headers",
+	"p0_08.j2k": "wrong samples: peak error 67106, exact required. Carries signed 12-bit samples, COC, QCC, CPRL, 30 layers; compared one resolution down",
 	"p0_11.j2k": "wrong samples: peak error 103, exact required. Carries code-block style 0x20 (segmentation symbols), SOP, precincts",
 	"p0_12.j2k": "wrong samples: peak error 96, exact required. Carries code-block style 0x04 (termination on each pass), EPH",
-	"p1_01.j2k": "wrong samples: peak error 3513, exact required. Carries COC, code-block style 0x34, SOP and EPH, 2x1 subsampling",
-	"p1_02.j2k": "wrong samples: peak error 22521 against a limit of 5. Carries PPT, code-block style 0x0A, 9/7 with ICT, QCC",
-	"p1_03.j2k": "wrong samples: peak error 10550 against a limit of 2. Carries PPM, COC, QCC, code-block style 0x05, 2x2 subsampling",
-	"p1_04.j2k": "wrong samples: peak error 1758 against a limit of 624. Carries 9/7 on 12-bit samples, 64 tiles, QCD in tile-part headers",
-	"p1_05.j2k": "wrong samples: peak error 14775 against a limit of 40. Carries PPM, code-block style 0x19, 9/7 with ICT, 225 tiles, image and tile offsets",
-	"p1_06.j2k": "wrong samples: peak error 1087 against a limit of 2. Carries PPT, code-block style 0x28, 9/7 with ICT, 16 tiles of 3x3",
+	"p1_01.j2k": "wrong samples: peak error 3186, exact required. Carries COC, code-block style 0x34, SOP and EPH, 2x1 subsampling",
+	"p1_02.j2k": "wrong samples: peak error 22740 against a limit of 5. Carries PPT, code-block style 0x0A, 9/7 with ICT, QCC",
+	"p1_03.j2k": "wrong samples: peak error 9259 against a limit of 2. Carries PPM, COC, QCC, code-block style 0x05, 2x2 subsampling",
+	"p1_04.j2k": "wrong samples: peak error 954 against a limit of 624. Carries 9/7 on 12-bit samples, 64 tiles, QCD in tile-part headers",
+	"p1_05.j2k": "wrong samples: peak error 14769 against a limit of 40. Carries PPM, code-block style 0x19, 9/7 with ICT, 225 tiles, image and tile offsets",
+	"p1_06.j2k": "wrong samples: peak error 1086 against a limit of 2. Carries PPT, code-block style 0x28, 9/7 with ICT, 16 tiles of 3x3",
 }
 
 // readPGX reads one component in the PGX format the conformance references
