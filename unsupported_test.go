@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -721,6 +722,67 @@ func TestOracleWrittenRefusals(t *testing.T) {
 		for _, e := range append(append([]entryPoint{}, sampleEntryPoints...), layoutEntryPoints...) {
 			if err := e.run(cs); !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s of %s: want %q, got %v", e.name, file, want, err)
+			}
+		}
+	}
+}
+
+// editedInputs returns every hand-edited codestream the refusal table builds,
+// with a few that are decoded rather than refused: tile-part headers that
+// replace the progression and the quantization, and a region of interest that
+// is applied.
+func editedInputs(t *testing.T) map[string][]byte {
+	t.Helper()
+	inputs := map[string][]byte{}
+	for _, c := range refusalCases() {
+		inputs[c.name] = c.build(t)
+	}
+	layered := refusalEncode(t, refusalGray(48, 40), Options{Lossless: true, NumLayers: 3, ProgressionOrder: RLCP})
+	inputs["POC in the main header"] = inMainHeader(t, layered, segment(codestream.POC,
+		append(pocEntry(0, 0, 3, 2, 1, RLCP), pocEntry(0, 0, 3, 33, 255, CPRL)...)...))
+	inputs["POC in a tile-part header"] = inTilePartHeader(t, layered, 0, segment(codestream.POC,
+		append(pocEntry(0, 0, 1, 33, 255, PCRL), pocEntry(1, 0, 3, 33, 0, RPCL)...)...))
+	base := grayLossy(t)
+	pos, n := mainSegment(t, base, codestream.QCD)
+	inputs["QCD and RGN in a tile-part header"] = inTilePartHeader(t,
+		inTilePartHeader(t, base, 0, base[pos:pos+n]), 0, rgnFor(0, 4))
+	inputs["COC and QCC on every component"] = inMainHeader(t, inMainHeader(t, grayLossless(t),
+		cocFor(0, 0, codSPcod(t, grayLossless(t))...)), qccFor(0, qcdBody(t, grayLossless(t))...))
+	return inputs
+}
+
+// TestEditedCodestreamsNeverPanic damages the headers of every edited
+// codestream, one byte at a time, and runs each result through every entry
+// point. The refusals and the tile-part header reader see file-supplied
+// values nothing else has checked — component indexes, progression ranges,
+// segment lengths — and whatever they make of a damaged one, it has to be an
+// error or an image, promptly, and not a panic.
+func TestEditedCodestreamsNeverPanic(t *testing.T) {
+	deadline := time.Now().Add(2 * time.Minute)
+	for name, cs := range editedInputs(t) {
+		// The main header and the first tile-part header: everything up to
+		// the first SOD, and a little of the packet data after it.
+		end := bytes.Index(cs, []byte{0xFF, 0x93})
+		if end < 0 {
+			t.Fatalf("%s: no SOD", name)
+		}
+		end = min(end+24, len(cs))
+		for i := 2; i < end; i++ {
+			for _, flip := range []byte{0xFF, 0x01, 0x80} {
+				damaged := append([]byte(nil), cs...)
+				damaged[i] ^= flip
+				func() {
+					defer func() {
+						if e := recover(); e != nil {
+							t.Fatalf("%s: byte %d ^ 0x%02X: panic: %v\n%s", name, i, flip, e, debugStack())
+						}
+					}()
+					decodeEveryEntryPoint(damaged)
+					_ = progressiveAll(damaged)
+				}()
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the sweep did not finish within its time budget (at byte %d)", name, i)
 			}
 		}
 	}
