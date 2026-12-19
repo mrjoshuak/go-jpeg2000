@@ -9,12 +9,24 @@ import "image"
 // image types are unsigned, so a signed source such as CT data in Hounsfield
 // units (DICOM PixelRepresentation 1) would otherwise have to be offset into
 // an unsigned range, which changes what the codestream says the samples are.
-// EncodeInt16 declares each component 16-bit signed in SIZ (Ssiz 0x8F) and
+// EncodeInt16 declares each component signed in SIZ, at BitDepth bits, and
 // codes the samples as they are, without the DC level shift an unsigned
 // component gets (ISO/IEC 15444-1 G.1.2).
 type Int16Image struct {
 	Width, Height int
 	Components    [][]int16 // one slice per component, row-major
+
+	// BitDepth is the precision of the samples in bits, from 1 to 16. Zero
+	// means 16.
+	//
+	// CT is usually 12 or 13 bits stored in 16, and DICOM's BitsStored says
+	// which. EncodeInt16 writes BitDepth as the precision in SIZ (Ssiz is
+	// 0x80 | BitDepth-1) and refuses a sample outside
+	// [-2^(BitDepth-1), 2^(BitDepth-1)-1]: a codestream holding samples wider
+	// than it declares is read differently by different decoders. DecodeInt16
+	// sets BitDepth from SIZ, to the widest component's precision if they
+	// differ.
+	BitDepth int
 
 	// Cost reports what the decode spent, as on HalfImage.
 	Cost DecodeCost

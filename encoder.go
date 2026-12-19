@@ -601,8 +601,8 @@ func (e *encoder) encodeHalf() error {
 }
 
 // extractInt16Data takes the samples of an Int16Image as they are. Each
-// component is declared 16-bit signed, so preprocess leaves out the DC level
-// shift and the wavelet sees the signed values directly.
+// component is declared signed at the image's bit depth, so preprocess leaves
+// out the DC level shift and the wavelet sees the signed values directly.
 func (e *encoder) extractInt16Data() error {
 	m := e.int16Img
 	if m == nil || len(m.Components) == 0 {
@@ -611,10 +611,27 @@ func (e *encoder) extractInt16Data() error {
 	if m.Width <= 0 || m.Height <= 0 {
 		return fmt.Errorf("invalid int16 image size %dx%d", m.Width, m.Height)
 	}
+	depth := m.BitDepth
+	if depth == 0 {
+		depth = 16
+	}
+	if depth < 1 || depth > 16 {
+		return fmt.Errorf("int16 image has BitDepth %d, want 1 to 16, or 0 for 16", m.BitDepth)
+	}
 	want := m.Width * m.Height
+	lo, hi := -(int32(1) << (depth - 1)), int32(1)<<(depth-1)-1
 	for c, comp := range m.Components {
 		if len(comp) != want {
 			return fmt.Errorf("int16 component %d has %d samples, want %d", c, len(comp), want)
+		}
+		// The codestream will say every sample fits depth bits. One that
+		// does not would be coded anyway, into bit-planes the header does not
+		// declare, and what a decoder makes of that is its own business.
+		for i, v := range comp {
+			if int32(v) < lo || int32(v) > hi {
+				return fmt.Errorf("int16 component %d sample %d is %d, outside the %d-bit signed range %d to %d",
+					c, i, v, depth, lo, hi)
+			}
 		}
 	}
 
@@ -623,7 +640,7 @@ func (e *encoder) extractInt16Data() error {
 	e.componentSigned = make([]bool, e.numComponents)
 	e.componentData = make([][]int32, e.numComponents)
 	for c := 0; c < e.numComponents; c++ {
-		e.componentPrecision[c] = 16
+		e.componentPrecision[c] = depth
 		e.componentSigned[c] = true
 		e.componentData[c] = make([]int32, want)
 		for i, v := range m.Components[c] {

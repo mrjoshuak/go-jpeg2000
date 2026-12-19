@@ -490,6 +490,105 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "signed-dc-shift-on-both-sides",
+      "codec": "encode",
+      "description": "a signed component is DC level shifted by the encoder and shifted back by the decoder, as an unsigned one is",
+      "spec": "ISO/IEC 15444-1 G.1.2: the DC level shift applies to unsigned components only. Applied to a signed component on both sides it cancels, so every round trip through this library returns the source samples while the codestream holds them offset by half the range and no other decoder reads it correctly. The round-trip tests that came with EncodeInt16 see nothing; only a codestream this library did not write tells the two conventions apart.",
+      "symmetric": true,
+      "edits": [
+        {
+          "file": "encoder.go",
+          "count": 1,
+          "old": "\t\tif !e.componentSigned[c] {\n\t\t\tmct.DCLevelShiftForward(e.componentData[c], e.componentPrecision[c])",
+          "new": "\t\tif true {\n\t\t\tmct.DCLevelShiftForward(e.componentData[c], e.componentPrecision[c])"
+        },
+        {
+          "file": "decoder.go",
+          "count": 2,
+          "old": "\t\tif !h.ComponentInfo[c].IsSigned() {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift",
+          "new": "\t\tif true {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncodeInt16JP2"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeInt16ReadsWhatTheReferencesWrite"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "int16-depth-range-not-checked",
+      "codec": "encode",
+      "description": "EncodeInt16 declares the image's bit depth without checking that the samples fit it",
+      "spec": "SIZ gives each component's precision, and a decoder is entitled to rely on it: a sample needing more bits is coded into bit-planes the header does not account for. The round-trip tests use samples that fit, so nothing notices the check is gone.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "encoder.go",
+          "count": 1,
+          "old": "\t\t\tif int32(v) < lo || int32(v) > hi {",
+          "new": "\t\t\tif false && (int32(v) < lo || int32(v) > hi) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncodeInt16RoundTrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncodeInt16RefusesSamplesItsDepthCannotHold"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "int16-saturates-at-int16-range",
+      "codec": "decode",
+      "description": "DecodeInt16 saturates a decoded sample at the range of int16 instead of the range its component declares, as it first did",
+      "spec": "A lossy decode can overshoot the declared range, and the value returned has to be one the declared precision can hold: OpenJPEG decodes a 12-bit signed file to -2048..2047 where this returned -2370..2566. Lossless decodes never overshoot, so every lossless round trip passes either way.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\t\tcomponents[c][i] = int16(clampInt32(v, lo, hi))",
+          "new": "\t\t\t_, _ = lo, hi\n\t\t\tcomponents[c][i] = int16(clampInt32(v, math.MinInt16, math.MaxInt16))"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncodeInt16RoundTrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeInt16SaturatesAtTheDeclaredDepth"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

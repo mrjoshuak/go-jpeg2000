@@ -2190,10 +2190,27 @@ else
 	# through its own codec, or a mismatch would measure its raw I/O, not us.
 	I16="$WORK/int16"
 	mkdir -p "$I16"
+	# raw_same <decoded.raw> <reference.raw> <depth>: the two rasters hold the
+	# same signed samples. A byte comparison is not enough below 16 bits,
+	# because OpenJPEG writes a narrower signed sample zero-extended (-1 at 12
+	# bits comes out as 0x0FFF) and the references here are sign-extended, so
+	# each sample is sign-extended from its own top bit before comparing.
+	raw_same() {
+		python3 - "$1" "$2" "$3" <<'PYEOF'
+import struct, sys
+a = open(sys.argv[1], 'rb').read(); b = open(sys.argv[2], 'rb').read(); d = int(sys.argv[3])
+if len(a) != len(b) or len(a) % 2:
+    sys.exit(1)
+n = len(a) // 2; m = (1 << d) - 1
+ext = lambda v: (v & m) - (1 << d) if (v & m) >> (d - 1) else (v & m)
+A = struct.unpack('<%dH' % n, a); B = struct.unpack('<%dH' % n, b)
+sys.exit(0 if all(ext(x) == ext(y) for x, y in zip(A, B)) else 1)
+PYEOF
+	}
 	if ! go run ./scripts/int16gen "$I16" >"$I16/cases.tsv" 2>"$I16/err"; then
 		fail "signed 16-bit: generator failed: $(head -1 "$I16/err")"
 	else
-		IFS=$'\t' read -r _ _ cw ch _ cref <"$I16/cases.tsv"
+		IFS=$'\t' read -r _ _ cw ch _ cref _ <"$I16/cases.tsv"
 		ojph_ok=0
 		if ojph_compress -i "$cref" -o "$I16/ctl.j2c" -dims "{$cw,$ch}" -num_comps 1 \
 			-signed true -bit_depth 16 -downsamp "{1,1}" -reversible true >/dev/null 2>&1 &&
@@ -2214,14 +2231,14 @@ else
 		else
 			gap "signed 16-bit: OpenJPEG does not round-trip a signed raw raster, measurement would be meaningless"
 		fi
-		while IFS=$'\t' read -r name coder w h stream ref; do
+		while IFS=$'\t' read -r name coder w h stream ref depth; do
 			if [ "$coder" = ht ] && [ "$ojph_ok" = 1 ]; then
 				if ! err=$(ojph_expand -i "$stream" -o "$I16/$name.ojph.raw" 2>&1); then
-					fail "signed 16-bit $name: OpenJPH refused our codestream: $(echo "$err" | grep -oE 'ojph error.*' | head -1 | cut -c1-70)"
-				elif cmp -s "$I16/$name.ojph.raw" "$ref"; then
-					pass "signed 16-bit $name (${w}x${h}): OpenJPH decodes it exactly"
+					fail "signed $depth-bit $name: OpenJPH refused our codestream: $(echo "$err" | grep -oE 'ojph error.*' | head -1 | cut -c1-70)"
+				elif raw_same "$I16/$name.ojph.raw" "$ref" "$depth"; then
+					pass "signed $depth-bit $name (${w}x${h}): OpenJPH decodes it exactly"
 				else
-					fail "signed 16-bit $name: OpenJPH decodes different samples"
+					fail "signed $depth-bit $name: OpenJPH decodes different samples"
 				fi
 			fi
 			if [ "$opj_ok" = 1 ]; then
@@ -2230,13 +2247,61 @@ else
 				# by 32768, which the sample comparison would catch, but the
 				# dump says why.
 				if have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | grep -q 'sgnd=1'; then
-					fail "signed 16-bit $name: OpenJPEG does not read the component as signed"
+					fail "signed $depth-bit $name: OpenJPEG does not read the component as signed"
+				elif have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | grep -q "prec=$depth\$"; then
+					fail "signed $depth-bit $name: OpenJPEG does not read the component as $depth-bit"
 				elif ! opj_decompress -i "$stream" -o "$I16/$name.opj.rawl" >/dev/null 2>&1; then
-					fail "signed 16-bit $name: OpenJPEG refused our codestream"
-				elif cmp -s "$I16/$name.opj.rawl" "$ref"; then
-					pass "signed 16-bit $name (${w}x${h}, $coder): OpenJPEG decodes it exactly and reads it as signed"
+					fail "signed $depth-bit $name: OpenJPEG refused our codestream"
+				elif raw_same "$I16/$name.opj.rawl" "$ref" "$depth"; then
+					pass "signed $depth-bit $name (${w}x${h}, $coder): OpenJPEG decodes it exactly and reads it as signed $depth-bit"
 				else
-					fail "signed 16-bit $name: OpenJPEG decodes different samples"
+					fail "signed $depth-bit $name: OpenJPEG decodes different samples"
+				fi
+			fi
+		done <"$I16/cases.tsv"
+
+		# READ side. Everything above is this library writing. The other
+		# direction had no check at all: DecodeInt16 had only ever been shown
+		# its own encoder's output, so a sign or level-shift convention the two
+		# shared, and nobody else did, would have passed everything. Each
+		# reference encodes a signed raster, decodes its own file back to it
+		# (the control), and then DecodeInt16 has to return the same samples
+		# and report the depth the file declares. At 16 bits the rasters are
+		# the first case's; at 12 and 13 they are the narrower cases' own.
+		while IFS=$'\t' read -r name coder w h stream ref depth; do
+			case "$name" in ct_dicom_rpcl | ct_12bit_ht | ct_13bit_part1 | ends_12bit_part1) ;; *) continue ;; esac
+			if have ojph_compress; then
+				f="$I16/read_$name.j2c"
+				if ! ojph_compress -i "$ref" -o "$f" -dims "{$w,$h}" -num_comps 1 -signed true \
+					-bit_depth "$depth" -downsamp "{1,1}" -reversible true >/dev/null 2>&1 ||
+					! ojph_expand -i "$f" -o "$f.ctl.raw" >/dev/null 2>&1 ||
+					! raw_same "$f.ctl.raw" "$ref" "$depth"; then
+					gap "read signed $depth-bit $name: OpenJPH does not round-trip the raster, measurement would be meaningless"
+				elif ! out=$(go run ./scripts/int16dec "$f" "$f.ours.raw" 2>&1); then
+					fail "read signed $depth-bit $name from OpenJPH: $(echo "$out" | head -1 | cut -c1-80)"
+				elif ! cmp -s "$f.ours.raw" "$ref"; then
+					fail "read signed $depth-bit $name from OpenJPH: DecodeInt16 returns different samples"
+				elif [ "${out##*depth=}" != "$depth" ]; then
+					fail "read signed $depth-bit $name from OpenJPH: DecodeInt16 reports depth ${out##*depth=}"
+				else
+					pass "read signed $depth-bit $name (${w}x${h}): DecodeInt16 reads OpenJPH's codestream exactly"
+				fi
+			fi
+			if have opj_compress; then
+				f="$I16/read_$name.j2k"
+				cp "$ref" "$I16/read_$name.rawl"
+				if ! opj_compress -i "$I16/read_$name.rawl" -F "$w,$h,1,$depth,s" -o "$f" >/dev/null 2>&1 ||
+					! opj_decompress -i "$f" -o "$f.ctl.rawl" >/dev/null 2>&1 ||
+					! raw_same "$f.ctl.rawl" "$ref" "$depth"; then
+					gap "read signed $depth-bit $name: OpenJPEG does not round-trip the raster, measurement would be meaningless"
+				elif ! out=$(go run ./scripts/int16dec "$f" "$f.ours.raw" 2>&1); then
+					fail "read signed $depth-bit $name from OpenJPEG: $(echo "$out" | head -1 | cut -c1-80)"
+				elif ! cmp -s "$f.ours.raw" "$ref"; then
+					fail "read signed $depth-bit $name from OpenJPEG: DecodeInt16 returns different samples"
+				elif [ "${out##*depth=}" != "$depth" ]; then
+					fail "read signed $depth-bit $name from OpenJPEG: DecodeInt16 reports depth ${out##*depth=}"
+				else
+					pass "read signed $depth-bit $name (${w}x${h}): DecodeInt16 reads OpenJPEG's codestream exactly"
 				fi
 			fi
 		done <"$I16/cases.tsv"

@@ -134,6 +134,8 @@ opts.Format = jpeg2000.FormatJ2K
 opts.HighThroughput = true
 
 err := jpeg2000.EncodeInt16(file, img, opts) // always lossless; SIZ Ssiz = 0x8F
+// For 12- or 13-bit CT, set img.BitDepth: SIZ then declares that depth, and a
+// sample outside its signed range is an error.
 
 decoded, err := jpeg2000.DecodeInt16(file2) // refuses unsigned, >16-bit and float data
 ```

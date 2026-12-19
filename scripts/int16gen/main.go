@@ -9,9 +9,11 @@
 //
 // For each case it prints one tab-separated line:
 //
-//	name  coder  width  height  codestream  reference-raw
+//	name  coder  width  height  codestream  reference-raw  depth
 //
-// coder is ht or part1. OpenJPH decodes only the first; OpenJPEG both.
+// coder is ht or part1. OpenJPH decodes only the first; OpenJPEG both. depth
+// is the precision the codestream declares; the reference raster is int16
+// whatever it is.
 package main
 
 import (
@@ -67,6 +69,29 @@ func extremes(w, h int) []int16 {
 	return out
 }
 
+// fit clamps samples to the signed range of depth bits. CT stored at 12 bits
+// has that range by construction; the synthetic slice above reaches +3000.
+func fit(samples []int16, depth int) []int16 {
+	lo, hi := int16(-(1 << (depth - 1))), int16(1<<(depth-1)-1)
+	out := make([]int16, len(samples))
+	for i, v := range samples {
+		out[i] = min(max(v, lo), hi)
+	}
+	return out
+}
+
+// ends alternates the two ends of the signed range of depth bits with the
+// values around zero and one in from each end.
+func ends(w, h, depth int) []int16 {
+	lo, hi := int16(-(1 << (depth - 1))), int16(1<<(depth-1)-1)
+	probes := []int16{lo, hi, -1, 0, 1, lo + 1, hi - 1}
+	out := make([]int16, w*h)
+	for i := range out {
+		out[i] = probes[(i+i/w)%len(probes)]
+	}
+	return out
+}
+
 func main() {
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: int16gen <outdir>")
@@ -79,6 +104,7 @@ func main() {
 		w, h    int
 		samples []int16
 		opts    func(*jp2.Options)
+		depth   int // 0 means 16
 	}
 	cases := []tcase{
 		// The DICOM HTJ2K Lossless RPCL parameters (PS3.5 A.4.4, 10.18.1),
@@ -90,22 +116,40 @@ func main() {
 			o.NumResolutions = 5
 			o.HTBlockWidth, o.HTBlockHeight = 64, 64
 			o.WritePacketLengths = true
-		}},
+		}, 0},
 		{"ct_ht_tiled", 96, 80, ctSlice(96, 80, 2), func(o *jp2.Options) {
 			o.HighThroughput = true
 			o.NumResolutions = 3
 			o.TileSize = image.Point{40, 40}
-		}},
+		}, 0},
 		{"ct_part1", 96, 80, ctSlice(96, 80, 3), func(o *jp2.Options) {
 			o.NumResolutions = 4
-		}},
+		}, 0},
 		{"extremes_ht", 64, 48, extremes(64, 48), func(o *jp2.Options) {
 			o.HighThroughput = true
 			o.NumResolutions = 4
-		}},
+		}, 0},
 		{"extremes_part1", 64, 48, extremes(64, 48), func(o *jp2.Options) {
 			o.NumResolutions = 4
-		}},
+		}, 0},
+		// Narrower depths, which is what CT is: 12 or 13 bits stored in 16.
+		// The codestream has to say so, and the ends of each range have to
+		// survive: a sample one bit wider than declared is where decoders
+		// disagree.
+		{"ct_12bit_ht", 96, 80, fit(ctSlice(96, 80, 4), 12), func(o *jp2.Options) {
+			o.HighThroughput = true
+			o.NumResolutions = 4
+		}, 12},
+		{"ct_13bit_part1", 96, 80, fit(ctSlice(96, 80, 5), 13), func(o *jp2.Options) {
+			o.NumResolutions = 4
+		}, 13},
+		{"ends_12bit_ht", 64, 48, ends(64, 48, 12), func(o *jp2.Options) {
+			o.HighThroughput = true
+			o.NumResolutions = 4
+		}, 12},
+		{"ends_12bit_part1", 64, 48, ends(64, 48, 12), func(o *jp2.Options) {
+			o.NumResolutions = 4
+		}, 12},
 	}
 
 	for _, c := range cases {
@@ -113,7 +157,7 @@ func main() {
 		opts.Format = jp2.FormatJ2K
 		c.opts(opts)
 		var cs bytes.Buffer
-		img := &jp2.Int16Image{Width: c.w, Height: c.h, Components: [][]int16{c.samples}}
+		img := &jp2.Int16Image{Width: c.w, Height: c.h, Components: [][]int16{c.samples}, BitDepth: c.depth}
 		if err := jp2.EncodeInt16(&cs, img, opts); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", c.name, err)
 			os.Exit(1)
@@ -136,6 +180,10 @@ func main() {
 		if opts.HighThroughput {
 			coder = "ht"
 		}
-		fmt.Printf("%s\t%s\t%d\t%d\t%s\t%s\n", c.name, coder, c.w, c.h, stream, ref)
+		depth := c.depth
+		if depth == 0 {
+			depth = 16
+		}
+		fmt.Printf("%s\t%s\t%d\t%d\t%s\t%s\t%d\n", c.name, coder, c.w, c.h, stream, ref, depth)
 	}
 }

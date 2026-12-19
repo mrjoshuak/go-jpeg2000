@@ -443,7 +443,20 @@ Signed 16-bit components are expressible now: `Int16Image` and `EncodeInt16`
 write Ssiz 0x8F with no DC level shift, and `DecodeInt16` reads them back. The
 gate decodes CT-like signed frames — including the DICOM HTJ2K Lossless RPCL
 parameters at 736x736 — and the two ends of the int16 range with OpenJPH and
-OpenJPEG, exactly. Signed depths other than 16 are still not writable.
+OpenJPEG, exactly.
+
+Narrower signed depths followed: `Int16Image.BitDepth`, from 1 to 16. CT is 12
+or 13 bits stored in 16, and the codestream now says so; a sample outside the
+declared range is refused, because a codestream holding samples wider than it
+declares is read differently by different decoders. The read direction was
+gated at the same time, which it had not been at any depth: `DecodeInt16` had
+only ever been shown its own encoder's output. Both references now write
+signed 12-, 13- and 16-bit rasters and `DecodeInt16` returns them exactly, in
+the gate and from files committed under `testdata/int16`.
+
+Still open for signed data: lossy coding, components of mixed depth (which need
+a `bpcc` box in JP2), and what `Decode` should do with it, which today clamps
+negatives to zero. `design/SPEC-deferred-dicom.md` has each.
 
 Four axes clean, one finding — and the four clean ones stay in the matrix.
 An axis that passes is evidence; an axis removed after passing is evidence

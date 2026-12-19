@@ -514,11 +514,13 @@ func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 }
 
 // EncodeInt16 writes an Int16Image to w in JPEG 2000 format, with every
-// component declared 16-bit signed (Ssiz 0x8F).
+// component declared signed at img.BitDepth bits: Ssiz 0x8F for 16, 0x8B for
+// 12. It returns an error for a sample that does not fit that depth.
 //
-// Encoding is always lossless (5/3 reversible wavelet), whatever o.Lossless
-// says; o itself is not modified. Precision does not apply: the samples are
-// coded at 16 bits as given.
+// The coding is always lossless (5/3 reversible wavelet), whatever o.Lossless
+// says; o itself is not modified. o.Precision does not apply. Lossless refers
+// to the coding: o.ComponentSubsampling still discards samples before it, as
+// it does for any image.
 func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
@@ -537,9 +539,10 @@ func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 
 // DecodeInt16 reads a JPEG 2000 image whose components are signed integers of
 // at most 16 bits, such as one written by EncodeInt16, and returns the samples
-// as they were coded. It returns an error for unsigned components, for
-// components wider than 16 bits, and for half or float data (an NLT marker),
-// rather than reinterpreting samples that are not signed integers.
+// as they were coded, with BitDepth set to the precision the codestream
+// declares. It returns an error for unsigned components, for components wider
+// than 16 bits, and for half or float data (an NLT marker), rather than
+// reinterpreting samples that are not signed integers.
 //
 // Decode, by contrast, returns an image.Image, whose types are unsigned, and
 // clamps a signed component's negative samples to zero.

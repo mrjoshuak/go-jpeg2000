@@ -1299,12 +1299,19 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 	}
 
 	components := make([][]int16, numComp)
+	depth := 0
 	for c := 0; c < numComp; c++ {
+		p := h.ComponentInfo[c].Precision()
+		depth = max(depth, p)
+		// A lossless decode is in range by construction. A lossy one can
+		// overshoot by a little, and saturating is the honest answer -- at the
+		// ends of the range the codestream declares, not of int16: a 12-bit
+		// component decoded to 4294 is outside what its header says a sample
+		// can be, and both reference decoders keep it at 2047.
+		lo, hi := -(int32(1) << (p - 1)), int32(1)<<(p-1)-1
 		components[c] = make([]int16, width*height)
 		for i, v := range componentData[c] {
-			// A lossless decode is in range by construction; a lossy one can
-			// overshoot by a little, and saturating is the honest answer.
-			components[c][i] = int16(clampInt32(v, math.MinInt16, math.MaxInt16))
+			components[c][i] = int16(clampInt32(v, lo, hi))
 		}
 	}
 
@@ -1312,6 +1319,7 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 		Width:      width,
 		Height:     height,
 		Components: components,
+		BitDepth:   depth,
 	}, nil
 }
 

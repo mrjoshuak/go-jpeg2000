@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Part 1 and HT paths; like `EncodeHalf` it forces `Lossless` on a copy of the
   caller's options. `DecodeInt16` refuses unsigned, wider-than-16-bit and NLT
   (float) components rather than reinterpreting them.
+- **`Int16Image.BitDepth`: signed samples at 1 to 16 bits.** CT is usually 12
+  or 13 bits stored in 16. `EncodeInt16` writes the image's depth as the
+  precision in SIZ (Ssiz 0x8B for 12 bits) and returns an error for a sample
+  outside that depth's signed range, naming it. `DecodeInt16` sets the field
+  from the codestream. Zero means 16, so existing callers write the same bytes
+  as before.
 
 ### Fixed
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
@@ -104,6 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every signed codestream — which until now meant the `EncodeFloat` and
   `EncodeHalf` JP2 output. Bit 7 is set when every component is signed
   (I.5.3.1).
+- **`DecodeInt16` saturated at the range of int16, whatever the codestream
+  declared.** An irreversible 12-bit signed file written by OpenJPEG decoded to
+  samples from -2370 to 2566; OpenJPEG decodes the same file to -2048 to 2047.
+  Each component is now saturated at the ends of its own declared range.
 
 ### Gate
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
@@ -137,6 +147,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenJPH and OpenJPEG decode every one to the exact signed samples, and
   `opj_dump` reports the component as signed. Each reference first round-trips
   a signed raw raster of its own, as the control.
+- Signed samples in the read direction, which had no check: OpenJPEG and
+  OpenJPH each encode signed rasters at 12, 13 and 16 bits, decode their own
+  file back as the control, and `DecodeInt16` must return the same samples and
+  report the depth. Write checks at 12 and 13 bits beside the 16-bit ones, with
+  `opj_dump` confirming the precision. `scripts/int16dec` is the decoder the
+  gate drives.
+- Six small signed codestreams written by the two references are committed in
+  `testdata/int16` with the script that makes them, so `go test` checks
+  `DecodeInt16` against files this library did not write, with no tool
+  installed.
 
 ## [1.5.12] - 2026-08-22
 
