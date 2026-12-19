@@ -662,8 +662,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)",
-          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType)"
+          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, cbStyle)",
+          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType, cbStyle)"
         }
       ],
       "existing_tests": [
@@ -876,8 +876,8 @@
         {
           "file": "progressive.go",
           "count": 1,
-          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)",
-          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType)"
+          "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, h.CodingStyle.CodeBlockStyle)",
+          "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType, h.CodingStyle.CodeBlockStyle)"
         }
       ],
       "existing_tests": [
@@ -929,6 +929,1300 @@
         {
           "pkg": "./",
           "run": "TestTruncatedPassesThroughProgressiveDecoder"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReadsLayersInOrder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-bypass-dropped",
+      "codec": "T1",
+      "description": "selective arithmetic coding bypass (code-block style 0x01) is no longer refused",
+      "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc), D.6 and B.10.7.2: with bypass the significance and refinement passes after the fourth bit-plane are raw bits in codeword segments of their own, each with its own length in the packet header. The packet reader reads one length a contribution and the block decoder is arithmetic only, so the file decodes to noise: opj_compress -M 1 on a 96x64 image gave 6118 of 6144 samples wrong with a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if bad := style & (codestream.CodeBlockBypass | codestream.CodeBlockTermination); bad != 0 {",
+          "new": "if bad := style & codestream.CodeBlockTermination; bad != 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        },
+        {
+          "pkg": "./",
+          "run": "TestOracleWrittenRefusals"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-termall-dropped",
+      "codec": "T1",
+      "description": "termination on each coding pass (code-block style 0x04) is no longer refused",
+      "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc), D.4 and B.10.7.2: every coding pass is a codeword segment with its own length in the packet header. opj_compress -M 4 gave 6119 of 6144 samples wrong with a nil error; conformance files p0_02, p0_04, p0_12 and p1_01 carry it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if bad := style & (codestream.CodeBlockBypass | codestream.CodeBlockTermination); bad != 0 {",
+          "new": "if bad := style & codestream.CodeBlockBypass; bad != 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        },
+        {
+          "pkg": "./",
+          "run": "TestOracleWrittenRefusals"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-ht-mixed-dropped",
+      "codec": "HT",
+      "description": "code-block style bit 7 (HT mixed with Part 1 code-blocks, or the bit alone) is no longer refused",
+      "spec": "ISO/IEC 15444-15 (code-block style): bits 6 and 7 both set means a tile-component mixes HT and Part 1 code-blocks, chosen block by block in the packet header. The decoder reads every block as HT. Both ojph_expand and opj_decompress refuse it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if style&codeBlockHTMixed != 0 {",
+          "new": "if style&codeBlockHTMixed != 0 && style == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-coc-dropped",
+      "codec": "codestream",
+      "description": "components whose coding styles differ are no longer refused",
+      "spec": "ISO/IEC 15444-1 A.6.2: a COC replaces the COD's decomposition levels, code-block size, code-block style, wavelet and precinct sizes for its component. The tile decoder carries one of each for the image. Conformance files p0_05, p0_08 and p1_03 decoded to peak errors of 146 to 67106 with a nil error, and p1_07 was refused for a parse error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if d := codingDifference(h.CodingStyleFor(c), cs0, scope); d != \"\" {",
+          "new": "if d := codingDifference(h.CodingStyleFor(c), cs0, scope); d == \"never\" {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-qcc-dropped",
+      "codec": "quantization",
+      "description": "components quantized differently are no longer refused",
+      "spec": "ISO/IEC 15444-1 A.6.5: a QCC replaces the QCD's style, guard bits and step sizes for its component. The decoder reads the QCD for every component. Conformance files p0_04, p0_06, p0_13 and p1_02 decoded to peak errors in the thousands with a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "q0, int(cs0.NumDecompositions)); d != \"\" {",
+          "new": "q0, int(cs0.NumDecompositions)); d == \"never\" {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-refuses-what-does-not-move-a-packet",
+      "codec": "T2",
+      "description": "BuildPacketIndex refuses components quantized differently, which changes no packet's position",
+      "spec": "ISO/IEC 15444-1 B.10: a packet header is read against the code-block grid and the inclusion and length state, none of which the quantization enters. Refusing in the index what only the sample decode cannot do would take a working index away.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "\t\tif scope == scopeLayout {\n\t\t\tcontinue\n\t\t}",
+          "new": "\t\tif scope == scopeLayout && c < 0 {\n\t\t\tcontinue\n\t\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBuildPacketIndex_Basic"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-ppm-dropped",
+      "codec": "T2",
+      "description": "PPM is no longer refused",
+      "spec": "ISO/IEC 15444-1 A.7.4: PPM holds every packet header of the codestream in the main header, and the tile data holds the packet bodies alone. The packet reader finds each header in front of its body. Conformance files p1_03 and p1_05.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if h.HasPackedPacketHeaders {",
+          "new": "if h.HasPackedPacketHeaders && h.NumComponents == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadPPM"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-ppt-dropped",
+      "codec": "T2",
+      "description": "PPT is no longer refused",
+      "spec": "ISO/IEC 15444-1 A.7.5: PPT holds a tile's packet headers in its tile-part headers. Conformance files p1_02 and p1_06 decoded to peak errors of 22740 and 1086 with a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if tph.HasPackedPacketHeaders {",
+          "new": "if tph.HasPackedPacketHeaders && tile < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadTilePartHeaderWithPPT"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-derived-quantization-dropped",
+      "codec": "quantization",
+      "description": "scalar derived quantization is no longer refused",
+      "spec": "ISO/IEC 15444-1 E.1.1.1, Equation E-5: with Sqcd style 1 one step size is signalled and the exponent of a subband n_b levels down is epsilon_0 - N_L + n_b. The decoder reads past the one entry: an opj_compress 9/7 file with its QCD cut down to derived form decoded with 6140 of 6144 samples different from opj_decompress, peak 3912.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 0 {",
+          "new": "h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 250 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_Lossy"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-roi-below-shift-dropped",
+      "codec": "ROI",
+      "description": "a region of interest whose code-blocks carry bit-planes below the shift is no longer refused",
+      "spec": "ISO/IEC 15444-1 H.1 and E.1: an RGN with a shift of s gives every subband s more bit-planes, and what decodes at 2^s or above is to be scaled back down. The decoder does neither. Conformance files p0_03, p0_06, p0_13 and p0_15 carry real regions.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "limit := 3*planes - 2",
+          "new": "limit := 3*planes + 1000"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRGNMarkerIsParsed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-tile-coding-style-dropped",
+      "codec": "codestream",
+      "description": "a COD or COC in a tile-part header that changes the tile's coding style is no longer refused",
+      "spec": "ISO/IEC 15444-1 A.4.2 and A.6.1: a tile-part header's COD and COC override the main header's for that tile. The inverse component transform and wavelet are chosen once for the image.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "\tif d != \"\" {\n\t\treturn nil, unsupportedf(\"a coding style that differs between tiles \"+",
+          "new": "\tif d == \"never\" {\n\t\treturn nil, unsupportedf(\"a coding style that differs between tiles \"+"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-ht-refinement-passes-dropped",
+      "codec": "HT",
+      "description": "an HT code-block contributing more than one coding pass is no longer refused",
+      "spec": "ISO/IEC 15444-15 (packet headers of HT code-blocks): an HT contribution of more than the cleanup pass is two codeword segments with a length each. The packet reader takes one length and the HT decoder reads the cleanup pass only.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "if r.ht && cb.passesSeen > 1 && !r.overrun {",
+          "new": "if r.ht && cb.passesSeen > 1000 && !r.overrun {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTRefinementPassesAreRefused"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-mixed-precision-image-dropped",
+      "codec": "decoder",
+      "description": "Decode no longer refuses components of different precisions",
+      "spec": "ISO/IEC 15444-1 A.5.1: Ssiz is per component. createImage scales every component by the first one's precision: an RGB file with one component declared 12 bits came back from Decode with all 3072 samples of that component wrong, where DecodeFloat and opj_decompress agree.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "if ci.Precision() != p0 {",
+          "new": "if ci.Precision() != p0 && c < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeRefusesMixedPrecisionAsAnImage"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-progressive-subsampling-dropped",
+      "codec": "progressive",
+      "description": "the progressive decoder no longer refuses subsampled components",
+      "spec": "ISO/IEC 15444-1 A.5.1: a component subsampled by XRsiz, YRsiz has one sample for that many reference-grid positions. Reconstruct copies it into its plane sample for sample.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "if ci.SubsamplingX != 1 || ci.SubsamplingY != 1 {",
+          "new": "if ci.SubsamplingX == 0 || ci.SubsamplingY == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderRefusesWhatItDoesNotReconstruct"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "refusal-progressive-wide-dropped",
+      "codec": "progressive",
+      "description": "the progressive decoder no longer refuses coefficients wider than 32 bits",
+      "spec": "A binary32 codestream signals a magnitude budget above 31 bit-planes and needs 64-bit coefficient words (Header.WideSamples). Reconstruct decodes into the 32-bit plane and the inverse wavelet runs over the empty 64-bit one: a constant image came back as 64 values in one corner and 960 zeros.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tif h.WideSamples() {",
+          "new": "\tif h.WideSamples() && h.NumComponents == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderRefusesWhatItDoesNotReconstruct"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "entry-decode-not-checked",
+      "codec": "decoder",
+      "description": "Decode and DecodeConfig no longer stop at what the support check returns",
+      "spec": "Every path that returns samples has to refuse what the decoder does not implement; decodeTiles is the one Decode, DecodeConfig and DecodeConfigCost go through.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {",
+          "new": "\td.checkSupported()\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "entry-decodeplanes-not-checked",
+      "codec": "decoder",
+      "description": "DecodeFloat and DecodeHalf no longer stop at what the support check returns",
+      "spec": "decodePlanes is the path of DecodeFloat, DecodeFloatConfig, DecodeHalf and DecodeHalfConfig.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, 0, 0, err\n\t}",
+          "new": "\td.checkSupported()"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        },
+        {
+          "pkg": "./",
+          "run": "TestHalfDecodeRefusesUnsupportedFeatures"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "entry-progressive-codestream-not-checked",
+      "codec": "progressive",
+      "description": "NewProgressiveDecoderFromCodestream no longer reads the tile-part headers for what it must refuse",
+      "spec": "A feature may appear only in a tile-part header (A.4.2), and a decoder built from the main header alone decodes that tile as if it were not there.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tpd.tileHeaders = d.tileHeaders",
+          "new": "\td.checkSupported()\n\tpd.tileHeaders = d.tileHeaders"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "entry-progressive-header-not-checked",
+      "codec": "progressive",
+      "description": "NewProgressiveDecoder no longer refuses what its main header asks for",
+      "spec": "NewProgressiveDecoder is handed a parsed main header and is the only check a decoder built that way gets.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\theader, err := imageHeader(header, scopeSamples)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tif err := checkProgressive(header); err != nil {",
+          "new": "\tif folded, err := imageHeader(header, scopeSamples); err == nil {\n\t\theader = folded\n\t}\n\tif err := checkProgressive(header); err != nil {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "entry-packet-index-not-checked",
+      "codec": "T2",
+      "description": "BuildPacketIndex and ExtractPackets no longer refuse what moves packets",
+      "spec": "An index built over bypass, termination on each pass, PPM or per-component coding styles as if they were absent names the wrong bytes for every address after the first difference.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\theader, err := imageHeader(mainHeader, scopeLayout)\n\tif err != nil {\n\t\treturn nil, err\n\t}",
+          "new": "\theader, err := imageHeader(mainHeader, scopeLayout)\n\tif err != nil {\n\t\theader = mainHeader\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBuildPacketIndex_Basic"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-headers-not-read",
+      "codec": "decoder",
+      "description": "the decoder skips the tile-part headers that change their tile instead of reading them",
+      "spec": "ISO/IEC 15444-1 A.4.2: COD, COC, QCD, QCC, RGN, POC and PPT may appear in a tile-part header and override the main header for that tile. The decoder used to step over every one. Conformance files p0_03, p0_06, p0_07, p0_15, p1_02, p1_04 and p1_06 carry them.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\tif !tph.Overrides() {\n\t\t\tcontinue\n\t\t}\n\t\tth, err := tileHeader(main, img, tph, t, scopeSamples)",
+          "new": "\t\tif tph.Overrides() {\n\t\t\tcontinue\n\t\t}\n\t\tth, err := tileHeader(main, img, tph, t, scopeSamples)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestUnsupportedFeaturesAreRefusedByName"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTilePartQuantizationIsApplied"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "style-reset-ignored",
+      "codec": "T1",
+      "description": "the block decoder does not reset the contexts after each coding pass",
+      "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc) and D.4: with bit 1 set every context returns to its initial state at each coding pass boundary. opj_compress -M 2 decoded with 6106 of 6144 samples wrong and a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1.go",
+          "count": 1,
+          "old": "reset := style&styleReset != 0",
+          "new": "reset := false"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy/",
+          "run": "TestT1DecodeOpenJPEGBlock"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestCodeBlockStylesDecodeExactly"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "style-causal-ignored",
+      "codec": "T1",
+      "description": "the block decoder forms contexts from the stripe below",
+      "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc) and D.7: with bit 3 set a coefficient in the last row of a stripe forms its contexts as if the stripe below held nothing significant. opj_compress -M 8 decoded with 6111 of 6144 samples wrong and a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1.go",
+          "count": 1,
+          "old": "t.causal = style&styleCausal != 0",
+          "new": "t.causal = false"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy/",
+          "run": "TestT1DecodeOpenJPEGBlock"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestCodeBlockStylesDecodeExactly"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "style-segsym-ignored",
+      "codec": "T1",
+      "description": "the block decoder does not take the segmentation symbol out of the stream",
+      "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc) and D.5: with bit 5 set the four symbols 1010 are coded in the uniform context at the end of each cleanup pass. opj_compress -M 32 decoded with 6111 of 6144 samples wrong; conformance file p0_11 with all 128.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1.go",
+          "count": 1,
+          "old": "segSym := style&styleSegSym != 0",
+          "new": "segSym := false"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy/",
+          "run": "TestT1DecodeOpenJPEGBlock"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestCodeBlockStylesDecodeExactly"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "block-coder-chosen-by-cap",
+      "codec": "HT",
+      "description": "code-blocks are decoded with the HT coder whenever the codestream declares HTJ2K, whatever the code-block style selects",
+      "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tht := h.CodingStyle.UsesHT()\n\tcbStyle := h.CodingStyle.CodeBlockStyle",
+          "new": "\tht := h.IsHTJ2K()\n\tcbStyle := h.CodingStyle.CodeBlockStyle"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        },
+        {
+          "pkg": "./",
+          "run": "TestEncodeFloatGrayscaleRoundtrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packet-reader-takes-cap-for-ht",
+      "codec": "HT",
+      "description": "the packet reader treats code-blocks as HT ones whenever the codestream declares HTJ2K",
+      "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds. The packet reader refuses an HT code-block of more than one coding pass, so taking Part 1 code-blocks for HT ones refuses a codestream that decodes.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "ht: h.CodingStyle.UsesHT()}",
+          "new": "ht: h.IsHTJ2K()}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        },
+        {
+          "pkg": "./",
+          "run": "TestEncodeFloatGrayscaleRoundtrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-block-coder-chosen-by-cap",
+      "codec": "progressive",
+      "description": "the progressive decoder decodes code-blocks with the HT coder whenever the codestream declares HTJ2K",
+      "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tht := h.CodingStyle.UsesHT()\n\troiShift := 0",
+          "new": "\tht := h.IsHTJ2K()\n\troiShift := 0"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "poc-ignored",
+      "codec": "T2",
+      "description": "the packet walk reads the COD's progression order whatever POC says",
+      "spec": "ISO/IEC 15444-1 A.6.6: a POC overrides the COD's progression order, in the main header for the codestream and in a tile-part header for its tile. The parser stored it and nothing read it: a three-component opj_compress -POC file decoded with 18302 of 18432 samples wrong, and conformance file p0_07 with one tile of 256.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "if len(h.ProgressionOrderChanges) == 0 {",
+          "new": "if len(h.ProgressionOrderChanges) >= 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadPOC"
+        },
+        {
+          "pkg": "./",
+          "run": "TestEncode_WithDifferentProgressionOrders"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCReplacesTheCODProgression"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCFromOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "poc-overlap-read-twice",
+      "codec": "T2",
+      "description": "a progression visits again the packets an earlier one produced",
+      "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a progression stands for the packets of its range that no earlier progression has produced. Conformance file p0_07 follows resolutions 0 to 2 with a progression for 0 to 7.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "if layer < done[k] {",
+          "new": "if layer < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadPOC"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCWalkOrder"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCReplacesTheCODProgression"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "poc-budget-not-enforced",
+      "codec": "T2",
+      "description": "running out of the progression budget ends the walk without an error",
+      "spec": "A POC segment holds up to 9361 progressions that may each name the whole tile, and a tile may have one in each of 255 tile-part headers. The work of looking at them is not bounded by the tile's data, so it is bounded by a budget, and a tile that exhausts it is malformed rather than silently cut short.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif skipped > budget {\n\t\treturn fmt.Errorf(\"jpeg2000: POC progressions revisit",
+          "new": "\tif skipped > budget && budget < 0 {\n\t\treturn fmt.Errorf(\"jpeg2000: POC progressions revisit"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadPOC"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCProgressionsAreBounded"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-header-not-applied",
+      "codec": "decoder",
+      "description": "a tile is decoded from the main header although its tile-part headers replace part of it",
+      "spec": "ISO/IEC 15444-1 A.6.4, A.6.5 and A.6.6: QCD, QCC and POC in a tile-part header are in force for that tile. Conformance file p1_04 gives each of 64 tiles its own QCD and decoded to a peak error of 954 against a limit of 624; with them applied it agrees with opj_decompress to within one count.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "if th := d.tileHeaders[tileIdx]; th != nil {",
+          "new": "if th := d.tileHeaders[tileIdx]; th != nil && tileIdx < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartQuantizationIsApplied"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCReplacesTheCODProgression"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "rpcl-walked-without-position",
+      "codec": "T2",
+      "description": "RPCL takes every precinct of a component before the next component's instead of walking image positions",
+      "spec": "ISO/IEC 15444-1 B.12.1.3: in RPCL position is outside component, and it is a position in the image. With components subsampled differently a resolution holds different numbers of precincts per component: opj_compress -p RPCL with a precinct partition on 4:2:0 planes decoded with two thirds of every component wrong.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tif pos == nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step.",
+          "new": "\t\tif numPrec != nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step."
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncode_WithDifferentProgressionOrders"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRPCLWalksImagePositions"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "dequantize-by-widest-component",
+      "codec": "quantization",
+      "description": "every component is dequantized against the widest component's dynamic range",
+      "spec": "ISO/IEC 15444-1 E.1.1.1, Equation E-3: R_b starts from the bit depth of the subband's own component. An opj_compress 9/7 file with one of three components declared 12 bits decoded with every sample of the two 8-bit components different from opj_decompress, peak 1927.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/tcd/tcd.go",
+          "count": 1,
+          "old": "prec = h.ComponentInfo[tc.Index].Precision()",
+          "new": "prec = h.MaxPrecision()"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_RGBLossy"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDequantizationUsesEachComponentsPrecision"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "reserved-marker-given-a-length",
+      "codec": "codestream",
+      "description": "the reserved markers 0xFF30 to 0xFF3F are read as marker segments",
+      "spec": "ISO/IEC 15444-1 A.1: markers 0xFF30 to 0xFF3F have no marker segment parameters. Conformance file p0_02 ends its main header with 0xFF30 and was refused for running off the end of the file.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/markers.go",
+          "count": 1,
+          "old": "return m >= 0xFF30 && m <= 0xFF3F",
+          "new": "return m >= 0xFF30 && m <= 0xFF2F"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestMarker_HasLength"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestReservedMarkersHaveNoSegment"
+        },
+        {
+          "pkg": "./",
+          "run": "TestSupportedNeighborsDecodeAsBefore"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "coc-reads-two-precinct-sizes-too-many",
+      "codec": "codestream",
+      "description": "a COC's precinct sizes run two bytes past the end of its segment",
+      "spec": "ISO/IEC 15444-1 Table A.22: Lcoc counts itself, Ccoc, Scoc and five SPcoc bytes before the precinct sizes. Subtracting two fewer read the next marker as precinct sizes; conformance file p1_07 was refused for it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/parser.go",
+          "count": 1,
+          "old": "\t\tcoc.PrecinctSizes = make([]PrecinctSize, rest)\n\t\tfor i := 0; i < rest; i++ {",
+          "new": "\t\tcoc.PrecinctSizes = make([]PrecinctSize, rest+2)\n\t\tfor i := 0; i < rest+2; i++ {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadCOC"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestCOCPrecinctSizesEndWithTheSegment"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "unknown-marker-named-by-its-string",
+      "codec": "codestream",
+      "description": "the error for an unskippable marker formats the Marker, whose String method %X then renders in hex",
+      "spec": "Marker implements fmt.Stringer, so %04X of an unknown one prints 554E4B4E4F574E, the bytes of \"UNKNOWN\", for every marker.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/parser.go",
+          "count": 1,
+          "old": "uint16(marker), err)",
+          "new": "marker, err)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadHeader_UnknownMarker"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestUnknownMarkerIsNamedByNumber"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "coc-on-every-component-not-folded",
+      "codec": "codestream",
+      "description": "a COC that is in force for every component is accepted and then not used",
+      "spec": "ISO/IEC 15444-1 A.6.2: where every component has the same coding style through its COC, that style is the image's, whatever the COD says. Conformance files p0_02 and p1_01 override the COD on their one component. An opj_compress file edited that way decoded with 6117 of 6144 samples wrong; opj_decompress reads it unchanged.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "out.CodingStyle = cs0",
+          "new": "out.CodingStyle = h.CodingStyle"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestParser_ReadCOC"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSupportedNeighborsDecodeAsBefore"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "qcc-on-every-component-not-folded",
+      "codec": "quantization",
+      "description": "a QCC that is in force for every component is accepted and then not used",
+      "spec": "ISO/IEC 15444-1 A.6.5: as for COC. Conformance files p0_03 and p0_15 override a scalar derived QCD on their one component. An opj_compress file edited that way decoded with 6139 of 6144 samples wrong; opj_decompress reads it unchanged.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "out.Quantization = q0",
+          "new": "out.Quantization = h.Quantization"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSupportedNeighborsDecodeAsBefore"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-later-layers-dropped",
+      "codec": "progressive",
+      "description": "the progressive decoder reads a precinct's first packet and ignores the layers after it",
+      "spec": "ISO/IEC 15444-1 B.10: each layer's packet adds coding passes to the code-blocks of its precinct, and the bytes are one codeword continued. A decoder that reads the first alone reconstructs the first layer whatever it is fed.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "for layer, pktData := range layers {",
+          "new": "for layer, pktData := range layers[:1] {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReadsLayersInOrder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-places-blocks-by-declared-width",
+      "codec": "progressive",
+      "description": "the progressive decoder places code-blocks by the declared width rather than the one clipped to the precinct",
+      "spec": "ISO/IEC 15444-1 B.7: the code-block partition is clipped to the precinct. Fed every packet of an opj_compress file with 32x32 and 16x16 precincts and 64x64 code-blocks, Reconstruct returned 6121 of 6144 samples different from the full decode.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "(bg.firstX+cbx)*bg.cbW)",
+          "new": "(bg.firstX+cbx)*cbWidth)"
+        },
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "(bg.firstX+cbx+1)*bg.cbW)",
+          "new": "(bg.firstX+cbx+1)*cbWidth)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderPlacesClippedCodeBlocks"
         }
       ],
       "expect": {
