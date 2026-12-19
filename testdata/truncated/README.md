@@ -26,9 +26,9 @@ tests need only that each codestream and its references come from one run.
 
 | file         | size  | samples                | content                               |
 | ------------ | ----- | ---------------------- | ------------------------------------- |
-| `grey8.pgm`  | 96x64 | 8-bit                  | `40 + (3x + 2y) mod 160`              |
+| `gray8.pgm`  | 96x64 | 8-bit                  | `40 + (3x + 2y) mod 160`              |
 | `rgb8.ppm`   | 48x32 | 3 x 8-bit              | three sawtooths, see `mksrc.py`       |
-| `grey16.pgm` | 48x32 | 16-bit, whole range    | `(1365x + 911y) mod 65536`            |
+| `gray16.pgm` | 48x32 | 16-bit, whole range    | `(1365x + 911y) mod 65536`            |
 | `s12.raw`    | 48x40 | signed 12-bit, raw, BE | `(85x + 57y) mod 4096 - 2048`         |
 
 ## Fixtures
@@ -41,23 +41,23 @@ library decodes hold fewer passes than their bit-planes allow, which
 
 | fixture                       | source       | arguments                         | bytes | whole | cut short |
 | ----------------------------- | ------------ | --------------------------------- | ----- | ----- | --------- |
-| `g8_i`                        | `grey8.pgm`  | `-I`                              | 1494  | 1494  | 0 of 16   |
-| `g8_i_r10`                    | `grey8.pgm`  | `-I -r 10`                        | 631   | 1494  | 16 of 16  |
-| `g8_i_q40`                    | `grey8.pgm`  | `-I -q 40`                        | 671   | 1494  | 16 of 16  |
-| `g8_i_r20_8_2`                | `grey8.pgm`  | `-I -r 20,8,2`                    | 1558  | 1494  | 14 of 16  |
-| `g8_i_q30_40_50`              | `grey8.pgm`  | `-I -q 30,40,50`                  | 1061  | 1494  | 16 of 16  |
-| `g8_r_r20_8_2`                | `grey8.pgm`  | `-r 20,8,2`                       | 1139  | 1087  | 16 of 16  |
-| `g8_r_r12`                    | `grey8.pgm`  | `-r 12`                           | 516   | 1087  | 16 of 16  |
-| `g8_r_t48x32_r12`             | `grey8.pgm`  | `-r 12 -t 48,32`                  | 555   | 1519  | 50 of 50  |
-| `g8_i_t48x32_r8`              | `grey8.pgm`  | `-I -r 8 -t 48,32`                | 822   | 1960  | 63 of 63  |
+| `g8_i`                        | `gray8.pgm`  | `-I`                              | 1494  | 1494  | 0 of 16   |
+| `g8_i_r10`                    | `gray8.pgm`  | `-I -r 10`                        | 631   | 1494  | 16 of 16  |
+| `g8_i_q40`                    | `gray8.pgm`  | `-I -q 40`                        | 671   | 1494  | 16 of 16  |
+| `g8_i_r20_8_2`                | `gray8.pgm`  | `-I -r 20,8,2`                    | 1558  | 1494  | 14 of 16  |
+| `g8_i_q30_40_50`              | `gray8.pgm`  | `-I -q 30,40,50`                  | 1061  | 1494  | 16 of 16  |
+| `g8_r_r20_8_2`                | `gray8.pgm`  | `-r 20,8,2`                       | 1139  | 1087  | 16 of 16  |
+| `g8_r_r12`                    | `gray8.pgm`  | `-r 12`                           | 516   | 1087  | 16 of 16  |
+| `g8_r_t48x32_r12`             | `gray8.pgm`  | `-r 12 -t 48,32`                  | 555   | 1519  | 50 of 50  |
+| `g8_i_t48x32_r8`              | `gray8.pgm`  | `-I -r 8 -t 48,32`                | 822   | 1960  | 63 of 63  |
 | `rgb8_r_r24_12_6`             | `rgb8.ppm`   | `-r 24,12,6`                      | 782   | 1780  | 45 of 45  |
 | `rgb8_i_q28_34_40_rlcp_nomct` | `rgb8.ppm`   | `-I -q 28,34,40 -p RLCP -mct 0`   | 910   | 1604  | 48 of 48  |
 | `rgb8_i_r12`                  | `rgb8.ppm`   | `-I -r 12`                        | 400   | 1989  | 32 of 32  |
-| `g16_i_r6`                    | `grey16.pgm` | `-I -r 6`                         | 526   | 1337  | 16 of 16  |
+| `g16_i_r6`                    | `gray16.pgm` | `-I -r 6`                         | 526   | 1337  | 16 of 16  |
 | `s12_i_r4`                    | `s12.raw`    | `-I -r 4 -F 48,40,1,12,s`         | 736   | 1182  | 16 of 16  |
 
 `-I` selects the irreversible 9/7 transform; without it the transform is the
-reversible 5/3. Three components get a colour transform unless `-mct 0` says
+reversible 5/3. Three components get a color transform unless `-mct 0` says
 otherwise. A comma-separated `-r` or `-q` writes one quality layer per value.
 
 Notes on particular files:
@@ -103,13 +103,13 @@ library, and the two decodes differ by up to 3.
 Two fixtures are listed in `truncKnownShortfalls` in the test, for defects that
 have nothing to do with truncation and are present with every pass kept:
 
-- `rgb8_i_r12`, the irreversible colour transform. This library rounds each
+- `rgb8_i_r12`, the irreversible color transform. This library rounds each
   component before the transform and again after it, the second time with a
   conversion that rounds negative values up. `opj_compress -i rgb8.ppm -I`
   decodes 409 of 4608 samples more than one count from OpenJPEG, by up to 3;
   this fixture, 435.
 - `g8_i_t48x32_r8`, irreversible tiles away from the image origin.
-  `opj_compress -i grey8.pgm -I -t 48,32` decodes 2768 of 6144 samples more
+  `opj_compress -i gray8.pgm -I -t 48,32` decodes 2768 of 6144 samples more
   than one count from OpenJPEG, by up to 27; this fixture, 2760.
 
 The list is a ratchet: when either defect is fixed the test fails until the

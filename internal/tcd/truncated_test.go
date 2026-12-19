@@ -11,12 +11,12 @@ import (
 // band with a step size of exactly two.
 //
 // A quantization index q decoded down to its last bit-plane stands for the
-// interval [q, q+1) steps and is reconstructed at its centre, (q + 1/2)Δ. One
+// interval [q, q+1) steps and is reconstructed at its center, (q + 1/2)Δ. One
 // whose n lowest bit-planes were never decoded stands for 2^n steps starting
 // at its decoded bits, and the block decoder hands it over already at the
-// centre of that, a whole number of steps: it is reconstructed at qΔ, and
+// center of that, a whole number of steps: it is reconstructed at qΔ, and
 // adding the half step again would put every such coefficient half a step off
-// centre, always away from zero.
+// center, always away from zero.
 func TestDequantizeLeavesATruncatedIndexAtItsMidpoint(t *testing.T) {
 	h := &codestream.Header{
 		ImageWidth: 4, ImageHeight: 2,

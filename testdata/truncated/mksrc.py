@@ -5,9 +5,9 @@
 
 Integer arithmetic only, so the files are the same on every platform:
 
-    grey8.pgm   96x64 8-bit    40 + (3x + 2y) mod 160, a diagonal sawtooth
+    gray8.pgm   96x64 8-bit    40 + (3x + 2y) mod 160, a diagonal sawtooth
     rgb8.ppm    48x32 8-bit    three sawtooths of different slope and range
-    grey16.pgm  48x32 16-bit   a sawtooth over the whole range, 0..65535
+    gray16.pgm  48x32 16-bit   a sawtooth over the whole range, 0..65535
     s12.raw     48x40 signed 12-bit, big-endian, -2048..2047
 
 Smooth ramps with sharp edges give every subband something to code at several
@@ -23,7 +23,7 @@ def main():
 
     w, h = 96, 64
     px = bytes(40 + (3 * x + 2 * y) % 160 for y in range(h) for x in range(w))
-    with open(os.path.join(out, "grey8.pgm"), "wb") as fh:
+    with open(os.path.join(out, "gray8.pgm"), "wb") as fh:
         fh.write(b"P5\n%d %d\n255\n" % (w, h) + px)
 
     w, h = 48, 32
@@ -40,7 +40,7 @@ def main():
     for y in range(h):
         for x in range(w):
             px += ((1365 * x + 911 * y) % 65536).to_bytes(2, "big")
-    with open(os.path.join(out, "grey16.pgm"), "wb") as fh:
+    with open(os.path.join(out, "gray16.pgm"), "wb") as fh:
         fh.write(b"P5\n%d %d\n65535\n" % (w, h) + bytes(px))
 
     w, h = 48, 40

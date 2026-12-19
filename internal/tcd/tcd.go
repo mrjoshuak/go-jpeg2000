@@ -725,7 +725,7 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 // dequantize expands the quantization indices in tc.Data into coefficients in
 // tc.DataFloat, using the step sizes from QCD.
 //
-// ISO/IEC 15444-1 E.1.1 reconstructs the centre of the quantization bin: a
+// ISO/IEC 15444-1 E.1.1 reconstructs the center of the quantization bin: a
 // nonzero index q becomes sign(q)·(|q| + 1/2)·Δ_b, and a zero index becomes
 // zero. OpenJPH does the same, by construction — its block decoder sets bit 0
 // of every decoded magnitude, which is the half, and scales by Δ_b/2^(31−K_max)
@@ -733,7 +733,7 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 //
 // An index whose low bit-planes were never decoded is the exception
 // (E.1.1.2): its bin is 2^n steps wide for n missing planes, the block decoder
-// has already placed it at the centre of that, and the centre is a whole
+// has already placed it at the center of that, and the center is a whole
 // number of steps. Adding the half step again would bias every such
 // coefficient away from zero.
 func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int) {

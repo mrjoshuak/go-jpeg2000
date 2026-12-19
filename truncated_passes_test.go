@@ -33,20 +33,20 @@ type truncFixture struct {
 }
 
 var truncFixtures = []truncFixture{
-	// 8-bit grey, 9/7. The first keeps every coding pass: it is the control,
+	// 8-bit gray, 9/7. The first keeps every coding pass: it is the control,
 	// and decoded within the bound before truncation was handled at all.
 	{name: "g8_i", comps: 1, layers: 1},
 	{name: "g8_i_r10", comps: 1, layers: 1},
 	{name: "g8_i_q40", comps: 1, layers: 1},
 	{name: "g8_i_r20_8_2", comps: 1, layers: 3},
 	{name: "g8_i_q30_40_50", comps: 1, layers: 3},
-	// 8-bit grey, 5/3.
+	// 8-bit gray, 5/3.
 	{name: "g8_r_r20_8_2", comps: 1, layers: 3, reversible: true},
 	{name: "g8_r_r12", comps: 1, layers: 1, reversible: true},
 	// Four tiles.
 	{name: "g8_r_t48x32_r12", comps: 1, layers: 1, reversible: true},
 	{name: "g8_i_t48x32_r8", comps: 1, layers: 1},
-	// Three components: with the reversible colour transform, with none, and
+	// Three components: with the reversible color transform, with none, and
 	// with the irreversible one.
 	{name: "rgb8_r_r24_12_6", comps: 3, layers: 3, reversible: true},
 	{name: "rgb8_i_q28_34_40_rlcp_nomct", comps: 3, layers: 3},
@@ -85,11 +85,11 @@ type truncShortfall struct {
 // fixture then holds the decoder to the bound. An entry is a debt, not an
 // exemption.
 var truncKnownShortfalls = map[string]truncShortfall{
-	"rgb8_i_r12": {3, "the irreversible colour transform is applied to components already rounded to integers, and its " +
+	"rgb8_i_r12": {3, "the irreversible color transform is applied to components already rounded to integers, and its " +
 		"result is rounded with int32(v + 0.5), which rounds a negative value up. The same source encoded with " +
 		"every pass kept (opj_compress -I) decodes 409 of 4608 samples more than one count from OpenJPEG, by up " +
 		"to 3 and half a count high on average; this fixture does the same on 435. The three components without " +
-		"the colour transform (rgb8_i_q28_34_40_rlcp_nomct) are within one count"},
+		"the color transform (rgb8_i_q28_34_40_rlcp_nomct) are within one count"},
 	"g8_i_t48x32_r8": {0, "an irreversible tile away from the image origin is reconstructed wrongly whether or not " +
 		"anything is truncated: the same source in the same four tiles with every pass kept (opj_compress -I -t 48,32) " +
 		"decodes 2768 of 6144 samples more than one count from OpenJPEG, by up to 27, and this fixture 2760, by up " +
@@ -99,7 +99,7 @@ var truncKnownShortfalls = map[string]truncShortfall{
 // bound is how far a sample may be from OpenJPEG's.
 //
 // A reversible codestream is decoded in integers from end to end: the block
-// decoder's magnitudes, the 5/3 synthesis and the reversible colour transform
+// decoder's magnitudes, the 5/3 synthesis and the reversible color transform
 // are all exact, so two decoders that reconstruct a truncated coefficient at
 // the same point must agree on every sample, truncated or not.
 //
@@ -291,7 +291,7 @@ func truncProgressivePlanes(t *testing.T, data []byte, k int) (planes [][]int32,
 	return planes, img.Width, img.Height
 }
 
-// truncDiff summarises how a decode differs from its reference.
+// truncDiff summarizes how a decode differs from its reference.
 type truncDiff struct {
 	samples int
 	differ  int // samples that are not equal
