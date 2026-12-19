@@ -84,7 +84,7 @@ for the codestreams the two reference encoders write by default".
 `Scod` bit 0 signals explicit precinct sizes. This library used to ignore the
 declaration entirely and read every such codestream against one maximal
 precinct, so from the second packet onward it parsed packet headers at the wrong
-offsets: 65114 of 65536 samples wrong on the first fixture. `validate.sh` did
+offsets: 65114 of 65536 samples wrong on the first fixture. `scripts/validate.sh` did
 not measure it at all, while this file claimed it did every run.
 
 Both directions are now gated. Reading covers precinct sizes from 2^3 to 2^7,

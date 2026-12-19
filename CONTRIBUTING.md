@@ -173,6 +173,15 @@ each from something that happened here:
 - **A fix adds an entry to `scripts/mutation/mutations.json`** that puts the
   defect back, with the existing test that survives it and the new one that
   does not.
+- **A change removes what it supersedes, in the same change.** The gate runs
+  `scripts/deadcode.sh`, which fails on any function the public API cannot
+  reach. A third of the functions in the first release had no caller, and
+  still had none eleven months later; about 230 tests existed only to cover
+  them. A helper only tests use belongs in a `_test.go` file.
+- **A document that points at something is checked.** `scripts/checkdocs.py`
+  fails on a test, file or API member that does not exist, and on a
+  conformance count other than the test's. A document that records a past
+  state says so with `<!-- checkdocs: historical -->`.
 
 Coverage is a floor and nothing more. Root-package coverage was 88% while
 seven of eight planted defects passed the suite, every one of them on a line
@@ -189,7 +198,7 @@ that makes one pass has to take it off the list.
 - Use meaningful test names
 
 ```go
-func TestDecode_InvalidHeader(t *testing.T) {
+func TestDecodeRefusesTilePartsOutOfOrder(t *testing.T) {
     // ...
 }
 ```
@@ -283,6 +292,14 @@ Releases are managed by maintainers. Version numbers follow [Semantic Versioning
 - MAJOR: Incompatible API changes
 - MINOR: New functionality, backward compatible
 - PATCH: Bug fixes, backward compatible
+
+Before a version is tagged, `scripts/release-check.sh vX.Y.Z` has to print
+`READY`. It runs the gate in strict mode and the mutation harness, and adds
+what only a release needs: the tree is clean and is what `origin/main` holds,
+`go mod tidy` changes nothing, the changelog has a dated section for the
+version with nothing left under Unreleased, and no function is still marked
+for deletion in `scripts/deadcode-known.txt`. Code may be staged for removal
+between releases; it does not ship in one.
 
 ## Getting Help
 

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Check that the documents say things the repository can back.
+
+    scripts/checkdocs.py [repo]
+
+A document here once listed a tile-offset case as "Exact" for an option
+nothing read, and a README claimed 91 to 100% coverage for packages nobody had
+measured. Prose cannot be proved, but the parts of it that point at something
+can be checked, and this checks them in every Markdown file git tracks:
+
+  1. a test it names (TestSomething) exists;
+  2. a file or directory it names in backticks or links to exists;
+  3. a field or method it names on one of the root package's exported types
+     (`Options.TileSize`, `Config.ReduceResolution`) exists;
+  4. the conformance count it states is the one the conformance test holds;
+  5. every field of Options and Config is read by production code, so that a
+     documented option is one that does something.
+
+A file that records a past state is exempt from 1 to 3 if its first lines
+carry `<!-- checkdocs: historical -->`: a changelog entry naming a test that
+was later renamed is still true as history. CHANGELOG.md and PROGRESS.md are
+treated that way without the marker. Nothing is exempt from 4, because 4 only
+looks at the two places that state the current count.
+
+Exit status 1 and one line per problem if anything does not hold.
+"""
+import os
+import re
+import subprocess
+import sys
+
+repo = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
+HISTORICAL = {"CHANGELOG.md", "PROGRESS.md"}
+problems = []
+
+
+def read(path):
+    with open(os.path.join(repo, path), errors="replace") as fh:
+        return fh.read()
+
+
+tracked = subprocess.run(["git", "-C", repo, "ls-files"], capture_output=True, text=True).stdout.split("\n")
+docs = [p for p in tracked if p.endswith(".md")]
+gofiles = [p for p in tracked if p.endswith(".go")]
+
+# What exists.
+tests = set()
+for p in gofiles:
+    if p.endswith("_test.go"):
+        tests.update(re.findall(r"^func (Test\w+|Fuzz\w+|Benchmark\w+|Example\w*)\(", read(p), re.M))
+
+# Fields and methods of the root package's exported types.
+members = {}
+for p in gofiles:
+    if "/" in p or p.endswith("_test.go"):
+        continue
+    src = read(p)
+    for name, body in re.findall(r"^type ([A-Z]\w*) struct \{\n(.*?)^\}", src, re.M | re.S):
+        fields = members.setdefault(name, set())
+        for ln in body.split("\n"):
+            m = re.match(r"\t([A-Z]\w*(?:, [A-Z]\w*)*)\s", ln)
+            if m:
+                fields.update(x.strip() for x in m.group(1).split(","))
+    for recv, meth in re.findall(r"^func \(\w+ \*?([A-Z]\w*)\) ([A-Z]\w*)\(", src, re.M):
+        members.setdefault(recv, set()).add(meth)
+    for name in re.findall(r"^type ([A-Z]\w*) ", src, re.M):
+        members.setdefault(name, set())
+
+PATH_PREFIX = r"(?:scripts|design|internal|testdata|reference|\.github)/"
+ROOT_FILE = r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:go|md|sh|py|json|yml|mod)"
+
+
+def exists(rel):
+    rel = rel.rstrip("/.,;:")
+    return os.path.exists(os.path.join(repo, rel))
+
+
+for doc in docs:
+    text = read(doc)
+    historical = os.path.basename(doc) in HISTORICAL or "<!-- checkdocs: historical -->" in text[:600]
+    if historical:
+        continue
+    # Fenced blocks are examples and shell transcripts; they are checked for
+    # test names and paths like the prose, but not for type members.
+    lines = text.split("\n")
+    for n, ln in enumerate(lines, 1):
+        where = f"{doc}:{n}"
+        # 1. tests
+        for t in re.findall(r"\b((?:Test|Fuzz)[A-Z]\w*)\b", ln):
+            if t in tests:
+                continue
+            # A prefix the document uses to mean a family of tests is fine if
+            # any test starts with it and the text marks it as a pattern.
+            if any(x.startswith(t) for x in tests) and re.search(re.escape(t) + r"(\*|\.\.\.|\w*\$|_)", ln):
+                continue
+            problems.append(f"{where}: names test {t}, which does not exist")
+        # 2. paths in backticks and link targets
+        cands = re.findall(r"`([^`\s]+)`", ln) + re.findall(r"\]\(([^)\s#]+)(?:#[^)]*)?\)", ln)
+        for c in cands:
+            if re.match(r"[a-z]+://", c) or c.startswith("mailto:"):
+                continue
+            c0 = re.sub(r":\d+(?:-\d+)?$", "", c)          # file.go:123
+            if any(ch in c0 for ch in "<>*{}$|=,") or "..." in c0:
+                continue
+            if re.fullmatch(PATH_PREFIX + r"[\w./-]*", c0) or re.fullmatch(ROOT_FILE, c0):
+                if c0.startswith("reference/"):
+                    continue                                 # fetched, not tracked
+                if not exists(c0):
+                    problems.append(f"{where}: names {c0}, which does not exist")
+        # 3. members of exported types, in backticks
+        for typ, mem in re.findall(r"`(?:jpeg2000\.)?([A-Z]\w*)\.([A-Z]\w*)(?:\(\))?`", ln):
+            if typ in members and members[typ] and mem not in members[typ]:
+                problems.append(f"{where}: names {typ}.{mem}, and {typ} has no such field or method")
+
+# 4. the conformance count
+src = read("conformance_iso_test.go")
+total = len(re.findall(r'^\t\{"p[01]_\d\d\.j2k"', src, re.M))
+block = re.search(r"var isoKnownFailures = map\[string\]string\{(.*?)^\}", src, re.M | re.S)
+failing = len(re.findall(r'^\t"p[01]_\d\d\.j2k":', block.group(1), re.M)) if block else -1
+if total == 0 or failing < 0:
+    problems.append("conformance_iso_test.go: could not count the conformance cases; update scripts/checkdocs.py")
+else:
+    conform = total - failing
+    for doc, pattern in (
+        ("README.md", r"\*\*(\d+) of the (\d+) class 1 conformance codestreams"),
+        ("ROADMAP.md", r"^### ISO conformance — (\d+) of (\d+) class 1 codestreams"),
+    ):
+        m = re.search(pattern, read(doc), re.M)
+        if not m:
+            problems.append(f"{doc}: no longer states the conformance count where scripts/checkdocs.py looks for it")
+        elif (int(m.group(1)), int(m.group(2))) != (conform, total):
+            problems.append(f"{doc}: says {m.group(1)} of {m.group(2)} conformance codestreams; "
+                            f"conformance_iso_test.go holds {conform} of {total}")
+
+# 5. every documented option does something
+#
+# A field of Options or Config that no production code reads is documentation
+# for a feature that is not there: setting it changes nothing. Five were found
+# that way in December 2026, one of them recorded in the roadmap as measured
+# "Exact". They are listed here until each is implemented or removed, and the
+# list is held to the code in both directions.
+UNREAD_KNOWN = {
+    "Options.TileOffset", "Options.ImageOffset", "Options.ICCProfile",
+    "Options.CompressionRatio", "Options.PrecinctSize",
+}
+production = "\n".join(read(p) for p in gofiles if "/" not in p and not p.endswith("_test.go"))
+unread = set()
+for typ in ("Options", "Config"):
+    m = re.search(rf"^type {typ} struct \{{\n(.*?)^\}}", production, re.M | re.S)
+    if not m:
+        problems.append(f"jpeg2000.go: could not find type {typ}; update scripts/checkdocs.py")
+        continue
+    for ln in m.group(1).split("\n"):
+        fm = re.match(r"\t([A-Z]\w*)\s", ln)
+        # A read is the field selected from a value of this type. Without
+        # type information that is recognised by the names this package gives
+        # such values, which keeps Metadata.ICCProfile from counting as a read
+        # of Options.ICCProfile.
+        holders = r"(?:options|opts|o)" if typ == "Options" else r"(?:cfg|config)"
+        if fm and not re.search(rf"\b{holders}\.{fm.group(1)}\b", production):
+            unread.add(f"{typ}.{fm.group(1)}")
+for f in sorted(unread - UNREAD_KNOWN):
+    problems.append(f"{f} is read by no production code: setting it changes nothing")
+for f in sorted(UNREAD_KNOWN - unread):
+    problems.append(f"{f} is listed in scripts/checkdocs.py as unread, and is read now or is gone: take it off the list")
+
+for p in problems:
+    print(p)
+if problems:
+    print(f"checkdocs: {len(problems)} statement(s) the repository does not back")
+    sys.exit(1)
+print(f"checkdocs: {len(docs)} documents; every test, path and API member they name exists, "
+      f"the conformance count matches the test, and {len(UNREAD_KNOWN)} options are listed as doing nothing")

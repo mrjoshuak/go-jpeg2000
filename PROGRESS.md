@@ -73,6 +73,12 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       is back above 90% (`internal/codestream` 74.2% to 94.5%), and
       `scripts/coverage.sh` holds the floor in the gate. Branch
       `test/internal-coverage`, merged 0b50e60, closed.
+- [x] Unreachable code and stale document references fail the gate
+      (`scripts/deadcode.sh`, `scripts/checkdocs.py`), and
+      `scripts/release-check.sh` is what has to pass before a tag. Branch
+      `gate/dead-code-and-docs`.
+- [x] `Options.WriteTilePartLengths`, TLM without PLT. Branch
+      `feat/tlm-without-plt`.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

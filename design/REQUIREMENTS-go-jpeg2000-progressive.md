@@ -1,5 +1,12 @@
 # go-jpeg2000 Progressive Streaming Requirements
 
+<!-- checkdocs: historical -->
+
+> Written in February 2026 and kept as a record of what was asked for then.
+> Its account of the code is of that month's code. In particular it treats
+> `internal/tcd`'s packet iterator as the packet walker in use, which it never
+> was. For the current state see `design/PLAN-test-rigor.md`.
+
 Companion document to [DESIGN-progressive-image-streaming.md](DESIGN-progressive-image-streaming.md). These are the changes needed in `github.com/mrjoshuak/go-jpeg2000` to support progressive image streaming for VFX content.
 
 ## Context

@@ -1,5 +1,12 @@
 # go-jpeg2000 32-Bit Encoder Requirements
 
+<!-- checkdocs: historical -->
+
+> Written in February 2026 and kept as a record of what was asked for then.
+> Its account of the code is of that month's code. In particular it treats
+> `internal/tcd`'s packet iterator as the packet walker in use, which it never
+> was. For the current state see `design/PLAN-test-rigor.md`.
+
 Full feature parity with the C++ OpenEXR HTJ2K implementation. The C++ reference (OpenEXR 3.4 + OpenJPH) supports 32-bit float and uint channels via direct bitwise reinterpretation plus the JPEG 2000 NLT (Non-Linearity) marker. go-jpeg2000 must match this capability.
 
 ## Context

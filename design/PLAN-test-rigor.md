@@ -260,6 +260,11 @@ ends with the output either right or refused.
   the standard's expectation for those and are skipped as `DEFECT` until each
   is fixed; `J2K_RUN_DEFECT_TESTS=1` runs them.
 
+  Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
+  `deadcode` finds, in six build configurations, with a list that has to be
+  exact, and `scripts/release-check.sh` refuses to pass while anything on that
+  list is marked for deletion.
+
   *Still to do:* delete the code no production path reaches, with its tests.
   `deadcode` finds 122 such functions: all of `internal/bio`, two thirds of
   `internal/tcd` (its packet coder, tag tree and tile encoder), the tile-part
@@ -356,9 +361,14 @@ file. Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
   pull request or issue has had no maintainer reply for three days or a
   workflow run is waiting for approval.
 - **D3. Documents say what was measured.** Replace "Complete" in the README's
-  status table with the conformance count and the gate's matrix. Remove
-  `QUALITY.md`'s grades or regenerate them. Correct the `ROADMAP.md` tile-offset
-  entry.
+  status table with the conformance count and the gate's matrix, and correct
+  the `ROADMAP.md` tile-offset entry. Done so far: `scripts/checkdocs.py`, run by
+  the gate, fails if a tracked document names a test, a file or an API member
+  that does not exist, or states a conformance count other than the one the
+  conformance test holds. It found four stale references the day it was
+  written. The two requirements documents from February are marked as
+  historical: they describe the code as it was, including a packet walker that
+  was never in use.
 
 ## Decisions needed
 

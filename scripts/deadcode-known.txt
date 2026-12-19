@@ -1,0 +1,147 @@
+# Functions nothing in the public API can reach, as scripts/deadcode.sh finds
+# them. The list must match what it finds exactly; see that script.
+#
+#   held <path>: <Func>  # reason     kept on purpose; the reason is required
+#   delete <path>: <Func>            on its way out; refused by a release
+#
+# design/PLAN-test-rigor.md, "Where the unreachable code came from", traces
+# each group through the history: 114 of these were never reachable at any
+# commit.
+
+# Held: written for features still on the plan, never wired in, never checked
+# against a reference. Each goes when its feature is built or dropped.
+held internal/codestream/parser.go: Parser.readCOCInto  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.readCODInto  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.readPOCEntries  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.readPPT  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.readQCCInto  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.readQCDInto  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/codestream/parser.go: Parser.ReadTilePartHeader  # parses the tile-part header overrides that plan steps C3 to C5 need; unverified, decide when those are built
+held internal/entropy/mqc.go: NewRawDecoder  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+held internal/entropy/mqc.go: NewRawEncoder  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+held internal/entropy/mqc.go: RawDecoder.DecodeBit  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+held internal/entropy/mqc.go: RawEncoder.EncodeBit  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+
+# Marked for deletion: superseded or never used. Waiting only for the branches
+# that touch the same files to land.
+delete colorspace.go: srgbInverseGamma
+delete decoder.go: decoder.headerHasNLT
+delete internal/bio/bio.go: ByteStuffingReader.Align
+delete internal/bio/bio.go: ByteStuffingReader.ReadBit
+delete internal/bio/bio.go: ByteStuffingReader.ReadBits
+delete internal/bio/bio.go: ByteStuffingWriter.Flush
+delete internal/bio/bio.go: ByteStuffingWriter.flushByte
+delete internal/bio/bio.go: ByteStuffingWriter.WriteBit
+delete internal/bio/bio.go: ByteStuffingWriter.WriteBits
+delete internal/bio/bio.go: NewByteStuffingReader
+delete internal/bio/bio.go: NewByteStuffingWriter
+delete internal/bio/bio.go: NewReader
+delete internal/bio/bio.go: NewVariableLengthReader
+delete internal/bio/bio.go: NewVariableLengthWriter
+delete internal/bio/bio.go: NewWriter
+delete internal/bio/bio.go: Reader.Align
+delete internal/bio/bio.go: Reader.ReadBit
+delete internal/bio/bio.go: Reader.ReadBits
+delete internal/bio/bio.go: VariableLengthReader.Read
+delete internal/bio/bio.go: VariableLengthWriter.Write
+delete internal/bio/bio.go: Writer.Flush
+delete internal/bio/bio.go: Writer.flushByte
+delete internal/bio/bio.go: Writer.WriteBit
+delete internal/bio/bio.go: Writer.WriteBits
+delete internal/box/box.go: Reader.Offset
+delete internal/box/box.go: Type.String
+delete internal/codestream/header.go: CodingStyleComponent.CodeBlockHeight
+delete internal/codestream/header.go: CodingStyleComponent.CodeBlockWidth
+delete internal/codestream/header.go: PrecinctSize.Height
+delete internal/codestream/header.go: PrecinctSize.Width
+delete internal/codestream/header.go: StepSize.Value
+delete internal/codestream/parser.go: Parser.Header
+delete internal/dwt/dwt_amd64.go: clearInt32Slice_avx
+delete internal/dwt/dwt_amd64.go: clearInt32SliceFast
+delete internal/dwt/dwt_amd64.go: Forward53Fast
+delete internal/dwt/dwt_amd64.go: liftStep1_53_avx
+delete internal/dwt/dwt_amd64.go: liftStep2_53_avx
+delete internal/dwt/dwt_arm64.go: clearInt32Slice_neon
+delete internal/dwt/dwt_arm64.go: clearInt32SliceFast
+delete internal/dwt/dwt_arm64.go: Forward53Fast
+delete internal/dwt/dwt_arm64.go: liftStep1_53_neon
+delete internal/dwt/dwt_arm64.go: liftStep2_53_neon
+delete internal/dwt/dwt_generic.go: clearInt32SliceFast
+delete internal/dwt/dwt_generic.go: Forward53Fast
+delete internal/dwt/dwt.go: CalculateSubbands
+delete internal/dwt/dwt.go: Dequantize
+delete internal/dwt/dwt.go: Forward2D53
+delete internal/dwt/dwt.go: Forward2D53_32bit
+delete internal/dwt/dwt.go: Forward2D97
+delete internal/dwt/dwt.go: Inverse2D53
+delete internal/dwt/dwt.go: Inverse2D53_32bit
+delete internal/dwt/dwt.go: Inverse2D97
+delete internal/dwt/dwt.go: Quantize
+delete internal/entropy/mq_inline.go: clampContrib
+delete internal/entropy/mq_inline.go: getSignContrib
+delete internal/entropy/mq_inline.go: mqByteOutCommon
+delete internal/entropy/mq_inline.go: mqByteOutRare
+delete internal/entropy/mq_inline.go: mqNeedsSlowPath
+delete internal/entropy/t1_fast_purego.go: mqByteOutLocal
+delete internal/entropy/t1_luts.go: getSCContextFast
+delete internal/entropy/t1_luts.go: getZCContextFast
+delete internal/entropy/t1.go: T1.encodeCleanupPass
+delete internal/entropy/t1.go: T1.encodeMagnitudeRefinementPass
+delete internal/entropy/t1.go: T1.encodeRunLength
+delete internal/entropy/t1.go: T1.encodeSign
+delete internal/entropy/t1.go: T1.encodeSignificancePass
+delete internal/mct/mct.go: ApplyPrecisionClamp
+delete internal/mct/mct.go: ApplyPrecisionClampFloat
+delete internal/mct/mct.go: ClampFloat64
+delete internal/mct/mct.go: ClampInt32
+delete internal/mct/mct.go: ConvertFloat64ToInt32
+delete internal/mct/mct.go: ConvertInt32ToFloat64
+delete internal/mct/mct.go: CustomMCT.Apply
+delete internal/mct/mct.go: CustomMCT.ApplyInverse
+delete internal/mct/mct.go: CustomMCT.computeInverse
+delete internal/mct/mct.go: DCLevelShiftForwardFloat
+delete internal/mct/mct.go: DCLevelShiftInverseFloat
+delete internal/mct/mct.go: NewCustomMCT
+delete internal/mct/mct.go: ShouldApplyMCT
+delete internal/tcd/t2.go: byteReaderAt.Read
+delete internal/tcd/t2.go: NewPacketDecoder
+delete internal/tcd/t2.go: NewPacketEncoder
+delete internal/tcd/t2.go: NewPacketIterator
+delete internal/tcd/t2.go: PacketDecoder.decodeLength
+delete internal/tcd/t2.go: PacketDecoder.decodeNumPasses
+delete internal/tcd/t2.go: PacketDecoder.DecodePacket
+delete internal/tcd/t2.go: PacketDecoder.decodePacketHeader
+delete internal/tcd/t2.go: PacketDecoder.decodeTagTreeValue
+delete internal/tcd/t2.go: PacketDecoder.Position
+delete internal/tcd/t2.go: PacketEncoder.encodeLength
+delete internal/tcd/t2.go: PacketEncoder.encodeNumPasses
+delete internal/tcd/t2.go: PacketEncoder.EncodePacket
+delete internal/tcd/t2.go: PacketEncoder.encodePacketHeader
+delete internal/tcd/t2.go: PacketEncoder.encodeTagTreeValue
+delete internal/tcd/t2.go: PacketIterator.advance
+delete internal/tcd/t2.go: PacketIterator.advanceCPRL
+delete internal/tcd/t2.go: PacketIterator.advanceLRCP
+delete internal/tcd/t2.go: PacketIterator.advancePCRL
+delete internal/tcd/t2.go: PacketIterator.advanceRLCP
+delete internal/tcd/t2.go: PacketIterator.advanceRPCL
+delete internal/tcd/t2.go: PacketIterator.hasMore
+delete internal/tcd/t2.go: PacketIterator.maxPrecincts
+delete internal/tcd/t2.go: PacketIterator.Next
+delete internal/tcd/t2.go: PacketIterator.Reset
+delete internal/tcd/tcd.go: NewTagTree
+delete internal/tcd/tcd.go: NewTileEncoder
+delete internal/tcd/tcd.go: TagTree.Reset
+delete internal/tcd/tcd.go: TagTree.SetValue
+delete internal/tcd/tcd.go: TileDecoder.DecodeCodeBlock
+delete internal/tcd/tcd.go: TileDecoder.QualityLayerLimit
+delete internal/tcd/tcd.go: TileDecoder.SetHTJ2K
+delete internal/tcd/tcd.go: TileDecoder.Wide
+delete internal/tcd/tcd.go: TileEncoder.ApplyForwardDWT
+delete internal/tcd/tcd.go: TileEncoder.EncodeCodeBlock
+delete internal/tcd/tcd.go: TileEncoder.InitTile
+delete internal/tcd/tcd.go: TileEncoder.SetHTJ2K
+delete quant.go: reconstructionBound
+delete subband.go: bandDims
+delete subband.go: computeSubbandOffset
+delete subband.go: tileBand.blockRect

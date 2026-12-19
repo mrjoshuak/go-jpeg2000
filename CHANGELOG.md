@@ -198,6 +198,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tried against them were all caught. Eight more tests hold the standard's
   answer where the code disagrees, skipped as `DEFECT` and listed in
   `design/PLAN-test-rigor.md`.
+- **Unreachable code fails the gate.** `scripts/deadcode.sh` runs
+  `golang.org/x/tools/cmd/deadcode` with the public API as its roots, for
+  amd64, arm64 and a generic architecture, each with and without `purego`, and
+  compares the result with `scripts/deadcode-known.txt`. The list has to be
+  exact both ways. It starts at 132 entries: 12 held, with a reason each, and
+  120 marked for deletion, which the gate tolerates so a removal can be staged
+  and a release does not. Each group was traced through the history first
+  (`design/PLAN-test-rigor.md`): 114 of the 124 unreachable functions in the
+  default build were never reachable at any commit.
+- **Documents are checked.** `scripts/checkdocs.py` fails if a tracked
+  Markdown file names a test, a file or a field or method of an exported type
+  that does not exist, or if the README and the roadmap state a conformance
+  count other than the one `conformance_iso_test.go` holds. It found four stale
+  references on its first run.
+- **`scripts/release-check.sh`** is what has to pass before a tag: the strict
+  gate, the mutation harness, a clean tree that matches `origin/main`, a tidy
+  `go.mod`, a dated changelog section with nothing left under Unreleased, and
+  nothing still marked for deletion.
 
 ## [1.5.12] - 2026-08-22
 
