@@ -454,7 +454,7 @@ func decodePacketsIntoTile(
 					// As far as the packets that have arrived carry the
 					// block, and no further.
 					t1 := entropy.NewT1(w, hh)
-					coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)
+					coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, 0)
 				}
 				for yy := 0; yy < hh; yy++ {
 					for xx := 0; xx < w; xx++ {

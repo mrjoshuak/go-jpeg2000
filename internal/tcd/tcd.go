@@ -642,7 +642,7 @@ func (d *TileDecoder) DecodeCodeBlock(cb *CodeBlock, bandType int) error {
 		// Use standard EBCOT decoder
 		t1 := entropy.NewT1(width, height)
 		cb.Coefficients, _ = t1.DecodePasses(cb.Data, numBitPlanes,
-			entropy.NumPasses(numBitPlanes), bandType)
+			entropy.NumPasses(numBitPlanes), bandType, d.header.CodingStyle.CodeBlockStyle)
 	}
 
 	return nil

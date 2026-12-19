@@ -844,7 +844,7 @@ func (d *decoder) decodeStandardTileData(tile *tcd.Tile, tileData []byte, qualit
 								// The block is decoded as far as the packets
 								// that were kept carry it and no further.
 								t1 := entropy.NewT1(w, hh)
-								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType)
+								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, h.CodingStyle.CodeBlockStyle)
 								d.mqBlocks++
 								if cb.numPasses < entropy.NumPasses(numbps) {
 									d.truncatedBlocks++

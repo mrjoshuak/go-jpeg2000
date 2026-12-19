@@ -123,6 +123,11 @@ type T1 struct {
 	mqBp       int
 	mqContexts [NumContexts]uint8
 
+	// causal is the vertically causal context mode of the code-block being
+	// decoded: a coefficient in the last row of a stripe forms its contexts as
+	// if nothing in the stripe below it were significant (D.7).
+	causal bool
+
 	// Truncation points: byte position after each complete bit-plane.
 	// truncPoints[i] is the byte count after encoding bit-plane (numBPS-1-i).
 	// Length equals numBPS after encoding.
@@ -385,20 +390,22 @@ func (t *T1) getZCContext(x, y int, bandType int) int {
 	if f[idx-stride]&T1Sig != 0 {
 		packed |= 0x04 // N
 	}
-	if f[idx+stride]&T1Sig != 0 {
-		packed |= 0x08 // S
-	}
 	if f[idx-stride-1]&T1Sig != 0 {
 		packed |= 0x10 // NW
 	}
 	if f[idx-stride+1]&T1Sig != 0 {
 		packed |= 0x20 // NE
 	}
-	if f[idx+stride-1]&T1Sig != 0 {
-		packed |= 0x40 // SW
-	}
-	if f[idx+stride+1]&T1Sig != 0 {
-		packed |= 0x80 // SE
+	if !t.nextStripe(y) {
+		if f[idx+stride]&T1Sig != 0 {
+			packed |= 0x08 // S
+		}
+		if f[idx+stride-1]&T1Sig != 0 {
+			packed |= 0x40 // SW
+		}
+		if f[idx+stride+1]&T1Sig != 0 {
+			packed |= 0x80 // SE
+		}
 	}
 
 	return int(lutZCCtx[bandType*256+int(packed)])
@@ -436,7 +443,7 @@ func (t *T1) getSCContext(x, y int) (ctx int, pred int) {
 			vc++
 		}
 	}
-	if f[idx+stride]&T1Sig != 0 {
+	if f[idx+stride]&T1Sig != 0 && !t.nextStripe(y) {
 		if f[idx+stride]&T1SignNeg != 0 {
 			vc--
 		} else {
@@ -457,14 +464,24 @@ func (t *T1) getMRContext(x, y int) int {
 	// Check if this is the first refinement
 	if f[idx]&T1Refine == 0 {
 		// Check if any neighbor is significant
-		hasNeighbor := (f[idx-1]|f[idx+1]|f[idx-stride]|f[idx+stride]|
-			f[idx-stride-1]|f[idx-stride+1]|f[idx+stride-1]|f[idx+stride+1])&T1Sig != 0
-		if hasNeighbor {
+		near := f[idx-1] | f[idx+1] | f[idx-stride] | f[idx-stride-1] | f[idx-stride+1]
+		if !t.nextStripe(y) {
+			near |= f[idx+stride] | f[idx+stride-1] | f[idx+stride+1]
+		}
+		if near&T1Sig != 0 {
 			return CtxMag1
 		}
 		return CtxMag0
 	}
 	return CtxMag2
+}
+
+// nextStripe reports whether the row below y is to be left out of y's
+// contexts: the code-block is coded with vertically causal context formation
+// and y is the last row of its stripe, so the row below belongs to the next
+// one. Stripes are four rows, counted from the top of the code-block (D.1).
+func (t *T1) nextStripe(y int) bool {
+	return t.causal && y&3 == 3
 }
 
 // encodeSignInlined encodes sign using inlined MQ encoder.
@@ -954,8 +971,11 @@ func (t *T1) encodeSignificancePass(bp int) {
 func (t *T1) hasSignificantNeighbor(x, y int) bool {
 	idx := t.flagIndex(x, y)
 	stride := t.width + 2
-	return (t.flags[idx-1]|t.flags[idx+1]|t.flags[idx-stride]|t.flags[idx+stride]|
-		t.flags[idx-stride-1]|t.flags[idx-stride+1]|t.flags[idx+stride-1]|t.flags[idx+stride+1])&T1Sig != 0
+	near := t.flags[idx-1] | t.flags[idx+1] | t.flags[idx-stride] | t.flags[idx-stride-1] | t.flags[idx-stride+1]
+	if !t.nextStripe(y) {
+		near |= t.flags[idx+stride] | t.flags[idx+stride-1] | t.flags[idx+stride+1]
+	}
+	return near&T1Sig != 0
 }
 
 // encodeSign encodes the sign of a newly significant coefficient.
@@ -1157,6 +1177,14 @@ func PassAt(numBPS, p int) (plane, kind int) {
 	return numBPS - 1 - (p+2)/3, (p - 1) % 3
 }
 
+// The bits of the SPcod and SPcoc code-block style that DecodePasses acts on
+// (ISO/IEC 15444-1 Table A.19).
+const (
+	styleReset  = 0x02 // reset context probabilities on coding pass boundaries
+	styleCausal = 0x08 // vertically causal context
+	styleSegSym = 0x20 // segmentation symbols
+)
+
 // DecodePasses decodes the first numPasses coding passes of a code-block and
 // stops. numPasses is what the packet headers say the codestream holds for
 // this block, summed over the quality layers being decoded. There is no
@@ -1190,10 +1218,32 @@ func PassAt(numBPS, p int) (plane, kind int) {
 //
 // A count above NumPasses(numBPS) is treated as NumPasses(numBPS): there are
 // no further planes to decode into.
-func (t *T1) DecodePasses(data []byte, numBPS, numPasses, bandType int) (coeffs []int32, truncated []bool) {
+//
+// style is the code-block style the block was coded with, the SPcod or SPcoc
+// byte of Table A.19. Three of its bits change what the arithmetic decoder is
+// asked, and a decoder that ignores any of them reads different decisions from
+// the same bytes from the first affected symbol on:
+//
+//   - reset (0x02): every context goes back to its initial state after each
+//     coding pass (D.4).
+//   - vertically causal context (0x08): a coefficient in the last row of a
+//     stripe forms its contexts as if the stripe below held nothing
+//     significant (D.7).
+//   - segmentation symbols (0x20): four symbols, 1010, are coded in the
+//     uniform context at the end of every cleanup pass (D.5), and have to be
+//     taken out of the stream whether or not they are checked.
+//
+// Predictable termination (0x10) constrains how the encoder ends a codeword
+// segment and needs nothing here. Bypass (0x01) and termination on each coding
+// pass (0x04) divide the data into several codeword segments, which this
+// function is not given; the caller refuses those codestreams.
+func (t *T1) DecodePasses(data []byte, numBPS, numPasses, bandType int, style uint8) (coeffs []int32, truncated []bool) {
 	t.bandType = bandType
 	t.numBPS = numBPS
 	t.mqDec = NewMQDecoder(data)
+	t.causal = style&styleCausal != 0
+	reset := style&styleReset != 0
+	segSym := style&styleSegSym != 0
 
 	// Clear data and flags
 	for i := range t.data {
@@ -1215,8 +1265,17 @@ func (t *T1) DecodePasses(data []byte, numBPS, numPasses, bandType int) (coeffs 
 			t.decodeMagnitudeRefinementPass(plane)
 		default:
 			t.decodeCleanupPass(plane)
+			if segSym {
+				for i := 0; i < 4; i++ {
+					t.mqDec.Decode(CtxUni)
+				}
+			}
+		}
+		if reset {
+			t.mqDec.ResetAllContexts()
 		}
 	}
+	t.causal = false
 
 	// Drop the half step and apply the signs. The magnitudes are read as
 	// unsigned: with 31 bit-planes the doubled magnitude uses all 32 bits.

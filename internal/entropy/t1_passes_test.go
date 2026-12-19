@@ -132,7 +132,7 @@ func TestT1DecodePassesStopsAtEveryPass(t *testing.T) {
 	}
 
 	for k := 0; k <= total+3; k++ {
-		got, truncated := NewT1(8, 8).DecodePasses(data, n, k, BandLL)
+		got, truncated := NewT1(8, 8).DecodePasses(data, n, k, BandLL, 0)
 		if len(got) != len(truth) {
 			t.Fatalf("%d passes: %d coefficients decoded, want %d", k, len(got), len(truth))
 		}
@@ -221,6 +221,6 @@ func TestT1DecodePassesStopsAtEveryPass(t *testing.T) {
 // headers, and the tests of blocks nothing was discarded from are what still
 // want the whole block without saying so.
 func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
-	coeffs, _ := t.DecodePasses(data, numBPS, NumPasses(numBPS), bandType)
+	coeffs, _ := t.DecodePasses(data, numBPS, NumPasses(numBPS), bandType, 0)
 	return coeffs
 }
