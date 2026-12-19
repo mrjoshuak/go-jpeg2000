@@ -1,0 +1,6 @@
+# Rasters and codestreams, not text. Several of the 8-bit rasters hold no zero
+# byte, so git would take them for text, and a checkout that converts line
+# endings (the default on Windows, which CI runs) would rewrite every sample
+# equal to 10.
+*.pgx binary
+*.j2k binary
