@@ -2559,6 +2559,127 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "lossless-exponent-by-band-index",
+      "codec": "quant",
+      "description": "The reversible QCD exponent is precision + i/3 over the subband's index i in the marker, as it was until this branch",
+      "spec": "ISO/IEC 15444-1 E.1 and Table E.1: with no quantization the exponent of subband b is its nominal dynamic range, the precision plus the gain of the band's orientation (0 for LL, 1 for HL and LH, 2 for HH) at every decomposition level, and M_b = G + exponent - 1 (Equation E-2) is the number of magnitude bit-planes the subband may occupy. precision + i/3 is one short for the three detail bands of the coarsest level and one too many for each level after the second. With two guard bits that under-declared those bands for content at both ends of the sample range: a 16x16 image of 0 and 65535 at three resolutions decoded with 181 of 256 samples wrong, from this library and from OpenJPEG, and the HT form of the same file was refused by OpenJPEG and OpenJPH. The guard bits are now measured, so with this mutation the encoder still writes a file every decoder reads, by spending a guard bit where the exponent is short; what the mutation breaks is the marker itself, which is why only the tests that hold it to OpenJPEG's own values see it and every round trip passes.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "reversible.go",
+          "count": 1,
+          "old": "\treturn prec + codestream.BandGainLog2(res, detail)",
+          "new": "\treturn prec + codestream.BandIndex(res, detail)/3"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestReversibleExponentsMatchOpenJPEG"
+        },
+        {
+          "pkg": "./",
+          "run": "TestLosslessQCDMatchesOpenJPEG"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "lossless-guard-bits-not-measured",
+      "codec": "quant",
+      "description": "A reversible codestream always declares two guard bits, whatever its coefficients need, as it did until this branch",
+      "spec": "ISO/IEC 15444-1 Equation E-2: M_b = G + exponent - 1 is a promise about the coefficients of subband b, and a code-block with more magnitude bits than M_b cannot be described in a packet header. With the standard's exponents, two guard bits leave one bit-plane spare over the nominal range, and the reversible color transform spends it: of the 1,080 files in this branch's matrix of full-range content, 102 need a third guard bit, every one of them coded with that transform. Nothing measured that before. On the same matrix before the fix, where the exponents were wrong as well, 66 of the 540 Part 1 files decoded to wrong samples through OpenJPEG with no error and 66 of the 540 HT files were refused by OpenJPEG and OpenJPH. The existing lossless tests use content that never reaches the limit.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "reversible.go",
+          "count": 1,
+          "old": "\t\tif g > guard {",
+          "new": "\t\tif g > guard && false {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRoundtrip_Grayscale_Lossless"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestLosslessQCDDeclaresEveryBitPlane"
+        },
+        {
+          "pkg": "./",
+          "run": "TestLosslessFullRangeRoundTripsExactly"
+        },
+        {
+          "pkg": "./",
+          "run": "TestReversibleGuardBits"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "lossless-guard-bits-first-tile-only",
+      "codec": "quant",
+      "description": "The guard bits of a tiled reversible image are measured from its first tile alone",
+      "spec": "ISO/IEC 15444-1 A.6.4: there is one QCD for the codestream, so the M_b it fixes (Equation E-2) has to cover the coefficients of every tile. A tiled image used to be transformed tile by tile while it was being coded, after the main header had been written, so nothing about any tile could reach the marker; measuring the first tile only is the same defect for every image whose demanding content is elsewhere. The lasttile cases put full-range content in the last of four tiles and nothing in the first.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "reversible.go",
+          "count": 1,
+          "old": "\t\t\t\tmeasure(tile, cx0, cy0, cx1, cy1)",
+          "new": "\t\t\t\tif idx == 0 {\n\t\t\t\t\tmeasure(tile, cx0, cy0, cx1, cy1)\n\t\t\t\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTrip16Bit"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestLosslessQCDDeclaresEveryBitPlane"
+        },
+        {
+          "pkg": "./",
+          "run": "TestLosslessFullRangeRoundTripsExactly"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

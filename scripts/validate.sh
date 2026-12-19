@@ -2605,6 +2605,335 @@ PYEOF
 	# Quality 100 delivers here.
 	sub_write "420_lossy_tiled20" 2 2 20 1
 	sub_write "422_lossy_tiled13" 2 1 13 1
+
+	# ---- Lossless coding of full-range samples --------------------------------
+	#
+	# A reversible QCD marker promises how many magnitude bit-planes each
+	# subband occupies, Mb = G + exponent - 1, and a code-block with more than
+	# that cannot be described in a packet header. This encoder's exponents
+	# were not the standard's (precision + i/3 over the subband's index, where
+	# the standard has precision + the band's gain) and nothing measured
+	# whether two guard bits were enough. A 16x16 image of 0 and 65535 at three
+	# resolutions decoded through OpenJPEG with 181 of 256 samples wrong and no
+	# error, and this library's decoder returned the same 181; the HT form of
+	# the same file was refused by OpenJPEG and by OpenJPH. Every lossless
+	# check above uses content that never reaches the limit.
+	#
+	# frenc writes the cases: content at the two ends of the sample range, each
+	# beside its source as a PGM or PPM, or as planar little-endian int16 for
+	# the signed ones, which go through EncodeInt16. It prints
+	# "name coder components stream reference" per case.
+	cat >"$WORK/frenc.go" <<'GOEOF'
+//go:build ignore
+
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
+
+	jp2 "github.com/mrjoshuak/go-jpeg2000"
+)
+
+// adversarial is the 16x16 arrangement found by search: with the two ends of
+// the range where it is true and false, a 5/3 highpass band's lowpass grows a
+// bit past the band's nominal range.
+func adversarial(x, y int) bool {
+	const hx = "------+--+++--+-"
+	const vy = "--+--+++++++--+-"
+	x, y = x%16, y%16
+	return y >= 2 && y <= 14 && (hx[x] == '+') == (vy[y] == '+')
+}
+
+type rgbColor struct{ r, g, b uint8 }
+
+func (c rgbColor) RGBA() (uint32, uint32, uint32, uint32) {
+	return uint32(c.r) * 0x101, uint32(c.g) * 0x101, uint32(c.b) * 0x101, 0xffff
+}
+
+type rgbImage struct {
+	w, h int
+	pix  []uint8
+}
+
+func (m *rgbImage) ColorModel() color.Model {
+	return color.ModelFunc(func(c color.Color) color.Color {
+		r, g, b, _ := c.RGBA()
+		return rgbColor{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)}
+	})
+}
+func (m *rgbImage) Bounds() image.Rectangle { return image.Rect(0, 0, m.w, m.h) }
+func (m *rgbImage) At(x, y int) color.Color {
+	i := 3 * (y*m.w + x)
+	return rgbColor{m.pix[i], m.pix[i+1], m.pix[i+2]}
+}
+
+type fcase struct {
+	kind, content string // gray8, gray16, rgb8, int16x1, int16x3; adversarial, lasttile, noise, binary
+	w, h, tile    int
+	nres          int
+}
+
+func main() {
+	dir := os.Args[1]
+	var cases []fcase
+	// One component at 16 bits, unsigned and signed, at the resolution count
+	// that failed and the one on each side of it. The exponents of the
+	// coarsest level's detail bands were a bit-plane short at every count
+	// from two up; three is where this pattern needs the plane.
+	for _, n := range []int{2, 3, 4} {
+		cases = append(cases,
+			fcase{"gray16", "adversarial", 16, 16, 0, n},
+			fcase{"int16x1", "adversarial", 16, 16, 0, n})
+	}
+	cases = append(cases,
+		fcase{"gray8", "adversarial", 16, 16, 0, 3},
+		// p, not-p, p: the color transform's differences span twice the range.
+		fcase{"rgb8", "adversarial", 16, 16, 0, 3},
+		fcase{"rgb8", "adversarial", 8, 8, 0, 2},
+		fcase{"int16x3", "adversarial", 8, 8, 0, 2},
+		// Signed, three components, each sample at one end of the range.
+		fcase{"int16x3", "binary", 8, 8, 0, 2},
+		// The demanding content in the last tile only: the guard bits are one
+		// number for the codestream, so every tile has to be measured.
+		fcase{"gray16", "lasttile", 32, 32, 16, 3},
+		fcase{"int16x1", "lasttile", 32, 32, 16, 3},
+		fcase{"rgb8", "lasttile", 32, 32, 16, 3})
+	// Noise over the whole range never needed more planes than were declared.
+	// It is here for the other half of the change: every lossless QCD is
+	// different now, and these are the files that show it is still read.
+	for _, n := range []int{1, 3, 6} {
+		cases = append(cases, fcase{"gray16", "noise", 48, 40, 0, n})
+	}
+	for _, n := range []int{3, 5} {
+		cases = append(cases, fcase{"gray16", "noise", 48, 40, 20, n})
+	}
+	for _, ht := range []bool{false, true} {
+		for _, c := range cases {
+			comps, lo, hi := 1, 0, 255
+			switch c.kind {
+			case "gray16":
+				hi = 65535
+			case "rgb8":
+				comps = 3
+			case "int16x1":
+				lo, hi = -32768, 32767
+			case "int16x3":
+				comps, lo, hi = 3, -32768, 32767
+			}
+			seed := uint32(99 + c.nres)
+			rnd := func() uint32 { seed = seed*1664525 + 1013904223; return seed >> 8 }
+			planes := make([][]int, comps)
+			for ci := range planes {
+				planes[ci] = make([]int, c.w*c.h)
+			}
+			for i := 0; i < c.w*c.h; i++ {
+				x, y := i%c.w, i/c.w
+				for ci := 0; ci < comps; ci++ {
+					v := lo
+					switch c.content {
+					case "adversarial", "lasttile":
+						on := adversarial(x, y)
+						if ci == 1 {
+							on = !on
+						}
+						if c.content == "lasttile" && (x < c.w/2 || y < c.h/2) {
+							on = false
+						}
+						if on {
+							v = hi
+						}
+					case "noise":
+						v = lo + int(rnd()%uint32(hi-lo+1))
+					default:
+						if rnd()&1 == 1 {
+							v = hi
+						}
+					}
+					planes[ci][i] = v
+				}
+			}
+
+			o := &jp2.Options{Format: jp2.FormatJ2K, Lossless: true, HighThroughput: ht, NumResolutions: c.nres}
+			if c.tile > 0 {
+				o.TileSize = image.Pt(c.tile, c.tile)
+			}
+			coder := "p1"
+			if ht {
+				coder = "ht"
+			}
+			name := fmt.Sprintf("%s_%s_%s_%dx%d_t%d_r%d", coder, c.kind, c.content, c.w, c.h, c.tile, c.nres)
+			var buf bytes.Buffer
+			var err error
+			var ref []byte
+			ext := ".pgm"
+			switch c.kind {
+			case "gray8":
+				m := image.NewGray(image.Rect(0, 0, c.w, c.h))
+				for i, v := range planes[0] {
+					m.Pix[i] = uint8(v)
+				}
+				err = jp2.Encode(&buf, m, o)
+				ref = append([]byte(fmt.Sprintf("P5\n%d %d\n255\n", c.w, c.h)), m.Pix...)
+			case "gray16":
+				m := image.NewGray16(image.Rect(0, 0, c.w, c.h))
+				for i, v := range planes[0] {
+					m.Pix[2*i], m.Pix[2*i+1] = uint8(v>>8), uint8(v)
+				}
+				err = jp2.Encode(&buf, m, o)
+				ref = append([]byte(fmt.Sprintf("P5\n%d %d\n65535\n", c.w, c.h)), m.Pix...)
+			case "rgb8":
+				m := &rgbImage{w: c.w, h: c.h, pix: make([]uint8, 3*c.w*c.h)}
+				for ci := 0; ci < 3; ci++ {
+					for i, v := range planes[ci] {
+						m.pix[3*i+ci] = uint8(v)
+					}
+				}
+				err = jp2.Encode(&buf, m, o)
+				ref = append([]byte(fmt.Sprintf("P6\n%d %d\n255\n", c.w, c.h)), m.pix...)
+				ext = ".ppm"
+			default:
+				m := &jp2.Int16Image{Width: c.w, Height: c.h}
+				for _, p := range planes {
+					comp := make([]int16, len(p))
+					for i, v := range p {
+						comp[i] = int16(v)
+						ref = append(ref, byte(v), byte(v>>8))
+					}
+					m.Components = append(m.Components, comp)
+				}
+				err = jp2.EncodeInt16(&buf, m, o)
+				ext = ".rawl"
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, name+":", err)
+				os.Exit(1)
+			}
+			stream := filepath.Join(dir, "fr_"+name+".j2k")
+			source := filepath.Join(dir, "fr_"+name+".src"+ext)
+			if err := os.WriteFile(stream, buf.Bytes(), 0o644); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if err := os.WriteFile(source, ref, 0o644); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			fmt.Printf("%s\t%s\t%d\t%s\t%s\n", name, coder, comps, stream, source)
+		}
+	}
+}
+GOEOF
+
+	# fr_same <decoded> <reference>: the same samples. Rasters go through
+	# cmp_raster, which reads the header. The signed cases are planar
+	# little-endian int16 on both sides, which is what opj_decompress writes
+	# to .rawl and ojph_expand to .raw, so the bytes are compared.
+	fr_same() {
+		case "$2" in
+		*.rawl) cmp -s "$1" "$2" ;;
+		*) cmp_raster "$1" "$2" >/dev/null ;;
+		esac
+	}
+
+	# In a function so that its loop variables are its own; see lt_rows.
+	fr_rows() {
+		local name coder comps stream ref ext out n f prec
+
+		# Controls. Each reference round-trips its own lossless encode of the
+		# reported pattern, unsigned and signed, so a refusal or a wrong sample
+		# below is not the reference's doing. The signed raster is the same
+		# pattern at the two ends of the int16 range.
+		python3 -c '
+import struct, sys
+hx, vy = "------+--+++--+-", "--+--+++++++--+-"
+on = [2 <= y <= 14 and (hx[x] == "+") == (vy[y] == "+") for y in range(16) for x in range(16)]
+open(sys.argv[1], "wb").write(b"P5\n16 16\n65535\n" + b"".join(struct.pack(">H", 65535 if v else 0) for v in on))
+open(sys.argv[2], "wb").write(b"".join(struct.pack("<h", 32767 if v else -32768) for v in on))
+' "$WORK/fr_ctl.pgm" "$WORK/fr_ctl.rawl"
+		cp "$WORK/fr_ctl.rawl" "$WORK/fr_ctl.raw"
+		if opj_compress -i "$WORK/fr_ctl.pgm" -o "$WORK/fr_ctl.j2k" -n 3 >/dev/null 2>&1 &&
+			opj_decompress -i "$WORK/fr_ctl.j2k" -o "$WORK/fr_ctl.opj.pgm" >/dev/null 2>&1 &&
+			cmp_raster "$WORK/fr_ctl.opj.pgm" "$WORK/fr_ctl.pgm" >/dev/null &&
+			opj_compress -i "$WORK/fr_ctl.rawl" -F 16,16,1,16,s -o "$WORK/fr_ctls.j2k" -n 3 >/dev/null 2>&1 &&
+			opj_decompress -i "$WORK/fr_ctls.j2k" -o "$WORK/fr_ctls.opj.rawl" >/dev/null 2>&1 &&
+			cmp -s "$WORK/fr_ctls.opj.rawl" "$WORK/fr_ctl.rawl"; then
+			pass "lossless full range oracle control: OpenJPEG round-trips the adversarial 16-bit pattern exactly, unsigned and signed"
+		else
+			gap "lossless full range: OpenJPEG does not round-trip the adversarial pattern; the checks below would be meaningless"
+			return
+		fi
+		local ojph_ok=0
+		if have ojph_compress && have ojph_expand; then
+			if ojph_compress -i "$WORK/fr_ctl.pgm" -o "$WORK/fr_ctl.j2c" -reversible true -num_decomps 2 >/dev/null 2>&1 &&
+				ojph_expand -i "$WORK/fr_ctl.j2c" -o "$WORK/fr_ctl.ojph.pgm" >/dev/null 2>&1 &&
+				cmp_raster "$WORK/fr_ctl.ojph.pgm" "$WORK/fr_ctl.pgm" >/dev/null &&
+				ojph_compress -i "$WORK/fr_ctl.raw" -o "$WORK/fr_ctls.j2c" -dims "{16,16}" -num_comps 1 \
+					-signed true -bit_depth 16 -downsamp "{1,1}" -reversible true -num_decomps 2 >/dev/null 2>&1 &&
+				ojph_expand -i "$WORK/fr_ctls.j2c" -o "$WORK/fr_ctls.ojph.raw" >/dev/null 2>&1 &&
+				cmp -s "$WORK/fr_ctls.ojph.raw" "$WORK/fr_ctl.rawl"; then
+				pass "lossless full range oracle control: OpenJPH round-trips the adversarial 16-bit pattern exactly, unsigned and signed"
+				ojph_ok=1
+			else
+				gap "lossless full range: OpenJPH does not round-trip the adversarial pattern; its checks are skipped"
+			fi
+		fi
+
+		# The marker itself, against the reference's: for an ordinary image
+		# OpenJPEG and this library have to write the same guard bits and the
+		# same exponent for every subband. opj_dump prints both files' QCD the
+		# same way, so the two lines are compared as text.
+		for n in "8 3" "8 6" "16 3" "16 6"; do
+			prec=${n% *}
+			f="$WORK/fr_qcd_${prec}_${n#* }"
+			if ! go run "$WORK/p1enc.go" "$f.j2k" 64 "${n#* }" 0 1 "$prec" >"$WORK/fr.src" 2>/dev/null ||
+				! opj_compress -i "$(cat "$WORK/fr.src")" -o "$f.ref.j2k" -n "${n#* }" >/dev/null 2>&1; then
+				gap "lossless QCD $prec-bit ${n#* } resolutions: could not write both codestreams"
+				continue
+			fi
+			out=$(opj_dump -i "$f.j2k" 2>/dev/null | grep -E 'numgbits|stepsizes' | head -2 | tr -s ' \t\n' ' ')
+			if [ -n "$out" ] && [ "$out" = "$(opj_dump -i "$f.ref.j2k" 2>/dev/null | grep -E 'numgbits|stepsizes' | head -2 | tr -s ' \t\n' ' ')" ]; then
+				pass "lossless QCD $prec-bit ${n#* } resolutions: the guard bits and exponents are the ones OpenJPEG writes ($(echo "$out" | cut -c1-60)...)"
+			else
+				fail "lossless QCD $prec-bit ${n#* } resolutions: we write $out"
+			fi
+		done
+
+		if ! go run "$WORK/frenc.go" "$WORK" >"$WORK/fr_cases.tsv" 2>"$WORK/fr.err"; then
+			fail "lossless full range: our encoder failed: $(head -1 "$WORK/fr.err")"
+			return
+		fi
+		while IFS=$'\t' read -r name coder comps stream ref; do
+			ext=${ref##*.}
+			if ! opj_decompress -i "$stream" -o "$stream.opj.$ext" >/dev/null 2>&1; then
+				fail "lossless full range $name: OpenJPEG refused our codestream"
+			elif fr_same "$stream.opj.$ext" "$ref"; then
+				pass "lossless full range $name: OpenJPEG decodes it exactly"
+			else
+				fail "lossless full range $name: OpenJPEG decodes different samples"
+			fi
+			# OpenJPH reads HT only. Its tool writes signed samples to .raw, one
+			# component at a time, and has no raster for three: its TIFF clips
+			# them at zero. Those rows are OpenJPEG's alone.
+			[ "$coder" = ht ] && [ "$ojph_ok" = 1 ] || continue
+			if [ "$ext" = rawl ]; then
+				[ "$comps" = 1 ] || continue
+				ext=raw
+			fi
+			if ! ojph_expand -i "$stream" -o "$stream.ojph.$ext" >/dev/null 2>&1; then
+				fail "lossless full range $name: OpenJPH refused our codestream"
+			elif fr_same "$stream.ojph.$ext" "$ref"; then
+				pass "lossless full range $name: OpenJPH decodes it exactly"
+			else
+				fail "lossless full range $name: OpenJPH decodes different samples"
+			fi
+		done <"$WORK/fr_cases.tsv"
+	}
+	fr_rows
 fi
 
 echo
