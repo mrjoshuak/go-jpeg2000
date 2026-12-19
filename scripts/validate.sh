@@ -1567,15 +1567,16 @@ while cs[p:p+2] == b'\xff\x90':
 PYEOF
 	}
 	for spec in "ht_rpcl:64 4 0 1 8 1 0 2 0 0 1 1 1" "ht_rpcl_tiled:128 3 64 1 8 1 0 2 0 0 1 1 1" "p1_rlcp:64 4 0 1 8 1 0 1 0 0 1 0 1"; do
-		name=${spec%%:*}
+		# tp_write sets $name itself, so the case is kept under another one.
+		tlmcase=${spec%%:*}
 		# shellcheck disable=SC2086
-		tp_write "tlm_only_$name" ${spec#*:}
-		if [ -f "$WORK/tp_tlm_only_$name.j2k" ]; then
-			if out=$(no_plt "$WORK/tp_tlm_only_$name.j2k"); then
-				pass "write TLM without PLT $name: no tile-part header carries a PLT"
-			else
-				fail "write TLM without PLT $name: $out"
-			fi
+		tp_write "tlm_only_$tlmcase" ${spec#*:}
+		if [ ! -f "$WORK/tp_tlm_only_$tlmcase.j2k" ]; then
+			fail "write TLM without PLT $tlmcase: no codestream was written"
+		elif out=$(no_plt "$WORK/tp_tlm_only_$tlmcase.j2k"); then
+			pass "write TLM without PLT $tlmcase: no tile-part header carries a PLT"
+		else
+			fail "write TLM without PLT $tlmcase: $out"
 		fi
 	done
 
