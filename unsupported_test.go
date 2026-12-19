@@ -503,8 +503,8 @@ func TestUnsupportedFeaturesAreRefusedByName(t *testing.T) {
 	}
 }
 
-// TestHalfDecodeRefusesUnsupportedFeatures covers the one entry point the
-// table above cannot reach with its inputs: DecodeHalf accepts only binary16
+// TestHalfDecodeRefusesUnsupportedFeatures covers an entry point the table
+// above cannot reach with its inputs: DecodeHalf accepts only binary16
 // codestreams, so it needs one of those to refuse.
 func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 	const w, h = 24, 16
@@ -535,6 +535,51 @@ func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 		for entry, run := range map[string]func() error{
 			"DecodeHalf":       func() error { _, err := DecodeHalf(bytes.NewReader(cs)); return err },
 			"DecodeHalfConfig": func() error { _, err := DecodeHalfConfig(bytes.NewReader(cs), &Config{}); return err },
+		} {
+			if err := run(); !errors.Is(err, ErrUnsupportedFeature) {
+				t.Errorf("%s of a codestream with %s: want an unsupported-feature error, got %v", entry, name, err)
+			}
+		}
+	}
+}
+
+// TestInt16DecodeRefusesUnsupportedFeatures does the same for DecodeInt16,
+// which accepts only signed integer codestreams of at most 16 bits.
+func TestInt16DecodeRefusesUnsupportedFeatures(t *testing.T) {
+	const w, h = 24, 16
+	img := &Int16Image{Width: w, Height: h, Components: [][]int16{make([]int16, w*h)}, BitDepth: 12}
+	for i := range img.Components[0] {
+		img.Components[0][i] = int16(i*37%4096 - 2048)
+	}
+	var buf bytes.Buffer
+	if err := EncodeInt16(&buf, img, &Options{Format: FormatJ2K, NumResolutions: 3}); err != nil {
+		t.Fatal(err)
+	}
+	base := buf.Bytes()
+	got, err := DecodeInt16(bytes.NewReader(base))
+	if err != nil {
+		t.Fatalf("the unedited signed codestream does not decode: %v", err)
+	}
+	for i, v := range got.Components[0] {
+		if v != img.Components[0][i] {
+			t.Fatalf("the unedited signed codestream decodes sample %d as %d, want %d", i, v, img.Components[0][i])
+		}
+	}
+
+	// A COD for the tile that asks for one more layer than the main header's.
+	pos, n := mainSegment(t, base, codestream.COD)
+	tileCOD := append([]byte(nil), base[pos:pos+n]...)
+	tileCOD[4+3]++
+
+	for name, cs := range map[string][]byte{
+		"PPM":                             inMainHeader(t, base, segment(codestream.PPM, 0)),
+		"PPT":                             inTilePartHeader(t, base, 0, segment(codestream.PPT, 0)),
+		"termination on each coding pass": withCodeBlockStyle(t, base, 0x04),
+		"a COD for a tile":                inTilePartHeader(t, base, 0, tileCOD),
+	} {
+		for entry, run := range map[string]func() error{
+			"DecodeInt16":       func() error { _, err := DecodeInt16(bytes.NewReader(cs)); return err },
+			"DecodeInt16Config": func() error { _, err := DecodeInt16Config(bytes.NewReader(cs), &Config{}); return err },
 		} {
 			if err := run(); !errors.Is(err, ErrUnsupportedFeature) {
 				t.Errorf("%s of a codestream with %s: want an unsupported-feature error, got %v", entry, name, err)

@@ -201,11 +201,12 @@ func isoDecode(data []byte, reduce int) (planes [][]int32, w, h int, hdr *codest
 		r.hdr = d.header
 		r.planes, r.w, r.h, r.err = d.decodePlanes(cfg)
 	}()
+	limit := isoDecodeLimitScale * 60 * time.Second
 	select {
 	case r := <-done:
 		return r.planes, r.w, r.h, r.hdr, r.err
-	case <-time.After(60 * time.Second):
-		return nil, 0, 0, nil, fmt.Errorf("decode did not finish in 60 s")
+	case <-time.After(limit):
+		return nil, 0, 0, nil, fmt.Errorf("decode did not finish in %v", limit)
 	}
 }
 

@@ -582,7 +582,7 @@ func tilePartRange(t *testing.T, cs []byte, tile int) (start, end int) {
 // coarser one with the coarser one's step sizes in its tile-part header. Each
 // tile then has to decode as it does in the codestream it came from.
 //
-// This is the layout of conformance file p1_04, whose 64 tiles each carry
+// This is the layout of conformance file p1_04, 63 of whose 64 tiles carry
 // their own QCD. The decoder used to read every tile with the main header's,
 // which the control here shows to be a different decode.
 func TestTilePartQuantizationIsApplied(t *testing.T) {

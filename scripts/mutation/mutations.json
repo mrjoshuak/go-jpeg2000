@@ -1447,8 +1447,8 @@
     {
       "id": "entry-decodeplanes-not-checked",
       "codec": "decoder",
-      "description": "DecodeFloat and DecodeHalf no longer stop at what the support check returns",
-      "spec": "decodePlanes is the path of DecodeFloat, DecodeFloatConfig, DecodeHalf and DecodeHalfConfig.",
+      "description": "DecodeFloat, DecodeHalf and DecodeInt16 no longer stop at what the support check returns",
+      "spec": "decodePlanes is the path of DecodeFloat, DecodeHalf and DecodeInt16 and of their Config forms.",
       "symmetric": false,
       "edits": [
         {
@@ -1472,6 +1472,10 @@
         {
           "pkg": "./",
           "run": "TestHalfDecodeRefusesUnsupportedFeatures"
+        },
+        {
+          "pkg": "./",
+          "run": "TestInt16DecodeRefusesUnsupportedFeatures"
         }
       ],
       "expect": {
@@ -1910,7 +1914,7 @@
       "id": "tile-header-not-applied",
       "codec": "decoder",
       "description": "a tile is decoded from the main header although its tile-part headers replace part of it",
-      "spec": "ISO/IEC 15444-1 A.6.4, A.6.5 and A.6.6: QCD, QCC and POC in a tile-part header are in force for that tile. Conformance file p1_04 gives each of 64 tiles its own QCD and decoded to a peak error of 954 against a limit of 624; with them applied it agrees with opj_decompress to within one count.",
+      "spec": "ISO/IEC 15444-1 A.6.4, A.6.5 and A.6.6: QCD, QCC and POC in a tile-part header are in force for that tile. Conformance file p1_04 gives 63 of its 64 tiles a QCD of their own and decoded to a peak error of 954 against a limit of 624; with them applied it agrees with opj_decompress to within one count.",
       "symmetric": false,
       "edits": [
         {
