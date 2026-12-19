@@ -144,7 +144,7 @@ func (p *Parser) expectMarker(expected Marker) error {
 		return err
 	}
 	if marker != expected {
-		return fmt.Errorf("expected marker 0x%04X, got 0x%04X", expected, marker)
+		return fmt.Errorf("expected marker 0x%04X, got 0x%04X", uint16(expected), uint16(marker))
 	}
 	return nil
 }

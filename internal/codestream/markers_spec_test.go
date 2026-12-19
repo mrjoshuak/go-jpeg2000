@@ -423,11 +423,6 @@ func TestCOC_HandAssembled(t *testing.T) {
 // A COM segment follows so that a reader which consumes the wrong number of
 // bytes is caught by what it does to the next marker.
 func TestCOC_UserDefinedPrecincts(t *testing.T) {
-	knownDefect(t, "Parser.readCOC takes the number of precinct bytes as Lcoc - 7 (Lcoc - 8 "+
-		"from 257 components) where ISO/IEC 15444-1 Table A.22 makes it Lcoc - 9 (Lcoc - 10): "+
-		"it reads two bytes past the end of every COC segment that has Scoc bit 0 set, taking "+
-		"the next marker code as precinct sizes and losing its place in the header")
-
 	com := "ff64 0009 0001 6166746572" // COM, Lcom = 9, Latin-1, "after"
 
 	coc := "ff53 000b" + // COC, Lcoc = 9 + 2 = 11
@@ -930,11 +925,11 @@ func TestMalformedSegments(t *testing.T) {
 // identifies it by its code. The three messages are formatted with 0x%04X, and
 // the codes involved are SOC 0xFF4F, SIZ 0xFF51, COD 0xFF52 and CBD 0xFF78
 // (Table A.2 and ISO/IEC 15444-2).
+//
+// Marker has a String method, so formatting one with %X prints the hex of its
+// name: SOC came out as 0x534F43 and every unnamed marker as 0x554E4B4E4F574E,
+// which is "UNKNOWN". The messages format the number.
 func TestErrorsNameMarkerCodes(t *testing.T) {
-	knownDefect(t, "marker codes in parser errors are printed with %X, and Marker has a "+
-		"String method, so fmt prints the hex of the marker's name instead of its code: "+
-		"SOC comes out as 0x534F43 and an unrecognised marker as 0x554E4B4E4F574E, "+
-		"whatever its code was")
 	cases := []struct {
 		name    string
 		stream  []byte
@@ -943,8 +938,10 @@ func TestErrorsNameMarkerCodes(t *testing.T) {
 		{"SIZ where SOC belongs", specHex("ff51 0029"), "expected marker 0xFF4F, got 0xFF51"},
 		{"COD where SIZ belongs", specHex(hexSOC, hexCOD), "expected marker 0xFF51, got 0xFF52"},
 		{"skipped CBD with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff78 0001"), "failed to skip marker 0xFF78"},
-		// 0xFF30 is not a marker this package has a name for.
-		{"skipped unnamed marker with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff30 0001"), "failed to skip marker 0xFF30"},
+		// 0xFF79 is not a marker this package has a name for. (0xFF30 to
+		// 0xFF3F would not do: they are reserved, have no segment, and are
+		// stepped over without one being read.)
+		{"skipped unnamed marker with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff79 0001"), "failed to skip marker 0xFF79"},
 	}
 	for _, c := range cases {
 		_, err := NewParser(bytes.NewReader(c.stream)).ReadHeader()

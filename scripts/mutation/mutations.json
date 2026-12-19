@@ -1996,6 +1996,10 @@
         {
           "pkg": "./",
           "run": "TestDequantizationUsesEachComponentsPrecision"
+        },
+        {
+          "pkg": "./internal/tcd/",
+          "run": "TestDequantize_ComponentBitDepth"
         }
       ],
       "expect": {
@@ -2062,6 +2066,10 @@
         {
           "pkg": "./internal/codestream/",
           "run": "TestCOCPrecinctSizesEndWithTheSegment"
+        },
+        {
+          "pkg": "./internal/codestream/",
+          "run": "TestCOC_UserDefinedPrecincts"
         }
       ],
       "expect": {
@@ -2092,7 +2100,7 @@
       "added_tests": [
         {
           "pkg": "./internal/codestream/",
-          "run": "TestUnknownMarkerIsNamedByNumber"
+          "run": "TestErrorsNameMarkerCodes"
         }
       ],
       "expect": {

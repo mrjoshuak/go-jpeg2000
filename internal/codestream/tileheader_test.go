@@ -136,20 +136,6 @@ func TestPOCRangesPastTheImageAreValid(t *testing.T) {
 	}
 }
 
-// TestUnknownMarkerIsNamedByNumber checks the error for a marker segment that
-// cannot be skipped. Marker has a String method, so formatting one with %X
-// printed the hex of its name: every unknown marker was reported as
-// 0x554E4B4E4F574E, which is "UNKNOWN".
-func TestUnknownMarkerIsNamedByNumber(t *testing.T) {
-	buf := createBaseCodestream(1)
-	addCOD(buf, false)
-	buf.Write([]byte{0xFF, 0x79, 0x00, 0x40}) // 62 bytes promised, none there
-	_, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
-	if err == nil || !strings.Contains(err.Error(), "0xFF79") {
-		t.Errorf("want an error naming marker 0xFF79, got %v", err)
-	}
-}
-
 // mainFor returns a parsed main header of n components to read tile-part
 // headers against.
 func mainFor(t *testing.T, n uint16) *Header {

@@ -803,9 +803,6 @@ func TestDequantize_ScalarDerived(t *testing.T) {
 // Delta = 2^(8-6) = 4 for the first and 2^(12-6) = 64 for the second, so the
 // index 3 reconstructs to 3.5 * 4 = 14 and 3.5 * 64 = 224.
 func TestDequantize_ComponentBitDepth(t *testing.T) {
-	knownDefect(t, "TileDecoder.dequantize uses Header.MaxPrecision, the widest component's bit depth, "+
-		"as R_I for every component, where ISO/IEC 15444-1 Equation E-4 uses each component's own: "+
-		"in a codestream with 8-bit and 12-bit components the 8-bit one is reconstructed 16 times too large")
 	h := specLineHeader(0, 1, 1, 7, 0, 0, codestream.QuantizationDefault{
 		QuantizationStyle: 2, NumGuardBits: 0x42,
 		StepSizes: []codestream.StepSize{{Exponent: 6}},
