@@ -191,7 +191,25 @@ func truncPlanes(t *testing.T, data []byte, cfg *Config) (planes [][]int32, w, h
 	return planes, w, h
 }
 
-// truncImagePlanes decodes a codestream through the public integer API and
+// truncInt16Planes decodes a signed codestream through DecodeInt16Config and
+// returns its samples as component planes.
+func truncInt16Planes(t *testing.T, data []byte, cfg *Config) (planes [][]int32, w, h int) {
+	t.Helper()
+	img, err := DecodeInt16Config(bytes.NewReader(data), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, comp := range img.Components {
+		p := make([]int32, len(comp))
+		for i, v := range comp {
+			p[i] = int32(v)
+		}
+		planes = append(planes, p)
+	}
+	return planes, img.Width, img.Height
+}
+
+// truncImagePlanes decodes an unsigned codestream through DecodeConfig and
 // returns its samples as component planes.
 func truncImagePlanes(t *testing.T, data []byte, cfg *Config) (planes [][]int32, w, h int) {
 	t.Helper()
@@ -382,14 +400,11 @@ func TestTruncatedPassesMatchOpenJPEG(t *testing.T) {
 }
 
 // TestTruncatedPassesThroughDecodeConfig makes the same comparison through the
-// public integer API, which is what a caller of Decode and DecodeConfig gets.
-// The signed fixture is left to TestTruncatedPassesMatchOpenJPEG: the integer
-// image types have no signed sample to return it in.
+// public integer API, which is what a caller gets: DecodeConfig, and for the
+// signed fixture DecodeInt16Config, since the image types DecodeConfig returns
+// have no signed sample to put it in.
 func TestTruncatedPassesThroughDecodeConfig(t *testing.T) {
 	for _, f := range truncFixtures {
-		if f.signed {
-			continue
-		}
 		data, err := os.ReadFile(truncPath(f.name + ".j2k"))
 		if err != nil {
 			t.Fatal(err)
@@ -397,7 +412,11 @@ func TestTruncatedPassesThroughDecodeConfig(t *testing.T) {
 		for _, k := range truncLayerLimits(f) {
 			t.Run(truncSubtestName(f, k), func(t *testing.T) {
 				want, ww, wh := truncReference(t, f, k)
-				got, gw, gh := truncImagePlanes(t, data, truncConfig(k))
+				decode := truncImagePlanes
+				if f.signed {
+					decode = truncInt16Planes
+				}
+				got, gw, gh := decode(t, data, truncConfig(k))
 				truncHold(t, f, got, want, gw, gh, ww, wh)
 			})
 		}

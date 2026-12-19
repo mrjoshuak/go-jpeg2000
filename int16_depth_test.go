@@ -190,9 +190,10 @@ func TestEncodeInt16RefusesSamplesItsDepthCannotHold(t *testing.T) {
 // spans exactly -2048 to 2047.
 //
 // This test is about the range only. How close the samples are to OpenJPEG's
-// is a separate matter, and on this file they are not close: its code-blocks
-// are truncated, and this decoder does not yet honor the coding-pass count
-// (design/PLAN-test-rigor.md).
+// is a separate matter, which TestTruncatedPassesThroughDecodeConfig holds on
+// a file of the same kind. This file's code-blocks are truncated, and until
+// the decoder honored the coding-pass count 467 of its 480 samples were more
+// than one count from OpenJPEG's; one now differs, by one.
 func TestDecodeInt16SaturatesAtTheDeclaredDepth(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "int16", "opj_lossy_s12.j2k"))
 	if err != nil {
