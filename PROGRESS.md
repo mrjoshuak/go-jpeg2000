@@ -66,7 +66,7 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       the rounding between the forward transform and the wavelet. OpenJPEG
       and OpenJPH decode this library's tiled lossy files inside the bound
       each file's QCD implies, and theirs decode here to within one count of
-      their own decode. Branch `fix/lossy-tiles`, merged.
+      their own decode. Branch `fix/lossy-tiles`, merged, closed.
 - [ ] The lossless encoder's QCD exponents, which can corrupt full-range
       data (defect 27 in the plan). Branch `fix/lossless-bit-planes`, cut
       from `main` once `fix/lossy-tiles` has landed.
@@ -104,7 +104,7 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       and apt's 2.5.0 on the arm64 runner. Its two failures were neither a
       release difference: Homebrew builds without JPIP, and OpenJPEG reads
       signed 8-bit raw input through plain `char`, which is unsigned on Linux
-      arm64. Branch `ci/pin-oracles`, open.
+      arm64. Branch `ci/pin-oracles`, merged dcbbffb, closed.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
