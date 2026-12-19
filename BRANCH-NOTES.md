@@ -4,7 +4,7 @@ For the maintainer to fold into the files this branch was asked not to touch
 (`CHANGELOG.md`, `scripts/validate.sh`, `scripts/mutation/mutations.json`,
 `README.md`, `ROADMAP.md`), and then delete.
 
-Everything below was run, on the branch rebased onto `main` at `7ac865d`, with
+Everything below was run, on the branch rebased onto `main` at `c5587fd`, with
 OpenJPEG 2.5.4 and OpenJPH 0.33.0. Section 2 was spliced into a scratch copy of
 `scripts/validate.sh` and run there in full; section 3 was run through
 `scripts/mutation/run.py` against a copy of the manifest with these entries
@@ -46,7 +46,9 @@ appended.
   `DecodeFloat` and the `ProgressiveDecoder` all went through it. The
   dequantizer now walks the subbands at the tile-component's own coordinates
   (`codestream.ForEachSubbandAt`), which is also what the encoder quantizes
-  with. Image and tile offsets are covered by the same walk.
+  with. Image and tile offsets are covered by the same walk. The rate-limited
+  tiled fixture the truncated-pass tests held on their list of known
+  shortfalls for this (`g8_i_t48x32_r8`) is within one count and off the list.
 - **Lossy color decoded half a count high below mid-gray, and was rounded
   twice.** The inverse irreversible color transform converted its result with
   `int32(v + 0.5)`, which truncates toward zero and so rounds a negative value
@@ -60,7 +62,8 @@ appended.
   `DecodeFloat`, `DecodeHalf` and `DecodeInt16` share, and in
   `ProgressiveDecoder.Reconstruct`. The difference from OpenJPEG's and
   OpenJPH's decodes is then at most one count, on under 1% of samples, with
-  no bias.
+  no bias, and the truncated-pass tests' other known shortfall (`rgb8_i_r12`)
+  is off their list as well.
 - **A reconstructed sample that was an exact half was rounded upward.** With a
   step size of one and no wavelet levels, which is what `opj_compress -I -n 1`
   writes, every nonzero sample reconstructs at an exact half, and
@@ -95,8 +98,8 @@ that closes it (the line after the SOP/EPH read rows, just above
 `cmp_raster`, `$WORK/p1enc.go` and `sub_write`, all defined above that point.
 
 It adds 63 checks. On this branch all 63 pass, and the whole gate reads
-`checks run: 368, failures: 0, known gaps: 0` (305 before). On `main` at
-`7ac865d`, 59 of the 63 fail: the four that pass are the two oracle controls
+`checks run: 380, failures: 0, known gaps: 0` (317 before). On `main` at
+`c5587fd`, 59 of the 63 fail: the four that pass are the two oracle controls
 and two read rows that reach none of the defects (untiled gray, and 32x32
 tiles on 96x64, whose origins stay even at every level).
 
@@ -859,48 +862,68 @@ fixtures and the recomputation from Equation B-15 can, which is why both exist.
     }
 ```
 
-## 4. README.md and ROADMAP.md
+## 4. README.md, ROADMAP.md and the other shared documents
 
-Nothing in either needs a new section. Three statements are worth a second
-look once this lands:
+`main` moved four times while this branch was open, and several statements now
+on it describe as open what this branch closes. None of these files was edited
+here. By file, as they read on `main` at `c5587fd`:
 
-- README, opening paragraph and "What these measurements cover": the number of
-  checks is stale either way. It reads 169; the gate reports 305 on `main` at
-  `7ac865d` and 368 with section 2 in place. The opening sentence says every
-  codestream this library writes is decoded to the exact source samples
-  "irreversible 9/7 ... tiled and untiled". Until this branch no check
-  combined the two, and the combination was wrong in both directions. With
-  section 2 it is measured, and the accurate claim for lossy is "inside the
-  bound the file's own QCD implies", exact only at Quality 100 for 8-bit.
-- README interoperability table, "HTJ2K read" and "Part 1 read": both say
-  "exactly". For irreversible codestreams the measured statement is "within
-  one count of the reference's own decode, on under 1% of samples", for
-  the reason given in section 5.
-- ROADMAP, where subsampling says "4:2:0, 4:2:2, 4:1:1, tiled and lossy are
-  gated": tiled and lossy were gated separately. Section 2 adds the two rows
-  that gate them together (`420_lossy_tiled20`, `422_lossy_tiled13`); on `main`
-  OpenJPEG decodes both with every component wrong.
+- **README.md**
+  - The check counts: the opening paragraph says 169 and "What these
+    measurements cover" says 308. The gate reports 317 on `main` and 380 with
+    section 2 in place.
+  - Interoperability table, "Part 1 read": "Two 9/7 cases are outside one
+    count and are not in the gate: with the color transform, and in tiles away
+    from the image origin." Both are within one count now, and section 2 gates
+    both.
+  - Interoperability table, the two write rows, and the opening sentence: they
+    say the references decode this library's output "to the exact source
+    samples ... tiled and untiled ... 5/3 and 9/7". Until this branch no check
+    combined tiles with 9/7, and the combination was wrong. With section 2 it
+    is measured, and what is measured for 9/7 is "inside the bound the file's
+    own QCD implies", exact only at Quality 100 for 8-bit samples.
+  - "HTJ2K read" says "exactly". For an irreversible codestream the measured
+    statement is "within one count of the reference's own decode, on under 1%
+    of samples"; section 5 says why it is not zero.
+- **ROADMAP.md**
+  - "Two irreversible cases are outside one count for reasons that are not
+    truncation, and each has a fixture waiting for its fix": both are fixed
+    and both fixtures now hold the decoder to one count.
+  - Subsampling: "4:2:0, 4:2:2, 4:1:1, tiled and lossy are gated". Tiled and
+    lossy were gated separately. Section 2 adds the two rows that gate them
+    together (`420_lossy_tiled20`, `422_lossy_tiled13`); on `main` OpenJPEG
+    decodes both with every component wrong.
+- **CHANGELOG.md**, the truncated-pass entry under [Unreleased]: "Two cases
+  stay outside one count ... Both are listed in the test's
+  `truncKnownShortfalls`". That list is empty after this branch, which removed
+  both entries as the test demands once the fixtures pass
+  (`truncated_passes_test.go`, and `testdata/truncated/README.md` updated to
+  match).
+- **design/PLAN-test-rigor.md**
+  - Defect table: 8 (lossy encode with tiles), 9 (lossy tiled files from
+    OpenJPEG) and 14 (inverse ICT rounds negatives toward zero) are fixed.
+  - Step A3's "done when" is met once section 2 is in the gate. Step A5's
+    rounding half is done, by the route A5 itself names: the components reach
+    the color transform unrounded. Its sYCC half is untouched.
+  - "Two fixtures wait in `truncKnownShortfalls` ... for A3 and A5": none do.
+  - "Eight tests hold the standard's expectation ... skipped as `DEFECT`":
+    seven. `TestDequantize_OddOrigin` passes, and its `knownDefect` call is
+    removed, as the helper's comment asks.
+  - Unreachable code: six more functions in `internal/codestream`, reachable
+    until this branch and now listed in `scripts/deadcode-known.txt` as marked
+    for deletion; see section 6.
+- **PROGRESS.md** lists this branch as open for two things: lossy coding with
+  tiles, and "the lossless encoder's QCD exponents, which can corrupt
+  full-range 16-bit data" (defect 27 in the plan). The first is done. The
+  second was not in this branch's brief and nothing here touches it.
 
 The ISO conformance count does not change: 5 of 23 class 1 codestreams before
 and after, and `TestISOConformanceClass1`'s known-failure list is still exact.
-Three of the known failures change their (already disqualifying) error figures,
-`p0_04`, `p1_05` and `p1_06`. Only `p1_05`'s peak error is quoted in the list,
-and this branch updates it there, from 14775 to 24597; the file carries PPM and
-code-block style 0x19, neither of which is applied, so both figures are the
-size of the damage and not a measure of anything this branch touched.
-
-`design/PLAN-test-rigor.md` came to `main` while this branch was open and was
-left alone like the files above. What it would take from here:
-
-- Defect table: 8 (lossy encode with tiles), 9 (lossy tiled files from
-  OpenJPEG) and 14 (inverse ICT rounds negatives toward zero) are fixed by this
-  branch. Step A3's "done when" is met once section 2 is in the gate.
-- "Eight tests hold the standard's expectation ... skipped as `DEFECT`": seven
-  now. `TestDequantize_OddOrigin` passes, and its `knownDefect` call is
-  removed, as the helper's comment asks.
-- Unreachable code: six more functions in `internal/codestream`, reachable
-  until this branch and now listed in `scripts/deadcode-known.txt` as marked
-  for deletion; see section 6.
+Two of the peak errors that list quotes move, and this branch restates them
+there: `p0_04` from 19923 to 19924 and `p1_05` from 14769 to 24584. Both files
+fail for features that are not applied at all (`p1_05` carries PPM and
+code-block style 0x19), so the figures are the size of the damage and not a
+measure of anything this branch touched.
 
 ## 5. What was measured about the reference tools
 
@@ -926,10 +949,11 @@ this library, and each is stated with the measurement that says so.
    60% of samples, by up to 3. The same holds for OpenJPEG's own 16-bit Part 1
    files: its decode is up to 3 counts from the source where this library's
    decode of the same bytes is within 1. So the 16-bit read fixtures and gate
-   rows come from OpenJPH. This is a measured discrepancy with one of the two
-   references that this branch explains by the agreement of the other; it has
-   not been traced to a line of OpenJPEG, and by the rule in CONTRIBUTING it
-   deserves an issue of its own.
+   rows come from OpenJPH. The truncated-pass work that landed on `main`
+   meanwhile measured the same thing on its own fixture and widened that
+   fixture's bound to 3 for it (`truncOracleBound`), attributing it to
+   OpenJPEG's 32-bit floats. Neither measurement traces it to a line of
+   OpenJPEG.
 3. **The two references round an exact half differently.** OpenJPEG rounds to
    even (`lrintf`); OpenJPH rounds away from zero. On a codestream with no
    wavelet levels and a unit step, where every nonzero sample is an exact half,
@@ -972,7 +996,9 @@ this library, and each is stated with the measurement that says so.
 - `colorspace.go`'s `clampToInt32` still converts with `int32(v + 0.5)`. It
   clamps to a range that starts at zero first, so the value is never negative
   there and the truncation the inverse ICT suffered from cannot occur.
-- `PROGRESS.md` was left alone for the same reason as the files above. A line
-  for it: "fix/lossy-tiles: tiled irreversible coding corrected in both
-  directions, inverse ICT rounded once and to nearest; branch opened from main
-  at e943d2c, rebased three times as main moved, last onto 7ac865d."
+- Defect 27, the lossless encoder's QCD exponents, which `PROGRESS.md` lists
+  under this branch. Not in the brief, not started.
+- `PROGRESS.md` was left alone for the same reason as the files above. For its
+  entry: tiled irreversible coding is corrected in both directions and the
+  inverse ICT is rounded once, to nearest; the branch was opened from `main` at
+  e943d2c and rebased four times as `main` moved, last onto c5587fd.
