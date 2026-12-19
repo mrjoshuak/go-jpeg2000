@@ -430,6 +430,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A gate row that runs a named test now requires the test to have run.**
+  `go test -run` exits 0 when the name matches nothing, so seven rows would
+  have kept passing with their tests renamed or deleted: the decoder options,
+  the cost of a reduced decode, PLT reading and indexing, precinct byte ranges,
+  the RGN parser and SOP resynchronization. They go through `named_tests`,
+  which wants each test's own pass line.
+- **`go vet` for linux/386**, so a 32-bit target is at least type-checked,
+  tests included. A test in `internal/box` passed an untyped constant wider
+  than 32 bits to a format verb and had not compiled for 386 or arm since it
+  was written; the library itself built. No 32-bit target is run.
 - **CI builds both oracles at pinned releases**, OpenJPEG 2.5.4 and OpenJPH
   0.33.0, with `scripts/build-oracles.sh`. OpenJPEG had come from apt, which
   gave the amd64 runner 2.5.4 and the arm64 runner 2.5.0, and OpenJPH from the

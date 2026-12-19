@@ -1034,7 +1034,7 @@ func TestBox_Bytes_Extended(t *testing.T) {
 	// Check extended length value
 	extLen := binary.BigEndian.Uint64(data[8:16])
 	if extLen != 0x100000010 {
-		t.Errorf("Extended length = %016X, want %016X", extLen, 0x100000010)
+		t.Errorf("Extended length = %016X, want %016X", extLen, uint64(0x100000010))
 	}
 }
 

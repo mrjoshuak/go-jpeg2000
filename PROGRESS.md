@@ -125,7 +125,7 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       decodes 1,080 full-range lossless files exactly and OpenJPH the 540 HT
       ones; 132 of them decoded wrong or were refused before. Branch
       `fix/lossless-bit-planes`, cut from `fix/lossy-tiles` while that was
-      landing and rebased onto `main` once it had, merged.
+      landing and rebased onto `main` once it had, merged 7562f05, closed.
 - [x] Code-blocks with fewer coding passes than bit-planes, which is every
       rate-controlled lossy file, decoded as if complete; and
       `ProgressiveDecoder` reading every layer's packet as a first layer. Both
@@ -161,6 +161,10 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       release difference: Homebrew builds without JPIP, and OpenJPEG reads
       signed 8-bit raw input through plain `char`, which is unsigned on Linux
       arm64. Branch `ci/pin-oracles`, merged dcbbffb, closed.
+- [x] Seven gate rows ran a named test and trusted the exit status, which is 0
+      when the name matches nothing; they now require the test's own pass
+      line. `go vet` for linux/386 is in the gate, after a test file that had
+      never compiled there. Branch `gate/named-tests-and-386`, open.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

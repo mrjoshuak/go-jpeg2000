@@ -201,6 +201,12 @@ each from something that happened here:
   fails on a test, file or API member that does not exist, and on a
   conformance count other than the test's. A document that records a past
   state says so with `<!-- checkdocs: historical -->`.
+- **A gate check that runs a test proves the test ran.** `go test -run` of a
+  name that matches nothing exits 0, so a row in `scripts/validate.sh` that
+  trusted the exit status kept passing after its test was renamed or deleted.
+  Seven rows did. Use `named_tests` there, which requires each test's own
+  pass line. The same goes for an oracle: one that fails its own round trip is
+  a gap and is never read as a result.
 
 Coverage is a floor and nothing more. Root-package coverage was 88% while
 seven of eight planted defects passed the suite, every one of them on a line

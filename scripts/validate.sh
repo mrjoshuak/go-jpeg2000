@@ -77,6 +77,43 @@ if out=$(go vet ./... 2>&1) && [ -z "$out" ]; then pass "go vet ./..."; else
 	echo "$out" | head -20
 fi
 
+# A 32-bit target is run nowhere, so it is at least type-checked here, tests
+# included. An untyped constant that needs more than 32 bits compiles on every
+# machine CI has and does not compile for 386 or arm, which is how a test file
+# in internal/box stopped building there without anything noticing.
+if out=$(GOOS=linux GOARCH=386 go vet ./... 2>&1) && [ -z "$out" ]; then
+	pass "go vet ./... for linux/386"
+else
+	fail "go vet ./... for linux/386"
+	echo "$out" | head -20
+fi
+
+# named_tests PREFIX...: run the root package's tests whose names begin with
+# any of the prefixes, leaving the verbose output in $out. It succeeds only if
+# the run passed and every prefix has at least one top-level test that printed
+# its own "--- PASS" line.
+#
+# The second condition is the point. `go test -run` of a name that matches
+# nothing prints "no tests to run" and exits 0, so a row that trusted the exit
+# status went on passing after the test it names was renamed or deleted, and
+# said in its pass line that something had been measured.
+named_tests() {
+	local prefix missing=""
+	out=$(go test ./ -v -run "^($(
+		IFS='|'
+		echo "$*"
+	))" 2>&1) || return 1
+	for prefix in "$@"; do
+		if ! printf '%s\n' "$out" | grep -q "^--- PASS: $prefix"; then
+			missing="$missing $prefix"
+		fi
+	done
+	if [ -n "$missing" ]; then
+		note "no test ran and passed for:$missing"
+		return 1
+	fi
+}
+
 echo
 echo "=== test suite ==="
 if out=$(go test ./... 2>&1); then
@@ -1148,7 +1185,7 @@ GOEOF
 	# HTJ2K chunk ever reaches: a region correct on DecodeConfigCost and broken
 	# on DecodeFloatConfig would pass every check written against image.Image
 	# and fail the only caller there is.
-	if out=$(go test ./ -run 'TestReduceResolution|TestDecodeArea|TestRegionDecode' -v 2>&1); then
+	if named_tests TestReduceResolution TestDecodeArea TestRegionDecode; then
 		cost=$(printf '%s\n' "$out" | sed -n 's/.*\(64x64 of .*\)$/\1/p' | head -1)
 		pass "decoder options: a region decodes exactly and costs less (${cost:-measured}), and an unhonourable request is refused"
 		for path in float half; do
@@ -1280,7 +1317,7 @@ GOEOF
 	# And it must cost less, or it is a full decode with a smaller output —
 	# which is exactly what it was until the resolutions above the target
 	# stopped being entropy-decoded.
-	if out=$(go test ./ -run 'TestReduceResolutionCostsLess' -v 2>&1); then
+	if named_tests TestReduceResolutionCostsLess; then
 		line=$(printf '%s\n' "$out" | sed -n 's/.*\(reduce 1: .*\)$/\1/p' | head -1)
 		deep=$(printf '%s\n' "$out" | sed -n 's/.*\(reduce 5: .*\)$/\1/p' | head -1)
 		pass "reduced resolution costs less: $line; $deep"
@@ -1301,7 +1338,7 @@ GOEOF
 	# an oracle by construction. The check below is against the source image,
 	# not against a decode of a PLT-free codestream, since those two could
 	# agree on being wrong.
-	if out=$(go test ./ -run 'TestPacketLengthMarkers' -v 2>&1); then
+	if named_tests TestPacketLengthMarkers; then
 		n=$(printf '%s\n' "$out" | grep -cE '^\s*--- PASS')
 		if [ "$n" -lt 4 ]; then
 			fail "read our own PLT: only $n assertions ran"
@@ -1640,7 +1677,7 @@ PYEOF
 	# An index built from the markers must name the same packets, at the same
 	# byte ranges, as one built by parsing every packet header; and it must
 	# cost the headers rather than the file.
-	if out=$(go test ./ -run 'TestPLTIndex' -v 2>&1); then
+	if named_tests TestPLTIndex; then
 		cost=$(printf '%s\n' "$out" | sed -n 's/.*size *\([0-9]* *: indexed .*\)$/\1/p' | tail -1)
 		pass "PLT index: built from the markers, identical to the walked index (${cost:-measured})"
 	else
@@ -2157,7 +2194,7 @@ GOEOF
 		# image region to the byte ranges covering it. This is the point of
 		# the partition: without it a resolution is one packet spanning the
 		# whole image, so every viewport query returns the whole file.
-		if out=$(go test ./ -run 'TestPacketsForRegion|TestPacketRangesAreTheRealBytes' -v 2>&1); then
+		if named_tests TestPacketsForRegion TestPacketRangesAreTheRealBytes; then
 			ratio=$(printf '%s\n' "$out" | sed -n 's/.*viewport \(.*\)$/\1/p' | head -1)
 			pass "precinct byte ranges: a viewport resolves to a subset of the codestream (${ratio:-measured})"
 		else
@@ -3159,7 +3196,7 @@ else
 				fail "RGN marker: opj_compress -ROI now changes the samples (size delta $delta); an oracle for the max-shift reconstruction exists and the reconstruction should be implemented against it"
 			fi
 		fi
-		if go test ./ -run TestRGNMarkerIsParsed >/dev/null 2>&1; then
+		if named_tests TestRGNMarkerIsParsed; then
 			pass "RGN marker: a well-formed segment is accepted, an undefined ROI style and an out-of-range component are refused by name"
 		else
 			fail "RGN marker: the parser test fails"
@@ -3230,7 +3267,7 @@ else
 		# damaged packet header parses into a different-but-readable header
 		# instead of failing, so waiting for an error recovers nothing. The Go
 		# test asserts the recovery count, not merely that the decode survived.
-		if go test ./ -run 'TestSOPResynchronisesAfterCorruption|TestErrorResilienceMarkersAreWritten' >/dev/null 2>&1; then
+		if named_tests TestSOPResynchronisesAfterCorruption TestErrorResilienceMarkersAreWritten; then
 			pass "error resilience markers: a corrupted packet header is recovered from by scanning to the next SOP marker, and an undamaged stream resynchronises zero times"
 		else
 			fail "error resilience markers: the resynchronisation test fails"
