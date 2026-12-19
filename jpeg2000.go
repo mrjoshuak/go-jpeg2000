@@ -483,10 +483,13 @@ func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
-	o.Lossless = true // float encoding is always lossless
+	// Copy before forcing Lossless, as EncodeHalf does: o belongs to the caller,
+	// who may be sharing it with other encodes, some of them in flight.
+	opts := *o
+	opts.Lossless = true // float encoding is always lossless
 	e := &encoder{
 		w:        w,
-		options:  o,
+		options:  &opts,
 		floatImg: img,
 	}
 	return e.encodeFloat()

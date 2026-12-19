@@ -42,6 +42,11 @@ func getInt64Buf(n int) []int64 {
 
 // putInt64Buf returns a buffer to the pool.
 func putInt64Buf(buf []int64) {
+	if poolPoison {
+		for i, b := 0, buf[:cap(buf)]; i < len(b); i++ {
+			b[i] = -0x5A5A5A5A5A5A5A5B
+		}
+	}
 	bp := &buf
 	int64BufPool.Put(bp)
 }

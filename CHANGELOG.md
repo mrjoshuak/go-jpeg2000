@@ -114,6 +114,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declared.** An irreversible 12-bit signed file written by OpenJPEG decoded to
   samples from -2370 to 2566; OpenJPEG decodes the same file to -2048 to 2047.
   Each component is now saturated at the ends of its own declared range.
+- **`EncodeFloat` wrote `Lossless = true` into the caller's `Options`.** An
+  `Encode` that shared those options afterwards was silently lossless: the same
+  call wrote 5893 bytes before an `EncodeFloat` and 3145 after. With the two
+  running at once it was a data race, and an integer encode could write its COD
+  marker under one setting and transform under the other. `EncodeFloat` now
+  works on a copy, as `EncodeHalf` and `EncodeInt16` do.
+- **`ProgressiveDecoder.Reconstruct` gave a different image from run to run**
+  for a codestream with more than one quality layer: it walked its packets in
+  map order, and with several layers the packets of a code-block overwrite one
+  another. 24 reconstructions of the same packets gave 21 images. The packets
+  are now taken in a fixed order. That makes the result repeatable and no more:
+  decoding a later layer's packet on its own is not yet right
+  (`design/PLAN-test-rigor.md`).
+- **A pooled block coder given a short block kept the rest of the previous
+  one.** `SetData` copied the samples it was handed and left the remainder of
+  the buffer as the last user had it. No caller passes a short block today.
 
 ### Gate
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
@@ -157,6 +173,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `testdata/int16` with the script that makes them, so `go test` checks
   `DecodeInt16` against files this library did not write, with no tool
   installed.
+- **Pooled buffers are poisoned on Put** under the race detector and under
+  the `j2kpoison` build tag: every coder and scratch buffer is overwritten with
+  a sentinel as it goes back to its pool. Three times a buffer here was read
+  after it had been returned, and each time only concurrent load showed it,
+  rarely. With the poison, the most recent of those fails nine ordinary
+  single-goroutine tests on every run. CI runs the suite with the tag on every
+  platform. It costs nothing in a normal build.
+- Concurrent decode and encode tests over 54 codestreams and 450 decode
+  variants, each result compared with the same operation run alone. Before
+  these the only concurrent test was of the encoder.
 
 ## [1.5.12] - 2026-08-22
 

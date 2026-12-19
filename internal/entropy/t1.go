@@ -37,6 +37,9 @@ func GetT1(width, height int) *T1 {
 
 // PutT1 returns a T1 encoder to the pool.
 func PutT1(t *T1) {
+	if poolPoison {
+		t.poison()
+	}
 	t1Pool.Put(t)
 }
 
@@ -302,7 +305,10 @@ func (t *T1) mqFlushInlined() []byte {
 func (t *T1) SetData(data []int32) {
 	width := t.width
 	flags := t.flags
-	copy(t.data, data)
+	// A pooled T1 still holds its previous block; a short input must not
+	// leave the rest of this one filled with it.
+	n := copy(t.data, data)
+	clear(t.data[n:])
 	for i, v := range t.data {
 		if v < 0 {
 			// math.MinInt32 cannot be negated in int32; clamp to MaxInt32

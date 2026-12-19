@@ -41,6 +41,11 @@ func getIntBuf(n int) []int32 {
 
 // putIntBuf returns a buffer to the pool.
 func putIntBuf(buf []int32) {
+	if poolPoison {
+		for i, b := 0, buf[:cap(buf)]; i < len(b); i++ {
+			b[i] = -0x5A5A5A5B
+		}
+	}
 	bp := &buf
 	intBufPool.Put(bp)
 }
@@ -347,6 +352,11 @@ func interleaveFloat(data []float64, length int) {
 
 // putFloatBuf returns a buffer to the pool.
 func putFloatBuf(buf []float64) {
+	if poolPoison {
+		for i, b := 0, buf[:cap(buf)]; i < len(b); i++ {
+			b[i] = -1.5e300
+		}
+	}
 	bp := &buf
 	floatBufPool.Put(bp)
 }

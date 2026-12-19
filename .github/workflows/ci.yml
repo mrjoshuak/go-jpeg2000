@@ -52,6 +52,14 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.24'
         run: go test -race ./...
 
+      # The pooled coders and scratch buffers are overwritten with a sentinel
+      # as they go back to their pools. A read after the Put, or a borrower
+      # relying on what the last one left, then goes wrong on every run and in
+      # one goroutine, instead of rarely and only under load. The race build
+      # turns this on too; this runs it at full speed on every platform.
+      - name: Run tests with pooled buffers poisoned
+        run: go test -tags j2kpoison ./...
+
   # The interoperability gate is the thing that actually holds this library to
   # the standard, and it needs the two reference implementations. They are built
   # from source because no runner image carries them, which is why this is a

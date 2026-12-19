@@ -1126,7 +1126,10 @@ func NewHTEncoder(width, height int) *HTEncoder {
 
 // SetData sets the coefficient data to encode.
 func (e *HTEncoder) SetData(data []int32) {
-	copy(e.data, data)
+	// A pooled encoder still holds its previous block; a short input must
+	// not leave the rest of this one filled with it.
+	n := copy(e.data, data)
+	clear(e.data[n:])
 }
 
 // Encode encodes the code block using HTJ2K.
@@ -1186,6 +1189,9 @@ func GetHTDecoder(width, height int) *HTDecoder {
 
 // PutHTDecoder returns an HT decoder to the pool.
 func PutHTDecoder(d *HTDecoder) {
+	if poolPoison {
+		d.poison()
+	}
 	htDecoderPool.Put(d)
 }
 
@@ -1198,6 +1204,9 @@ func GetHTEncoder(width, height int) *HTEncoder {
 
 // PutHTEncoder returns an HT encoder to the pool.
 func PutHTEncoder(e *HTEncoder) {
+	if poolPoison {
+		e.poison()
+	}
 	htEncoderPool.Put(e)
 }
 

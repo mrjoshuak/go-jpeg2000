@@ -205,7 +205,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		numRes := int(h.CodingStyle.NumDecompositions) + 1
 		psop, peph := packetMarkers(h.CodingStyle.CodingStyle)
 		bestRes := numRes - 1 - reduce
-		for addr, pktData := range d.receivedPkts {
+		for _, addr := range d.ReceivedPackets() {
+			pktData := d.receivedPkts[addr]
 			if addr.Tile != uint16(tileIdx) {
 				continue
 			}
