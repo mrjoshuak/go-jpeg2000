@@ -72,6 +72,19 @@ type encoder struct {
 	// zero-bit-plane counts in the packet headers are written relative to it.
 	qcdGuardBits int
 	qcdSteps     []codestream.StepSize
+
+	// The first three components after the irreversible color transform,
+	// which is what the 9/7 transform reads in place of componentData when the
+	// transform applies. Nil otherwise.
+	ictData [][]float64
+
+	// Quantization indices of a tiled irreversible image, per tile and
+	// component. The step sizes in QCD are chosen from the coefficients of
+	// every tile, and QCD is written before the first tile-part, so the tiles
+	// are transformed and quantized up front and encodeTileAt codes what is
+	// stored here. Nil for an untiled image, whose indices replace
+	// componentData in place, and for the reversible path.
+	irrevTiles [][][]int32
 }
 
 // htCoder reports whether this codestream's code-blocks are HT-coded.
@@ -715,24 +728,22 @@ func (e *encoder) preprocess() error {
 				mct.ForwardRCT(e.componentData[0], e.componentData[1], e.componentData[2])
 			}
 		} else {
-			// Convert to float for ICT
-			compFloat := make([][]float64, 3)
+			// The ICT's output stays in floating point, because the only
+			// thing that reads it is the 9/7 transform, which works in
+			// floating point too. It used to be rounded to integers in
+			// between. That put up to half a count of error into each of Y,
+			// Cb and Cr before any quantization, which no step size could
+			// then remove: at Quality 100, where a gray image decodes exactly
+			// through OpenJPEG, an RGB one came back with a mean absolute
+			// error of 0.32 counts, about a third of its samples off by one.
+			e.ictData = make([][]float64, 3)
 			for c := 0; c < 3; c++ {
-				compFloat[c] = make([]float64, len(e.componentData[c]))
+				e.ictData[c] = make([]float64, len(e.componentData[c]))
 				for i, v := range e.componentData[c] {
-					compFloat[c][i] = float64(v)
+					e.ictData[c][i] = float64(v)
 				}
 			}
-			mct.ForwardICT(compFloat[0], compFloat[1], compFloat[2])
-			for c := 0; c < 3; c++ {
-				for i, v := range compFloat[c] {
-					if v >= 0 {
-						e.componentData[c][i] = int32(v + 0.5)
-					} else {
-						e.componentData[c][i] = int32(v - 0.5)
-					}
-				}
-			}
+			mct.ForwardICT(e.ictData[0], e.ictData[1], e.ictData[2])
 		}
 	}
 
@@ -741,18 +752,20 @@ func (e *encoder) preprocess() error {
 	// base resolution is coded.
 	numLevels := e.numResolutions() - 1
 
-	// A tiled image is transformed one tile at a time, at each tile's own
-	// absolute origin: the wavelet does not run across a tile boundary, and
-	// which coefficients are lowpass depends on where the tile starts.
-	// transformTile dispatches on Lossless itself.
-	if e.numTiles() > 1 {
-		return nil
+	// Irreversible, tiled or not: transformIrreversible also applies the
+	// explicit quantization the 9/7 path signals in QCD. It has to run here,
+	// before any marker is written, because the step sizes QCD carries are
+	// chosen from the coefficients of the whole image.
+	if !e.options.Lossless {
+		return e.transformIrreversible(numLevels)
 	}
 
-	// Untiled irreversible: transformIrreversible also applies the explicit
-	// quantisation the 9/7 path signals in QCD.
-	if !e.options.Lossless {
-		e.transformIrreversible(numLevels)
+	// A tiled reversible image is transformed one tile at a time, at each
+	// tile's own absolute origin: the wavelet does not run across a tile
+	// boundary, and which coefficients are lowpass depends on where the tile
+	// starts. Nothing in the main header depends on the result, so
+	// encodeTileAt does it as each tile is coded.
+	if e.numTiles() > 1 {
 		return nil
 	}
 
@@ -806,40 +819,46 @@ const maxBandMb = 30
 // it. So the coefficients are measured first, then the step sizes are widened
 // if the indices would not fit, and only then are the guard bits set so that
 // Mb covers what the block coder will actually emit.
-func (e *encoder) transformIrreversible(numLevels int) {
+//
+// A tiled image goes through the same three steps, with "the coefficients"
+// meaning those of every tile: there is one QCD for the codestream, so the
+// measurement has to span all of them before the step sizes are fixed. The
+// tiled path used to skip all of it — each tile was transformed while it was
+// being coded, after QCD had been written, and quantized with a private step
+// of 1/Quality that no marker carried. QCD then described coefficients the
+// file did not contain: a smooth 96x64 image at the default quality in 32x32
+// tiles decoded through OpenJPEG with a mean error of 38 and a maximum of 101,
+// and through this library identically, since its decoder believed the same
+// marker.
+func (e *encoder) transformIrreversible(numLevels int) error {
 	numRes := numLevels + 1
 	prec := e.maxPrecision()
 
-	coefs := make([][]float64, e.numComponents)
-	for c := 0; c < e.numComponents; c++ {
-		coefs[c] = make([]float64, len(e.componentData[c]))
-		for i, v := range e.componentData[c] {
-			coefs[c][i] = float64(v)
-		}
-		cw, chh := e.planeDims(c)
-		dwt.DecomposeMultiLevel97(coefs[c], cw, chh, numLevels)
+	parts, err := e.irreversibleParts(numLevels)
+	if err != nil {
+		return err
 	}
 
-	// Largest coefficient magnitude in each subband, over every component.
+	// Largest coefficient magnitude in each subband, over every tile and
+	// component.
 	//
-	// The subband walk is per component, because a subsampled component has a
-	// smaller plane and therefore smaller subbands at the same indices. One
-	// walk over the image's own dimensions read past the end of every plane
-	// that was not full resolution.
+	// The subband walk is per tile-component, at its own coordinates. A
+	// subsampled component has a smaller plane and therefore smaller subbands
+	// at the same indices, and a tile away from the origin has subbands of a
+	// different size from a tile of the same dimensions at it (Equation B-15).
 	numBands := 3*numLevels + 1
 	bandMax := make([]float64, numBands)
-	for c := 0; c < e.numComponents; c++ {
-		cw, chh := e.planeDims(c)
-		data := coefs[c]
-		codestream.ForEachSubband(cw, chh, numRes, func(sb codestream.SubbandRect) {
+	for _, p := range parts {
+		stride := p.x1 - p.x0
+		codestream.ForEachSubbandAt(p.x0, p.y0, p.x1, p.y1, numRes, func(sb codestream.SubbandRect) {
 			if sb.Index >= len(bandMax) {
 				return
 			}
 			m := bandMax[sb.Index]
 			for y := 0; y < sb.H; y++ {
-				row := (sb.Y0 + y) * cw
+				row := (sb.Y0 + y) * stride
 				for x := 0; x < sb.W; x++ {
-					if v := math.Abs(data[row+sb.X0+x]); v > m {
+					if v := math.Abs(p.coefs[row+sb.X0+x]); v > m {
 						m = v
 					}
 				}
@@ -873,24 +892,88 @@ func (e *encoder) transformIrreversible(numLevels int) {
 	e.qcdGuardBits = guard
 	e.qcdSteps = steps
 
-	// Quantize in place, one step size per subband, walking each component's
-	// own plane for the same reason as above.
-	for c := 0; c < e.numComponents; c++ {
-		cw, chh := e.planeDims(c)
-		codestream.ForEachSubband(cw, chh, numRes, func(sb codestream.SubbandRect) {
+	// Quantize, one step size per subband, with the same walk as above: the
+	// rectangle a step size is applied to has to be the rectangle a decoder
+	// will dequantize with it.
+	for _, p := range parts {
+		stride := p.x1 - p.x0
+		codestream.ForEachSubbandAt(p.x0, p.y0, p.x1, p.y1, numRes, func(sb codestream.SubbandRect) {
 			if sb.Index >= len(steps) {
 				return
 			}
 			delta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
 			for y := 0; y < sb.H; y++ {
-				row := (sb.Y0 + y) * cw
+				row := (sb.Y0 + y) * stride
 				for x := 0; x < sb.W; x++ {
 					i := row + sb.X0 + x
-					e.componentData[c][i] = quantizeIndex(coefs[c][i], delta)
+					p.indices[i] = quantizeIndex(p.coefs[i], delta)
 				}
 			}
 		})
 	}
+	return nil
+}
+
+// irrevPart is one tile-component on the irreversible path: its 9/7
+// coefficients, where it sits, and where its quantization indices go.
+type irrevPart struct {
+	coefs          []float64 // Mallat layout, row-major, stride x1-x0
+	x0, y0, x1, y1 int       // the tile-component's own absolute coordinates
+	indices        []int32   // same layout as coefs
+}
+
+// irreversibleParts runs the 9/7 transform over every tile-component and
+// returns the unquantized coefficients.
+//
+// An untiled image is one tile-component per component, at the origin, and its
+// indices replace componentData in place. A tiled image is cut into
+// tile-components, each transformed at its own absolute origin, and its
+// indices go to irrevTiles for encodeTileAt to code.
+func (e *encoder) irreversibleParts(numLevels int) ([]irrevPart, error) {
+	tiled := e.numTiles() > 1
+	if tiled {
+		e.irrevTiles = make([][][]int32, e.numTiles())
+		for idx := range e.irrevTiles {
+			e.irrevTiles[idx] = make([][]int32, e.numComponents)
+		}
+	}
+
+	var parts []irrevPart
+	for c := 0; c < e.numComponents; c++ {
+		// The transform's input: the color transform's output where there
+		// was one, the level-shifted samples otherwise.
+		var plane []float64
+		if c < len(e.ictData) {
+			plane = e.ictData[c]
+		} else {
+			plane = make([]float64, len(e.componentData[c]))
+			for i, v := range e.componentData[c] {
+				plane[i] = float64(v)
+			}
+		}
+		pw, ph := e.planeDims(c)
+
+		if !tiled {
+			dwt.DecomposeMultiLevel97(plane, pw, ph, numLevels)
+			parts = append(parts, irrevPart{coefs: plane, x1: pw, y1: ph, indices: e.componentData[c]})
+			continue
+		}
+		for idx := range e.irrevTiles {
+			cx0, cy0, cx1, cy1 := e.tileComponentBounds(idx, c)
+			coefs, ok := cutTileComponent(plane, pw, cx0, cy0, cx1, cy1)
+			if !ok {
+				return nil, fmt.Errorf("tile %d: component %d is short of samples", idx, c)
+			}
+			dwt.DecomposeMultiLevel97Tile(coefs, cx1-cx0, cy1-cy0, cx0, cy0, numLevels)
+			indices := make([]int32, len(coefs))
+			e.irrevTiles[idx][c] = indices
+			parts = append(parts, irrevPart{
+				coefs: coefs, x0: cx0, y0: cy0, x1: cx1, y1: cy1, indices: indices,
+			})
+		}
+	}
+	e.ictData = nil
+	return parts, nil
 }
 
 // guardBitsFor returns the guard-bit count Mb = G + ε_b − 1 needs so that it

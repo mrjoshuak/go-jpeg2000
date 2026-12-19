@@ -717,9 +717,30 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 			dwt.ReconstructMultiLevel97Tile(tc.DataFloat, width, height, tc.X0, tc.Y0, numLevels)
 		}
 		for i, v := range tc.DataFloat {
-			tc.Data[i] = int32(math.Floor(v + 0.5))
+			tc.Data[i] = RoundSample(v)
 		}
 	}
+}
+
+// RoundSample converts a reconstructed sample to an integer: the nearest one,
+// and for an exact half the even one.
+//
+// The rule for halves matters more than it looks. Reconstruction puts every
+// nonzero coefficient at the center of its quantization bin, (|q| + 1/2)·Δ_b,
+// so a codestream with a step size of one and no wavelet levels — which is
+// what `opj_compress -I -n 1` writes — reconstructs every nonzero sample at
+// exactly a half. Rounding those with floor(v + 1/2) sends every positive one
+// up and leaves every negative one where it is: measured against OpenJPEG's
+// own decode of such a file, 599 of 1200 samples differed and the mean signed
+// difference was +0.50. OpenJPEG rounds with lrintf, which is this rule, and
+// the difference is then zero. OpenJPH rounds a half away from zero instead, so
+// the two references differ from each other on such a file; neither has a
+// signed bias, and with this rule neither does this decoder.
+//
+// With one or more wavelet levels the synthesis filters are irrational and an
+// exact half all but never occurs; the three rules then give the same answer.
+func RoundSample(v float64) int32 {
+	return int32(math.RoundToEven(v))
 }
 
 // dequantize expands the quantization indices in tc.Data into coefficients in
@@ -736,6 +757,14 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 // has already placed it at the center of that, and the center is a whole
 // number of steps. Adding the half step again would bias every such
 // coefficient away from zero.
+//
+// The subbands are walked at the tile-component's own coordinates. Their sizes
+// depend on where the tile-component starts (ISO/IEC 15444-1 Equation B-15),
+// and the block decoder has already placed the indices by those coordinates;
+// walking them as if the tile-component began at zero applied the neighboring
+// band's step size along the band edges of every tile that does not. Measured
+// against OpenJPEG on its own 96x64 codestream cut into 40x40 tiles, 3222 of
+// 6144 samples came back different, where the untiled file differed on 9.
 func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int) {
 	h := d.header
 	// R_b, the nominal dynamic range a step size is relative to, starts from
@@ -748,7 +777,7 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 		prec = h.ComponentInfo[tc.Index].Precision()
 	}
 	steps := h.Quantization.StepSizes
-	codestream.ForEachSubband(width, height, numLevels+1, func(sb codestream.SubbandRect) {
+	codestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {
 		delta := 1.0
 		if sb.Index < len(steps) {
 			delta = steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))

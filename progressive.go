@@ -253,6 +253,9 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	mainTileDec := tcd.NewTileDecoder(h)
 	mainTileDec.SetReduceResolution(reduce)
 	mainTileDec.SetSampleLimit(limit)
+	// Under the irreversible color transform the first three components stay
+	// in floating point until it has been undone; see ictDecode.
+	ict := newICTDecode(h, numComp, width*height)
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !d.hasTileData(uint16(tileIdx)) {
@@ -331,6 +334,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 
 			tileDec.ApplyInverseDWT(tc)
 
+			ictPlane := ict.plane(c)
 			for y := tc.Y0; y < tc.Y1 && y-imgYOff < height; y++ {
 				for x := tc.X0; x < tc.X1 && x-imgXOff < width; x++ {
 					srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
@@ -340,6 +344,9 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 						dstIdx := dstY*width + dstX
 						if srcIdx < len(tc.Data) {
 							componentData[c][dstIdx] = tc.Data[srcIdx]
+						}
+						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
+							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
 						}
 					}
 				}
@@ -351,20 +358,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	if h.CodingStyle.MultipleComponentXf != 0 && numComp >= 3 {
 		if h.CodingStyle.IsReversible() {
 			mct.InverseRCT(componentData[0], componentData[1], componentData[2])
-		} else {
-			compFloat := make([][]float64, 3)
-			for c := 0; c < 3; c++ {
-				compFloat[c] = make([]float64, len(componentData[c]))
-				for i, v := range componentData[c] {
-					compFloat[c][i] = float64(v)
-				}
-			}
-			mct.InverseICT(compFloat[0], compFloat[1], compFloat[2])
-			for c := 0; c < 3; c++ {
-				for i, v := range compFloat[c] {
-					componentData[c][i] = int32(v + 0.5)
-				}
-			}
+		} else if ict != nil {
+			ict.finish(componentData)
 		}
 	}
 

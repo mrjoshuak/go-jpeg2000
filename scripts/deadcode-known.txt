@@ -50,6 +50,12 @@ delete internal/codestream/header.go: PrecinctSize.Height
 delete internal/codestream/header.go: PrecinctSize.Width
 delete internal/codestream/header.go: StepSize.Value
 delete internal/codestream/parser.go: Parser.Header
+delete internal/codestream/subband.go: BandDims
+delete internal/codestream/subband.go: BandTypeOf
+delete internal/codestream/subband.go: ForEachSubband
+delete internal/codestream/subband.go: ResolutionDims
+delete internal/codestream/subband.go: SubbandDims
+delete internal/codestream/subband.go: SubbandOffset
 delete internal/dwt/dwt_amd64.go: clearInt32Slice_avx
 delete internal/dwt/dwt_amd64.go: clearInt32SliceFast
 delete internal/dwt/dwt_amd64.go: Forward53Fast

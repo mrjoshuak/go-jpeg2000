@@ -498,6 +498,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if h.WideSamples() {
 		wide = newWideDecode(numComp, width*height)
 	}
+	// Under the irreversible color transform the first three components stay
+	// in floating point until it has been undone; see ictDecode.
+	ict := newICTDecode(h, numComp, width*height)
 
 	// Decode each tile
 	tileDecoder := d.newTileDecoder(h, cfg, reduce)
@@ -507,7 +510,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, width, height, cfg); err != nil {
+		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, width, height, cfg); err != nil {
 			return nil, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
@@ -537,21 +540,8 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 			} else {
 				mct.InverseRCT(componentData[0], componentData[1], componentData[2])
 			}
-		} else {
-			// Convert to float for ICT
-			compFloat := make([][]float64, 3)
-			for c := 0; c < 3; c++ {
-				compFloat[c] = make([]float64, len(componentData[c]))
-				for i, v := range componentData[c] {
-					compFloat[c][i] = float64(v)
-				}
-			}
-			mct.InverseICT(compFloat[0], compFloat[1], compFloat[2])
-			for c := 0; c < 3; c++ {
-				for i, v := range compFloat[c] {
-					componentData[c][i] = int32(v + 0.5)
-				}
-			}
+		} else if ict != nil {
+			ict.finish(componentData)
 		}
 	}
 
@@ -587,6 +577,7 @@ func (d *decoder) decodeTile(
 	tileIdx int,
 	componentData [][]int32,
 	wide *wideDecode,
+	ict *ictDecode,
 	imgWidth, imgHeight int,
 	cfg *Config,
 ) error {
@@ -658,6 +649,7 @@ func (d *decoder) decodeTile(
 			dx = max(int(d.header.ComponentInfo[c].SubsamplingX), 1)
 			dy = max(int(d.header.ComponentInfo[c].SubsamplingY), 1)
 		}
+		ictPlane := ict.plane(c)
 		for y := tc.Y0; y < tc.Y1; y++ {
 			for x := tc.X0; x < tc.X1; x++ {
 				srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
@@ -680,6 +672,9 @@ func (d *decoder) decodeTile(
 						}
 						if srcIdx < len(tc.Data) {
 							componentData[c][dstIdx] = tc.Data[srcIdx]
+						}
+						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
+							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
 						}
 					}
 				}
@@ -1189,6 +1184,74 @@ func clampInt32(v, min, max int32) int32 {
 	return v
 }
 
+// ictDecode holds the first three components of a codestream that uses the
+// irreversible color transform, as the unrounded output of the 9/7 synthesis,
+// until the inverse transform has run and the result can be rounded once.
+//
+// Two conversions to integer used to sit on this path, and both moved the
+// result away from what a reference decoder returns for the same bytes.
+//
+// The tile decoder rounds its 9/7 output, which is right for a component that
+// is already a sample. Under the ICT it is not one yet: R, G and B are weighted
+// sums of Y, Cb and Cr, so rounding the three and then the sums rounds twice,
+// and the first rounding goes through the transform's coefficients — up to
+// 0.5·(1 + 1.772) counts in blue. OpenJPEG and OpenJPH both carry floats from
+// the synthesis through the color transform and round at the end.
+//
+// The second conversion was int32(v + 0.5) on the transform's output. The
+// samples are still DC level shifted there, so about half of them are negative,
+// and that expression truncates toward zero: it rounds a negative value up.
+// Every sample below mid-gray came back one count high about half the time.
+// The rounding is now tcd.RoundSample, the same one the tile decoder applies to
+// a component that is not under the color transform.
+//
+// Measured on a lossy 60x44 RGB codestream written by OpenJPEG, against
+// OpenJPEG's own decode of it: mean signed difference +0.50 and largest
+// difference 3 with both conversions; +0.004 and 2 with the truncation alone
+// fixed; and no difference above 1 with one rounding, which is what is left of
+// its single-precision arithmetic against the double precision used here.
+type ictDecode struct {
+	planes [3][]float64
+}
+
+// newICTDecode returns the buffer for a codestream the inverse ICT applies to,
+// and nil for any other.
+func newICTDecode(h *codestream.Header, numComp, n int) *ictDecode {
+	if h.CodingStyle.MultipleComponentXf == 0 || numComp < 3 ||
+		h.CodingStyle.IsReversible() || h.WideSamples() {
+		return nil
+	}
+	b := &ictDecode{}
+	for c := range b.planes {
+		b.planes[c] = make([]float64, n)
+	}
+	return b
+}
+
+// plane returns the buffer the unrounded samples of component c go to, or nil
+// for a component the color transform does not touch. It is the same size and
+// layout as the integer plane the tile copy loop fills, and what goes into it
+// is the tile-component's DataFloat, which the tile decoder leaves holding the
+// 9/7 synthesis output before rounding.
+func (b *ictDecode) plane(c int) []float64 {
+	if b == nil || c >= len(b.planes) {
+		return nil
+	}
+	return b.planes[c]
+}
+
+// finish applies the inverse color transform and rounds the result into the
+// integer planes the rest of the decoder works in. newICTDecode sized the
+// buffers for those planes: three of them, sample for sample.
+func (b *ictDecode) finish(dst [][]int32) {
+	mct.InverseICT(b.planes[0], b.planes[1], b.planes[2])
+	for c := range b.planes {
+		for i, v := range b.planes[c] {
+			dst[c][i] = tcd.RoundSample(v)
+		}
+	}
+}
+
 // inverseNLT applies the inverse NLT Type 3 point transform to every component
 // that carries an NLT marker, at the sample width that marker declares. A
 // precision the transform is not defined for is reported as an error rather
@@ -1256,6 +1319,9 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	if h.WideSamples() {
 		wide = newWideDecode(numComp, width*height)
 	}
+	// Under the irreversible color transform the first three components stay
+	// in floating point until it has been undone; see ictDecode.
+	ict := newICTDecode(h, numComp, width*height)
 
 	tileDecoder := d.newTileDecoder(h, cfg, reduce)
 	numTiles, err := d.numTiles()
@@ -1264,7 +1330,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, width, height, cfg); err != nil {
+		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, width, height, cfg); err != nil {
 			return nil, 0, 0, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
@@ -1283,21 +1349,8 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 			} else {
 				mct.InverseRCT(componentData[0], componentData[1], componentData[2])
 			}
-		} else {
-			// ICT path
-			compFloat := make([][]float64, 3)
-			for c := 0; c < 3; c++ {
-				compFloat[c] = make([]float64, len(componentData[c]))
-				for i, v := range componentData[c] {
-					compFloat[c][i] = float64(v)
-				}
-			}
-			mct.InverseICT(compFloat[0], compFloat[1], compFloat[2])
-			for c := 0; c < 3; c++ {
-				for i, v := range compFloat[c] {
-					componentData[c][i] = int32(v + 0.5)
-				}
-			}
+		} else if ict != nil {
+			ict.finish(componentData)
 		}
 	}
 

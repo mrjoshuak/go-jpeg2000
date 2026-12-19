@@ -132,25 +132,91 @@ type SubbandRect struct {
 }
 
 // ForEachSubband calls fn once for every subband of a numRes-level
-// decomposition of a width×height tile component, in QCD order.
+// decomposition of a width×height tile component whose top-left sample is at
+// the origin, in QCD order.
+//
+// Only a tile-component that starts at (0, 0) splits this way. Anything else —
+// every tile of a tiled image but the first — has to be walked with
+// ForEachSubbandAt and its real coordinates.
+//
+// The encoder and the tile decoder both call ForEachSubbandAt now, for tiled
+// and untiled images alike, so nothing outside the tests calls this, nor
+// BandDims, SubbandOffset, SubbandDims, ResolutionDims and BandTypeOf above.
+// All six are listed for deletion in scripts/deadcode-known.txt, with the
+// tests that exist only for them; TestForEachSubbandAtMatchesSpecBandInterval
+// holds the general walk to Equation B-15 at the origin as everywhere else.
 func ForEachSubband(width, height, numRes int, fn func(SubbandRect)) {
+	ForEachSubbandAt(0, 0, width, height, numRes, fn)
+}
+
+// ceilShift returns ceil(a / 2^n) for a >= 0.
+func ceilShift(a, n int) int {
+	if n <= 0 {
+		return a
+	}
+	if n > 62 {
+		n = 62
+	}
+	return (a + (1 << uint(n)) - 1) >> uint(n)
+}
+
+// ForEachSubbandAt calls fn once for every subband of a numRes-level
+// decomposition of the tile-component spanning [x0, x1) × [y0, y1) in its own
+// absolute coordinates, in QCD order.
+//
+// ISO/IEC 15444-1 Equation B-15 places subband b of decomposition level n_b at
+//
+//	tbx0 = ceil((tcx0 − 2^(n_b−1)·xo_b) / 2^n_b)
+//
+// with xo_b = 1 for the horizontally highpass bands (HL, HH) and 0 otherwise,
+// and likewise for y with yo_b = 1 for LH and HH. Written one level at a time
+// that is: take the resolution the band is split from, whose coordinates are
+// rx = ceil(tcx / 2^(n_b−1)); its lowpass half covers ceil(rx/2) and its
+// highpass half floor(rx/2), because the even coordinates are the lowpass
+// samples and the odd ones the highpass samples.
+//
+// So the size of a band depends on where the tile-component starts and not only
+// on how large it is: a resolution spanning [5, 10) has three odd coordinates
+// and two even ones, where the same five samples starting at zero have two and
+// three. The widths ForEachSubband reports are right for the second case only.
+// Walking a tile-component at an odd origin with them applies the neighboring
+// band's step size along every band edge, which is what the tile decoder did
+// to every tile but the first of an irreversible tiled codestream.
+//
+// X0 and Y0 of the rectangle are offsets into the tile-component's coefficient
+// array, not coordinates: the wavelet transform leaves the lowpass quadrant in
+// the top-left corner of the region each level was taken from, so the offsets
+// are the lowpass sizes. A band or resolution with no samples is still
+// reported, with a zero W or H.
+func ForEachSubbandAt(x0, y0, x1, y1, numRes int, fn func(SubbandRect)) {
 	for res := 0; res < numRes; res++ {
-		details := 1
-		if res > 0 {
-			details = 3
+		// Coordinates of resolution level res (Equation B-14).
+		n := numRes - 1 - res
+		rx0, ry0 := ceilShift(x0, n), ceilShift(y0, n)
+		rx1, ry1 := ceilShift(x1, n), ceilShift(y1, n)
+		if res == 0 {
+			fn(SubbandRect{W: max(rx1-rx0, 0), H: max(ry1-ry0, 0)})
+			continue
 		}
-		for detail := 0; detail < details; detail++ {
-			w, h := BandDims(width, height, numRes, res, detail)
-			x0, y0 := SubbandOffset(width, height, numRes, res, BandTypeOf(res, detail))
-			fn(SubbandRect{
-				Index:  BandIndex(res, detail),
-				Res:    res,
-				Detail: detail,
-				X0:     x0,
-				Y0:     y0,
-				W:      w,
-				H:      h,
-			})
+		// Splitting this resolution's coordinates sends the even ones down to
+		// resolution res−1 and leaves the odd ones in the detail bands that
+		// take res−1 back up to res. Rounding the halved coordinate up counts
+		// the first kind and rounding it down counts the second.
+		lowW := max(ceilShift(rx1, 1)-ceilShift(rx0, 1), 0)
+		lowH := max(ceilShift(ry1, 1)-ceilShift(ry0, 1), 0)
+		highW := max(rx1>>1-rx0>>1, 0)
+		highH := max(ry1>>1-ry0>>1, 0)
+		for detail := 0; detail < 3; detail++ {
+			sb := SubbandRect{Index: BandIndex(res, detail), Res: res, Detail: detail}
+			switch detail {
+			case DetailHL:
+				sb.X0, sb.W, sb.H = lowW, highW, lowH
+			case DetailLH:
+				sb.Y0, sb.W, sb.H = lowH, lowW, highH
+			default: // DetailHH
+				sb.X0, sb.Y0, sb.W, sb.H = lowW, lowH, highW, highH
+			}
+			fn(sb)
 		}
 	}
 }
