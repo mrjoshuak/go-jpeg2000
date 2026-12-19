@@ -418,7 +418,70 @@ type posInfo struct {
 	tx0, ty0, tx1, ty1 int
 	dx, dy             []int // per component subsampling
 	ppx, ppy           []int // per resolution precinct exponents
-	pw                 func(res, comp int) int
+	gridW              []int // precincts across, per component and resolution
+}
+
+// newPosInfo describes one tile to the positional progression orders, from the
+// three things its geometry is made of: the tile's rectangle on the reference
+// grid, each component's subsampling (XRsiz and YRsiz of SIZ) and each
+// resolution's precinct exponents. How many precincts across a component is at
+// a resolution follows from those and from nothing else (B.6), so it is
+// derived here and no caller supplies it.
+//
+// The packet writer, the tile decoder and the packet index each used to fill
+// the structure in for themselves. The two readers took the subsampling from
+// SIZ and each component's own rectangle. The writer gave every component a
+// subsampling of 1 and the tile's rectangle, so it placed a subsampled
+// component's precincts on the reference grid as if the component were not
+// subsampled: with more than one precinct at a resolution, RPCL, PCRL and CPRL
+// were written in an order no decoder reads. OpenJPEG decoded 3,623 of the
+// 4,608 samples of a 64x48 PCRL file with 4:2:0 chroma differently from the
+// source, and this library's own decoder, which walked the right order, got
+// 9,434 of 12,288 wrong reading the four-component file the same options
+// wrote. One constructor is what keeps the three from disagreeing again.
+func newPosInfo(tx0, ty0, tx1, ty1, numComp, numRes int,
+	subsampling func(comp int) (dx, dy int), precinctExp func(res int) (ppx, ppy int)) *posInfo {
+
+	pi := &posInfo{tx0: tx0, ty0: ty0, tx1: tx1, ty1: ty1}
+	for r := 0; r < numRes; r++ {
+		ppx, ppy := precinctExp(r)
+		pi.ppx, pi.ppy = append(pi.ppx, ppx), append(pi.ppy, ppy)
+	}
+	pi.gridW = make([]int, numComp*numRes)
+	for c := 0; c < numComp; c++ {
+		dx, dy := subsampling(c)
+		dx, dy = max(dx, 1), max(dy, 1)
+		pi.dx, pi.dy = append(pi.dx, dx), append(pi.dy, dy)
+		// The component's own rectangle: the tile's corners are on the
+		// reference grid, and a component subsampled by XRsiz covers
+		// ceil(x/XRsiz) of it (B.3).
+		cx0, cy0 := ceilDiv(tx0, dx), ceilDiv(ty0, dy)
+		cx1, cy1 := ceilDiv(tx1, dx), ceilDiv(ty1, dy)
+		for r := 0; r < numRes; r++ {
+			pi.gridW[c*numRes+r], _ = precinctGridDims(cx0, cy0, cx1, cy1,
+				numRes, r, pi.ppx[r], pi.ppy[r])
+		}
+	}
+	return pi
+}
+
+// headerPosInfo is newPosInfo for a reader, which has the subsampling in SIZ
+// and the precinct exponents in the coding style in force for the tile.
+func headerPosInfo(h *codestream.Header, tx0, ty0, tx1, ty1, numComp, numRes int) *posInfo {
+	return newPosInfo(tx0, ty0, tx1, ty1, numComp, numRes,
+		func(c int) (int, int) {
+			if c >= len(h.ComponentInfo) {
+				return 1, 1
+			}
+			return int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)
+		},
+		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+}
+
+// pw returns how many precincts across one resolution of one component is, and
+// zero for a resolution with no samples.
+func (pi *posInfo) pw(res, comp int) int {
+	return pi.gridW[comp*len(pi.ppx)+res]
 }
 
 // precAt returns the precinct index that covers image coordinate (x, y) at one
@@ -834,27 +897,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// was read against the wrong grid from its second packet onward.
 	numPrec := func(res, c int) int { return len(grid[resKey{c, res}]) }
 
-	pos := &posInfo{tx0: tile.X0, ty0: tile.Y0, tx1: tile.X1, ty1: tile.Y1}
-	for c := 0; c < len(tile.Components); c++ {
-		sx, sy := 1, 1
-		if c < len(h.ComponentInfo) {
-			sx, sy = int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)
-		}
-		pos.dx, pos.dy = append(pos.dx, max(sx, 1)), append(pos.dy, max(sy, 1))
-	}
-	for r := 0; r < numRes; r++ {
-		px, py := precinctExps(h.CodingStyle, r)
-		pos.ppx, pos.ppy = append(pos.ppx, px), append(pos.ppy, py)
-	}
-	pos.pw = func(res, c int) int {
-		tc := tile.Components[c]
-		if tc == nil {
-			return 0
-		}
-		w, _ := precinctGridDims(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
-			numRes, res, pos.ppx[res], pos.ppy[res])
-		return w
-	}
+	pos := headerPosInfo(h, tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes)
 
 	var perr error
 	resynced := 0

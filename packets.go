@@ -467,26 +467,7 @@ func (idx *PacketIndex) indexTilePackets(
 
 	// Generate packet addresses in progression order and record each packet's
 	// own bytes.
-	pos := &posInfo{tx0: tx0, ty0: ty0, tx1: tx1, ty1: ty1}
-	for c := 0; c < numComp; c++ {
-		sx, sy := 1, 1
-		if c < len(header.ComponentInfo) {
-			sx, sy = int(header.ComponentInfo[c].SubsamplingX), int(header.ComponentInfo[c].SubsamplingY)
-		}
-		pos.dx, pos.dy = append(pos.dx, max(sx, 1)), append(pos.dy, max(sy, 1))
-	}
-	for r := 0; r < numRes; r++ {
-		px, py := precinctExps(header.CodingStyle, r)
-		pos.ppx, pos.ppy = append(pos.ppx, px), append(pos.ppy, py)
-	}
-	pos.pw = func(r, c int) int {
-		comp := header.ComponentInfo[c]
-		w, _ := precinctGridDims(
-			ceilDivInt(tx0, int(comp.SubsamplingX)), ceilDivInt(ty0, int(comp.SubsamplingY)),
-			ceilDivInt(tx1, int(comp.SubsamplingX)), ceilDivInt(ty1, int(comp.SubsamplingY)),
-			numRes, r, pos.ppx[r], pos.ppy[r])
-		return w
-	}
+	pos := headerPosInfo(header, tx0, ty0, tx1, ty1, numComp, numRes)
 
 	addPacket := func(l, r, c, p int) {
 		addr := PacketAddress{

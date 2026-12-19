@@ -587,19 +587,19 @@ func (e *encoder) buildStandardTileData(layout *tileLayout, jobs []codeBlockJob,
 	// this encoder writes and one it reads are ordered by one definition.
 	numPrec := func(res, c int) int { return len(bandsFor[key{c, res}]) }
 
-	pos := &posInfo{tx0: layout.x0, ty0: layout.y0, tx1: layout.x1, ty1: layout.y1}
-	for c := 0; c < numComp; c++ {
-		pos.dx, pos.dy = append(pos.dx, 1), append(pos.dy, 1)
-	}
-	for r := 0; r < numRes; r++ {
-		ppx, ppy, _ := e.precinctExpsFor(r)
-		pos.ppx, pos.ppy = append(pos.ppx, ppx), append(pos.ppy, ppy)
-	}
-	pos.pw = func(r, c int) int {
-		w, _ := precinctGridDims(layout.x0, layout.y0, layout.x1, layout.y1,
-			numRes, r, pos.ppx[r], pos.ppy[r])
-		return w
-	}
+	// Position is a position on the reference grid, so the walk needs each
+	// component's subsampling: the same XRsiz and YRsiz generateSIZ writes.
+	pos := newPosInfo(layout.x0, layout.y0, layout.x1, layout.y1, numComp, numRes,
+		func(c int) (int, int) {
+			if c >= len(e.compDX) {
+				return 1, 1
+			}
+			return e.compDX[c], e.compDY[c]
+		},
+		func(r int) (int, int) {
+			ppx, ppy, _ := e.precinctExpsFor(r)
+			return ppx, ppy
+		})
 
 	var pktLens []int
 	var breaks []tilePartBreak
