@@ -1,0 +1,6 @@
+# Codestreams and a raster, not text. Each holds a zero byte today, which is
+# all that keeps git from taking it for text, and a checkout that converts
+# line endings (the default on Windows, which CI runs) would rewrite every
+# byte equal to 10 in a file it took for text.
+*.j2k binary
+*.pgm binary
