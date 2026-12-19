@@ -43,6 +43,11 @@ var truncFixtures = []truncFixture{
 	// 8-bit gray, 5/3.
 	{name: "g8_r_r20_8_2", comps: 1, layers: 3, reversible: true},
 	{name: "g8_r_r12", comps: 1, layers: 1, reversible: true},
+	// Code-block styles the block decoder has to honor while it counts passes:
+	// reset, vertically causal context and segmentation symbols in three 5/3
+	// layers, and those with predictable termination in a 9/7 file cut short.
+	{name: "g8_r_m42_r20_8_2", comps: 1, layers: 3, reversible: true},
+	{name: "g8_i_m58_r10", comps: 1, layers: 1},
 	// Four tiles.
 	{name: "g8_r_t48x32_r12", comps: 1, layers: 1, reversible: true},
 	{name: "g8_i_t48x32_r8", comps: 1, layers: 1},

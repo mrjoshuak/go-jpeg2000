@@ -60,6 +60,14 @@ fixture g8_i_q30_40_50 gray8.pgm 3 -I -q 30,40,50
 fixture g8_r_r20_8_2 gray8.pgm 3 -r 20,8,2
 fixture g8_r_r12 gray8.pgm 1 -r 12
 
+# Code-block styles that change what the arithmetic decoder is asked: reset of
+# the contexts (2), vertically causal contexts (8) and segmentation symbols
+# (32), with predictable termination (16) in the second. A decoder has to honor
+# the style and stop at the last coded pass at once: 5/3 in three layers, 9/7
+# cut short.
+fixture g8_r_m42_r20_8_2 gray8.pgm 3 -r 20,8,2 -M 42
+fixture g8_i_m58_r10 gray8.pgm 1 -I -r 10 -M 58
+
 # Four tiles of 48x32, 5/3 and 9/7.
 fixture g8_r_t48x32_r12 gray8.pgm 1 -r 12 -t 48,32
 fixture g8_i_t48x32_r8 gray8.pgm 1 -I -r 8 -t 48,32

@@ -49,6 +49,8 @@ library decodes hold fewer passes than their bit-planes allow, which
 | `g8_i_q30_40_50`              | `gray8.pgm`  | `-I -q 30,40,50`                  | 1061  | 1494  | 16 of 16  |
 | `g8_r_r20_8_2`                | `gray8.pgm`  | `-r 20,8,2`                       | 1139  | 1087  | 16 of 16  |
 | `g8_r_r12`                    | `gray8.pgm`  | `-r 12`                           | 516   | 1087  | 16 of 16  |
+| `g8_r_m42_r20_8_2`            | `gray8.pgm`  | `-r 20,8,2 -M 42`                 | 1202  | 1148  | 13 of 16  |
+| `g8_i_m58_r10`                | `gray8.pgm`  | `-I -r 10 -M 58`                  | 630   | 1547  | 16 of 16  |
 | `g8_r_t48x32_r12`             | `gray8.pgm`  | `-r 12 -t 48,32`                  | 555   | 1519  | 50 of 50  |
 | `g8_i_t48x32_r8`              | `gray8.pgm`  | `-I -r 8 -t 48,32`                | 822   | 1960  | 63 of 63  |
 | `rgb8_r_r24_12_6`             | `rgb8.ppm`   | `-r 24,12,6`                      | 782   | 1780  | 45 of 45  |
@@ -72,6 +74,14 @@ Notes on particular files:
   blocks count as cut short while nothing is lost.
 - `g8_i_r20_8_2` is larger than `g8_i` for the same reason: its last layer
   asks for half the raw size, which is more than the whole file needs.
+- `g8_r_m42_r20_8_2` and `g8_i_m58_r10` set the code-block style with `-M`:
+  42 is reset of the context probabilities, vertically causal context and
+  segmentation symbols (Table A.19 bits 0x02, 0x08, 0x20), and 58 adds
+  predictable termination (0x10). Each changes what the arithmetic decoder is
+  asked from the first affected symbol on, so a decoder has to honor the style
+  and stop at the last coded pass in the same loop. Across ten styles, three
+  images and eight sets of arguments, whole and layer by layer, 480 such
+  decodes agree with OpenJPEG to this bound; these two are the ones kept.
 
 ## References
 
