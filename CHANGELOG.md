@@ -106,6 +106,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two PLT/TLM write checks past the limits of the smallest marker: 289 tiles
   and 13,225 tiles, each decoded exactly by OpenJPEG with no diagnostic from
   its header parse. Every earlier check had at most four tiles.
+- **The ISO/IEC 15444-4 conformance codestreams, for the first time.**
+  `TestISOConformanceClass1` decodes the 23 class 1 files and holds each
+  component to the standard's peak and mean-squared-error limits, against the
+  reference images the standard ships. 5 of 23 are inside the limits; OpenJPEG
+  2.5.4, run through the same table as a control, is inside them on all 23. The
+  18 that fail are listed in the test with what each carries, and the list is
+  checked in both directions, so a regression fails and so does a fix that
+  leaves its entry behind. The data is fetched at a pinned commit by
+  `scripts/fetch-conformance.sh`, not kept here; CI fetches and caches it, and
+  the gate counts its absence as a gap.
 
 ## [1.5.12] - 2026-08-22
 

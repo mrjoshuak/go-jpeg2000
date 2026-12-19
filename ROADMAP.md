@@ -63,6 +63,22 @@ load-bearing for the use above, which is the reason they moved.
 
 ## Now
 
+### ISO conformance — 5 of 23 class 1 codestreams, measured for the first time
+
+Everything below was established against two encoders run at settings this
+project chose. ISO/IEC 15444-4 exists for the rest: its codestreams carry what
+an encoder rarely picks, and each comes with the image it must decode to and a
+limit on the error. Run in December 2026, this decoder was inside the limits on
+4 of the 23 class 1 files, and on 5 once tiles split across tile-parts were
+read. OpenJPEG is inside them on all 23. Five of the other 18 are refused;
+thirteen decode to wrong samples with a nil error.
+
+`TestISOConformanceClass1` holds the list of failures and is checked both ways
+in the gate and in CI, so the count can only move by someone moving it.
+`design/PLAN-test-rigor.md` has the order of work, and the audits that explain
+why none of this was visible before. Every "done" below should be read as "done
+for the codestreams the two reference encoders write by default".
+
 ### ~~Precinct partitions~~ — done, read and written, gated both ways
 
 `Scod` bit 0 signals explicit precinct sizes. This library used to ignore the

@@ -154,6 +154,34 @@ So when you touch the codec:
   three whole capabilities were found broken the day it was widened past 8-bit
   greyscale.
 
+Five rules came out of the December 2026 audit (`design/PLAN-test-rigor.md`),
+each from something that happened here:
+
+- **Do not narrow a fixture to make a test pass.** A measured discrepancy you
+  cannot explain is a defect until someone shows otherwise: open an issue and
+  leave a failing test at full range. A 16-bit test here was once kept under 15
+  bits because "the block coder loses the least significant bit". It was not
+  the block coder, and half of all 16-bit values decoded wrong for months.
+- **Say where every expected value came from**: a clause of the standard, a
+  tool with its version and the command that ran it, or this library. The last
+  makes the test a round trip, which is allowed and is not evidence.
+- **Name a test for what it asserts.** A test called a round trip compares the
+  decoded samples with the input. Seven here compared only the dimensions.
+- **Name the gate check, in each direction, for any setting a change adds or
+  claims.** Writing was checked at 16 bits long before reading was.
+- **A fix adds an entry to `scripts/mutation/mutations.json`** that puts the
+  defect back, with the existing test that survives it and the new one that
+  does not.
+
+Coverage is a floor and nothing more. Root-package coverage was 88% while
+seven of eight planted defects passed the suite, every one of them on a line
+the suite executes.
+
+The gate also runs the ISO/IEC 15444-4 conformance codestreams. Fetch them once
+with `scripts/fetch-conformance.sh`; without them that section is reported as a
+gap. `conformance_iso_test.go` keeps a list of the files that fail, and a change
+that makes one pass has to take it off the list.
+
 - Write table-driven tests where applicable
 - Include both positive and negative test cases
 - Test edge cases and error conditions
