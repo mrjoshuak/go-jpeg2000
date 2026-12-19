@@ -2203,6 +2203,408 @@ PRCEOF
 			fail "read Part 1 $name markers: $out samples differ"
 		fi
 	done
+
+	# ---- Irreversible 9/7 on tiled images, both directions ------------------
+	#
+	# Everything above that is irreversible is untiled, and everything above
+	# that is tiled is reversible. The combination was broken in both
+	# directions for as long as that was true:
+	#
+	#   - written: QCD carried step sizes nothing had been quantized with, and
+	#     each tile was quantized with a private step of 1/Quality. A smooth
+	#     96x64 image at Quality 75 in 32x32 tiles decoded through OpenJPEG
+	#     101 counts out, and through this library identically.
+	#   - read: the tile decoder dequantized every tile as if it began at the
+	#     origin, so a tile whose origin is odd at some decomposition level got
+	#     the neighboring band's step size along its band edges. On OpenJPEG's
+	#     own 96x64 codestream in 40x40 tiles, 3222 of 6144 samples differed
+	#     from OpenJPEG's decode.
+	#
+	# A round trip through this library saw neither.
+
+	# Probes, built once: the encoder probe is p1enc from above, and ltdec
+	# decodes a codestream with this library to a PGM or PPM, so that a decode
+	# can be compared with a reference sample by sample and not only counted.
+	cat >"$WORK/ltdec.go" <<'GOEOF'
+//go:build ignore
+
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"image"
+	"os"
+
+	jp2 "github.com/mrjoshuak/go-jpeg2000"
+)
+
+func main() {
+	f, err := os.Open(os.Args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	img, err := jp2.Decode(f)
+	f.Close()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "decode:", err)
+		os.Exit(1)
+	}
+	chans, wide := 3, false
+	switch img.(type) {
+	case *image.Gray:
+		chans = 1
+	case *image.Gray16:
+		chans, wide = 1, true
+	case *image.RGBA64:
+		wide = true
+	}
+	out, err := os.Create(os.Args[2])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	w := bufio.NewWriter(out)
+	magic, maxv := "P5", 255
+	if chans == 3 {
+		magic = "P6"
+	}
+	if wide {
+		maxv = 65535
+	}
+	b := img.Bounds()
+	fmt.Fprintf(w, "%s\n%d %d\n%d\n", magic, b.Dx(), b.Dy(), maxv)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			px := [3]uint32{r, g, bl}
+			for _, v := range px[:chans] {
+				if wide {
+					w.WriteByte(byte(v >> 8))
+				} else {
+					v >>= 8
+				}
+				w.WriteByte(byte(v))
+			}
+		}
+	}
+	w.Flush()
+	out.Close()
+}
+GOEOF
+	lt_ready=1
+	go build -o "$WORK/ltenc" "$WORK/p1enc.go" >/dev/null 2>&1 || lt_ready=0
+	go build -o "$WORK/ltdec" "$WORK/ltdec.go" >/dev/null 2>&1 || lt_ready=0
+
+	# lt_stat A B [codestream]
+	#
+	# Prints "<max |A-B|> <mean signed A-B> <percent differing> <mean |A-B|>"
+	# for two rasters of 8- or 16-bit samples. Given a codestream as well, a
+	# fifth field: the reconstruction error its own markers bound, Σ_b Δ_b·A_b
+	# with Δ_b read from QCD (Equation E-3) and A_b the peak synthesis gain of
+	# subband b, times 1 + 1.772 when COD signals the color transform — the
+	# largest row sum of the inverse ICT, which is how far it can carry one
+	# count of error in each of Y, Cb and Cr.
+	lt_stat() {
+		python3 - "$@" <<'PYEOF'
+import struct, sys
+
+def rd(p):
+    d = open(p, 'rb').read(); i = 0; t = []
+    while len(t) < 4:
+        while d[i:i+1].isspace(): i += 1
+        if d[i:i+1] == b'#':
+            while d[i:i+1] != b'\n': i += 1
+            continue
+        s = i
+        while not d[i:i+1].isspace(): i += 1
+        t.append(d[s:i])
+    b = d[i+1:]
+    if int(t[3]) > 255:
+        return [b[k] << 8 | b[k+1] for k in range(0, len(b) - 1, 2)]
+    return list(b)
+
+def lo(n): return 1.0 if n <= 0 else 2.0 * 1.4 * 2.0 ** n
+def hi(n): return 1.0 if n <= 0 else 2.0 * 0.7 * 2.0 ** n
+def gain(numres, res, detail):
+    if res == 0: return lo(numres - 1) ** 2
+    d = numres - res
+    return hi(d) * lo(d) if detail in (0, 1) else hi(d) * hi(d)
+
+def bound(path):
+    d = open(path, 'rb').read()
+    i, prec, decomps, mct, ncomp, steps = 2, None, None, 0, 1, None
+    while i < len(d) - 3:
+        m = struct.unpack('>H', d[i:i+2])[0]
+        if m in (0xff93, 0xffd9, 0xff90): break
+        L = struct.unpack('>H', d[i+2:i+4])[0]
+        seg = d[i+4:i+2+L]
+        if m == 0xff51:
+            ncomp = struct.unpack('>H', seg[34:36])[0]
+            prec = max((seg[36+3*c] & 0x7f) + 1 for c in range(ncomp))
+        elif m == 0xff52:
+            mct, decomps = seg[4], seg[5]
+        elif m == 0xff5c:
+            if seg[0] & 0x1f != 2:
+                print("QCD style %d, want 2 (scalar expounded)" % (seg[0] & 0x1f))
+                sys.exit(2)
+            steps = [struct.unpack('>H', seg[1+2*k:3+2*k])[0] for k in range((len(seg)-1)//2)]
+        i += 2 + L
+    numres = decomps + 1
+    total = 0.0
+    for res in range(numres):
+        for detail in range(1 if res == 0 else 3):
+            idx = 0 if res == 0 else 1 + (res-1)*3 + detail
+            v = steps[idx]
+            g = 0 if res == 0 else (2 if detail == 2 else 1)
+            total += (1 + (v & 0x7ff)/2048.0) * 2.0 ** (prec + g - (v >> 11)) * gain(numres, res, detail)
+    return total * (1 + 1.772) if mct and ncomp >= 3 else total
+
+a, b = rd(sys.argv[1]), rd(sys.argv[2])
+if len(a) != len(b) or not a:
+    print("raster length %d vs %d" % (len(a), len(b)))
+    sys.exit(2)
+diff = [x - y for x, y in zip(a, b)]
+n = len(diff)
+out = "%d %.4f %.2f %.4f" % (max(abs(v) for v in diff), sum(diff) / n,
+                             100.0 * sum(1 for v in diff if v) / n,
+                             sum(abs(v) for v in diff) / n)
+if len(sys.argv) > 3:
+    out += " %.3f" % bound(sys.argv[3])
+print(out)
+PYEOF
+	}
+
+	# WRITE side: lt_write name size nres tile comps depth quality ht
+	#
+	# A tiled irreversible codestream from this library, read by OpenJPEG and,
+	# for HT, by OpenJPH as well. Three assertions per decoder:
+	#
+	#   1. it decodes the file at all;
+	#   2. the error against the source is inside the bound the file's own QCD
+	#      implies, with half a count for the decoder's rounding;
+	#   3. tiling cost nothing: the mean error is no more than a quarter above
+	#      that of the same image written untiled at the same Quality and read
+	#      by the same decoder (measured, the ratio runs from 0.96 to 1.10; the
+	#      0.05 is for the case where both are a handful of samples).
+	lt_write() {
+		local name=$1 size=$2 nres=$3 tile=$4 comps=$5 depth=$6 q=$7 ht=$8
+		local ext=pgm
+		[ "$comps" = 3 ] && ext=ppm
+		local f="$WORK/ltw_$name.j2k" u="$WORK/ltw_${name}_u.j2k" ref
+		if ! ref=$("$WORK/ltenc" "$f" "$size" "$nres" "$tile" "$comps" "$depth" 1 "$q" 0 0 0 0 "$ht" 2>&1) ||
+			! "$WORK/ltenc" "$u" "$size" "$nres" 0 "$comps" "$depth" 1 "$q" 0 0 0 0 "$ht" >/dev/null 2>&1; then
+			fail "write lossy tiled $name: our encoder failed: $(echo "$ref" | head -1)"
+			return
+		fi
+		local decoders="opj_decompress" dec t="" ut=""
+		[ "$ht" = 1 ] && have ojph_expand && decoders="opj_decompress ojph_expand"
+		for dec in $decoders; do
+			if ! "$dec" -i "$f" -o "$f.$dec.$ext" >/dev/null 2>&1; then
+				fail "write lossy tiled $name: $dec refused our codestream"
+				continue
+			fi
+			if ! "$dec" -i "$u" -o "$u.$dec.$ext" >/dev/null 2>&1; then
+				fail "write lossy tiled $name: $dec refused the untiled twin"
+				continue
+			fi
+			if ! t=$(lt_stat "$f.$dec.$ext" "$ref" "$f") || ! ut=$(lt_stat "$u.$dec.$ext" "$ref"); then
+				fail "write lossy tiled $name: $dec: $t $ut"
+				continue
+			fi
+			# t: max bias pct mae bound    ut: max bias pct mae
+			set -- $t $ut
+			if python3 -c 'import sys; mx, mae, bound, umae = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= bound + 0.5 and mae <= 1.25 * umae + 0.05 else 1)' "$1" "$4" "$5" "$9"; then
+				pass "write lossy tiled $name: $dec decodes it within the QCD's own bound (max error $1 of $5) and no worse than untiled (mean error $4 against $9)"
+			else
+				fail "write lossy tiled $name: $dec: max error $1 against a bound of $5, mean error $4 against $9 untiled"
+			fi
+		done
+	}
+
+	# READ side: lt_read name source ext oracle args...
+	#
+	# An irreversible tiled codestream written by a reference encoder, decoded
+	# by this library and by that reference, and the two decodes compared. The
+	# reference is its writer's own decode, not the source: the coding is
+	# lossy, and the question is whether these bytes reconstruct here to what
+	# they reconstruct to there.
+	#
+	# The limits are those of TestLossyOracleFixturesDecode, for its reasons:
+	# one count, because the references run the synthesis in single precision
+	# and this library in double, so a value within about 1e-3 of a half can
+	# round either way; at most 2% of samples that close to a half (0.7% is the
+	# most measured); and a mean signed difference under 0.01, where
+	# truncating instead of rounding gave 0.5.
+	#
+	# The control is the reference's own round trip, and it is not a
+	# formality: OpenJPEG 2.5.4 writes a damaged irreversible codestream for a
+	# tile grid in which some tile has no samples at the coarsest resolution
+	# (`-I -n 6 -t 40,40` on 96x64 decodes, by opj_decompress, 61 counts from
+	# the source). A fixture that fails it is a gap, not a result.
+	lt_read() {
+		local name=$1 src=$2 ext=$3 oracle=$4
+		shift 4
+		local f="$WORK/ltr_$name.j2k" ok=1 ctl="" got=""
+		if [ "$oracle" = opj ]; then
+			opj_compress -i "$src" -o "$f" "$@" >/dev/null 2>&1 &&
+				opj_decompress -i "$f" -o "$f.ref.$ext" >/dev/null 2>&1 || ok=0
+		else
+			f="$WORK/ltr_$name.j2c"
+			ojph_compress -i "$src" -o "$f" "$@" >/dev/null 2>&1 &&
+				ojph_expand -i "$f" -o "$f.ref.$ext" >/dev/null 2>&1 || ok=0
+		fi
+		if [ "$ok" = 0 ] || [ ! -s "$f.ref.$ext" ]; then
+			gap "read lossy tiled $name: the reference could not produce a fixture"
+			return
+		fi
+		if ! ctl=$(lt_stat "$f.ref.$ext" "$src") || [ "${ctl%% *}" -gt 3 ]; then
+			gap "read lossy tiled $name: oracle control failed (its own decode is ${ctl%% *} counts from the source), measurement would be meaningless"
+			return
+		fi
+		if ! "$WORK/ltdec" "$f" "$f.ours.$ext" >"$WORK/lt.err" 2>&1; then
+			fail "read lossy tiled $name: we refused the reference's codestream: $(head -1 "$WORK/lt.err")"
+			return
+		fi
+		if ! got=$(lt_stat "$f.ours.$ext" "$f.ref.$ext"); then
+			fail "read lossy tiled $name: $got"
+			return
+		fi
+		set -- $got
+		if python3 -c 'import sys; mx, bias, pct = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= 1 and abs(bias) <= 0.01 and pct <= 2 else 1)' "$1" "$2" "$3"; then
+			pass "read lossy tiled $name: we decode the reference's codestream as it does ($3% of samples one count apart, mean signed difference $2; its own round trip is ${ctl%% *} from the source)"
+		else
+			fail "read lossy tiled $name: max difference $1, mean signed difference $2, $3% of samples differ from the reference's own decode"
+		fi
+	}
+
+	# The rows, in a function so that its loop variables are its own. This
+	# gate has already lost a check to a variable a helper called in between
+	# had overwritten.
+	lt_rows() {
+		local ht c tile nres name ext f d rgbsrc
+		if [ "$lt_ready" = 0 ]; then
+			fail "lossy tiled: could not build the encode and decode probes"
+		else
+			# Control for the write side: each reference round-trips its own tiled
+			# codestream exactly when the coding is reversible, on a grid that
+			# does not divide the image.
+			python3 scripts/mkpgm.py "$WORK/lt96.pgm" 96 64 7 >/dev/null 2>&1
+			if opj_compress -i "$WORK/lt96.pgm" -o "$WORK/ltctl.j2k" -n 4 -t 40,40 >/dev/null 2>&1 &&
+				opj_decompress -i "$WORK/ltctl.j2k" -o "$WORK/ltctl.pgm" >/dev/null 2>&1 &&
+				cmp_raster "$WORK/ltctl.pgm" "$WORK/lt96.pgm" >/dev/null; then
+				pass "lossy tiled oracle control: OpenJPEG round-trips its own tiled codestream exactly"
+			else
+				gap "lossy tiled oracle control failed; the write checks below would be meaningless"
+			fi
+			if have ojph_compress && have ojph_expand; then
+				if ojph_compress -i "$WORK/lt96.pgm" -o "$WORK/ltctl.j2c" -reversible true -num_decomps 3 -tile_size '{40,40}' >/dev/null 2>&1 &&
+					ojph_expand -i "$WORK/ltctl.j2c" -o "$WORK/ltctl.ojph.pgm" >/dev/null 2>&1 &&
+					cmp_raster "$WORK/ltctl.ojph.pgm" "$WORK/lt96.pgm" >/dev/null; then
+					pass "lossy tiled oracle control: OpenJPH round-trips its own tiled codestream exactly"
+				else
+					gap "lossy tiled OpenJPH control failed; the HT write checks below would be meaningless"
+				fi
+			fi
+
+			# name size nres tile comps depth quality ht
+			#
+			# 32 divides 64. 20 and 13 do not, and put tiles at origins that are
+			# odd once halved; 13 leaves a 12-sample last row and column.
+			for ht in 0 1; do
+				c=p1
+				[ "$ht" = 1 ] && c=ht
+				for tile in 32 20 13; do
+					lt_write "${c}_gray8_t${tile}_q75" 64 3 "$tile" 1 8 75 "$ht"
+				done
+				# One to five resolutions, on the grid with odd origins.
+				for nres in 1 2 4 5; do
+					lt_write "${c}_gray8_t20_${nres}res_q75" 64 "$nres" 20 1 8 75 "$ht"
+				done
+				# Quality: the top of the range, and well below it.
+				lt_write "${c}_gray8_t20_q100" 64 3 20 1 8 100 "$ht"
+				lt_write "${c}_gray8_t20_q40" 64 3 20 1 8 40 "$ht"
+				# Three components under the irreversible color transform, and
+				# 16-bit samples.
+				lt_write "${c}_rgb8_t20_q75" 64 3 20 3 8 75 "$ht"
+				lt_write "${c}_rgb8_t13_q100" 64 4 13 3 8 100 "$ht"
+				lt_write "${c}_gray16_t20_q75" 64 3 20 1 16 75 "$ht"
+				lt_write "${c}_gray16_t13_q100" 64 4 13 1 16 100 "$ht"
+			done
+
+			# At Quality 100 the steps are sized for half a count, so an 8-bit
+			# image has to come back exactly, tiled as it does untiled.
+			for c in p1 ht; do
+				for name in "${c}_gray8_t20_q100" "${c}_rgb8_t13_q100"; do
+					ext=pgm
+					case $name in *rgb8*) ext=ppm ;; esac
+					f="$WORK/ltw_$name.j2k"
+					[ -f "$f.opj_decompress.$ext" ] || continue
+					if d=$(cmp_raster "$f.opj_decompress.$ext" "$f.$ext"); then
+						pass "write lossy tiled $name: OpenJPEG decodes it exactly"
+					else
+						fail "write lossy tiled $name at Quality 100: $d"
+					fi
+				done
+			done
+
+			# READ side. The RGB source is the raster the encoder probe writes
+			# beside a codestream; the gray ones are hash noise.
+			rgbsrc=$("$WORK/ltenc" "$WORK/ltsrc.j2k" 64 3 0 3 8 2>/dev/null)
+			python3 scripts/mkpgm.py "$WORK/lt96w.pgm" 96 64 7 65535 >/dev/null 2>&1
+
+			# OpenJPEG, Part 1. 40x40 on 96x64 puts the second column at an origin
+			# that is odd only at the fourth level; 23x19 is odd from the first.
+			lt_read "opj_gray8_t40_n5" "$WORK/lt96.pgm" pgm opj -I -n 5 -t 40,40
+			lt_read "opj_gray8_t23x19_n3" "$WORK/lt96.pgm" pgm opj -I -n 3 -t 23,19
+			lt_read "opj_gray8_t32_n6" "$WORK/lt96.pgm" pgm opj -I -n 6 -t 32,32
+			lt_read "opj_gray8_t17x64_n4" "$WORK/lt96.pgm" pgm opj -I -n 4 -t 17,64
+			# Untiled, as the baseline the tiled rows are held to.
+			lt_read "opj_gray8_untiled_n6" "$WORK/lt96.pgm" pgm opj -I -n 6
+			# No wavelet levels and a unit step: every nonzero sample reconstructs
+			# at an exact half, so this row measures the rule for halves, which
+			# OpenJPEG's lrintf settles as round-half-to-even.
+			lt_read "opj_gray8_untiled_n1" "$WORK/lt96.pgm" pgm opj -I -n 1
+			if [ -n "$rgbsrc" ] && [ -s "$rgbsrc" ]; then
+				# The irreversible color transform: untiled measures its
+				# rounding alone, tiled measures it with the geometry.
+				lt_read "opj_rgb8_untiled_n4" "$rgbsrc" ppm opj -I -n 4
+				lt_read "opj_rgb8_t22_n4" "$rgbsrc" ppm opj -I -n 4 -t 22,22
+				lt_read "opj_rgb8_t40x24_n5" "$rgbsrc" ppm opj -I -n 5 -t 40,24
+			else
+				gap "read lossy tiled RGB: could not build the source raster"
+			fi
+
+			# OpenJPH, HT. Sixteen-bit comes from here: OpenJPEG 2.5.4's own
+			# decode of a 16-bit irreversible codestream is up to three counts
+			# from OpenJPH's of the same bytes, and this library agrees with
+			# OpenJPH.
+			if have ojph_compress && have ojph_expand; then
+				lt_read "ojph_gray8_t40_d5" "$WORK/lt96.pgm" pgm ojph -reversible false -num_decomps 5 -tile_size '{40,40}'
+				lt_read "ojph_gray8_t23x19_d3" "$WORK/lt96.pgm" pgm ojph -reversible false -num_decomps 3 -tile_size '{23,19}'
+				lt_read "ojph_gray8_t96x9_d2" "$WORK/lt96.pgm" pgm ojph -reversible false -num_decomps 2 -tile_size '{96,9}'
+				lt_read "ojph_gray16_t23x19_d3" "$WORK/lt96w.pgm" pgm ojph -reversible false -num_decomps 3 -tile_size '{23,19}'
+				lt_read "ojph_gray16_t40_d5" "$WORK/lt96w.pgm" pgm ojph -reversible false -num_decomps 5 -tile_size '{40,40}'
+				if [ -n "$rgbsrc" ] && [ -s "$rgbsrc" ]; then
+					lt_read "ojph_rgb8_untiled_d3" "$rgbsrc" ppm ojph -reversible false -num_decomps 3
+					lt_read "ojph_rgb8_t20x12_d3" "$rgbsrc" ppm ojph -reversible false -num_decomps 3 -tile_size '{20,12}'
+				fi
+			else
+				gap "read lossy tiled HT: OpenJPH not installed"
+			fi
+		fi
+	}
+	lt_rows
+
+	# Subsampled components, tiled and irreversible at once. Each
+	# tile-component is cut from its own component's plane and quantized at
+	# that component's own origin, which is a second grid for the subband walk
+	# to get wrong: 20 and 13 put chroma tiles at origins the luma tiles do not
+	# have. sub_write holds the result to the exact source samples, which
+	# Quality 100 delivers here.
+	sub_write "420_lossy_tiled20" 2 2 20 1
+	sub_write "422_lossy_tiled13" 2 1 13 1
 fi
 
 echo
