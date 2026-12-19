@@ -86,7 +86,10 @@ else
 	echo "$out" | grep -E '^(---|FAIL)' | head -20
 fi
 # -race also enables checkptr, which catches invalid unsafe.Pointer arithmetic.
-if out=$(go test -race ./... 2>&1); then
+# The timeout is twice go test's default: with the conformance data present
+# the root package decodes a 2048x2048 three-component file under the
+# detector, which is a minute of its three here and more on a slower machine.
+if out=$(go test -race -timeout 20m ./... 2>&1); then
 	pass "go test -race ./... ($(echo "$out" | grep -c '^ok') packages)"
 else
 	fail "go test -race ./..."
@@ -2033,6 +2036,13 @@ GOEOF
 		trunc_check rev_r40_20_10 gray8.pgm 0 3 "" "" "-r 40,20,10"
 		trunc_check rev_tiles_r12 gray8.pgm 0 1 "-t 48,32" "" "-r 12"
 
+		# Code-block styles that change what the arithmetic decoder is asked:
+		# reset, vertically causal context and segmentation symbols, with
+		# predictable termination as well in the second. The block decoder has
+		# to honor the style and stop at the last coded pass in the same loop.
+		trunc_check rev_style42_r20_8_2 gray8.pgm 0 3 "-M 42" "" "-r 20,8,2"
+		trunc_check irrev_style58_r10 gray8.pgm 1 1 "-M 58" "-I" "-r 10"
+
 		# Three components: the reversible color transform, and 9/7 with no
 		# color transform and the layers innermost.
 		trunc_check rgb_rev_r24_12_6 rgb8.ppm 0 3 "" "" "-r 24,12,6"
@@ -2222,6 +2232,130 @@ else
 					pass "codec speed: HT encode ${ours}ms against OpenJPH's ${refs}ms wall clock (process start included, about 5.5ms of it) — reported, not thresholded, beyond a 20x sanity bound"
 				fi
 			fi
+		fi
+	fi
+
+	# ---- codestream features: decoded exactly, or refused by name ------------
+	#
+	# A codestream may use a good deal an encoder rarely chooses, and for each
+	# such feature the decoder now does one of two things: reads it as the
+	# reference decoder does, or returns an error wrapping
+	# ErrUnsupportedFeature that names it. It used to do a third, which was to
+	# parse the marker, ignore it and return an image. Run against the decoder
+	# as it was, every row below fails but the two for predictable termination,
+	# which asks nothing of a decoder: more than 6000 of 6144 samples wrong for
+	# each code-block style and for POC, 2637 to 3420 of 4096 in each component
+	# for RPCL, and no error from any of them.
+	#
+	# OpenJPEG writes the features and decodes them; a row is exact when our
+	# decode equals its decode, and the control is that its decode equals the
+	# source. Refusals are checked on the error text, since a refusal that
+	# does not say what it refuses cannot be told from a parse failure.
+	if ! have opj_compress || ! have opj_decompress; then
+		gap "codestream features: opj_compress and opj_decompress are not installed"
+	else
+		FEAT="$WORK/features"
+		mkdir -p "$FEAT"
+		python3 scripts/mkpgm.py "$FEAT/src.pgm" 96 64 7 >/dev/null 2>&1
+
+		# feature_exact <label> <opj_compress args...>
+		feature_exact() {
+			label=$1
+			shift
+			f="$FEAT/x.j2k"
+			rm -f "$f" "$FEAT/x.pgm"
+			if ! opj_compress -i "$FEAT/src.pgm" -o "$f" "$@" >/dev/null 2>&1 ||
+				! opj_decompress -i "$f" -o "$FEAT/x.pgm" >/dev/null 2>&1; then
+				gap "$label: OpenJPEG could not produce the fixture"
+				return
+			fi
+			if ! cmp_raster "$FEAT/x.pgm" "$FEAT/src.pgm" >/dev/null; then
+				gap "$label: OpenJPEG does not round-trip its own fixture, so it is no reference"
+				return
+			fi
+			out=$(go run ./scripts/decodecmp "$f" "$FEAT/src.pgm" 2>&1)
+			if [ "$out" = "0" ]; then
+				pass "$label: we decode OpenJPEG's codestream exactly"
+			else
+				fail "$label: $(echo "$out" | head -1 | cut -c1-120)"
+			fi
+		}
+		# feature_refused <label> <text the error must contain> <opj_compress args...>
+		feature_refused() {
+			label=$1
+			want=$2
+			shift 2
+			f="$FEAT/x.j2k"
+			rm -f "$f"
+			if ! opj_compress -i "$FEAT/src.pgm" -o "$f" "$@" >/dev/null 2>&1; then
+				gap "$label: OpenJPEG could not produce the fixture"
+				return
+			fi
+			out=$(go run ./scripts/decodecmp "$f" "$FEAT/src.pgm" 2>&1)
+			case "$out" in
+			*"$want"*"is not supported"*) pass "$label: refused by name" ;;
+			*) fail "$label: expected a refusal naming \"$want\", got: $(echo "$out" | head -1 | cut -c1-120)" ;;
+			esac
+		}
+
+		# Code-block style (Table A.19). Reset, vertically causal context and
+		# segmentation symbols change what the arithmetic decoder is asked and
+		# are decoded; predictable termination changes nothing for a decoder.
+		# Bypass and termination on each pass divide the data into codeword
+		# segments the packet reader does not read, and are refused.
+		for m in 2 8 16 32 10 34 40 58; do
+			feature_exact "code-block style $m" -M "$m"
+			feature_exact "code-block style $m, 16x16 blocks, tiles" -M "$m" -b 16,16 -t 40,24 -n 3
+		done
+		feature_refused "code-block style 1 (bypass)" "selective arithmetic coding bypass (0x01)" -M 1
+		feature_refused "code-block style 4 (termination on each pass)" "termination on each coding pass (0x04)" -M 4
+		feature_refused "code-block style 63" "selective arithmetic coding bypass (0x01) and termination on each coding pass (0x04)" -M 63
+
+		# Progression order changes (A.6.6). With one component and one precinct
+		# a resolution every order is the same sequence, so the fixtures have a
+		# precinct partition and two layers, where they are not.
+		feature_exact "POC, two progressions" -n 3 -b 16,16 -c "[16,16]" \
+			-POC T1=0,0,1,2,1,PCRL/T1=2,0,1,3,1,RPCL
+		feature_exact "POC, two progressions over two layers" -n 3 -b 16,16 -c "[16,16]" -r 2,1 \
+			-POC T1=0,0,2,2,1,PCRL/T1=2,0,2,3,1,CPRL
+
+		# RPCL over components on different grids (B.12.1.3): position is an
+		# image position, not a precinct index.
+		if python3 -c "import sys; w, h = 64, 64; sys.stdout.buffer.write(bytes((x*3+y) % 256 for y in range(h) for x in range(w)) + bytes((x*5+y*7) % 256 for y in range(h//2) for x in range(w//2)) + bytes((x*11+y*3) % 256 for y in range(h//2) for x in range(w//2)))" >"$FEAT/yuv420.raw" 2>/dev/null &&
+			opj_compress -i "$FEAT/yuv420.raw" -o "$FEAT/rpcl.j2k" -F "64,64,3,8,u@1x1:2x2:2x2" \
+				-n 3 -r 1 -p RPCL -c "[16,16]" >/dev/null 2>&1; then
+			if out=$(go run ./scripts/subsampcmp "$FEAT/rpcl.j2k" "$FEAT/yuv420.raw" 2 2 2>&1); then
+				pass "RPCL with a precinct partition on 4:2:0 components: every component exact ($out)"
+			else
+				fail "RPCL with a precinct partition on 4:2:0 components: $out"
+			fi
+		else
+			gap "RPCL on subsampled components: OpenJPEG could not produce the fixture"
+		fi
+
+		# The hand-edited inputs: every refusal, every legal neighbor of one,
+		# and the features no encoder here writes. Each test has to be seen to
+		# run and pass: "go test -run" of a name that matches nothing exits 0.
+		feature_tests="
+			TestUnsupportedFeaturesAreRefusedByName TestHalfDecodeRefusesUnsupportedFeatures
+			TestInt16DecodeRefusesUnsupportedFeatures TestHTRefinementPassesAreRefused
+			TestDecodeRefusesMixedPrecisionAsAnImage
+			TestProgressiveDecoderRefusesWhatItDoesNotReconstruct TestOracleWrittenRefusals
+			TestSupportedNeighborsDecodeAsBefore TestCodeBlockStylesDecodeExactly
+			TestPOCReplacesTheCODProgression TestPOCFromOpenJPEG TestTilePartQuantizationIsApplied
+			TestRPCLWalksImagePositions TestDequantizationUsesEachComponentsPrecision
+			TestProgressiveDecoderReadsLayersInOrder TestProgressiveDecoderPlacesClippedCodeBlocks
+			TestBlockCoderFollowsTheCodeBlockStyle TestEditedCodestreamsNeverPanic"
+		# shellcheck disable=SC2086  # the list is split into names on purpose
+		feature_want=$(echo $feature_tests | wc -w | tr -d ' ')
+		# shellcheck disable=SC2086
+		out=$(go test ./ -count=1 -v -run "^($(echo $feature_tests | tr ' ' '|'))\$" 2>&1)
+		feature_ran=$(echo "$out" | grep -c '^--- PASS: ')
+		if echo "$out" | grep -q '^ok' && [ "$feature_ran" = "$feature_want" ]; then
+			pass "codestream features: every unimplemented one is refused by name at every entry point, and every implemented neighbor decodes to the unedited samples ($feature_ran tests)"
+		else
+			fail "codestream features: $feature_ran of the $feature_want refusal and neighbor tests ran and passed"
+			echo "$out" | grep -E '^\s*(--- FAIL|[a-z_]+_test\.go)' | head -10
 		fi
 	fi
 
