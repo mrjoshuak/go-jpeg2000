@@ -17,9 +17,9 @@ import (
 // The second is segments assembled here by hand from the same tables, one per
 // marker, for the fields and field widths no available encoder will write.
 //
-// Only the main header is covered. Parser.ReadTilePartHeader and the readers
-// it alone calls are not reachable from the package's importers and are left
-// to the report that accompanies these tests.
+// Only the main header is covered here. Tile-part headers are in
+// tileheader_test.go, read through ParseTilePartHeader as the decoder reads
+// them.
 
 func TestMarkerCodes_TableA2(t *testing.T) {
 	// ISO/IEC 15444-1 Table A.2 for the first twenty; ISO/IEC 15444-2 Table

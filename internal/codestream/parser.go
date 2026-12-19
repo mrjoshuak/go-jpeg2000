@@ -983,62 +983,6 @@ func (p *Parser) Header() *Header {
 	return p.header
 }
 
-// ReadTilePartHeader reads a tile-part header.
-func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
-	// Read SOT marker length
-	length, err := p.readUint16()
-	if err != nil {
-		return nil, err
-	}
-	if length != 10 {
-		return nil, fmt.Errorf("invalid SOT length: %d", length)
-	}
-
-	tph := &TilePartHeader{
-		ComponentCodingStyles: make(map[uint16]CodingStyleComponent),
-		ComponentQuantization: make(map[uint16]QuantizationComponent),
-	}
-
-	// Read tile index
-	tph.TileIndex, err = p.readUint16()
-	if err != nil {
-		return nil, err
-	}
-
-	// Read tile-part length
-	tph.TilePartLength, err = p.readUint32()
-	if err != nil {
-		return nil, err
-	}
-
-	// Read tile-part index
-	tph.TilePartIndex, err = p.readByte()
-	if err != nil {
-		return nil, err
-	}
-
-	// Read number of tile-parts
-	tph.NumTileParts, err = p.readByte()
-	if err != nil {
-		return nil, err
-	}
-
-	// Read tile-part header markers until SOD
-	for {
-		marker, err := p.readMarker()
-		if err != nil {
-			return nil, err
-		}
-		if marker == SOD {
-			p.state = stateData
-			return tph, nil
-		}
-		if err := p.readTilePartSegment(tph, marker); err != nil {
-			return nil, err
-		}
-	}
-}
-
 // readTilePartSegment reads the marker segment that follows marker in a
 // tile-part header into tph. A.4.2 lets COD, COC, QCD, QCC, RGN, POC, PPT, PLT
 // and COM appear there; each of the first seven changes how the tile is
