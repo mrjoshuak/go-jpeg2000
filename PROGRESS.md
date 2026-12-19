@@ -39,9 +39,10 @@ start from the contributor's description.
       fixes those, refuses tile-parts out of TPsot order, and writes an empty
       tile-part for an empty resolution so tile-part k is resolution k.
 - [x] **#4** signed 16-bit samples, merged a669933. The change itself checked
-      out against both oracles. Follow-up on branch `feat/int16-bitdepth`:
-      `Int16Image.BitDepth`, saturation at the declared depth, and the read
-      direction gated, which it was not at any depth.
+      out against both oracles. Follow-up on branch `feat/int16-bitdepth`,
+      merged ccb845c and closed: `Int16Image.BitDepth`, saturation at the
+      declared depth, and the read direction gated, which it was not at any
+      depth.
 
 ### What the reviews and audits found beyond them
 
@@ -56,7 +57,8 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       silently above 13,106 tile-parts. Branch `fix/tlm-tile-index-width`,
       merged 5647447, closed.
 - [x] Pooled buffers poisoned on Put, `EncodeFloat` no longer writing the
-      caller's `Options`, and concurrent decode tests. Branch `fix/pool-audit`.
+      caller's `Options`, and concurrent decode tests. Branch `fix/pool-audit`,
+      merged aa8b126, closed.
 - [ ] Lossy coding with tiles, wrong in both directions, and the lossless
       encoder's QCD exponents, which can corrupt full-range 16-bit data.
       Branch `fix/lossy-tiles`, open.
@@ -70,9 +72,12 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
 - [x] Tests for the internal packages anchored to the standard: every package
       is back above 90% (`internal/codestream` 74.2% to 94.5%), and
       `scripts/coverage.sh` holds the floor in the gate. Branch
-      `test/internal-coverage`.
-- [ ] Delete the 122 functions no production path reaches, and the tests that
-      exist only to cover them. Waits for the fix branches below.
+      `test/internal-coverage`, merged 0b50e60, closed.
+- [ ] Delete the functions no production path reaches, and the tests that
+      exist only to cover them. Each was traced through the history first
+      (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
+      114 of 124 were never reachable at any commit. Waits for the fix
+      branches below, which touch the same files.
 
 ## Interoperability audit, 2026-08-18
 

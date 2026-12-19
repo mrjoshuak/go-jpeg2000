@@ -269,6 +269,57 @@ ends with the output either right or refused.
   touch the same files to land. Raising the floor above 90% is not proposed:
   every defect in this document sat on a covered line.
 
+### Where the unreachable code came from
+
+Before deleting it, each unreachable function was traced through the history:
+`deadcode`, with the public API as its roots, run at every commit on `main`,
+and at HEAD under seven build configurations (arm64, amd64, riscv64 and 386,
+with and without `purego`).
+
+- The initial release had 370 functions and 125 of them were unreachable. HEAD
+  has 649 and 124. The count never left the range 114 to 126.
+- Of the 124, 114 were never reachable at any commit: 108 arrived in the
+  initial release and 6 were added later without a caller.
+- Ten were reachable once. Six single-level wavelet entry points lost their
+  last caller on 2026-08-18 in c3a484f, when the stride fix replaced them with
+  the multi-level transforms; one level-shift helper in be914d6; three
+  root-package helpers within days of being written in August.
+- Over the whole history 168 functions were unreachable at some commit. 26 of
+  them are reachable today and 18 were deleted. So code did get written ahead
+  of its caller and wired in later; what remains is what nobody came back for.
+- Every one is unreachable in every configuration its file compiles in.
+
+| Group                                                                 | Count        | Ever reachable            | What does the job now                                             | Action |
+| --------------------------------------------------------------------- | ------------ | ------------------------- | ----------------------------------------------------------------- | ------ |
+| Packet layer in `internal/tcd/t2.go`, and all of `internal/bio`       | 47           | never                     | `t2_packets.go`, `t2_encode.go`, verified against both references | delete |
+| `internal/tcd` tag tree, tile encoder, `DecodeCodeBlock`, accessors   | 12           | never                     | the root encoder and `decodeStandardTileData`                     | delete |
+| Single-level wavelet entry points                                     | 6            | until c3a484f, 2026-08-18 | the multi-level transforms                                        | delete |
+| `internal/dwt` `Quantize`, `Dequantize`, `CalculateSubbands`, "fast" stubs and their assembly | 3, and 5 per architecture | never | `quant.go` and the shared subband geometry             | delete |
+| Plain T1 encoder passes and their helpers                             | 12           | never                     | the inlined passes and `EncodeFast5`, two later generations       | delete |
+| `internal/mct` clamps, converters, `CustomMCT`                        | 13           | one, until be914d6        | nothing; `CustomMCT` is a Part 2 feature                          | delete |
+| Accessors in `internal/codestream` and `internal/box`                 | 7            | never                     | nothing needs them                                                | delete |
+| Root package helpers, and `reconstructionBound`                       | 6            | three, briefly            | later geometry work; `reconstructionBound` is used by tests       | delete five, move one to a test file |
+| Tile-part header readers in `internal/codestream`                     | 8            | never                     | nothing: steps C3 to C5 need what they parse                      | hold   |
+| `RawDecoder`, `RawEncoder`                                            | 5            | never                     | nothing: the bypass code-block style in C2 needs them             | hold   |
+
+The two held groups are the only code here that was written for something still
+to come. Neither has been checked against a reference, and the tile-part
+readers repeat the main-header readers, defect 35 included. They stay until the
+branch that refuses undecoded features lands: if it uses them they are no
+longer dead, and if it does not they go too, with this section as the pointer
+to where they were.
+
+Three things the trace showed besides:
+
+- `design/REQUIREMENTS-go-jpeg2000-progressive.md`, written in February, plans
+  its work against `tcd/t2.go`'s `PacketIterator` as if it were the packet
+  walker in use. It never was, and `TileDecoder.QualityLayerLimit` was added
+  that month to feed it.
+- Pull request #6's second fix was to `TileDecoder.DecodeCodeBlock`, which no
+  production path has ever called.
+- The library builds with `-tags purego`, but the tests of `internal/entropy`
+  do not, and CI does not run it. Either it gets a CI job or the tag goes.
+
 ### C. Conformance to 23 of 23
 
 In the order that unlocks the most files. Each is done when its files leave
