@@ -269,19 +269,14 @@ func isoCheck(root string, c isoCase) (string, error) {
 		if rw != gw || rh != gh || len(got) != rw*rh {
 			return fmt.Sprintf("component %d: decoded as %dx%d, the reference is %dx%d", comp, gw, gh, rw, rh), nil
 		}
-		// decodePlanes returns each reconstruction as the inverse transform
-		// left it, and a lossy one can land outside the component's range:
-		// p1_04, twelve bits unsigned, comes back spanning -874 to 4495. The
-		// standard leaves what to do with such a sample to the decoder and
-		// names clipping as the usual answer (ISO/IEC 15444-1 G.1.2, note).
-		// The reference images are clipped and Decode clips, so the
-		// comparison does too. Without it p1_04 exceeds its peak limit on
-		// overshoot alone, while agreeing with OpenJPEG's decode of the same
-		// file to within one count.
-		//
-		// A component that must be exact is compared as it came: a lossless
-		// decode has no overshoot to clip, and clipping one would hide a wrong
-		// sample wherever the reference sits at the end of the range.
+		// A lossy component is clipped to its declared range before it is
+		// compared, because the reference images are decoded images and a
+		// decoded image is clipped (ISO/IEC 15444-1 G.1.2, note), while
+		// decodePlanes returns the overshoot the inverse transform leaves:
+		// p1_04, twelve bits unsigned, comes back spanning -874 to 4495. A
+		// component that must be exact is compared as it came, since a
+		// lossless decode has no overshoot and clipping one would hide a
+		// wrong sample wherever the reference sits at the end of the range.
 		ci := hdr.ComponentInfo[comp]
 		lo, hi := int32(math.MinInt32), int32(math.MaxInt32)
 		if c.peak[comp] > 0 {

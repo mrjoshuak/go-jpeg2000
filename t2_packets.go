@@ -45,7 +45,7 @@ type pktReader struct {
 // newPktReader reads the packets of a tile coded as h describes.
 func newPktReader(data []byte, h *codestream.Header) *pktReader {
 	useSOP, useEPH := packetMarkers(h.CodingStyle.CodingStyle)
-	return &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.IsHTJ2K()}
+	return &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.CodingStyle.UsesHT()}
 }
 
 // packetMarkers reports whether an Scod byte declares SOP marker segments
@@ -793,7 +793,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		return fmt.Errorf("jpeg2000: COD declares a %dx%d code-block", cbWidth, cbHeight)
 	}
 	wide := h.WideSamples()
-	ht := h.IsHTJ2K()
+	// The block coder is the one the code-block style selects. This used to
+	// ask whether the codestream declared HTJ2K at all, which a CAP marker
+	// segment does on its own: a Part 1 codestream carrying one had every
+	// code-block run through the HT decoder.
+	ht := h.CodingStyle.UsesHT()
 	cbStyle := h.CodingStyle.CodeBlockStyle
 
 	// Build the code-block grid for every (component, resolution, band).

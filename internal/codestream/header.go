@@ -151,6 +151,16 @@ func (c CodingStyleComponent) CodeBlockHeight() int {
 	return codeBlockDim(c.CodeBlockHeightExp)
 }
 
+// UsesHT reports whether the code-blocks this coding style governs are coded
+// with the HT block coder, which is what bit 6 of the code-block style says
+// (ISO/IEC 15444-15). The CAP marker segment says less: that the codestream
+// may hold HT code-blocks somewhere. A codestream can carry one and still code
+// a tile-component with the Part 1 coder, so a decoder that takes CAP as the
+// answer runs MQ codewords through the HT decoder.
+func (c CodingStyleDefault) UsesHT() bool {
+	return c.CodeBlockStyle&CodeBlockHT != 0
+}
+
 // NumResolutions returns the number of resolution levels.
 func (c CodingStyleDefault) NumResolutions() int {
 	return int(c.NumDecompositions) + 1

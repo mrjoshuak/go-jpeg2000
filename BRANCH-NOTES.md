@@ -44,8 +44,7 @@ branch; the gate block and the mutation entries were executed as written.
 
 - **Refused by name instead of decoded wrongly:** selective arithmetic coding
   bypass and termination on each coding pass (code-block style 0x01, 0x04); HT
-  mixed with Part 1 code-blocks (style bit 7); a CAP segment declaring HTJ2K
-  over a style that selects the Part 1 coder; components whose coding styles or quantization differ (COC,
+  mixed with Part 1 code-blocks (style bit 7); components whose coding styles or quantization differ (COC,
   QCC); PPM and PPT; scalar derived quantization with at least one
   decomposition level; a region of interest whose code-blocks carry bit-planes
   below the shift (RGN); a COD or COC in a tile-part header that changes the
@@ -64,6 +63,13 @@ branch; the gate block and the mutation entries were executed as written.
 
 ### Fixed
 
+- **The block coder is chosen by the code-block style, not by the CAP marker
+  segment.** CAP says a codestream may hold HT code-blocks; bit 6 of the style
+  says a tile-component's are. The decoder took either as HT, so a Part 1
+  codestream carrying a CAP segment had its MQ codewords run through the HT
+  decoder: an  file given one decoded with more than 1900 of 1920
+  samples wrong and no error. It now decodes exactly, as  reads
+  it. This library's own HT output sets both and is unaffected.
 - **Reserved markers 0xFF30 to 0xFF3F are two bytes** (A.1). The parser read a
   segment length after one. Conformance file p0_02 was refused for running off
   the end of the file, and one in a tile-part header made the tile vanish:
@@ -212,7 +218,7 @@ really shifted is refused by name rather than decoded unscaled.
 
 ## scripts/mutation/mutations.json
 
-39 entries, to append to the "mutations" array. Each was run through
+41 entries, to append to the "mutations" array. Each was run through
 `scripts/mutation/run.py` (loaded with its manifest path pointed at these
 entries): every `added_tests` entry fails under its mutation, every
 `existing_tests` entry passes, and no mutation fails to build. The
@@ -306,37 +312,6 @@ rather than refused.
         "count": 1,
         "old": "if style&codeBlockHTMixed != 0 {",
         "new": "if style&codeBlockHTMixed != 0 && style == 0 {"
-      }
-    ],
-    "existing_tests": [
-      {
-        "pkg": "./",
-        "run": "TestRoundtrip_Grayscale_Lossless"
-      }
-    ],
-    "added_tests": [
-      {
-        "pkg": "./",
-        "run": "TestUnsupportedFeaturesAreRefusedByName"
-      }
-    ],
-    "expect": {
-      "added": "killed",
-      "existing": "survived"
-    }
-  },
-  {
-    "id": "refusal-cap-without-ht-bit-dropped",
-    "codec": "HT",
-    "description": "a codestream whose CAP declares HTJ2K and whose code-block style selects the Part 1 coder is no longer refused",
-    "spec": "ISO/IEC 15444-15 (CAP and code-block style): CAP says HT code-blocks may be present; bit 6 of the style is what selects them. The decoder takes either as HT, so MQ codewords went through the HT decoder: an opj_compress file given a CAP segment decoded with 6119 of 6144 samples wrong and a peak error of 1.9e9, where opj_decompress read it exactly.",
-    "symmetric": false,
-    "edits": [
-      {
-        "file": "unsupported.go",
-        "count": 1,
-        "old": "\tif capHT {",
-        "new": "\tif capHT && style == 0xFF {"
       }
     ],
     "existing_tests": [
@@ -1008,6 +983,107 @@ rather than refused.
       {
         "pkg": "./",
         "run": "TestCodeBlockStylesDecodeExactly"
+      }
+    ],
+    "expect": {
+      "added": "killed",
+      "existing": "survived"
+    }
+  },
+  {
+    "id": "block-coder-chosen-by-cap",
+    "codec": "HT",
+    "description": "code-blocks are decoded with the HT coder whenever the codestream declares HTJ2K, whatever the code-block style selects",
+    "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds.",
+    "symmetric": false,
+    "edits": [
+      {
+        "file": "t2_packets.go",
+        "count": 1,
+        "old": "\tht := h.CodingStyle.UsesHT()\n\tcbStyle := h.CodingStyle.CodeBlockStyle",
+        "new": "\tht := h.IsHTJ2K()\n\tcbStyle := h.CodingStyle.CodeBlockStyle"
+      }
+    ],
+    "existing_tests": [
+      {
+        "pkg": "./",
+        "run": "TestRoundtrip_Grayscale_Lossless"
+      },
+      {
+        "pkg": "./",
+        "run": "TestEncodeFloatGrayscaleRoundtrip"
+      }
+    ],
+    "added_tests": [
+      {
+        "pkg": "./",
+        "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+      }
+    ],
+    "expect": {
+      "added": "killed",
+      "existing": "survived"
+    }
+  },
+  {
+    "id": "packet-reader-takes-cap-for-ht",
+    "codec": "HT",
+    "description": "the packet reader treats code-blocks as HT ones whenever the codestream declares HTJ2K",
+    "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds. The packet reader refuses an HT code-block of more than one coding pass, so taking Part 1 code-blocks for HT ones refuses a codestream that decodes.",
+    "symmetric": false,
+    "edits": [
+      {
+        "file": "t2_packets.go",
+        "count": 1,
+        "old": "ht: h.CodingStyle.UsesHT()}",
+        "new": "ht: h.IsHTJ2K()}"
+      }
+    ],
+    "existing_tests": [
+      {
+        "pkg": "./",
+        "run": "TestRoundtrip_Grayscale_Lossless"
+      },
+      {
+        "pkg": "./",
+        "run": "TestEncodeFloatGrayscaleRoundtrip"
+      }
+    ],
+    "added_tests": [
+      {
+        "pkg": "./",
+        "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+      }
+    ],
+    "expect": {
+      "added": "killed",
+      "existing": "survived"
+    }
+  },
+  {
+    "id": "progressive-block-coder-chosen-by-cap",
+    "codec": "progressive",
+    "description": "the progressive decoder decodes code-blocks with the HT coder whenever the codestream declares HTJ2K",
+    "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds.",
+    "symmetric": false,
+    "edits": [
+      {
+        "file": "progressive.go",
+        "count": 1,
+        "old": "\tht := h.CodingStyle.UsesHT()\n\troiShift := 0",
+        "new": "\tht := h.IsHTJ2K()\n\troiShift := 0"
+      }
+    ],
+    "existing_tests": [
+      {
+        "pkg": "./",
+        "run": "TestProgressiveDecoder_FullFeed"
+      }
+    ],
+    "added_tests": [
+      {
+        "pkg": "./",
+        "run": "TestBlockCoderFollowsTheCodeBlockStyle"
       }
     ],
     "expect": {

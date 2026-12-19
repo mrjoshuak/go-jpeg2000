@@ -100,7 +100,7 @@ func describeSegmenting(mask uint8) string {
 // nothing an HT code-block has. ojph_expand refuses a codestream that sets
 // one; opj_decompress decodes it as if it were clear, and so does this
 // decoder, as it always has.
-func checkCodeBlockStyle(style uint8, capHT bool) error {
+func checkCodeBlockStyle(style uint8) error {
 	if style&codeBlockHTMixed != 0 {
 		if style&codestream.CodeBlockHT == 0 {
 			return unsupportedf("code-block style 0x%02X: the reserved bit 0x80", style)
@@ -112,14 +112,6 @@ func checkCodeBlockStyle(style uint8, capHT bool) error {
 	}
 	if bad := style & (codestream.CodeBlockBypass | codestream.CodeBlockTermination); bad != 0 {
 		return unsupportedf("code-block style 0x%02X: %s", style, describeSegmenting(bad))
-	}
-	// A CAP marker segment declares that HT code-blocks may be present; bit 6
-	// of the style is what selects them for a tile-component. This decoder
-	// takes either as meaning every code-block is HT, so a codestream that
-	// declares HT and codes a component with the Part 1 coder would have its
-	// MQ codewords run through the HT decoder.
-	if capHT {
-		return unsupportedf("code-block style 0x%02X selecting the Part 1 block coder in a codestream whose CAP marker declares HTJ2K", style)
 	}
 	return nil
 }
@@ -235,8 +227,7 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 	if h.HasPackedPacketHeaders {
 		return unsupportedf("PPM (packet headers packed into the main header)")
 	}
-	capHT := h.Capabilities != nil && h.Capabilities.IsHTJ2K()
-	if err := checkCodeBlockStyle(h.CodingStyle.CodeBlockStyle, capHT); err != nil {
+	if err := checkCodeBlockStyle(h.CodingStyle.CodeBlockStyle); err != nil {
 		return err
 	}
 	if scope == scopeLayout {

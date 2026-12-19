@@ -357,10 +357,6 @@ func refusalCases() []refusalCase {
 		// HT code-blocks with Part 1 ones (ISO/IEC 15444-15).
 		{"HT mixed with Part 1 code-blocks", style(grayHT, 0xC0),
 			"code-block style 0xC0: HT and Part 1 code-blocks mixed (0x80) is not supported", true, true},
-		// The CAP marker segment stays and bit 6 of the style goes: the header
-		// of a codestream that declares HT and codes with the Part 1 coder.
-		{"CAP declares HT and the style selects Part 1", style(grayHT, 0x00),
-			"code-block style 0x00 selecting the Part 1 block coder in a codestream whose CAP marker declares HTJ2K is not supported", true, true},
 
 		// COC (A.6.2): component 1 with one decomposition level fewer.
 		{"COC with different decomposition levels", func(t *testing.T) []byte {
@@ -534,7 +530,6 @@ func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 		"PPM":              inMainHeader(t, base, segment(codestream.PPM, 0)),
 		"PPT":              inTilePartHeader(t, base, 0, segment(codestream.PPT, 0)),
 		"HT mixed":         withCodeBlockStyle(t, base, 0xC0),
-		"CAP and no HT":    withCodeBlockStyle(t, base, 0x00),
 		"a COD for a tile": inTilePartHeader(t, base, 0, tileCOD),
 	} {
 		for entry, run := range map[string]func() error{

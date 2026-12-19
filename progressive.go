@@ -481,7 +481,7 @@ func decodePacketsIntoTile(
 		return nil
 	}
 	bands := precincts[prec]
-	ht := h.IsHTJ2K()
+	ht := h.CodingStyle.UsesHT()
 	roiShift := 0
 	if comp >= 0 && comp < len(h.ROIShift) {
 		roiShift = int(h.ROIShift[comp])

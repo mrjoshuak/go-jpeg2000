@@ -135,6 +135,64 @@ func TestCodeBlockStylesDecodeExactly(t *testing.T) {
 	}
 }
 
+// TestBlockCoderFollowsTheCodeBlockStyle gives OpenJPEG-written Part 1
+// codestreams a CAP marker segment that declares HTJ2K, and decodes them.
+//
+// CAP says a codestream may hold HT code-blocks; bit 6 of the code-block style
+// is what says a tile-component's are (ISO/IEC 15444-15). The decoder used to
+// take either as meaning every code-block is HT, so these files, whose style
+// has no bit 6, had their MQ codewords run through the HT decoder: more than
+// 1900 of 1920 samples wrong and no error. opj_decompress reads each of them
+// exactly, whatever the Ccap field holds and with or without the Part 15 bit
+// in Rsiz, and the coder is now chosen the way it chooses: by the style.
+func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
+	pix, w, h := readOraclePGM(t, "mixed48x40.pgm")
+	// withCAP puts a CAP marker segment after SIZ: Pcap with the bit for Part
+	// 15 set, which is codestream.CapPcapHTJ2K, then the one Ccap field that
+	// bit calls for. It also sets bit 14 of Rsiz, the first field of SIZ,
+	// which a Part 15 codestream carries.
+	withCAP := func(cs []byte, ccap uint16) []byte {
+		pos, n := mainSegment(t, cs, codestream.SIZ)
+		out := splice(cs, pos+n, 0, segment(codestream.CAP, 0x00, 0x02, 0x00, 0x00, byte(ccap>>8), byte(ccap)))
+		out[pos+4] |= 0x40
+		return out
+	}
+	for _, file := range []string{"style-reset-causal-pterm-segsym.j2k", "style-causal.j2k", "poc.j2k"} {
+		for _, ccap := range []uint16{0x8000, 0x0000, 0xC000} {
+			cs := withCAP(readOracle(t, file), ccap)
+			hdr, _, err := parseMainHeader(cs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !hdr.IsHTJ2K() || hdr.CodingStyle.UsesHT() {
+				t.Fatalf("%s: the edit did not make a codestream that declares HTJ2K and codes with the Part 1 coder", file)
+			}
+			what := file + " with CAP"
+			requireOraclePGM(t, what, cs, pix, w, h)
+			for _, e := range append(append([]entryPoint{}, sampleEntryPoints...), layoutEntryPoints...) {
+				if err := e.run(cs); err != nil {
+					t.Errorf("%s: %s: %v", what, e.name, err)
+				}
+			}
+			if err := progressiveMatches(cs); err != nil {
+				t.Errorf("%s through the progressive decoder: %v", what, err)
+			}
+		}
+	}
+
+	// An HT codestream is unaffected: it carries both, and bit 6 is what it
+	// is decoded by.
+	ht := grayHT(t)
+	hdr, _, err := parseMainHeader(ht)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hdr.CodingStyle.UsesHT() || hdr.Capabilities == nil {
+		t.Fatal("this library's HT codestream does not carry both CAP and the HT style bit")
+	}
+	requireSame(t, "HT and Part 1 encodes of one image", planes(t, ht), planes(t, grayLossless(t)))
+}
+
 // progressiveMatches feeds every packet of a codestream to the progressive
 // decoder and compares the reconstruction with the full decode.
 func progressiveMatches(cs []byte) error {
