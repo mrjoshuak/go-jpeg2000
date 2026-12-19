@@ -615,19 +615,31 @@ func (e *encoder) buildStandardTileData(layout *tileLayout, jobs []codeBlockJob,
 
 	var pktLens []int
 	var breaks []tilePartBreak
-	lastRes := -1
+	// nextRes is the resolution whose tile-part has not been opened yet. A
+	// packet of resolution r opens every tile-part up to r, so tile-part k
+	// always holds resolution k: a resolution with no packets — a small tile
+	// has none at its lowest levels — gets an empty tile-part rather than
+	// none, which is what OpenJPH writes. A reader can then name a
+	// resolution's tile-part by index without parsing anything.
+	//
+	// Only the lowest resolutions can be empty. A tile's highest resolution
+	// is the tile itself, so it always has packets, and its tile-part is
+	// always opened by one of them.
+	nextRes := 1
+	openTileParts := func(upTo int) {
+		for ; e.options.TilePartsPerResolution && nextRes <= upTo; nextRes++ {
+			breaks = append(breaks, tilePartBreak{offset: len(out), packet: len(pktLens)})
+		}
+	}
 	sopCount := 0
 	forEachPacket(order, numLayers, numRes, numComp, numPrec, pos, func(layer, res, c, prec int) bool {
 		precincts := bandsFor[key{c, res}]
 		if prec >= len(precincts) {
 			return true
 		}
-		// A new resolution starts a new tile-part. The SOP marker belongs to
-		// the packet it precedes, so the cut goes before it.
-		if e.options.TilePartsPerResolution && lastRes >= 0 && res != lastRes {
-			breaks = append(breaks, tilePartBreak{offset: len(out), packet: len(pktLens)})
-		}
-		lastRes = res
+		// The SOP marker belongs to the packet it precedes, so the cut goes
+		// before it.
+		openTileParts(res)
 		pkt := encodePacket(precincts[prec], layer, e.options.EnableEPH)
 		if e.options.EnableSOP {
 			// SOP precedes the packet and is not part of it: the packet

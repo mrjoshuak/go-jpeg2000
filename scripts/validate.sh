@@ -648,6 +648,29 @@ GOEOF
 		pass "read HTJ2K $src -tileparts R -tlm_marker true: we decode OpenJPH's codestream exactly and index the $same"
 	done
 
+	# The same from OpenJPH with empty tile-parts in it: 101x101 in 50x50
+	# tiles at six resolutions, where it writes six tile-parts for every tile
+	# and fifteen of them hold no data. A reader that drops an empty tile-part
+	# from its count takes the next one for the wrong resolution.
+	f="$WORK/rtp_empty.j2c"
+	if ! python3 scripts/mkpgm.py "$WORK/src101.pgm" 101 101 5 >/dev/null 2>&1 ||
+		! ojph_compress -i "$WORK/src101.pgm" -o "$f" -num_decomps 5 -reversible true \
+			-prog_order RPCL -tile_size '{50,50}' -tileparts R -tlm_marker true >/dev/null 2>&1; then
+		gap "read HTJ2K empty tile-parts: OpenJPH could not produce a fixture"
+	else
+		ojph_expand -i "$f" -o "$f.ctl.pgm" >/dev/null 2>&1
+		if ! cmp -s "$f.ctl.pgm" "$WORK/src101.pgm"; then
+			gap "read HTJ2K empty tile-parts: oracle control failed, measurement would be meaningless"
+		else
+			out=$(go run ./scripts/decodecmp "$f" "$WORK/src101.pgm" 2>&1)
+			if [ "$out" = "0" ]; then
+				pass "read HTJ2K -tileparts R with empty tile-parts: we decode OpenJPH's codestream exactly"
+			else
+				fail "read HTJ2K -tileparts R with empty tile-parts: $out samples differ"
+			fi
+		fi
+	fi
+
 	# READ side, binary32. This is the direction the capability matrix cannot
 	# cover, and until it was checked no OpenJPH float codestream could be read
 	# at all: the reference writes Cnlt = 0xFFFF, the "all components" form, and
@@ -1487,6 +1510,15 @@ PYEOF
 	tp_write "ht_rpcl_rgb" 64 4 0 3 8 1 0 2 0 1 1 1
 	tp_write "p1_rlcp_layers3" 64 4 0 1 8 3 0 1 0 1 1 0
 	tp_write "p1_lrcp" 64 3 0 1 8 1 0 0 0 1 1 0
+	# Tiles too small to have samples at their lowest resolutions. 101 pixels
+	# in 50-pixel tiles leaves a last row and column one pixel wide, and at six
+	# resolutions those tiles hold nothing at the three lowest. tp_structure
+	# wants as many tile-parts as resolutions for every tile, so this fails
+	# unless an empty resolution gets an empty tile-part -- which is what
+	# keeps tile-part k meaning resolution k, and what OpenJPH writes. Every
+	# fixture above is big enough that no resolution is empty.
+	tp_write "ht_rpcl_empty_resolutions" 101 6 50 1 8 1 0 2 0 1 1 1
+	tp_write "p1_rlcp_empty_resolutions" 101 6 50 1 8 1 0 1 0 1 1 0
 
 	# An index built from the markers must name the same packets, at the same
 	# byte ranges, as one built by parsing every packet header; and it must

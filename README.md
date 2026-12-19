@@ -218,6 +218,10 @@ opts.WritePacketLengths = true                 // TLM in the main header, PLT pe
 opts.TilePartsPerResolution = true             // one tile-part per resolution
 ```
 
+With one tile, the codestream up to the end of tile-part k decodes to the whole
+image at resolution k. With several tiles the tile-parts are written tile by
+tile, so that holds for each tile and not for a prefix of the file.
+
 ## Colorspace Support
 
 Full support for all colorspaces defined in ISO/IEC 15444-1 Annex M:

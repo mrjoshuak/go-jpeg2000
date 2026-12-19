@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Options.TilePartsPerResolution`: one tile-part per resolution level**,
   lowest first — OpenJPH's `-tileparts R`. With `WritePacketLengths` the TLM
   marker then lists each resolution's tile-part, so where every resolution
-  ends is known from the main header alone and a prefix of the codestream
-  decodes to the lower resolutions. This is what DICOM's HTJ2K Lossless RPCL
+  ends is known from the main header alone and, for an image of one tile, a
+  prefix of the codestream decodes to the lower resolutions. Tile-part k of a
+  tile is always resolution k: a resolution with no packets, which a small
+  tile has at its lowest levels, gets an empty tile-part, as OpenJPH writes.
+  With several tiles the tile-parts are written tile by tile. This is what DICOM's HTJ2K Lossless RPCL
   transfer syntax (1.2.840.10008.1.2.4.202) means by TLM finding "the
   resolution breakpoints". TPsot counts up from zero and TNsot gives the count;
   each tile-part's PLT lists only its own packets. RPCL, RLCP and single-layer
@@ -51,6 +54,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dimensions holding the lowest resolution. Every tile-part of a tile is now
   read, in TPsot order; a later one is accepted only when its TPsot is the next
   index and it does not lie inside data already attributed to a tile-part.
+- **A marker segment that read as an SOT was taken for a tile-part.** The
+  decoder searched for tile-parts byte by byte, through the main header and
+  through tile-part headers, and a marker segment may hold any bytes: a COM
+  segment whose text is an SOT segment followed by SOD is a legal file, and it
+  decoded with 7300 of 7680 samples wrong and no error. The search now starts
+  where the main header ends and resumes after each tile-part, never inside
+  its header.
+- **A tile-part's claimed length was trusted without limit.** Tile-parts are
+  now recorded so that they cannot overlap, which bounds a tile's data by the
+  size of the codestream. Without that, 256 tile-part headers each claiming
+  the rest of the file made a 4 MB input allocate 1 GB, and checking each new
+  tile-part against all the earlier ones made the search quadratic: 6 s for
+  2 MB of empty tile-parts. Neither reached a release.
+- **A tile whose tile-parts are out of TPsot order is refused.** It used to
+  decode from whichever parts happened to be in sequence and return a nil
+  error: an image of the right size missing whole resolutions.
 - **`BuildPacketIndex` restarted the packet walk at every tile-part**, so the
   second tile-part of a tile was indexed as that tile's first packets again.
   The walk, and the tag-tree state packet headers are coded against, now

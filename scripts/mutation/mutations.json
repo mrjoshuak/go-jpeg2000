@@ -315,8 +315,8 @@
         {
           "file": "decoder.go",
           "count": 1,
-          "old": "\t\t\tif int(cs[i+10]) != len(parts) || insideData(i) {",
-          "new": "\t\t\tif true || int(cs[i+10]) != len(parts) || insideData(i) {"
+          "old": "\t\tif tpsot := int(cs[i+10]); tpsot != len(out[isot]) {",
+          "new": "\t\tif len(out[isot]) > 0 {\n\t\t\tlastTile = -1\n\t\t} else if tpsot := int(cs[i+10]); tpsot != len(out[isot]) {"
         }
       ],
       "existing_tests": [
@@ -360,6 +360,99 @@
         {
           "pkg": "./",
           "run": "TestTilePartsPerResolution$"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "sot-searched-inside-marker-segments",
+      "codec": "decode",
+      "description": "the search for tile-parts resumes one byte after an SOT it has accepted, so it runs through that tile-part's header",
+      "spec": "A marker segment's body is arbitrary bytes, and a COM segment whose text reads as an SOT segment followed by SOD is a legal file. Searched, it is taken for the tile's next tile-part and the real one is refused as out of order. Every codestream this library writes has headers that hold no such bytes, so the tile-part tests that came with the feature pass either way.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\ti = next - 1\n",
+          "new": "\t\t_ = next\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeDoesNotSearchMarkerSegmentsForSOT"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-out-of-order-not-reported",
+      "codec": "decode",
+      "description": "a tile-part whose TPsot is not the next index for its tile is skipped without an error, as it was before tile-parts were checked at all",
+      "spec": "A.4.2 requires a tile's tile-parts in TPsot order. Skipping the one that is out of place and decoding the rest returns an image of the right size missing whole resolutions, with a nil error. No encoder under test writes tile-parts out of order, so only a codestream rearranged by hand reaches this.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\t\tif d.tilePartErr[isot] == nil {",
+          "new": "\t\t\tif false {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeRefusesTilePartsOutOfOrder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-per-resolution-skips-empty-resolutions",
+      "codec": "T2",
+      "description": "a packet opens only its own resolution's tile-part, so a resolution with no packets gets no tile-part, as the encoder first wrote them",
+      "spec": "One tile-part per resolution is only addressable by index if tile-part k is resolution k for every tile. A tile too small to have samples at its lowest resolutions has no packets there (B.6); without an empty tile-part for each, its first tile-part is a higher resolution and TNsot is short. OpenJPH writes the empty ones. Every fixture in the original tests is large enough that no resolution is empty.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_encode.go",
+          "count": 1,
+          "old": "nextRes <= upTo; nextRes++ {",
+          "new": "nextRes <= upTo; nextRes = upTo + 1 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPerResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartPerResolutionHoldsForEmptyResolutions"
         }
       ],
       "expect": {

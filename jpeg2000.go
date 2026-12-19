@@ -341,10 +341,19 @@ type Options struct {
 	// without parsing packets, so this is what makes the resolutions
 	// addressable: with WritePacketLengths also set, the TLM marker in the main
 	// header lists every tile-part's length, and the byte offset at which each
-	// resolution ends follows by summation from the main header alone. A
-	// prefix of the codestream ending on one of those offsets decodes to the
-	// image at that resolution. DICOM's HTJ2K Lossless RPCL transfer syntax
-	// (1.2.840.10008.1.2.4.202) relies on TLM marking those breakpoints.
+	// resolution ends follows by summation from the main header alone.
+	// DICOM's HTJ2K Lossless RPCL transfer syntax (1.2.840.10008.1.2.4.202)
+	// relies on TLM marking those breakpoints.
+	//
+	// Tile-part k of a tile always holds resolution k. A small tile can have
+	// no samples at its lowest resolutions; those get an empty tile-part, so
+	// every tile has exactly NumResolutions of them.
+	//
+	// For an image of one tile, a prefix of the codestream ending on one of
+	// those offsets decodes to the whole image at that resolution. With
+	// several tiles the tile-parts are written tile by tile, so each tile's
+	// resolutions are addressable but a prefix of the file holds whole tiles
+	// rather than the whole image at a lower resolution.
 	//
 	// The resolutions must arrive contiguously, so the progression order must
 	// be RPCL or RLCP, or LRCP with a single quality layer; any other

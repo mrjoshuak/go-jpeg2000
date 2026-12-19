@@ -25,8 +25,10 @@ type decoder struct {
 	codestream []byte
 
 	// tileParts maps a tile index to the byte ranges of its tile-parts' data,
-	// in tile-part order, built once on first use.
-	tileParts map[int][][2]int
+	// in tile-part order, built once on first use. tilePartErr holds, for a
+	// tile whose tile-parts are out of order, the error its decode returns.
+	tileParts   map[int][][2]int
+	tilePartErr map[int]error
 
 	// region is the decode area in output coordinates when one is in force,
 	// and the count of code-block bytes decoded and skipped because of it.
@@ -691,32 +693,34 @@ func (d *decoder) findTileData(tileIdx int) []byte {
 }
 
 // indexTileParts records, for every tile index, the data of each of its
-// tile-parts. The walk is byte by byte rather than tile-part by tile-part so
-// that a file whose Psot values do not partition the codestream is treated
-// exactly as the previous per-tile scan treated it.
+// tile-parts.
 //
 // It used to record only the first tile-part of each tile. A tile written as
 // several — OpenJPH's "-tileparts R", one per resolution — then decoded from
 // its lowest resolution alone: the right dimensions, holding a blurred image.
 //
-// A tile's first tile-part is found as it always was. A later one is taken
-// only when its TPsot is the next index for that tile and it does not lie
-// inside data already attributed to a tile-part, so that compressed data
-// which happens to look like an SOT segment is not read as one.
+// The scan starts where the main header ends and, once it has a tile-part,
+// resumes after it instead of inside it. Both matter, because a marker segment
+// may hold any bytes at all: a COM segment whose text reads as an SOT segment
+// is a legal file, and scanning through the header that holds it found a
+// tile-part that is not there. A tile-part header is therefore never searched,
+// and neither is tile data whose length the codestream itself vouches for.
+//
+// The tile-parts recorded never overlap, so a tile's data cannot add up to more
+// than the codestream holds. The first version of this scan tested where an
+// SOT began, not what its Psot claimed, and 256 nested headers each claiming
+// the rest of the file made a 4 MB input allocate 1 GB.
+//
+// A tile's tile-parts must arrive in TPsot order (A.4.2). One that does not is
+// an error, reported when its tile is decoded, rather than a tile silently
+// built from whichever parts happened to be in sequence.
 func (d *decoder) indexTileParts() map[int][][2]int {
 	cs := d.codestream
 	out := map[int][][2]int{}
-	insideData := func(i int) bool {
-		for _, parts := range out {
-			for _, r := range parts {
-				if i >= r[0] && i < r[1] {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	for i := 0; i+14 <= len(cs); i++ {
+	// last is the most recent tile-part recorded, so that its range can be cut
+	// short if the next one turns out to start inside it.
+	lastTile, lastEnd := -1, 0
+	for i := firstSOT(cs); i+14 <= len(cs); i++ {
 		// Look for SOT marker (0xFF90)
 		if cs[i] != 0xFF || cs[i+1] != 0x90 {
 			continue
@@ -726,11 +730,6 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			continue
 		}
 		isot := int(binary.BigEndian.Uint16(cs[i+4 : i+6]))
-		if parts, seen := out[isot]; seen {
-			if int(cs[i+10]) != len(parts) || insideData(i) {
-				continue
-			}
-		}
 		// Read tile-part length. Psot = 0 means the tile-part runs to the end
 		// of the codestream.
 		psot := binary.BigEndian.Uint32(cs[i+6 : i+10])
@@ -778,15 +777,69 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		if dataEnd > len(cs) {
 			dataEnd = len(cs)
 		}
-		if dataStart >= dataEnd {
-			// Recorded as present but empty, so that a later marker sequence
-			// inside this tile-part's data cannot be mistaken for it.
-			out[isot] = append(out[isot], [2]int{dataStart, dataStart})
-			continue
+		if dataEnd < dataStart {
+			dataEnd = dataStart // present but empty
 		}
-		out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
+
+		// This is a tile-part: an SOT segment followed by marker segments
+		// that end in SOD. If the one before it claimed bytes past this
+		// point, its Psot was wrong, and its data ends here.
+		if lastTile >= 0 && lastEnd > i {
+			parts := out[lastTile]
+			r := &parts[len(parts)-1]
+			r[1] = max(r[0], i)
+		}
+
+		if tpsot := int(cs[i+10]); tpsot != len(out[isot]) {
+			if d.tilePartErr == nil {
+				d.tilePartErr = map[int]error{}
+			}
+			if d.tilePartErr[isot] == nil {
+				d.tilePartErr[isot] = fmt.Errorf(
+					"jpeg2000: tile %d: tile-part %d follows %d tile-part(s) of that tile; tile-parts must appear in order",
+					isot, tpsot, len(out[isot]))
+			}
+			lastTile = -1
+		} else {
+			out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
+			lastTile, lastEnd = isot, dataEnd
+		}
+
+		// Resume after the tile-part when its length checks out: it ends at
+		// the end of the codestream, or on the SOT or EOC that should follow
+		// it. Otherwise Psot cannot be trusted, and the scan goes on from the
+		// start of the data so that a later tile is still found — never from
+		// inside the header, whose segments hold arbitrary bytes.
+		next := dataStart
+		if dataEnd >= len(cs) || (dataEnd+2 <= len(cs) && cs[dataEnd] == 0xFF &&
+			(cs[dataEnd+1] == 0x90 || cs[dataEnd+1] == 0xD9)) {
+			next = dataEnd
+		}
+		i = next - 1
 	}
 	return out
+}
+
+// firstSOT returns the offset of the first SOT marker, found by walking the
+// main header's marker segments from SOC, each of which carries its own
+// length. It returns 0, meaning search from the start, if the header cannot be
+// walked.
+func firstSOT(cs []byte) int {
+	if len(cs) < 4 || cs[0] != 0xFF || cs[1] != 0x4F {
+		return 0
+	}
+	for pos := 2; pos+4 <= len(cs); {
+		marker := binary.BigEndian.Uint16(cs[pos : pos+2])
+		if marker == uint16(codestream.SOT) {
+			return pos
+		}
+		segLen := int(binary.BigEndian.Uint16(cs[pos+2 : pos+4]))
+		if marker>>8 != 0xFF || segLen < 2 {
+			return 0
+		}
+		pos += 2 + segLen
+	}
+	return 0
 }
 
 // decodeTileData decodes one tile's packets into its component coefficient
@@ -796,6 +849,9 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 // which is what Config.QualityLayers asks for.
 func (d *decoder) decodeTileData(tile *tcd.Tile, tileIdx int, qualityLimit int) error {
 	tileData := d.findTileData(tileIdx)
+	if err := d.tilePartErr[tileIdx]; err != nil {
+		return err
+	}
 	if len(tileData) == 0 {
 		return nil // No tile data
 	}
