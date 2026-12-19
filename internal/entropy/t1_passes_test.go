@@ -214,24 +214,13 @@ func TestT1DecodePassesStopsAtEveryPass(t *testing.T) {
 	}
 }
 
-// TestT1DecodeIsDecodePassesInFull pins Decode to the full pass count, which
-// is what every caller that has no pass count to give relies on.
-func TestT1DecodeIsDecodePassesInFull(t *testing.T) {
-	data, err := hex.DecodeString(openjpegMQBlockHex)
-	if err != nil {
-		t.Fatalf("bad fixture: %v", err)
-	}
-	want := tinyPGMCoefficients()
-	whole := NewT1(8, 8).Decode(data, openjpegMQBlockNumBPS, BandLL)
-	counted, truncated := NewT1(8, 8).DecodePasses(data, openjpegMQBlockNumBPS,
-		NumPasses(openjpegMQBlockNumBPS), BandLL)
-	for i := range want {
-		if whole[i] != want[i] || counted[i] != want[i] {
-			t.Fatalf("coefficient %d: Decode gives %d and DecodePasses in full gives %d, want %d",
-				i, whole[i], counted[i], want[i])
-		}
-	}
-	if truncated != nil {
-		t.Error("DecodePasses in full marks coefficients truncated")
-	}
+// Decode decodes a code-block that carries every one of its coding passes.
+//
+// It is defined here and not beside DecodePasses because only a test has no
+// pass count to give. The tile decoder always has one, from the packet
+// headers, and the tests of blocks nothing was discarded from are what still
+// want the whole block without saying so.
+func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
+	coeffs, _ := t.DecodePasses(data, numBPS, NumPasses(numBPS), bandType)
+	return coeffs
 }

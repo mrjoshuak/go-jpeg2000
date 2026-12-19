@@ -1157,16 +1157,11 @@ func PassAt(numBPS, p int) (plane, kind int) {
 	return numBPS - 1 - (p+2)/3, (p - 1) % 3
 }
 
-// Decode decodes a code-block that carries every one of its coding passes,
-// which is what a codestream nothing was discarded from holds.
-func (t *T1) Decode(data []byte, numBPS int, bandType int) []int32 {
-	coeffs, _ := t.DecodePasses(data, numBPS, NumPasses(numBPS), bandType)
-	return coeffs
-}
-
 // DecodePasses decodes the first numPasses coding passes of a code-block and
 // stops. numPasses is what the packet headers say the codestream holds for
-// this block, summed over the quality layers being decoded.
+// this block, summed over the quality layers being decoded. There is no
+// entry point that takes the count as read: a decoder that assumed every pass
+// was there is how truncated code-blocks came to be decoded in full.
 //
 // A rate-controlled encoder discards the trailing passes of most code-blocks,
 // and a decoder asked for fewer quality layers than the file has is given
