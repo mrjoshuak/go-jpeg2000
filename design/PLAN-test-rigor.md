@@ -52,7 +52,10 @@ would meet first. A rate-controlled lossy file is the ordinary kind, and its
 code-blocks stop partway down their bit-planes. This decoder ran every pass on
 every bit-plane regardless, so the low bits of such a file are whatever the
 arithmetic decoder produced after its data ran out. Every lossy file in the
-gate was written with all passes kept, which is why it went unseen.
+gate was written with all passes kept, which is why it went unseen. It is
+fixed: the block decoder stops at the pass count the packet headers give, and
+fourteen committed files and twelve gate checks hold rate- and quality-limited
+decodes to OpenJPEG's own.
 
 ### What the tests assert
 
@@ -116,10 +119,10 @@ are the contributor's.
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                  | 131 KB takes 10 s (review of #5)                      | open                  |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                           | read from source, not measured                        | open                  |
 | 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                        | the packet index is six bytes early per SOP (audit)   | open                  |
-| 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full    | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ | open                  |
+| 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ | fixed |
 | 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt     | 181 of 256 samples wrong; HT file refused by both     | open                  |
 | 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                  | a later `Encode` writes 3145 bytes instead of 5893    | fixed                 |
-| 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order                     | 21 different images in 24 runs of a 3-layer file      | repeatable; not yet right |
+| 29  | `ProgressiveDecoder.Reconstruct` walks its packets in map order, and reads every layer's packet as a first layer | 21 different images in 24 runs of a 3-layer file; 6,137 of 6,144 samples off against OpenJPEG | fixed: right, not only repeatable |
 | 30  | A truncated raw codestream decodes with a nil error                                 | 2,157 of 2,232 prefixes return wrong samples (review) | open, needs a decision |
 | 31  | A reduced decode fails when a tile reduces to zero rows                             | "empty bounds" error (audit)                          | open                  |
 | 32  | Progressive decode misplaces blocks when the precinct is smaller than the code-block | 13 mismatches (audit)                                 | open                  |
@@ -129,6 +132,25 @@ are the contributor's.
 | 36  | Derived quantization (Sqcd style 1) uses the LL exponent for every band, not E-5    | Mb 14 for every band where E-5 gives 14, 14, 13, 12   | open                  |
 | 37  | PLM reads Nplm as a packet length                                                   | lengths 3, 5, 128, 1, 7 where the segment says 5, 128, 7 | open (nothing reads it) |
 | 38  | Parser errors print a marker's name bytes as a hex number                           | "expected marker 0x534F43" for SOC                    | open                  |
+| 39  | An HT code-block contributing more than one coding pass is read with one length where it carries two, and the rest of the packet is misread | read from the source; nothing here writes such a block | open |
+
+Defect 29 was made repeatable first and right afterwards. A precinct's packets
+are now read together in quality-layer order, as far as they have arrived
+without a gap, and a three-layer file reconstructs what OpenJPEG decodes at
+every prefix of its layers: exactly for a reversible file, within one count
+for an irreversible one (`TestTruncatedPassesThroughProgressiveDecoder`).
+Defect 32, the precinct smaller than its code-block, is a different fault in
+the same function and is still open.
+
+Defect 39 was found while fixing 26 and is not the same fault: 26 decoded
+passes the codestream did not hold, and 39 cannot find passes it does hold.
+The packet reader takes one length for each contribution, and an HT block's
+cleanup pass and its refinement passes are separate segments with a length
+each, which is how OpenJPEG's `opj_t2_read_packet_header` reads them. The HT
+block decoder is also handed all of a block's bytes as one cleanup segment.
+No tool here writes an HT block of more than one pass, so this is read and not
+measured. It belongs with A2: a contribution of more than one HT pass can be
+refused by name where the pass count is read.
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -195,7 +217,20 @@ ends with the output either right or refused.
   branch `fix/tlm-tile-index-width`.) *Done when* the gate has a 289-tile check
   that `opj_dump` reads without a diagnostic.
 - **A5. Inverse ICT rounding** (defect 14) and the sYCC matrix once the
-  standard's text has been read (defect 17).
+  standard's text has been read (defect 17). Rounding to nearest in place of
+  `int32(v + 0.5)` is not all of defect 14: tried, it left 26 of 4,608 samples
+  of a truncated file two counts from OpenJPEG, because each component is
+  rounded to an integer before the transform as well as after it.
+- **A6. Decode the coding passes a code-block holds, and no others** (defects
+  26, 29). Done: through `Decode`, `Config.QualityLayers` and
+  `ProgressiveDecoder`, a rate- or quality-limited file from OpenJPEG decodes
+  to what OpenJPEG decodes, whole and at every prefix of its layers, exactly
+  for 5/3 and within one count for 9/7; a truncated coefficient is
+  reconstructed at the midpoint of its interval (E.1.1.2, r = 1/2). Two
+  fixtures wait in `truncKnownShortfalls` in `truncated_passes_test.go` for A3
+  and A5: an irreversible tiled file and an irreversible file with the color
+  transform, each outside one count with every pass kept as well. The test
+  fails when either is fixed, until its entry is removed.
 
 ### B. Instruments that would have shown this
 
@@ -206,19 +241,25 @@ ends with the output either right or refused.
   flags the way `p1_write` takes ours. One comparator works at native width,
   asserts the Go type, and is self-tested by flipping a low byte and an alpha
   sample. A fixture reports its minimum and maximum, and a 16-bit check whose
-  fixture stays under 2^15 fails. Define `skip`, which five branches call and
-  nothing defines. *Done when* the README's interoperability table is
-  generated from the gate's records.
+  fixture stays under 2^15 fails. *Done when* the README's interoperability
+  table is generated from the gate's records. Done so far: `skip`, which five
+  branches called and nothing defined, is a gap; and `scripts/pgxcmp` compares
+  a decode at its own precision and sign with PGX references, within a
+  tolerance, which is the read comparator for anything lossy, 12-bit or
+  signed.
 - **B2. Oracle-written fixtures inside `go test`.** Small OpenJPEG and OpenJPH
   files with reference pixels in `testdata/`, each with the command, tool
   version and hash that made it. The gate needs tools installed; reading a file
   needs none, so the unit suite stops depending on our own encoder for every
   decoded sample. *Done when* the three planted defects only the gate caught
-  are caught by `go test` alone.
+  are caught by `go test` alone. Done so far: `testdata/int16`, and
+  `testdata/truncated`, fourteen truncated files from OpenJPEG with its decode
+  of each.
 - **B3. Mutation as the measure.** The manifest gains a whole-suite phase, so
   "existing: survived" means the suite and not one named test. Every fix adds
   an entry that reintroduces the defect. Add the four defects that survive
-  both nets today, each with the test that kills it. Then a generic sweep
+  both nets today, each with the test that kills it (the dropped quality layer
+  is in: `t2-quality-limit-one-layer-short`). Then a generic sweep
   (arithmetic, comparison and boundary mutants) over the codec files, reported
   as a score in CI. *Done when* the score is published per package and the
   contributing guide asks for it next to coverage.

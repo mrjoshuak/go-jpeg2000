@@ -173,22 +173,42 @@ packet. That is what this encoder writes — `NumLayers > 1` has been on the
 conforming path since Part 1 write landed, and this section's claim that it
 "stays on the private path" was stale.
 
-Both directions are gated, and both are stated as progression rather than as
-exactness, because exactness alone is a weak claim: a codestream whose first
-layer held everything would satisfy it.
+Both directions are gated as progression, because exactness alone is a weak
+claim: a codestream whose first layer held everything would satisfy it. The
+read direction is gated as agreement with OpenJPEG at every layer count as
+well.
 
 Writing: OpenJPEG's reconstruction of our eight-layer codestream improves with
 every prefix — mean squared error 2078, 1039, 61, 4.3, 0 at one, two, four, six
 and eight layers.
 
 Reading: our reconstruction of OpenJPEG's five-layer codestream improves with
-every prefix — 1240, 883, 344, 0, 0 — and every prefix yields the whole image
-rather than part of one.
+every prefix — 1294, 759, 188, 0, 0 — and every prefix yields the whole image
+rather than part of one. Those are OpenJPEG's own errors at each layer count.
 
-What is deliberately not asserted is that the two agree at intermediate layer
-counts. Reconstructing a coefficient whose low bits were never transmitted is
-implementation-defined, and the two libraries choose differently; requiring
-agreement there would be requiring OpenJPEG's choice, not the standard's.
+This section used to say that agreement at intermediate layer counts was
+deliberately not asserted, because reconstructing a coefficient whose low bits
+were never transmitted is the decoder's choice and the two libraries chose
+differently. The figures then were 1240, 883, 344, 0, 0, and the difference was
+not a choice: this decoder ran every coding pass of every code-block whatever
+the packet headers said, and read the arithmetic decoder's end-of-data fill as
+coded bits. That is every rate- or quality-limited file as well as every
+prefix of layers: `opj_compress -I -r 10` came back with 5660 of 6144 samples
+different from OpenJPEG's decode. The block decoder now stops at the pass
+count, and the two agree at every layer count: exactly on a reversible file,
+within one count on an irreversible one. `TestTruncatedPassesMatchOpenJPEG`
+and its two companions hold that through `Decode`, `Config.QualityLayers` and
+`ProgressiveDecoder` on fourteen committed files, and twelve gate checks hold
+it on files OpenJPEG writes during the run.
+
+What is the decoder's choice is where in its interval a truncated coefficient
+is put, the r of E.1.1.2. This library takes the midpoint, as OpenJPEG does,
+and the tests would need a wider bound for any other value.
+
+Two irreversible cases are outside one count for reasons that are not
+truncation, and each has a fixture waiting for its fix: a file with the color
+transform, and tiles away from the image origin (`design/PLAN-test-rigor.md`,
+defects 14 and 9).
 
 ### ~~Progression orders~~ — done, all five, both directions
 
@@ -249,6 +269,15 @@ cannot be evaluated with any tool available. `ojph_compress` has no layers
 option and writes `numlayers=1` cleanup-only blocks, and OpenJPEG does not
 encode HT at all, so nothing can produce a multi-pass HT code-block for this
 library to read. "We decode theirs" has no *theirs*.
+
+What the decoder does with one, read from the source and not run: it does not
+read it. The packet reader takes one length per contribution, and an HT block
+that contributes a cleanup pass and refinement passes carries two; the second
+is taken for the next block's header bits, and the rest of the packet header
+is misread, with no error. `HTDecoder.DecodeSegments` decodes SPP
+and MRP given the cleanup length and nothing calls it with one. Until this is
+built, a contribution of more than one HT pass should be refused by name
+(`design/PLAN-test-rigor.md`, defect 39).
 
 The write half is testable, through OpenJPH's decoder, and was tested. An
 implementation of SPP/MRP encoding lived in `internal/entropy` and was never
@@ -361,7 +390,8 @@ lossy ROI stream differing from the reference on 1439 of 1536 samples was
 attributed to the missing reconstruction; the control — the same lossy stream
 with no ROI at all — differs by exactly the same 1439. That divergence is about
 lossy rate-truncated decoding on noise, not about RGN, and the ROI had nothing
-to do with it.
+to do with it. It was the decoder running coding passes the file did not hold.
+With that fixed, both streams decode to exactly what OpenJPEG decodes.
 
 **What would lift the block:** an encoder that actually applies the max-shift,
 so the reconstruction has something to be right against. The gate re-measures

@@ -129,12 +129,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for a codestream with more than one quality layer: it walked its packets in
   map order, and with several layers the packets of a code-block overwrite one
   another. 24 reconstructions of the same packets gave 21 images. The packets
-  are now taken in a fixed order. That makes the result repeatable and no more:
-  decoding a later layer's packet on its own is not yet right
-  (`design/PLAN-test-rigor.md`).
+  are now taken in a fixed order. That made the result repeatable and no more;
+  the entry on `ProgressiveDecoder` and quality layers below is what made it
+  right.
 - **A pooled block coder given a short block kept the rest of the previous
   one.** `SetData` copied the samples it was handed and left the remainder of
   the buffer as the last user had it. No caller passes a short block today.
+- **A code-block holding fewer coding passes than its bit-planes allow was
+  decoded as if every pass were present.** That is the normal state of a lossy
+  JPEG 2000 file: a rate or quality target makes the encoder discard the
+  trailing passes of most code-blocks, so most lossy files anyone else wrote
+  decoded to the wrong samples with a nil error. The packet headers give each
+  block's pass count (ISO/IEC 15444-1 Table B.4), and the decoder read it only
+  to size the length field that follows. The block decoder then ran three
+  passes on every bit-plane down to the last and took the arithmetic decoder's
+  end-of-data fill for coded decisions. On a 96x64 8-bit image written by
+  OpenJPEG 2.5.4 with `opj_compress -I -r 10`, 5660 of 6144 samples differed
+  from OpenJPEG's own decode, 4692 of them by more than one count; on a
+  reversible `-r 12` file, 5890; on the signed 12-bit `-I -r 4` file under
+  `testdata/int16`, 467 of 480 were more than one count away, by up to 382.
+
+  The block decoder now takes the pass count and stops there, and a
+  coefficient whose low bit-planes were not decoded is reconstructed at the
+  midpoint of the interval they leave open, not at its lower edge (E.1.1.2
+  with r = 1/2, which is what OpenJPEG does). `Config.QualityLayers = k`
+  counts the passes of the first k layers and no others. A reversible file now
+  decodes to exactly what OpenJPEG decodes, truncated or not, whole and at
+  every layer count (`opj_decompress -l k`); an irreversible one to within one
+  count, the difference between OpenJPEG's 32-bit floats and this library's
+  64-bit. A lossless file was never affected: the only passes it lacks are
+  ones that code nothing.
+
+  Two cases stay outside one count for reasons that are not truncation and are
+  present with every pass kept: an irreversible file with the color transform
+  (435 of 4608 samples, by up to 3) and irreversible tiles away from the image
+  origin. Both are listed in the test's `truncKnownShortfalls`, which fails
+  when either is fixed until its entry is removed.
+
+  The layer tests decoded this library's own files and asked only that the
+  error shrink from one layer count to the next, which noise in the low
+  bit-planes still does. `TestTruncatedPassesMatchOpenJPEG` and
+  `TestTruncatedPassesThroughDecodeConfig` hold fourteen OpenJPEG-written
+  files under `testdata/truncated` to OpenJPEG's decode of each, whole and at
+  every layer count; `TestT1DecodePassesStopsAtEveryPass` decodes every prefix
+  of an OpenJPEG-written code-block and checks each coefficient against what
+  Annex D says those passes can have coded; `TestPassScheduleAnnexD` writes
+  the pass schedule out. Six mutations record it: `t1-decode-every-pass`,
+  `t1-truncated-lower-edge`, `t2-dropped-layers-count-passes`,
+  `t2-quality-limit-one-layer-short`, `tcd-half-step-added-twice` and
+  `t2-truncation-not-marked`. Five of them pass every test that existed
+  before; the lower edge is noticed by one, which needs the overshoot the
+  midpoint produces.
+- **`ProgressiveDecoder` read the packet of every quality layer as if it were
+  the first, and decoded every pass of every block it named.** Fed all
+  eighteen packets of an 8-bit three-layer file from OpenJPEG it reconstructed
+  6137 of 6144 samples more than one count from OpenJPEG's decode, by up to
+  215. A precinct's packets are now decoded together in layer order, as far as
+  they have arrived without a gap, and each block as far as their passes go.
+  Feeding the packets of the first k layers reconstructs what
+  `opj_decompress -l k` does, exactly for a reversible file and within one
+  count for an irreversible one
+  (`TestTruncatedPassesThroughProgressiveDecoder`; mutations
+  `progressive-decode-every-pass` and `progressive-every-packet-first-layer`,
+  which pass every test that existed before).
 
 ### Gate
 - Two read checks at 16 bits, against OpenJPH (HT) and OpenJPEG (Part 1),
@@ -216,6 +273,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gate, the mutation harness, a clean tree that matches `origin/main`, a tidy
   `go.mod`, a dated changelog section with nothing left under Unreleased, and
   nothing still marked for deletion.
+- Twelve read checks of rate- and quality-limited files, which had none:
+  OpenJPEG writes each file and decodes it, whole and with `-l k` for each
+  prefix of its layers, and this library's decode of the same thing has to
+  equal OpenJPEG's for a reversible file and be within one count for an
+  irreversible one. They cover 9/7 and 5/3, one layer and three, a rate target
+  and a quality target, four tiles, three components with and without a color
+  transform, RLCP, signed 12-bit and 16-bit. Each has three controls, and
+  failing one is a gap: OpenJPEG returns the source from a lossless file with
+  the same settings; its decode of the truncated file differs from its decode
+  of the same file with nothing discarded; and two layers do not pass against
+  the reference for one. All twelve fail on the decoder as it was.
+  `scripts/pgxcmp` is the comparison: it reads every component at its own
+  precision and sign through `DecodeFloatConfig` and compares it with the PGX
+  files `opj_decompress` writes, within a tolerance. `scripts/decodecmp`
+  counts samples that are not equal, which is the wrong question for a lossy
+  file, and reads through `image.Image`, which scales a 12-bit sample to 16
+  bits and has no signed sample.
+- Fourteen truncated codestreams written by OpenJPEG are committed in
+  `testdata/truncated` with OpenJPEG's decode of each, whole and at every
+  layer count, and the script that rebuilds them, so `go test` holds lossy and
+  layered decoding to another implementation with no tool installed. They are
+  marked binary: seventeen of the reference rasters hold no zero byte, and a
+  checkout that converts line endings would rewrite every sample equal to 10.
+- **`skip` is defined.** Five checks called it where a reference tool was
+  missing, and nothing defined it: each printed "command not found" and was
+  counted as neither a gap nor a failure, so `STRICT=1` passed without
+  measuring them. It is a gap now.
 
 ## [1.5.12] - 2026-08-22
 

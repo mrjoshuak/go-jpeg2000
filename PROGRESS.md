@@ -62,9 +62,11 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
 - [ ] Lossy coding with tiles, wrong in both directions, and the lossless
       encoder's QCD exponents, which can corrupt full-range 16-bit data.
       Branch `fix/lossy-tiles`, open.
-- [ ] Code-blocks with fewer coding passes than bit-planes, which is every
-      rate-controlled lossy file, decoded as if complete. Branch
-      `fix/truncated-passes`, open.
+- [x] Code-blocks with fewer coding passes than bit-planes, which is every
+      rate-controlled lossy file, decoded as if complete; and
+      `ProgressiveDecoder` reading every layer's packet as a first layer. Both
+      now decode to what OpenJPEG decodes, whole and at every prefix of the
+      quality layers. Branch `fix/truncated-passes`, merged, closed.
 - [ ] Features the decoder parses and does not apply (code-block styles, POC,
       COC, QCC, RGN, PPM, PPT) returning wrong samples with a nil error; they
       are to be refused by name until built. Branch `fix/refuse-undecoded`,

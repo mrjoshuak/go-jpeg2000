@@ -359,18 +359,19 @@ tools and fails the build if any regresses.
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3 and irreversible 9/7 |
 | HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float                                                                                                     |
-| Part 1 read (MQ / EBCOT)               | **Conforming.** We decode OpenJPEG's codestreams exactly, including tiled streams and SOP/EPH packet markers                                                                                                                |
+| Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Two 9/7 cases are outside one count and are not in the gate: with the color transform, and in tiles away from the image origin                                                                                                                |
 | Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3 and 9/7           |
 
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 169 external checks against OpenJPEG and OpenJPH and
+`scripts/validate.sh` runs 308 external checks against OpenJPEG and OpenJPH and
 fails the build on any regression. The matrix spans both block coders, 8- and
 16-bit integer greyscale, three-component colour, binary32 float, reversible and
 irreversible transforms, 1 to 6 resolution levels, tile sizes that both do and
-do not divide the image, 2 to 8 quality layers, all five progression orders, and
-SOP/EPH packet markers.
+do not divide the image, 2 to 8 quality layers, all five progression orders,
+SOP/EPH packet markers, and rate- and quality-limited files decoded whole and
+at each prefix of their quality layers.
 
 Float cases are compared through PFM: `ojph_expand` cannot write a 32-bit
 component to PGM or PPM — it emits an all-zero raster with maxval 0, for its own

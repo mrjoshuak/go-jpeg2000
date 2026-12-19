@@ -17,17 +17,18 @@ E.1.1.2). These files are how that is checked against another implementation.
 
     bash testdata/truncated/regen.sh
 
-`mksrc.py` writes the four source rasters with integer arithmetic, and
-`regen.sh` runs the commands below on them. Run twice with OpenJPEG 2.5.4 it
-produces the same bytes. Another version may allocate rate differently; the
-tests need only that each codestream and its references come from one run.
+`testdata/truncated/mksrc.py` writes the four source rasters with integer
+arithmetic, and `testdata/truncated/regen.sh` runs the commands below on them.
+Run twice with OpenJPEG 2.5.4 it produces the same bytes. Another version may
+allocate rate differently; the tests need only that each codestream and its
+references come from one run.
 
 ## Sources
 
 | file         | size  | samples                | content                               |
 | ------------ | ----- | ---------------------- | ------------------------------------- |
 | `gray8.pgm`  | 96x64 | 8-bit                  | `40 + (3x + 2y) mod 160`              |
-| `rgb8.ppm`   | 48x32 | 3 x 8-bit              | three sawtooths, see `mksrc.py`       |
+| `rgb8.ppm`   | 48x32 | 3 x 8-bit              | three sawtooths, see the script        |
 | `gray16.pgm` | 48x32 | 16-bit, whole range    | `(1365x + 911y) mod 65536`            |
 | `s12.raw`    | 48x40 | signed 12-bit, raw, BE | `(85x + 57y) mod 4096 - 2048`         |
 
@@ -65,7 +66,7 @@ Notes on particular files:
 - `g8_i` keeps every pass. It is the control: it decoded within the bound
   before this library handled truncation at all.
 - `g8_r_r20_8_2` returns the source exactly when all three layers are decoded
-  (`regen.sh` checks that OpenJPEG does), and is larger than the single-layer
+  (the script checks that OpenJPEG does), and is larger than the single-layer
   lossless file because of its extra packet headers. OpenJPEG still leaves
   out trailing passes of every block, the ones that code nothing, so the
   blocks count as cut short while nothing is lost.
