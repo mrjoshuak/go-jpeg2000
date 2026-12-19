@@ -1,0 +1,111 @@
+#area: Profiles
+#about: The Rsiz field of SIZ names a profile: a set of limits a codestream promises to stay inside
+#about: (ISO/IEC 15444-1 A.5.1 and A.10, with the cinema, broadcast and IMF amendments). Reading a
+#about: profiled file is decoding it and reporting the profile. Writing one means meeting its limits,
+#about: and this encoder checks none of them: Options.Profile sets the number and nothing else, so a
+#about: file can claim a profile it does not meet. OpenJPEG's encoder does enforce them.
+
+id: profile.none
+what: No profile (Rsiz 0), and HT codestreams (Rsiz bit 14)
+source: T.800 A.5.1 Table A.10; openjpeg.h OPJ_PROFILE_NONE
+basis: source
+covers: Profile, ProfileNone, Options.Profile, Metadata.Profile, OPJ_PROFILE_NONE, OPJ_STD_RSIZ,
+    opj_cparameters_t.rsiz, opj_cparameters_t.cp_rsiz
+read-probe: opj rgb8 ; decode api=meta ; meta Profile=0 ; expect siz.rsiz=0
+read: exact
+read-note: DecodeMetadata reports Profile=0
+write-probe: go rgba8 Lossless=true ; expect siz.rsiz=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: profile.0-1
+what: Profile 0 and Profile 1 of Part 1
+source: T.800 A.10 Table A.45; openjpeg.h OPJ_PROFILE_0, OPJ_PROFILE_1
+basis: source
+covers: OPJ_PROFILE_0, OPJ_PROFILE_1
+read-probe: file p0_01.j2k ; decode api=meta ; meta Profile=1 ; expect siz.rsiz=1
+read: exact
+read-note: DecodeMetadata reports Profile=1
+write: not offered
+remark: There is no constant for either. The conformance suite's two halves are these two profiles;
+    TestISOConformanceClass1 holds which of its files decode, and the other sections say what the
+    rest carry.
+
+id: profile.cinema2k
+what: Digital cinema 2K profile
+source: T.800 Amendment 1; openjpeg.h OPJ_PROFILE_CINEMA_2K; opj_compress -cinema2K
+basis: source
+covers: opj_compress -cinema2K, ProfileCinema2K, OPJ_PROFILE_CINEMA_2K, OPJ_CINEMA2K,
+    OPJ_CINEMA2K_24, OPJ_CINEMA2K_48, OPJ_OFF, OPJ_IS_CINEMA, opj_cparameters_t.cp_cinema
+read-probe: opj rgb12@128x96 -cinema2K 24 ; lossy ; expect siz.rsiz=3
+read: within 1
+read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
+write-probe: go rgba8 Lossless=true *Profile=ProfileCinema2K ; via none ; expect siz.rsiz=3
+write: offered, unverified
+write-note: 9860 bytes written; no oracle here reads it
+remark: Reading: a cinema file is 12-bit irreversible with the color transform. Writing: the probe's
+    file is lossless 8-bit with four components, none of which the profile allows, and it is written
+    with Rsiz 3 all the same.
+
+id: profile.cinema4k
+what: Digital cinema 4K profile, which carries a POC
+source: T.800 Amendment 1; openjpeg.h OPJ_PROFILE_CINEMA_4K; opj_compress -cinema4K
+basis: source
+covers: opj_compress -cinema4K, ProfileCinema4K, OPJ_PROFILE_CINEMA_4K, OPJ_CINEMA4K,
+    OPJ_CINEMA4K_24
+read-probe: opj rgb12@128x96 -cinema4K ; lossy ; expect siz.rsiz=4
+read: within 1
+read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
+write-probe: go rgba8 Lossless=true *Profile=ProfileCinema4K ; via none ; expect siz.rsiz=4
+write: offered, unverified
+write-note: 9860 bytes written; no oracle here reads it
+remark: Reading: a cinema file is 12-bit irreversible with the color transform, and the 4K profile
+    carries a POC. Writing: the probe's file is lossless 8-bit with four components, none of which
+    the profile allows, and it is written with Rsiz 4 all the same.
+
+id: profile.cinema-scalable
+what: Scalable 2K and 4K cinema profiles, and the long-term storage profile
+source: T.800 Amendment 2; openjpeg.h OPJ_PROFILE_CINEMA_S2K, OPJ_PROFILE_CINEMA_S4K,
+    OPJ_PROFILE_CINEMA_LTS
+basis: source
+covers: ProfileCinemaS2K, ProfileCinemaS4K, ProfileCinemaSLTE, OPJ_PROFILE_CINEMA_S2K,
+    OPJ_PROFILE_CINEMA_S4K, OPJ_PROFILE_CINEMA_LTS, OPJ_IS_STORAGE
+read: untested: opj_compress refuses to write these profiles
+write-probe: go rgba8 Lossless=true *Profile=ProfileCinemaS2K ; via none ; expect siz.rsiz=5
+write: offered, unverified
+write-note: 9860 bytes written; no oracle here reads it
+
+id: profile.broadcast
+what: Broadcast profiles: single tile, multi tile, and multi tile reversible, with their levels
+source: T.800 Amendment 3; openjpeg.h OPJ_PROFILE_BC_SINGLE, OPJ_PROFILE_BC_MULTI,
+    OPJ_PROFILE_BC_MULTI_R; ojph_compress -profile BROADCAST
+basis: source
+covers: ojph_compress -profile, ProfileBroadcastSingle, ProfileBroadcastMulti,
+    OPJ_PROFILE_BC_SINGLE, OPJ_PROFILE_BC_MULTI, OPJ_PROFILE_BC_MULTI_R, OPJ_IS_BROADCAST
+read-probe: ojph rgb8@256x256 -reversible true -profile BROADCAST -precincts {128,128},{256,256}
+    -prog_order CPRL -block_size {32,32} ; expect main.TLM>=1 tileparts>=3
+read: exact
+read-note: 196608 samples
+write-probe: go rgba8 Lossless=true *Profile=ProfileBroadcastSingle ; via none ; expect
+    siz.rsiz=0x100
+write: offered, unverified
+write-note: 9860 bytes written; no oracle here reads it
+remark: OpenJPH's option checks the settings against the profile and turns on TLM and tile-parts by
+    component. This package has no constant for the reversible multi-tile profile, and none carries
+    a level.
+
+id: profile.imf
+what: IMF profiles: 2K, 4K and 8K, lossy and reversible, with main level and sublevel
+source: T.800 Amendment 8; openjpeg.h OPJ_PROFILE_IMF_*; opj_compress -IMF; ojph_compress -profile
+    IMF
+basis: source
+covers: opj_compress -IMF, ProfileIMF2K, ProfileIMF4K, ProfileIMF8K, OPJ_PROFILE_IMF_*, OPJ_IS_IMF,
+    OPJ_GET_IMF_*, OPJ_IMF_*
+read-probe: opj rgb12@128x96 -IMF 2K_R ; expect siz.rsiz=0x700
+read: exact
+read-note: 36864 samples
+write-probe: go rgba8 Lossless=true *Profile=ProfileIMF2K ; via none ; expect siz.rsiz=0x400
+write: offered, unverified
+write-note: 9860 bytes written; no oracle here reads it
+remark: There are constants for the three lossy profiles and none for the three reversible ones;
+    main level and sublevel are the low bits of the same field and have to be added by hand.

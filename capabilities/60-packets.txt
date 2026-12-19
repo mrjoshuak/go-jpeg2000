@@ -1,0 +1,157 @@
+#area: Tile-parts, packets and progression order changes
+#about: How a tile's packets are divided into tile-parts and reordered (ISO/IEC 15444-1 A.4.2, A.6.6,
+#about: B.9 to B.12), and the markers that say where things are.
+
+id: tileparts.resolution
+what: A tile divided into tile-parts, one per resolution
+source: T.800 A.4.2, B.12.3; opj_compress -TP R; ojph_compress -tileparts R
+basis: source
+covers: opj_compress -TP, ojph_compress -tileparts, opj_cparameters_t.tp_on,
+    opj_cparameters_t.tp_flag, Options.TilePartsPerResolution
+read-probe: opj rgb8 -n 3 -TP R ; expect tileparts=3
+read: exact
+read-note: 7869 samples
+write-probe: go gray8 Lossless=true NumResolutions=3 ProgressionOrder=RPCL
+    *TilePartsPerResolution=true ; expect tileparts=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestTilePartsPrefixIsLowResolution
+
+id: tileparts.layer
+what: A tile divided into tile-parts, one per quality layer
+source: T.800 A.4.2; opj_compress -TP L
+basis: source
+read-probe: opj rgb8 -n 3 -r 4,2,1 -TP L ; lossy ; expect tileparts=3
+read: exact
+read-note: 7869 samples
+write: not offered
+
+id: tileparts.component
+what: A tile divided into tile-parts, one per component
+source: T.800 A.4.2; opj_compress -TP C; ojph_compress -tileparts C
+basis: source
+read-probe: opj rgb8 -n 3 -p CPRL -TP C ; expect tileparts=3
+read: exact
+read-note: 7869 samples
+write: not offered
+
+id: tileparts.resolution-component
+what: Tile-parts divided by resolution and by component together, in an HT codestream
+source: ojph_compress -tileparts RC
+basis: tool
+read-probe: ojph rgb8 -reversible true -num_decomps 2 -tileparts RC ; expect tileparts>=3
+read: exact
+read-note: 7869 samples
+write: not offered
+remark: OpenJPH writes three tile-parts for this, one per resolution.
+
+id: tileparts.tiles
+what: Several tiles, each in several tile-parts
+source: T.800 A.4.2
+basis: source
+read-probe: opj rgb8 -t 32,32 -n 3 -TP R ; expect tileparts=12 tiles=4
+read: exact
+read-note: 7869 samples
+write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 ProgressionOrder=RPCL
+    *TilePartsPerResolution=true ; expect tileparts=12 tiles=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: tileparts.limit
+what: Up to 255 tile-parts in a tile
+source: T.800 A.4.2 (TPsot is 8 bits)
+basis: memory
+read: untested: nothing here builds a tile of that many tile-parts
+write: untested: nothing here builds a tile of that many tile-parts
+
+id: poc.orders
+what: A progression order change: part of a tile in one order, the rest in another
+source: T.800 A.6.6, B.12.2; pi.c opj_pi_create_decode; opj_compress -POC
+basis: source
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -POC T1=0,0,1,3,3,CPRL/T1=0,0,3,3,3,RLCP ; lossy ; expect
+    tph.POC=1
+read: exact
+read-note: 12288 samples
+write: not offered
+
+id: poc.tiles
+what: A progression order change in a tiled image
+source: T.800 A.6.6
+basis: source
+read-probe: opj rgb8@64x64 -n 3 -t 32,32 -POC T1=0,0,1,3,3,CPRL -TP R ; expect tph.POC>=1 tiles=4
+read: exact
+read-note: 12288 samples
+write: not offered
+
+id: poc.ranges
+what: POC ranges that run past the image's components or resolutions, which A.6.6 allows
+source: T.800 A.6.6 (CEpoc and REpoc may exceed what the image has)
+basis: source
+read-probe: conf p0_03.j2k p0_13.j2k p0_15.j2k ; expect n.POC>=1 ; names POC|progression order
+read: refused for another feature
+read-note: p0_03.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of interest coded
+    below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes
+    below it) is not supported; p0_13.j2k: jpeg2000: quantization that differs between components
+    (QCC: component 1 has 3 guard bits against 2 on component 0) is not supported; p0_15.j2k: decoding
+    tile 0: decoding tile data: jpeg2000: a region of interest coded below its shift (RGN with a
+    max-shift of 7 on component 0, and a code-block carrying bit-planes below it) is not supported
+write: not offered
+remark: The files with such a POC are refused for other features they carry (a region of interest, a
+    QCC), so whether the ranges are now read as A.6.6 allows is not shown by them. The plan records
+    them as fixed, with a unit test.
+
+id: packets.tag-trees
+what: Packet headers: inclusion and zero-bit-plane tag trees, pass counts, segment lengths
+source: T.800 B.10; t2.c opj_t2_read_packet_header; tgt.c
+basis: source
+read-probe: opj rgb8@128x128 -b 16,16 -r 8,4,2,1 ; lossy ; expect cod.layers=4 cod.cbw=16
+read: exact
+read-note: 49152 samples
+write-probe: go rgba8@128x128 Lossless=true CodeBlockSize=4,4 NumLayers=4 ; expect cod.layers=4
+    cod.cbw=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: packets.long-segments
+what: Code-block contributions long enough to raise Lblock
+source: T.800 B.10.7.1
+basis: source
+read-probe: opj gray16@256x256 -n 1 ; expect cod.levels=0
+read: exact
+read-note: 65536 samples
+write-probe: go gray16@256x256 Lossless=true NumResolutions=1 ; expect cod.levels=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: A 64 by 64 block of 16-bit noise with no wavelet is several kilobytes in one contribution.
+
+id: resilience.resync
+what: Resynchronization on SOP after damage to a packet
+source: T.800 A.8.1 (informative use); opj_decompress has no equivalent: it stops or returns what it has
+basis: source
+covers: DecodeCost.Resyncs
+read: equivalent: DecodeCost.Resyncs
+write: -
+evidence: TestSOPResynchronisesAfterCorruption
+remark: Held by this repository's own test with a damaged file; no oracle defines what a decoder
+    should return for one.
+
+id: resilience.tolerant
+what: Carry on past recoverable errors in a damaged codestream
+source: ojph_expand -resilient; openjpeg.h opj_decoder_set_strict_mode
+basis: tool
+covers: ojph_expand -resilient
+read: none
+write: -
+remark: Short of SOP resynchronization there is no setting: what this decoder does with a damaged
+    file is not chosen by the caller.
+
+id: resilience.strict
+what: Refuse a codestream that ends early (strict mode)
+source: openjpeg.h opj_decoder_set_strict_mode; opj_decompress is strict unless -allow-partial
+basis: source
+covers: opj_decoder_set_strict_mode(), opj_decompress -allow-partial
+read: none
+write: -
+defect: 30
+remark: A truncated raw codestream decodes here with a nil error, which is defect 30 and one of the
+    plan's open decisions. OpenJPEG refuses it by default and decodes what is there when asked to.

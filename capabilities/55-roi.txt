@@ -1,0 +1,51 @@
+#area: Region of interest
+#about: ISO/IEC 15444-1 Annex H: the maximum shift method, signaled by RGN. No installed encoder
+#about: applies a shift. opj_compress -ROI writes the marker and changes nothing else, and OpenJPH has
+#about: no such option, so the standard's own conformance files are the only fixtures, and each of
+#about: them carries other features this decoder does not honor.
+
+id: roi.maxshift
+what: Max-shift region of interest: coefficients above the shift threshold scaled back down
+source: T.800 H.1, A.6.3; t1.c opj_t1_clbl_decode_processor (roishift)
+basis: source
+read-probe: conf p0_03.j2k p0_15.j2k ; expect n.RGN>=1 ; names region of interest
+read: refused by name
+read-note: p0_03.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of interest coded
+    below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes
+    below it) is not supported; p0_15.j2k: decoding tile 0: decoding tile data: jpeg2000: a region
+    of interest coded below its shift (RGN with a max-shift of 7 on component 0, and a code-block
+    carrying bit-planes below it) is not supported
+write: not offered
+defect: 13
+evidence: TestRGNMarkerIsParsed
+remark: Refused by name, where the decoder meets a code-block with bit-planes below the shift. The
+    max-shift reconstruction is not implemented, and no installed encoder applies a shift: a fixture
+    that isolates it needs Kakadu or Grok.
+
+id: roi.opj-option
+what: What opj_compress -ROI writes: an RGN segment, and data that is not shifted
+source: opj_compress -ROI; opj_cparameters_t.roi_compno, roi_shift
+basis: tool
+covers: opj_compress -ROI, opj_cparameters_t.roi_compno, opj_cparameters_t.roi_shift
+read-probe: opj gray8 -ROI c=0,U=8 ; expect main.RGN=1
+read: exact
+read-note: 2623 samples
+write: not offered
+remark: Exact because this decoder ignores the segment and the file's data is not shifted: the gate
+    measures that the option changes the file by the RGN segment and nothing else, and that OpenJPEG
+    decodes it to the same samples with and without. The option is not a region of interest; its own
+    help calls it a component of interest.
+
+id: roi.implicit
+what: Region of interest by scaling in the encoder alone, with no RGN (a general scaling method)
+source: T.800 H.2 (informative)
+basis: memory
+read: -
+write: not offered
+
+id: roi.part2
+what: Arbitrary-shape and rectangular regions of interest by scaling (Part 2)
+source: T.801 Annex L
+basis: memory
+read: untested: no installed tool writes one
+write: not offered

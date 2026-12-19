@@ -1,0 +1,358 @@
+#area: Decoder controls
+#about: What a caller can ask a decoder for besides the whole image: fewer resolutions, fewer layers, a
+#about: region, one tile, some of the components. Each is an option of opj_decompress or ojph_expand
+#about: and a function or field of OpenJPEG's API. Where this package has the control, the row is
+#about: measured against the oracle given the same request; where it does not, the row says no API.
+
+id: decode.whole
+what: Decode a whole image from a stream
+source: openjpeg.h opj_create_decompress, opj_setup_decoder, opj_read_header, opj_decode, opj_end_decompress
+basis: source
+covers: opj_create_decompress(), opj_setup_decoder(), opj_set_default_decoder_parameters(), opj_decode(), opj_end_decompress(), opj_destroy_codec(), Decode, DecodeConfig, Config, opj_decompress -i, opj_decompress -o, ojph_expand -i, ojph_expand -o
+read: equivalent: Decode, DecodeConfig
+write: -
+remark: One call in place of OpenJPEG's five. There is no decoder object to keep between calls, so
+    nothing to reuse for the next image.
+
+id: decode.reduce
+what: Decode at a reduced resolution, discarding the highest levels
+source: opj_decompress -r; openjpeg.h opj_dparameters_t.cp_reduce,
+    opj_set_decoded_resolution_factor; ojph_expand -skip_res
+basis: source
+covers: opj_decompress -r, ojph_expand -skip_res, opj_dparameters_t.cp_reduce,
+    opj_set_decoded_resolution_factor(), opj_image_comp_t.factor, opj_image_comp_t.resno_decoded,
+    Config.ReduceResolution
+read-probe: opj rgb8 ; decode reduce=2 ; expect cod.levels=5
+read: exact
+read-note: 528 samples
+write: -
+
+id: decode.reduce.irreversible
+what: Reduced resolution from an irreversible file
+source: opj_decompress -r
+basis: source
+read-probe: opj gray8 -I ; decode reduce=1 ; lossy
+read: within 1
+read-note: all 682 samples equal the oracle's decode
+write: -
+
+id: decode.reduce.tiles
+what: Reduced resolution from a tiled file
+source: opj_decompress -r
+basis: source
+read-probe: opj rgb8 -t 32,32 -n 3 ; decode reduce=1 ; expect tiles=4
+read: exact
+read-note: 2046 samples
+write: -
+
+id: decode.reduce.empty-tile
+what: Reduced resolution where a tile reduces to no rows at all
+source: opj_decompress -r; T.800 B.5
+basis: source
+read-probe: opj gray8@61x33 -d 0,1 -T 0,1 -t 32,32 -n 3 ; decode reduce=1 ; expect tiles=4
+read: refused, not by name
+read-note: decoding tile 2: tcd: tile 2 component 0 has empty bounds 16x0
+write: -
+defect: 31
+
+id: decode.reduce.offset
+what: Reduced resolution from a file with an image offset
+source: opj_decompress -r; T.800 B.5 (resolution coordinates are ceilings of the offset image
+    corners)
+basis: source
+read-probe: opj gray8 -d 7,5 ; decode reduce=1 ; expect siz.x0=7
+read: wrong
+read-note: component 0 decoded as 31x22, the oracle's is 30x21
+write: -
+defect: 19
+
+id: decode.reduce.ht
+what: Reduced resolution from an HT file
+source: ojph_expand -skip_res
+basis: tool
+read-probe: ojph rgb8 -reversible true ; decode reduce=2
+read: exact
+read-note: 528 samples
+write: -
+
+id: decode.reduce.float
+what: Reduced resolution from a float (NLT) file
+source: ojph_expand -skip_res on a .pfm codestream
+basis: tool
+covers: ErrSampleNotRepresentable
+read-probe: ojph float1 -reversible true ; decode reduce=1
+read: exact
+read-note: 682 samples
+write: -
+remark: Exact on this fixture. A reduced decode of float samples is a low-pass of bit patterns, and
+    where the result has no float to stand for this package returns ErrSampleNotRepresentable
+    instead of a wrapped value.
+
+id: decode.reduce.all
+what: Asking for more reduction than the file has levels
+source: opj_decompress -r ("limited by the smallest total number of decomposition levels among tiles")
+basis: source
+read-probe: opj gray8 -n 3 ; decode reduce=5
+read: untested: opj_decompress refuses the request too, so there is no reference to hold the answer to
+write: -
+
+id: decode.reduce.split
+what: Read fewer resolutions than are reconstructed (the two-number form of -skip_res)
+source: ojph_expand -skip_res x,y
+basis: tool
+read: no API
+write: -
+
+id: decode.layers
+what: Decode only the first quality layers
+source: opj_decompress -l; openjpeg.h opj_dparameters_t.cp_layer
+basis: source
+covers: opj_decompress -l, opj_dparameters_t.cp_layer, Config.QualityLayers
+read-probe: opj rgb8 -r 8,4,2,1 ; decode layers=2 ; lossy ; expect cod.layers=4
+read: exact
+read-note: 7869 samples
+write: -
+evidence: TestTruncatedPassesMatchOpenJPEG
+
+id: decode.layers.irreversible
+what: Decode only the first quality layers of an irreversible file
+source: opj_decompress -l
+basis: source
+read-probe: opj gray8 -I -r 20,10,5 ; decode layers=1 ; lossy ; expect cod.layers=3
+read: within 1
+read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+write: -
+
+id: decode.area
+what: Decode a rectangle of the image
+source: opj_decompress -d; openjpeg.h opj_set_decode_area, opj_dparameters_t.DA_x0 to DA_y1
+basis: source
+covers: opj_decompress -d, opj_set_decode_area(), opj_dparameters_t.DA_x0, opj_dparameters_t.DA_x1,
+    opj_dparameters_t.DA_y0, opj_dparameters_t.DA_y1, Config.DecodeArea
+read-probe: opj rgb8@128x128 -n 3 -c [32,32],[32,32],[32,32] ; decode area=10,20,90,100
+read: exact
+read-note: 19200 samples
+write: -
+evidence: TestRegionDecodeReadsASubset
+
+id: decode.area.tiles
+what: Decode a rectangle that crosses tiles
+source: opj_decompress -d
+basis: source
+read-probe: opj rgb8@128x128 -t 64,64 -n 3 ; decode area=30,40,100,120 ; expect tiles=4
+read: exact
+read-note: 16800 samples
+write: -
+
+id: decode.area.irreversible
+what: Decode a rectangle of an irreversible file
+source: opj_decompress -d
+basis: source
+read-probe: opj gray8@128x128 -I -n 3 ; decode area=10,20,90,100 ; lossy
+read: within 1
+read-note: 3 of 6400 samples differ from the oracle's decode, none by more than 1
+write: -
+
+id: decode.area.reduce
+what: Decode a rectangle at a reduced resolution
+source: opj_decompress -d with -r (the area is given at full resolution)
+basis: source
+read-probe: opj rgb8@128x128 -n 3 ; decode area=16,32,96,112 reduce=1
+read: exact
+read-note: 4800 samples
+write: -
+
+id: decode.tile
+what: Decode one tile, by its index
+source: opj_decompress -t; openjpeg.h opj_get_decoded_tile, opj_dparameters_t.tile_index, nb_tile_to_decode
+basis: source
+covers: opj_decompress -t, opj_get_decoded_tile(), opj_dparameters_t.tile_index, opj_dparameters_t.nb_tile_to_decode
+read: no API
+write: -
+remark: Config.DecodeArea with the tile's rectangle returns the same samples, if the caller works the
+    rectangle out; there is nothing that takes a tile index.
+
+id: decode.tile-by-tile
+what: Read tile headers and decode tile data one tile at a time, into the caller's buffer
+source: openjpeg.h opj_read_tile_header, opj_decode_tile_data
+basis: source
+covers: opj_read_tile_header(), opj_decode_tile_data()
+read: no API
+write: -
+
+id: decode.components
+what: Decode only some of the components
+source: opj_decompress -c; openjpeg.h opj_set_decoded_components
+basis: source
+covers: opj_decompress -c, opj_set_decoded_components()
+read: no API
+write: -
+
+id: decode.precision
+what: Force the precision of the decoded components, by clipping or by scaling
+source: opj_decompress -p
+basis: tool
+covers: opj_decompress -p
+read: no API
+write: -
+remark: Decode scales to 8 or 16 bits because image.Image has nothing else, and the caller does not
+    choose which or how.
+
+id: decode.upsample
+what: Return subsampled components at the size of the image
+source: opj_decompress -upsample
+basis: tool
+covers: opj_decompress -upsample
+read-probe: opj c420@64x48 ; decode api=image ; expect siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 12288 samples
+write: -
+remark: This is what every decode here does: each sample of a subsampled component is repeated over
+    the samples it covers. There is no way to get a component at its own size.
+
+id: decode.force-rgb
+what: Convert the decoded image to RGB whatever its colorspace
+source: opj_decompress -force-rgb
+basis: tool
+covers: opj_decompress -force-rgb
+read: equivalent: Decode
+write: -
+remark: Decode converts by the JP2 colorspace and cannot be told not to; the planar decodes never
+    convert. See the JP2 section for how the conversions compare.
+
+id: decode.ignore-jp2-color
+what: Ignore the palette, component mapping and channel definition boxes
+source: openjpeg.h OPJ_DPARAMETERS_IGNORE_PCLR_CMAP_CDEF_FLAG
+basis: source
+read: none
+write: -
+remark: This package always ignores them, which is the defect recorded in the JP2 section, not a
+    setting.
+
+id: decode.threads
+what: Choose the number of threads
+source: opj_decompress -threads; opj_compress -threads; openjpeg.h opj_codec_set_threads,
+    opj_has_thread_support, opj_get_num_cpus
+basis: source
+covers: opj_decompress -threads, opj_compress -threads, opj_codec_set_threads(),
+    opj_has_thread_support(), opj_get_num_cpus()
+read: none
+write: none
+remark: The encoder codes code-blocks on as many goroutines as GOMAXPROCS allows; a decode runs on
+    one. Neither can be set for a single call. Several decodes may run at once.
+
+id: decode.messages
+what: Callbacks for information, warnings and errors
+source: openjpeg.h opj_set_info_handler, opj_set_warning_handler, opj_set_error_handler, opj_msg_callback; opj_decompress -quiet; opj_dump -v
+basis: source
+covers: opj_set_info_handler(), opj_set_warning_handler(), opj_set_error_handler(), opj_msg_callback, opj_decompress -quiet, opj_dump -v, opj_dparameters_t.m_verbose
+read: none
+write: none
+remark: An error is returned and there is no channel for a warning: a file OpenJPEG decodes with a
+    warning decodes here in silence or not at all.
+
+id: decode.stream
+what: Read through caller-supplied read, skip and seek functions
+source: openjpeg.h opj_stream_create, opj_stream_set_read_function, opj_stream_set_seek_function and the rest of opj_stream_*
+basis: source
+covers: opj_stream_*, OPJ_STREAM_READ, OPJ_STREAM_WRITE, OPJ_J2K_STREAM_CHUNK_SIZE
+read: equivalent: Decode
+write: equivalent: Encode
+remark: An io.Reader and an io.Writer. The decoder reads the whole stream into memory before it
+    starts and never seeks, so a reader that could fetch ranges gains nothing.
+
+id: decode.image-struct
+what: The image structure a decode fills and an encode reads
+source: openjpeg.h opj_image_create, opj_image_tile_create, opj_image_destroy, opj_image_data_alloc, opj_image_data_free
+basis: source
+covers: opj_image_create(), opj_image_tile_create(), opj_image_destroy(), opj_image_data_alloc(), opj_image_data_free()
+read: equivalent: FloatImage, Int16Image
+write: equivalent: FloatImage, Int16Image
+remark: Planar samples of any component count. Unlike opj_image_t they have one size, depth and sign
+    for all components, and no place for a colorspace, an offset or a subsampling factor.
+
+id: decode.metadata
+what: Read the headers without decoding
+source: openjpeg.h opj_read_header; opj_dump -i
+basis: source
+covers: opj_read_header(), opj_dump -i, opj_dump -o, DecodeMetadata, Metadata
+read-probe: opj rgb12@64x48 -t 32,32 -n 3 -r 4,2,1 ; lossy ; decode api=meta ; meta Width=64
+    Height=48 NumComponents=3 BitsPerComponent=[12,12,12] Signed=[false,false,false]
+    NumResolutions=3 NumQualityLayers=3 TileWidth=32 TileHeight=32 NumTilesX=2 NumTilesY=2
+    Format=J2K
+read: exact
+read-note: DecodeMetadata reports Width=64, Height=48, NumComponents=3, BitsPerComponent=[12,12,12],
+    Signed=[false,false,false], NumResolutions=3, NumQualityLayers=3, TileWidth=32, TileHeight=32,
+    NumTilesX=2, NumTilesY=2, Format=J2K
+write: -
+
+id: decode.metadata.offset
+what: The reported size of an image with an offset
+source: opj_dump (x0, y0, x1, y1)
+basis: tool
+read-probe: opj gray8 -d 7,5 ; decode api=meta ; meta Width=61 Height=43
+read: exact
+read-note: DecodeMetadata reports Width=61, Height=43
+write: -
+remark: Width and height are reported. The offset itself, the tile grid's offset, each component's
+    subsampling, the progression order, the code-block size and style, the wavelet, the precinct
+    sizes and the quantization are not: opj_dump prints all of them and Metadata has no field.
+
+id: decode.codestream-info
+what: The codestream's parameters as a structure: tiles, per-component coding style and quantization
+source: openjpeg.h opj_get_cstr_info, opj_codestream_info_v2_t, opj_tile_info_v2_t, opj_tccp_info_t, opj_dump_codec
+basis: source
+covers: opj_get_cstr_info(), opj_destroy_cstr_info(), opj_dump_codec(), opj_codestream_info_v2_t.*, opj_tile_info_v2_t.*, opj_tccp_info_t.*, OPJ_IMG_INFO, OPJ_J2K_MH_INFO, OPJ_J2K_TH_INFO, OPJ_J2K_TCH_INFO, OPJ_JP2_INFO, OPJ_DPARAMETERS_DUMP_FLAG, opj_dparameters_t.flags
+read: no API
+write: -
+remark: DecodeMetadata reports the sizes, depths, layer and resolution counts; see the row above for
+    what it leaves out.
+
+id: decode.codestream-index
+what: An index of the codestream: where the main header, tile-parts, markers and packets are
+source: openjpeg.h opj_get_cstr_index, opj_codestream_index_t, opj_tile_index_t; opj_decompress -x
+basis: source
+covers: opj_get_cstr_index(), opj_destroy_cstr_index(), opj_codestream_index_t.*,
+    opj_tile_index_t.*, opj_tp_index_t.*, opj_packet_info_t.*, opj_marker_info_t.*,
+    opj_codestream_info_t.*, opj_tile_info_t.*, opj_tp_info_t.*, OPJ_J2K_MH_IND, OPJ_J2K_TH_IND,
+    OPJ_JP2_IND, opj_decompress -x, opj_cparameters_t.index_on, opj_cparameters_t.index,
+    BuildPacketIndex, PacketIndex, PacketIndex.Len, PacketIndex.AllAddresses, PacketIndex.GetPacket,
+    PacketIndex.Range, PacketRange, PacketRange.Offset, PacketRange.Length, PacketAddress,
+    PacketAddress.Tile, PacketAddress.Resolution, PacketAddress.Layer, PacketAddress.Component,
+    PacketAddress.Precinct
+read-probe: opj rgb8@128x128 -PLT -t 64,64 -n 3 -r 4,2,1 -c [32,32],[32,32],[32,32] ; lossy ; decode
+    api=index ; expect tph.PLT>=4
+read: exact
+read-note: 216 packets, each the length the file's PLT segments give
+write: -
+defect: 23
+evidence: TestPacketRangesAreTheRealBytes
+remark: Packets only: the index has every packet's address and byte range, held here to the lengths
+    in OpenJPEG's own PLT segments. It does not list marker segments or tile-part boundaries, which
+    OpenJPEG's does.
+
+id: decode.jp2-metadata
+what: The JP2 file's metadata and index as structures
+source: openjpeg.h opj_get_jp2_metadata, opj_get_jp2_index (both return a placeholder)
+basis: source
+covers: opj_get_jp2_metadata(), opj_get_jp2_index(), opj_jp2_metadata_t.*, opj_jp2_index_t.*
+read: none
+write: -
+remark: OpenJPEG declares these and has not implemented them either.
+
+id: decode.batch
+what: Decode a directory of files
+source: opj_decompress -ImgDir, -OutFor; opj_dump -ImgDir
+basis: tool
+covers: opj_decompress -ImgDir, opj_decompress -OutFor, opj_dump -ImgDir, opj_compress -ImgDir, opj_compress -OutFor
+read: none
+write: none
+remark: A feature of the command-line tools; this package is a library and has no tool.
+
+id: decode.version
+what: The library's version string
+source: openjpeg.h opj_version
+basis: source
+covers: opj_version()
+read: none
+write: none

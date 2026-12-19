@@ -1,0 +1,368 @@
+#area: The JP2 file format
+#about: ISO/IEC 15444-1 Annex I, box by box. opj_compress writes only the boxes it needs, so most of
+#about: these files are derived: an OpenJPEG codestream wrapped in a JP2 file built here, which
+#about: OpenJPEG must still decode to the same samples. Where a box changes what the samples mean (a
+#about: palette, a channel definition, a colorspace) reading is graded through Decode, against what
+#about: opj_decompress returns after applying the box. Decode applies none of them but the colorspace.
+
+id: jp2.signature
+what: JPEG 2000 signature box, file type box and a contiguous codestream box
+source: T.800 I.5.1, I.5.2, I.5.4; jp2.c opj_jp2_read_jp, opj_jp2_read_ftyp
+basis: source
+covers: Format, Format.String, FormatJ2K, FormatJP2, Options.Format, Metadata.Format, OPJ_CODEC_J2K,
+    OPJ_CODEC_JP2, OPJ_CODEC_UNKNOWN
+read-probe: opj rgb8 ; out jp2 ; expect container=jp2 box.ftyp=1 box.jp2c=1 ftyp.brand=jp2
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true Format=FormatJP2 ; expect container=jp2 box.ftyp=1 box.jp2c=1
+    ftyp.brand=jp2
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: jp2.ihdr
+what: Image header box: size, component count, depth
+source: T.800 I.5.3.1; jp2.c opj_jp2_read_ihdr
+basis: source
+read-probe: opj rgb16 ; out jp2 ; decode api=image ; expect ihdr.nc=3 ihdr.bpc=15
+read: exact
+read-note: 10492 samples
+write-probe: go gray16 Lossless=true Format=FormatJP2 ; expect ihdr.nc=1 ihdr.bpc=15 ihdr.w=61
+    ihdr.h=43
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: jp2.ihdr.signed
+what: Image header box for signed samples (BPC bit 7)
+source: T.800 I.5.3.1
+basis: source
+read-probe: opj sgray12 ; derive jp2 ; expect ihdr.bpc=0x8B
+read: exact
+read-note: 2623 samples
+write-probe: go int16x1 Int16Image.BitDepth=12 Format=FormatJP2 ; via opj ; expect ihdr.bpc=0x8B
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: jp2.bpcc
+what: Bits per component box, for components that differ in depth or sign
+source: T.800 I.5.3.2; jp2.c opj_jp2_read_bpcc
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL ; derive signed 1 ; derive jp2 ; expect
+    box.bpcc=1 ihdr.bpc=255
+read: exact
+read-note: 5246 samples
+write: not offered
+remark: No image this package encodes has components that differ, so it never needs the box.
+
+id: jp2.colr.srgb
+what: Color specification: enumerated sRGB (16)
+source: T.800 I.5.3.3 Table I.10; jp2.c opj_jp2_read_colr
+basis: source
+covers: ColorSpace, ColorSpaceSRGB, Options.ColorSpace, Metadata.ColorSpace, OPJ_CLRSPC_SRGB,
+    opj_image_t.color_space
+read-probe: opj rgb8 ; out jp2 ; decode api=image ; expect colr.meth=1 colr.enumcs=16
+read: exact
+read-note: 10492 samples
+write-probe: go rgba8 Lossless=true Format=FormatJP2 ; expect colr.meth=1 colr.enumcs=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestJP2ColourspaceEnumerationIsCorrect
+
+id: jp2.colr.gray
+what: Color specification: enumerated grayscale (17)
+source: T.800 I.5.3.3 Table I.10
+basis: source
+covers: ColorSpaceGray, OPJ_CLRSPC_GRAY
+read-probe: opj gray8 ; out jp2 ; decode api=image ; expect colr.enumcs=17
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true Format=FormatJP2 ; expect colr.enumcs=17
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: jp2.colr.sycc
+what: Color specification: enumerated sYCC (18), converted to RGB on decode
+source: T.800 I.5.3.3 Table I.10; opj_decompress color.c color_sycc_to_rgb
+basis: source
+covers: ColorSpaceSYCC, OPJ_CLRSPC_SYCC
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out converted ; tol 1 ;
+    expect colr.enumcs=18
+read: wrong
+read-note: 6922 of 10492 samples differ from the oracle's decode, the largest by 51
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; via none ; expect
+    colr.enumcs=18
+write: wrong
+write-note: the file this library wrote does not hold it: expected colr.enumcs=18, the file has
+    colr.enumcs=1
+defect: 17, 46
+remark: Reading: the samples differ from OpenJPEG's conversion (defect 17: BT.709 coefficients where
+    OpenJPEG uses BT.601). Writing: asking for sYCC writes enumeration 1, which the standard's table
+    does not define, where sYCC is 18; the samples themselves are untouched.
+
+id: jp2.colr.eycc
+what: Color specification: enumerated e-sYCC (24)
+source: T.800 I.5.3.3 (added by amendment); opj_decompress color.c color_esycc_to_rgb
+basis: source
+covers: ColorSpaceEYCC, OPJ_CLRSPC_EYCC
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image ; out converted ; tol 1 ;
+    expect colr.enumcs=24
+read: wrong
+read-note: 6612 of 10492 samples differ from the oracle's decode, the largest by 51
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceEYCC ; via none ; expect
+    colr.enumcs=24
+write: offered, unverified
+write-note: 9945 bytes written; no oracle here reads it
+defect: 17
+
+id: jp2.colr.cmyk
+what: Color specification: enumerated CMYK (12)
+source: T.800 I.5.3.3 (added by amendment); opj_decompress color.c color_cmyk_to_rgb
+basis: source
+covers: ColorSpaceCMYK, OPJ_CLRSPC_CMYK
+read-probe: opj rgba8 -mct 0 ; derive jp2 enumcs=12 ; decode api=image ; out converted ; tol 1 ;
+    expect colr.enumcs=12
+read: wrong
+read-note: 6600 of 10492 samples differ from the oracle's decode, the largest by 255
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMYK ; via none ; expect
+    colr.enumcs=12
+write: offered, unverified
+write-note: 9945 bytes written; no oracle here reads it
+defect: 47
+remark: Reading: OpenJPEG returns three components, RGB. Decode converts the first three and returns
+    an image.RGBA whose alpha is the K channel, so a CMYK file comes back partly transparent.
+
+id: jp2.colr.other
+what: The other enumerated colorspaces: bi-level, YCbCr(2), YCbCr(3), PhotoYCC, CMY, YCCK, CIELab,
+    CIEJab, e-sRGB, ROMM-RGB, YPbPr
+source: T.800 I.5.3.3 Table I.10 as amended; colorspace.go
+basis: library
+covers: ColorSpaceBilevel, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpacePhotoYCC, ColorSpaceCMY,
+    ColorSpaceYCCK, ColorSpaceCIELab, ColorSpaceCIEJab, ColorSpaceESRGB, ColorSpaceROMMRGB,
+    ColorSpaceYPbPr60, ColorSpaceYPbPr50, ColorSpaceUnknown, ColorSpaceUnspecified,
+    OPJ_CLRSPC_UNKNOWN, OPJ_CLRSPC_UNSPECIFIED
+read: untested: opj_decompress converts none of these, so nothing checks the conversion Decode
+    applies
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIELab ; via none ;
+    expect colr.enumcs=14
+write: offered, unverified
+write-note: 9945 bytes written; no oracle here reads it
+remark: Decode converts each of these to sRGB with this package's own arithmetic, and the README
+    calls that full colorspace support. No outside implementation has been asked whether the
+    results are right. Writing only labels the file: the samples are stored as given.
+
+id: jp2.colr.icc
+what: Color specification by ICC profile (method 2, restricted)
+source: T.800 I.5.3.3; jp2.c opj_jp2_read_colr; openjpeg.h opj_image_t.icc_profile_buf
+basis: source
+covers: opj_image_t.icc_profile_buf, opj_image_t.icc_profile_len, Metadata.ICCProfile,
+    Options.ICCProfile
+read-probe: opj rgb8 ; derive jp2 icc=1 ; out converted ; decode api=meta ; meta ICCProfileLen=476 ;
+    expect colr.meth=2 colr.icc=476
+read: exact
+read-note: DecodeMetadata reports ICCProfileLen=476
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ICCProfile=00000170674a324b ; expect
+    colr.meth=2
+write: option does nothing
+write-note: 9945 bytes, identical with and without ICCProfile
+defect: 20
+remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves the samples alone,
+    which is what OpenJPEG's library does. opj_decompress goes on to apply the profile, so its
+    samples are not comparable; applying it here is left to the caller.
+
+id: jp2.colr.any-icc
+what: Color specification by any ICC profile (method 3) and by vendor color (method 4), from Part 2
+source: T.801 M.11.7.2
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: jp2.colr.several
+what: More than one color specification box: a reader uses the first it understands
+source: T.800 I.5.3.3
+basis: source
+read-probe: opj rgb8 ; derive jp2 colr2=1 ; decode api=image ; expect box.colr=2
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.colr.unknown-flag
+what: UnkC = 1 in the image header: the colorspace is not known
+source: T.800 I.5.3.1
+basis: source
+read-probe: opj rgb8 ; derive jp2 unkc=1 ; decode api=image ; expect ihdr.unkc=1
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.pclr
+what: Palette box and component mapping box: an indexed image expanded to color
+source: T.800 I.5.3.4, I.5.3.5; jp2.c opj_jp2_read_pclr, opj_jp2_read_cmap, opj_jp2_apply_pclr
+basis: source
+covers: OPJ_DPARAMETERS_IGNORE_PCLR_CMAP_CDEF_FLAG
+read-probe: opj gray8 ; derive jp2 pclr=1 ; decode api=image ; out converted ; expect box.pclr=1
+    box.cmap=1
+read: wrong
+read-note: Decode returned *image.Gray, and the components call for *image.RGBA
+write: not offered
+defect: 48
+remark: Decode returns the palette indices as a grayscale image, with no error. An image.Paletted
+    given to Encode is expanded to RGB before it is coded.
+
+id: jp2.cdef.alpha
+what: Channel definition box: an opacity channel, straight or premultiplied
+source: T.800 I.5.3.6; jp2.c opj_jp2_read_cdef, opj_jp2_apply_cdef; openjpeg.h
+    opj_image_comp_t.alpha
+basis: source
+covers: opj_image_comp_t.alpha
+read-probe: opj rgba8 ; derive jp2 cdef=0:0:1,1:0:2,2:0:3,3:1:0 ; decode api=image ; expect
+    box.cdef=1
+read: exact
+read-note: 10492 samples
+write-probe: go nrgba8 Lossless=true Format=FormatJP2 ; expect box.cdef=1
+write: wrong
+write-note: the file this library wrote does not hold it: expected box.cdef=1, the file has
+    box.cdef=0
+defect: 18
+remark: Reading: the four channels arrive in order and Decode returns them as image.RGBA whatever
+    the box says about the alpha, so a straight alpha is handed back as if premultiplied. Writing: an
+    image.NRGBA and an image.RGBA are written identically, with nothing to say which the alpha is
+    (defect 18).
+
+id: jp2.cdef.order
+what: Channel definition box: color channels stored in another order
+source: T.800 I.5.3.6; jp2.c opj_jp2_apply_cdef
+basis: source
+read-probe: opj rgb8 ; derive jp2 cdef=0:0:3,1:0:2,2:0:1 ; decode api=image ; out converted ; expect
+    cdef=0:0:3,1:0:2,2:0:1
+read: wrong
+read-note: 5188 of 10492 samples differ from the oracle's decode, the largest by 109
+write: not offered
+defect: 49
+
+id: jp2.res
+what: Resolution box: capture and default display resolution
+source: T.800 I.5.3.7; jp2.h (JP2_RES is commented out: OpenJPEG skips it)
+basis: source
+read-probe: opj rgb8 ; derive jp2 res=1 ; decode api=image ; expect box.resc=1 box.resd=1
+read: exact
+read-note: 10492 samples
+write: not offered
+remark: The samples are unaffected. The resolutions are not reported: Metadata has no field for
+    them.
+
+id: jp2.xml
+what: XML box
+source: T.800 I.7.1
+basis: source
+read-probe: opj rgb8 ; derive jp2 xml=1 ; decode api=image ; expect box.xml=1
+read: exact
+read-note: 10492 samples
+write: not offered
+remark: Skipped without harm; its contents are not returned to the caller.
+
+id: jp2.uuid
+what: UUID box, and UUID info box with its list and URL
+source: T.800 I.7.2, I.7.3
+basis: source
+read-probe: opj rgb8 ; derive jp2 uuid=1 uinf=1 ; decode api=image ; expect box.uuid=1 box.uinf=1
+    box.ulst=1 box.url=1
+read: exact
+read-note: 10492 samples
+write: not offered
+remark: Skipped without harm; their contents are not returned to the caller. This is where GeoJP2
+    and XMP metadata live.
+
+id: jp2.ipr
+what: Intellectual property box, and the IPR flag of the image header
+source: T.800 I.6, I.5.3.1
+basis: source
+read-probe: opj rgb8 ; derive jp2 ipr=1 ; decode api=image ; expect box.jp2i=1 ihdr.ipr=1
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.unknown-box
+what: A box of a type the standard does not define, to be skipped
+source: T.800 I.4
+basis: source
+read-probe: opj rgb8 ; derive jp2 unknown=1 ; decode api=image ; expect box.zzzz=1
+read: exact
+read-note: 10492 samples
+write: -
+
+id: jp2.xlbox
+what: A box with a 64-bit length (XLBox)
+source: T.800 I.4; jp2.c opj_jp2_read_boxhdr
+basis: source
+read-probe: opj rgb8 ; derive jp2 jp2c=xl ; decode api=image
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.lbox-zero
+what: A last box of length 0, which runs to the end of the file
+source: T.800 I.4; jp2.c opj_jp2_read_boxhdr
+basis: source
+read-probe: opj rgb8 ; derive jp2 jp2c=zero ; decode api=image
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.trailer
+what: Boxes after the codestream
+source: T.800 I.2.2
+basis: source
+read-probe: opj rgb8 ; derive jp2 trailer=1 ; decode api=image
+read: exact
+read-note: 10492 samples
+write: not offered
+
+id: jp2.brand-jpx
+what: A file whose brand is jpx and whose compatibility list includes jp2, read as JP2
+source: T.800 I.5.2; T.801 Annex M
+basis: source
+read-probe: opj rgb8 ; derive jp2 brand=jpx ; decode api=image ; expect ftyp.brand=jpx
+read: exact
+read-note: 10492 samples
+write-probe: go gray8 Lossless=true Format=FormatJPX
+write: not offered
+write-note: refused: unsupported format: JPX
+remark: Options.Format accepts FormatJPX and Encode then returns an error.
+
+id: jp2.jpx
+what: JPX (Part 2) files: several codestreams, compositing, extended color
+source: T.801 Annex M; openjpeg.h OPJ_CODEC_JPX ("to be coded")
+basis: source
+covers: FormatJPX, OPJ_CODEC_JPX, ProfilePart2, OPJ_PROFILE_PART2, OPJ_IS_PART2
+read: untested: OpenJPEG does not read or write JPX
+write: not offered
+
+id: jp2.jph
+what: JPH files: the JP2 container with the jph brand, for HT codestreams
+source: T.814 Annex D
+basis: memory
+read: untested: neither tool writes one
+write: not offered
+
+id: jp2.jpip-index
+what: JPIP codestream index boxes (cidx and its children)
+source: T.808 Annex I; cidx_manager.c; opj_compress -jpip
+basis: source
+covers: opj_compress -jpip, opj_cparameters_t.jpip_on
+read-probe: fixture testdata/oracle/jpip-index.jp2 gray8 ; expect box.iptr=1 box.cidx=1 box.fidx=1
+read: exact
+read-note: 2623 samples
+write: not offered
+remark: The file is committed, because only an OpenJPEG built with JPIP writes it. The same release
+    built without, which is how Homebrew builds it, leaves room for the index pointer box and never
+    writes it: its -jpip output has a box of no type where the codestream box belongs, and
+    opj_decompress refuses it with "Expected a SOC marker". Anyone coming from that toolchain will
+    have met this. Every build reads the committed file, and so does this library: the index boxes
+    are skipped. They are not used or returned.
+
+id: jp2.jpt
+what: JPT and JPP streams (JPIP)
+source: T.808; openjpeg.h OPJ_CODEC_JPT ("read only"), OPJ_CODEC_JPP ("to be coded")
+basis: source
+covers: OPJ_CODEC_JPT, OPJ_CODEC_JPP
+read: untested: no installed tool writes one
+write: not offered

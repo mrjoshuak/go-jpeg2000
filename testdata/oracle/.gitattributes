@@ -4,3 +4,4 @@
 # byte equal to 10 in a file it took for text.
 *.j2k binary
 *.pgm binary
+*.jp2 binary

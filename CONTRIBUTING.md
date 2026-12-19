@@ -190,6 +190,13 @@ each from something that happened here:
   reach. A third of the functions in the first release had no caller, and
   still had none eleven months later; about 230 tests existed only to cover
   them. A helper only tests use belongs in a `_test.go` file.
+- **A capability has a record, and the record has a measured grade.**
+  `capabilities/` lists everything the standards define and the reference
+  tools offer, and [CAPABILITIES.md](CAPABILITIES.md) is generated from it. A
+  change that adds, fixes or removes a capability runs
+  `scripts/capabilities.py --update` and commits what it rewrites; the gate
+  fails on a grade that no longer matches, better or worse. A new option gets
+  a record whose probe reaches it, and a record graded wrong names its defect.
 - **A document that points at something is checked.** `scripts/checkdocs.py`
   fails on a test, file or API member that does not exist, and on a
   conformance count other than the test's. A document that records a past

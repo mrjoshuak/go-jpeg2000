@@ -3526,6 +3526,45 @@ PYEOF
 fi
 
 echo
+echo "=== capability inventory ==="
+# Every capability the standard defines, every option OpenJPEG and OpenJPH
+# offer, and everything this package exports, with a measured grade for
+# reading and for writing: capabilities/ holds the records and CAPABILITIES.md
+# is generated from them. The feature list this project kept before was
+# written from its own menu, so nothing outside the menu could say what was
+# missing; the conformance suite then found that 18 of 23 files carried
+# features that had never been on any list.
+#
+# scripts/capabilities.py measures every record that names a probe and fails
+# if a grade differs from the recorded one in either direction: a fix has to
+# update its record, and a regression cannot hide. It also fails if an
+# installed tool prints an option no record covers, so a new release of
+# either tool shows up here instead of passing unnoticed. What it cannot
+# measure, because a tool or the conformance data is missing, is a gap.
+CAPOUT=$(STRICT=0 J2K_CONFORMANCE_DIR="${J2K_CONFORMANCE_DIR:-$REPO/reference/openjpeg-data}" \
+	python3 scripts/capabilities.py 2>&1)
+caprc=$?
+capgaps=$(echo "$CAPOUT" | grep -c '^gap: ')
+if [ "$capgaps" -gt 0 ]; then
+	# Every one, whole: a red run has to be diagnosable from its log. They
+	# are one gap to the count, so that a missing oracle is not fifty.
+	gap "capability inventory: $capgaps grade(s) could not be measured, or were measured with an oracle that is not the pinned one:"
+	echo "$CAPOUT" | grep '^gap: ' | sed 's/^gap: /         /'
+fi
+if [ "$caprc" -eq 0 ]; then
+	pass "$(echo "$CAPOUT" | tail -1)"
+else
+	fail "capability inventory: a measured grade differs from its record, or the inventory no longer covers what the tools and the API offer"
+	echo "$CAPOUT" | grep -E '^(MISMATCH|FAIL): ' | sed 's/^/         /'
+fi
+if out=$(python3 scripts/capabilities.py --check 2>&1); then
+	pass "$(echo "$out" | tail -1)"
+else
+	fail "capability inventory: CAPABILITIES.md or the records behind it do not hold together"
+	echo "$out" | grep '^FAIL: ' | head -20
+fi
+
+echo
 echo "=== ISO/IEC 15444-4 conformance ==="
 # The standard's own codestreams, with its own reference images and limits.
 # Everything above compares this library with two encoders run at the settings

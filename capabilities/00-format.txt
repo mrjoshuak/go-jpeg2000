@@ -1,0 +1,55 @@
+# The capability inventory.
+#
+# Every capability ISO/IEC 15444-1 and 15444-15 define, every option OpenJPEG
+# and OpenJPH offer, and everything this package exports, one record each, with
+# a grade for reading and a grade for writing. scripts/capabilities.py measures
+# the grades, fails if one differs from what is recorded here, and writes
+# CAPABILITIES.md from these files. Its header comment has the whole story;
+# this file is the format.
+#
+# The files are read in name order. A record is a block of "key: value" lines
+# ended by a blank line. A line that starts with white space continues the
+# value above it. A line that starts with "#" is a comment, and belongs between
+# records, not inside one. "#area: Title" opens a section of the document and
+# "#about: ..." lines after it are the paragraph under its heading.
+#
+#   id           lower-case words joined by dots; never reused for something else
+#   what         the capability in a few plain words, as its users name it
+#   source       where it comes from: a clause, a source file, a tool option
+#   basis        source   the definition was checked against OpenJPEG's source
+#                tool     it was checked against what an installed tool does
+#                library  it is this package's own and has no outside definition
+#                memory   neither could be done; the document says "from memory"
+#   covers       what the record accounts for, comma separated: tool options
+#                ("opj_compress -M"), fields and functions of openjpeg.h
+#                ("opj_cparameters_t.mode", "opj_decode()"), and identifiers
+#                this package exports ("Options.TileSize"). "*" matches any
+#                run of characters. Every option, declaration and export has
+#                to be covered by some record, or the runner fails.
+#   read-probe   how reading is measured (see "Probes" in the runner)
+#   read         the grade: exact, within N, refused by name,
+#                refused for another feature, refused, not by name, wrong,
+#                crash, no API, untested: why, equivalent: Name, none, or -
+#                when reading does not apply. "By name" is earned: the probe
+#                carries "names PATTERN", and the error has to match it
+#   read-note    what the measurement found; rewritten by --update
+#   write-probe  how writing is measured
+#   write        verified, offered, unverified, not offered,
+#                option does nothing, wrong, untested: why, equivalent: Name,
+#                none, or -
+#   write-note   what the measurement found; rewritten by --update
+#   defect       numbers from the table in design/PLAN-test-rigor.md; required
+#                on any record graded wrong or crash
+#   evidence     a test that also holds this, if there is one; the runner
+#                finds it, runs it by name and requires its PASS line
+#   remark       anything a reader of the document needs that the grade does
+#                not say
+#
+# To change a grade, change the code and run scripts/capabilities.py --update:
+# it measures, rewrites read, read-note, write and write-note, and regenerates
+# the document. Typing a grade in by hand only works if it is the true one.
+#
+# A record graded "untested: ..." may still carry a probe. The probe is then
+# the demonstration that no oracle exists: it has to end in a gap (the tool
+# will not write the file, or cannot read its own). The day it stops doing
+# that, the runner fails and says the oracle now exists.

@@ -1,0 +1,141 @@
+#area: Block coding, Part 1 (the MQ coder)
+#about: The arithmetic block coder of ISO/IEC 15444-1 Annexes C and D: its three coding passes, the six
+#about: code-block style bits that change how a block is coded or cut into segments, and blocks whose
+#about: coding stops before the last bit-plane. Each style bit is a row, written by opj_compress -M.
+
+id: mq.passes
+what: Significance propagation, magnitude refinement and cleanup passes, all bit-planes kept
+source: T.800 Annex C, D.3; t1.c opj_t1_decode_cblk
+basis: source
+read-probe: opj rgb8 ; expect cod.sty=0
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true ; expect cod.sty=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: mq.truncated.reversible
+what: A code-block that stops before its last bit-plane, reversible wavelet (a rate-limited file)
+source: T.800 B.10.6 (the number of coding passes), E.1.1.2; t1.c opj_t1_decode_cblk
+basis: source
+read-probe: opj rgb8 -r 10 ; lossy ; expect cod.xform=1
+read: exact
+read-note: 7869 samples
+write: not offered
+evidence: TestTruncatedPassesMatchOpenJPEG
+remark: Exact means the samples OpenJPEG decodes from the same truncated file. This encoder keeps
+    every coding pass of every block: it has no rate control.
+
+id: mq.truncated.irreversible
+what: A code-block that stops before its last bit-plane, irreversible wavelet
+source: T.800 B.10.6, E.1.1.2 (reconstruction at the midpoint of the interval)
+basis: source
+read-probe: opj gray8 -I -r 10 ; lossy ; expect cod.xform=0
+read: within 1
+read-note: 5 of 2623 samples differ from the oracle's decode, none by more than 1
+write: not offered
+evidence: TestTruncatedPassesMatchOpenJPEG
+
+id: mq.truncated.quality
+what: Layers cut at quality targets and not at rates
+source: opj_compress -q; t2.c
+basis: tool
+read-probe: opj gray8 -I -q 28,34,40 ; lossy ; expect cod.layers=3
+read: within 1
+read-note: 3 of 2623 samples differ from the oracle's decode, none by more than 1
+write: not offered
+
+id: style.bypass
+what: Selective arithmetic coding bypass ("lazy"), code-block style bit 0
+source: T.800 A.6.1 Table A.19, D.6; j2k.h J2K_CCP_CBLKSTY_LAZY; opj_compress -M 1
+basis: source
+covers: opj_compress -M, opj_cparameters_t.mode
+read-probe: opj gray8 -M 1 ; expect cod.sty=0x01 ; names selective arithmetic coding bypass
+read: refused by name
+read-note: jpeg2000: code-block style 0x01: selective arithmetic coding bypass (0x01) is not
+    supported
+write: not offered
+defect: 10
+
+id: style.reset
+what: Reset of context probabilities on each coding pass, code-block style bit 1
+source: T.800 A.6.1 Table A.19, D.4; j2k.h J2K_CCP_CBLKSTY_RESET; opj_compress -M 2
+basis: source
+read-probe: opj gray8 -M 2 ; expect cod.sty=0x02
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: style.termall
+what: Termination on each coding pass ("restart"), code-block style bit 2
+source: T.800 A.6.1 Table A.19, D.4; j2k.h J2K_CCP_CBLKSTY_TERMALL; opj_compress -M 4
+basis: source
+read-probe: opj gray8 -M 4 ; expect cod.sty=0x04 ; names termination on each coding pass
+read: refused by name
+read-note: jpeg2000: code-block style 0x04: termination on each coding pass (0x04) is not supported
+write: not offered
+defect: 10
+
+id: style.vcausal
+what: Vertically causal context, code-block style bit 3
+source: T.800 A.6.1 Table A.19, D.7; j2k.h J2K_CCP_CBLKSTY_VSC; opj_compress -M 8
+basis: source
+read-probe: opj gray8 -M 8 ; expect cod.sty=0x08
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: style.pterm
+what: Predictable termination, code-block style bit 4
+source: T.800 A.6.1 Table A.19, D.4.2; j2k.h J2K_CCP_CBLKSTY_PTERM; opj_compress -M 16
+basis: source
+read-probe: opj gray8 -M 16 ; expect cod.sty=0x10
+read: exact
+read-note: 2623 samples
+write: not offered
+remark: This bit constrains how an encoder ends a segment; a decoder reads the result the same way
+    with or without it. OpenJPEG can also check the predicted termination to detect errors, which
+    this decoder does not.
+
+id: style.segsym
+what: Segmentation symbols, code-block style bit 5
+source: T.800 A.6.1 Table A.19, D.5; j2k.h J2K_CCP_CBLKSTY_SEGSYM; opj_compress -M 32
+basis: source
+read-probe: opj gray8 -M 32 ; expect cod.sty=0x20
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: style.all
+what: All six code-block style bits together
+source: T.800 A.6.1 Table A.19; opj_compress -M 63
+basis: source
+read-probe: opj gray8 -M 63 ; expect cod.sty=0x3F ; names selective arithmetic coding
+    bypass|termination on each coding pass
+read: refused by name
+read-note: jpeg2000: code-block style 0x3F: selective arithmetic coding bypass (0x01) and
+    termination on each coding pass (0x04) is not supported
+write: not offered
+defect: 10
+remark: Refused for the two bits this decoder does not implement, bypass and termination on each
+    pass; the other four are decoded.
+
+id: style.bypass.truncated
+what: Bypass in a rate-limited file, where raw segments are cut short
+source: T.800 D.6, B.10.7.2 (several codeword segments, each with its own length)
+basis: source
+read-probe: opj gray8 -I -M 1 -r 10 ; lossy ; expect cod.sty=0x01 ; names selective arithmetic
+    coding bypass
+read: refused by name
+read-note: jpeg2000: code-block style 0x01: selective arithmetic coding bypass (0x01) is not
+    supported
+write: not offered
+defect: 10
+
+id: mq.deep
+what: Blocks of more than 30 magnitude bit-planes
+source: T.800 E.1 (Mb can reach 37 with guard bits); t1.c works in 32-bit integers
+basis: source
+read: untested: only float samples reach that many bit-planes, and those are HT (see the HT section)
+write: not offered
+remark: OpenJPEG's Part 1 coder cannot go this deep either.

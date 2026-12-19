@@ -44,6 +44,23 @@ oracle/
       Its source is two raw planes, given by the expressions in that command,
       which TestRPCLWalksImagePositions recomputes.
 
+  jpip-index.jp2                        a JP2 file with JPIP index boxes
+                                        (iptr before the codestream, cidx
+                                        and fidx after it)
+      python3 scripts/capabilities.py --fixture gray8 gray8.pgm
+      opj_compress -i gray8.pgm -o oracle/jpip-index.jp2 -jpip -p RPCL
+      Written by the pinned OpenJPEG that scripts/build-oracles.sh builds:
+      2.5.4 at commit 6c4a29b, with BUILD_JPIP. Run twice it writes the same
+      2720 bytes, sha256 d646c1ab369fae720d3a971a0ddedc2d31ceb8d8b3afdb6857f7
+      1efa3ab519ed. That is not how every package builds OpenJPEG: without
+      the option (Homebrew's build) the same command leaves room for the iptr
+      box, never writes it, and produces a file opj_decompress refuses
+      ("Expected a SOC marker"); jp2.c adds the skip outside the USE_JPIP
+      guard. The opj_decompress of either build returns the source from this
+      file exactly. Its source is the runner's gray8 raster, 61x43, which the
+      first command writes. Read by the capability inventory, record
+      jp2.jpip-index.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

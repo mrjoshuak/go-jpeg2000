@@ -1,0 +1,635 @@
+#area: Image, components and tiles
+#about: What the SIZ segment can describe (ISO/IEC 15444-1 A.5.1, B.2 to B.4): the size of the image and
+#about: where it sits on the reference grid, how it is cut into tiles, how many components there are,
+#about: and each component's depth, sign and subsampling. Reading is graded through the planar decode,
+#about: which returns each sample at its own value; what the image.Image decode does with depths and
+#about: signs it cannot hold is in the section on this package's API.
+
+id: image.size
+what: Any width and height: odd, non-square (61 by 43 here)
+source: T.800 A.5.1 Xsiz, Ysiz; j2k.c opj_j2k_read_siz
+basis: source
+covers: opj_image_t.x1, opj_image_t.y1, opj_image_comp_t.w, opj_image_comp_t.h,
+    opj_image_cmptparm_t.w, opj_image_cmptparm_t.h, Metadata.Width, Metadata.Height
+read-probe: opj gray8 ; expect siz.w=61 siz.h=43
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true ; expect siz.w=61 siz.h=43
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: image.size.one-sample
+what: An image of a single sample
+source: T.800 A.5.1
+basis: tool
+read-probe: opj gray8@1x1 -n 1 ; expect siz.w=1 siz.h=1
+read: exact
+read-note: 1 samples
+write-probe: go gray8@1x1 Lossless=true NumResolutions=1 ; expect siz.w=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: image.size.one-row
+what: An image one sample high, with more decomposition levels than it has rows
+source: T.800 A.5.1, F.3
+basis: tool
+read-probe: ojph gray8@64x1 -reversible true -num_decomps 3 ; expect siz.h=1 cod.levels=3
+read: exact
+read-note: 64 samples
+write-probe: go gray8@64x1 Lossless=true NumResolutions=4 ; expect siz.h=1 cod.levels=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: image.size.huge
+what: Dimensions up to 2^32 - 1, and images too large to hold in memory
+source: T.800 A.5.1
+basis: memory
+read: untested: nothing here builds a fixture of that size
+write: untested: nothing here builds a fixture of that size
+remark: The decoder holds every component of the whole image in memory; see the decode controls for
+    the ways to ask for less.
+
+id: image.offset
+what: Image offset from the reference grid origin (XOsiz, YOsiz)
+source: T.800 A.5.1, B.2; opj_compress -d; ojph_compress -image_offset
+basis: source
+covers: opj_compress -d, ojph_compress -image_offset, opj_cparameters_t.image_offset_x0,
+    opj_cparameters_t.image_offset_y0, opj_image_t.x0, opj_image_t.y0, opj_image_comp_t.x0,
+    opj_image_comp_t.y0, opj_image_cmptparm_t.x0, opj_image_cmptparm_t.y0, Options.ImageOffset
+read-probe: opj gray8 -d 7,5 ; expect siz.x0=7 siz.y0=5
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *ImageOffset=7,5
+write: option does nothing
+write-note: 2524 bytes, identical with and without ImageOffset
+defect: 20
+
+id: image.offset.irreversible
+what: Image offset with the irreversible wavelet
+source: T.800 F.3 (the wavelet is applied at the image's own coordinates); opj_compress -d -I
+basis: source
+read-probe: opj gray8 -d 7,5 -I ; lossy ; expect siz.x0=7 siz.y0=5 cod.xform=0
+read: within 1
+read-note: 2 of 2623 samples differ from the oracle's decode, none by more than 1
+write: not offered
+remark: Wrong until the wavelet took the image's own origin (defect 51, fixed with defect 9, whose
+    cause it shared): 2,516 of 2,623 samples then.
+
+id: image.offset.irreversible.ht
+what: Image offset with the irreversible wavelet in an HT codestream
+source: T.800 F.3; ojph_compress -image_offset -reversible false
+basis: tool
+read-probe: ojph gray8 -reversible false -image_offset {7,5} ; lossy ; expect siz.x0=7 cod.xform=0
+read: within 1
+read-note: all 2623 samples equal the oracle's decode
+write: not offered
+
+id: image.offset.ht
+what: Image offset in an HT codestream
+source: T.800 A.5.1; ojph_compress -image_offset
+basis: tool
+read-probe: ojph gray8 -reversible true -image_offset {7,5} ; expect siz.x0=7 siz.y0=5
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: image.offset.subsampled
+what: Image offset with subsampled components
+source: T.800 B.2 (component coordinates are ceilings of the offsets over XRsiz, YRsiz)
+basis: tool
+read-probe: ojph c420 -reversible true -image_offset {8,6} ; expect siz.x0=8 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 3987 samples
+write: not offered
+remark: An even offset. With an odd one the offset cuts into a subsampled sample's footprint, and
+    ojph_compress then takes fewer samples than the raw file holds, so its own round trip fails and
+    there is no fixture.
+
+id: tiles
+what: Tiles, with origins that are odd at a deeper resolution
+source: T.800 A.5.1 XTsiz, YTsiz, B.3; opj_compress -t; ojph_compress -tile_size
+basis: source
+covers: opj_compress -t, ojph_compress -tile_size, opj_cparameters_t.tile_size_on,
+    opj_cparameters_t.cp_tdx, opj_cparameters_t.cp_tdy, Options.TileSize, Metadata.TileWidth,
+    Metadata.TileHeight, Metadata.NumTilesX, Metadata.NumTilesY
+read-probe: opj rgb8@96x64 -t 48,32 ; expect tiles=4 cod.levels=5
+read: exact
+read-note: 18432 samples
+write-probe: go rgba8@96x64 Lossless=true *TileSize=48,32 ; expect tiles=4 cod.levels=5
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: A 48 by 32 tile at five levels starts on an odd coefficient at the fourth, which is where a
+    wavelet run from the wrong origin shows. Tiles the image only partly fills are in marker.sot and
+    the rows on tile-parts.
+
+id: tiles.ht
+what: Tiles in an HT codestream
+source: T.800 B.3; ojph_compress -tile_size
+basis: tool
+read-probe: ojph rgb8@96x64 -reversible true -tile_size {48,32} ; expect tiles=4 cod.levels=5
+read: exact
+read-note: 18432 samples
+write-probe: go gray8@96x64 Lossless=true HighThroughput=true *TileSize=48,32 ; via both ; expect
+    tiles=4 cod.levels=5
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: tiles.irreversible
+what: Tiles with the irreversible 9/7 wavelet
+source: T.800 B.3, F.3 (the wavelet is applied in each tile's own coordinates)
+basis: source
+read-probe: opj gray8@96x64 -t 48,32 -I ; lossy ; expect tiles=4 cod.xform=0 cod.levels=5
+read: within 1
+read-note: 2 of 6144 samples differ from the oracle's decode, none by more than 1
+write-probe: go gray8@96x64 Quality=75 *TileSize=48,32 ; expect tiles=4 cod.xform=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: The fixture's tiles start on an odd coefficient at the fourth of five levels, which is where
+    a wavelet run from the wrong origin shows. It was wrong in both directions until the wavelet
+    took each tile's own origin (defects 8 and 9, fixed); tiles whose origin stays even at every
+    level, which is all the gate had, were within one count all along.
+
+id: tiles.irreversible.ht
+what: Tiles with the irreversible wavelet in an HT codestream
+source: T.800 B.3, F.3; ojph_compress -tile_size -reversible false
+basis: tool
+read-probe: ojph gray8@96x64 -reversible false -tile_size {48,32} ; lossy ; expect tiles=4
+    cod.xform=0 cod.levels=5
+read: within 1
+read-note: all 6144 samples equal the oracle's decode
+write-probe: go gray8@96x64 Quality=75 HighThroughput=true *TileSize=48,32 ; via both ; expect
+    tiles=4 cod.xform=0
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: tiles.many
+what: More than 255 tiles (289 here), which a one-byte tile index cannot count
+source: T.800 A.4.2 Isot, A.7.1 Ttlm
+basis: source
+read-probe: opj gray8@136x136 -t 8,8 -n 1 -TLM ; expect tiles=289 main.TLM>=1
+read: exact
+read-note: 18496 samples
+write-probe: go gray8@136x136 Lossless=true TileSize=8,8 NumResolutions=1 WriteTilePartLengths=true
+    ; expect tiles=289 main.TLM>=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestTLMListsEveryTilePartBeyond256Tiles
+
+id: tiles.limit
+what: Up to 65535 tiles
+source: T.800 A.4.2 (Isot is 16 bits)
+basis: memory
+read: untested: nothing here builds a fixture with that many tiles
+write: untested: nothing here builds a fixture with that many tiles
+
+id: tiles.offset
+what: Tile grid offset from the reference grid origin (XTOsiz, YTOsiz)
+source: T.800 A.5.1, B.3; opj_compress -T; ojph_compress -tile_offset
+basis: source
+covers: opj_compress -T, ojph_compress -tile_offset, opj_cparameters_t.cp_tx0,
+    opj_cparameters_t.cp_ty0, Options.TileOffset
+read-probe: opj gray8 -d 7,5 -T 5,3 -t 32,32 -n 3 ; expect siz.tx0=5 siz.ty0=3 tiles>=4
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *TileOffset=5,3
+write: option does nothing
+write-note: 2638 bytes, identical with and without TileOffset
+defect: 20
+
+id: tiles.offset.ht
+what: Tile grid offset in an HT codestream
+source: T.800 B.3; ojph_compress -tile_offset
+basis: tool
+read-probe: ojph gray8 -reversible true -image_offset {7,5} -tile_offset {5,3} -tile_size {32,32}
+    -num_decomps 2 ; expect siz.tx0=5 tiles>=4
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: components.one
+what: One component
+source: T.800 A.5.1 Csiz
+basis: source
+covers: opj_image_t.numcomps, opj_image_t.comps, opj_image_comp_t.data, Metadata.NumComponents,
+    ojph_compress -num_comps
+read-probe: opj gray8 ; expect siz.ncomp=1
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true ; expect siz.ncomp=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: components.two
+what: Two components (for instance gray and alpha)
+source: T.800 A.5.1 Csiz
+basis: source
+read-probe: opj ya8 ; expect siz.ncomp=2
+read: exact
+read-note: 5246 samples
+write: not offered
+remark: No image type this package encodes has two components, short of two planes of an Int16Image
+    or a FloatImage.
+
+id: components.three
+what: Three components
+source: T.800 A.5.1 Csiz
+basis: source
+read-probe: opj rgb8 ; expect siz.ncomp=3
+read: exact
+read-note: 7869 samples
+write-probe: go ycbcr444 Lossless=true ; expect siz.ncomp=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Written from an image.YCbCr or an image.Paletted, which are converted to RGB first. There is
+    no way to write three 16-bit components: image.RGBA64 is always written as four.
+
+id: components.four
+what: Four components
+source: T.800 A.5.1 Csiz
+basis: source
+read-probe: opj rgba8 ; expect siz.ncomp=4
+read: exact
+read-note: 10492 samples
+write-probe: go rgba8 Lossless=true ; expect siz.ncomp=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: components.five
+what: Five or more components, none of them a color transform's
+source: T.800 A.5.1 Csiz
+basis: source
+read-probe: opj n5x8 -mct 0 ; expect siz.ncomp=5
+read: exact
+read-note: 13115 samples
+write-probe: go int16x3 Lossless=true ; via opj ; expect siz.ncomp=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Written through Int16Image, FloatImage or HalfImage, which take any number of planes; the
+    probe writes three.
+
+id: components.257
+what: More than 256 components, where COC, QCC and RGN index a component in two bytes
+source: T.800 A.5.1 Csiz, A.6.2 Ccoc; j2k.c opj_j2k_read_coc
+basis: source
+read-probe: opj n257x8@16x16 -n 2 -mct 0 ; expect siz.ncomp=257
+read: exact
+read-note: 65792 samples
+write: not offered
+remark: The file from opj_compress has 257 components and no COC or QCC, so the two-byte index is
+    not reached. The conformance file that reaches it, p0_13.j2k, is refused for its POC.
+
+id: components.limit
+what: Up to 16384 components
+source: T.800 A.5.1 (Csiz from 1 to 16384)
+basis: memory
+read: untested: nothing here builds a fixture with that many components
+write: untested: nothing here builds a fixture with that many components
+
+id: depth.1
+what: 1-bit unsigned samples (bi-level)
+source: T.800 A.5.1 Ssiz; ojph_compress with a PGM of maxval 1
+basis: tool
+covers: opj_image_comp_t.prec, opj_image_cmptparm_t.prec, ojph_compress -bit_depth,
+    Metadata.BitsPerComponent, FloatImage.BitDepth
+read-probe: ojph gray1 -reversible true ; expect siz.depth=1
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *Precision=1 ; expect siz.depth=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: OpenJPH writes the fixture; opj_compress refuses 1-bit raw input and reads a 1-bit PGM as
+    8-bit.
+
+id: depth.4
+what: 2- to 7-bit unsigned samples (4 here)
+source: T.800 A.5.1 Ssiz
+basis: source
+read-probe: opj gray4 ; expect siz.depth=4
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *Precision=4 ; expect siz.depth=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: depth.8
+what: 8-bit unsigned samples
+source: T.800 A.5.1 Ssiz
+basis: source
+read-probe: opj rgb8 ; expect siz.depth=8
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true ; expect siz.depth=8
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: depth.10
+what: 10-bit unsigned samples
+source: T.800 A.5.1 Ssiz
+basis: source
+read-probe: opj rgb10 ; expect siz.depth=10
+read: exact
+read-note: 7869 samples
+write-probe: go gray16 Lossless=true *Precision=10 ; expect siz.depth=10
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: depth.12
+what: 12-bit unsigned samples
+source: T.800 A.5.1 Ssiz
+basis: source
+covers: Options.Precision
+read-probe: opj rgb12 ; expect siz.depth=12
+read: exact
+read-note: 7869 samples
+write-probe: go gray16 Lossless=true *Precision=12 ; expect siz.depth=12
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Options.Precision rescales the samples of an 8- or 16-bit image to the depth asked for; it
+    does not take samples that are already 12-bit.
+
+id: depth.16
+what: 16-bit unsigned samples, using the whole range
+source: T.800 A.5.1 Ssiz
+basis: source
+read-probe: opj rgb16 ; expect siz.depth=16
+read: exact
+read-note: 7869 samples
+write-probe: go gray16 Lossless=true ; expect siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: depth.16.extremes
+what: 16-bit samples alternating between 0 and 65535, the largest detail coefficients the depth
+    allows
+source: T.800 E.1 (the bit-planes a QCD has to declare)
+basis: source
+read-probe: opj check16 ; expect siz.depth=16
+read: exact
+read-note: 2623 samples
+write-probe: go check16 Lossless=true ; expect siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: A checkerboard, which turned out not to be the arrangement that overruns a band's
+    bit-planes. The one that does is in the rows on full-range lossless samples, under quantization
+    and transforms.
+
+id: depth.24
+what: 17- to 24-bit integer samples (24 here)
+source: T.800 A.5.1 Ssiz; ojph_compress -bit_depth
+basis: tool
+read-probe: ojph gray24 -reversible true ; expect siz.depth=24
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: depth.31
+what: 25- to 31-bit integer samples (31 here)
+source: T.800 A.5.1 Ssiz; ojph_compress -bit_depth; j2k.c opj_j2k_read_siz (OpenJPEG stops at 31)
+basis: tool
+read-probe: ojph gray31 -reversible true ; expect siz.depth=31
+read: wrong
+read-note: 2590 of 2623 samples differ from the oracle's decode, the largest by 64
+write: not offered
+defect: 45
+remark: The only decode that returns a sample this deep is the planar one, and it returns float32,
+    which holds 24 bits. No entry point returns these samples whole.
+
+id: depth.38
+what: 32- to 38-bit integer samples
+source: T.800 A.5.1 (Ssiz allows depths to 38); j2k.c opj_j2k_read_siz refuses above 31
+basis: source
+read: untested: OpenJPEG refuses these depths and OpenJPH writes 32 bits only as floats
+write: not offered
+
+id: signed.8
+what: Signed 8-bit samples
+source: T.800 A.5.1 Ssiz bit 7
+basis: source
+covers: opj_image_comp_t.sgnd, opj_image_cmptparm_t.sgnd, ojph_compress -signed, Metadata.Signed,
+    FloatImage.Signed
+read-probe: opj gray8 ; derive signed ; expect siz.signed=1 siz.depth=8
+read: exact
+read-note: 2623 samples
+write-probe: go int16x1 Int16Image.BitDepth=8 ; via opj ; expect siz.signed=1 siz.depth=8
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: The fixture is an unsigned file with the sign bit of its SIZ entry set, which makes the same
+    coded data stand for each sample less 128; OpenJPEG has to decode it so. It is not written from
+    signed raw input, because opj_compress reads a signed 8-bit raw sample through plain char, which
+    is unsigned on Linux arm64, where its own round trip then fails.
+
+id: signed.12
+what: Signed 12-bit samples (CT in Hounsfield units)
+source: T.800 A.5.1 Ssiz bit 7
+basis: source
+read-probe: opj sgray12 ; expect siz.signed=1 siz.depth=12
+read: exact
+read-note: 2623 samples
+write-probe: go int16x1 Int16Image.BitDepth=12 HighThroughput=true ; via both ; expect siz.signed=1
+    siz.depth=12
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: signed.16
+what: Signed 16-bit samples
+source: T.800 A.5.1 Ssiz bit 7
+basis: source
+read-probe: opj sgray16 ; expect siz.signed=1 siz.depth=16
+read: exact
+read-note: 2623 samples
+write-probe: go int16x1 ; via opj ; expect siz.signed=1 siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: signed.ht
+what: Signed samples in an HT codestream
+source: T.800 A.5.1; ojph_compress -signed
+basis: tool
+read-probe: ojph sgray12 -reversible true ; expect siz.signed=1 siz.depth=12
+read: exact
+read-note: 2623 samples
+write-probe: go int16x1 Int16Image.BitDepth=13 HighThroughput=true ; via both ; expect siz.signed=1
+    siz.depth=13
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: signed.24
+what: Signed samples deeper than 16 bits (24 here)
+source: T.800 A.5.1; ojph_compress -signed -bit_depth
+basis: tool
+read-probe: ojph sgray24 -reversible true ; expect siz.signed=1 siz.depth=24
+read: exact
+read-note: 2623 samples
+write: not offered
+
+id: signed.irreversible
+what: Signed samples coded with the irreversible wavelet
+source: T.800 G.1 (no DC level shift for a signed component)
+basis: source
+read-probe: opj sgray12 -I ; lossy ; expect siz.signed=1 cod.xform=0
+read: within 1
+read-note: 36 of 2623 samples differ from the oracle's decode, none by more than 1
+write: not offered
+remark: EncodeInt16 is always lossless.
+
+id: mixed.depth
+what: Components of different depths in one image, Part 1 block coder
+source: T.800 A.5.1 (Ssiz is per component); A.6.5 (they then need a QCC each)
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray12 -p CPRL ; expect siz.depths=8,12 main.QCC=1 ;
+    names quantization that differs between components
+read: refused by name
+read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
+    12 mantissa 0 against exponent 8 mantissa 0 on component 0) is not supported
+write: not offered
+defect: 13, 16
+remark: Refused as per-component quantization, which components of different depths always carry: a
+    QCC each.
+
+id: mixed.depth.ht
+what: Components of different depths in one image, HT block coder
+source: T.800 A.5.1; ojph_compress -bit_depth 8,12,10
+basis: tool
+read-probe: ojph mix -reversible true ; expect siz.depths=8,12,10 main.QCC=2 ; names quantization
+    that differs between components
+read: refused by name
+read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
+    13 mantissa 0 against exponent 9 mantissa 0 on component 0) is not supported
+write: not offered
+defect: 13, 16
+remark: Refused as per-component quantization, which components of different depths always carry: a
+    QCC each.
+
+id: mixed.sign
+what: Signed and unsigned components in one image
+source: T.800 A.5.1 (Ssiz is per component)
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL ; derive signed 1 ; expect siz.signs=u,s
+    main.COC=1
+read: exact
+read-note: 5246 samples
+write: not offered
+remark: Two unsigned components joined, and the second declared signed (see signed.8 for why it is
+    made that way).
+
+id: subsampling.420
+what: Component subsampling 2x2 (4:2:0)
+source: T.800 A.5.1 XRsiz, YRsiz, B.2; opj_compress -F ...@1x1:2x2:2x2
+basis: source
+covers: opj_image_comp_t.dx, opj_image_comp_t.dy, opj_image_cmptparm_t.dx, opj_image_cmptparm_t.dy,
+    ojph_compress -downsamp, Options.ComponentSubsampling
+read-probe: opj c420@64x48 ; expect siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 4608 samples
+write-probe: go ycbcr444 Lossless=true *ComponentSubsampling=1,1/2,2/2,2 ; expect
+    siz.sub=1x1,2x2,2x2
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.422
+what: Component subsampling 2x1 (4:2:2)
+source: T.800 A.5.1 XRsiz, YRsiz
+basis: source
+read-probe: opj c422@64x48 ; expect siz.sub=1x1,2x1,2x1
+read: exact
+read-note: 6144 samples
+write-probe: go ycbcr444 Lossless=true *ComponentSubsampling=1,1/2,1/2,1 ; expect
+    siz.sub=1x1,2x1,2x1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.411
+what: Component subsampling 4x1 (4:1:1)
+source: T.800 A.5.1 XRsiz, YRsiz
+basis: source
+read-probe: opj c411@64x48 ; expect siz.sub=1x1,4x1,4x1
+read: exact
+read-note: 4608 samples
+write-probe: go ycbcr444 Lossless=true *ComponentSubsampling=1,1/4,1/4,1 ; expect
+    siz.sub=1x1,4x1,4x1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.440
+what: Component subsampling 1x2 (4:4:0)
+source: T.800 A.5.1 XRsiz, YRsiz
+basis: source
+read-probe: opj c440@64x48 ; expect siz.sub=1x1,1x2,1x2
+read: exact
+read-note: 6144 samples
+write-probe: go ycbcr444 Lossless=true *ComponentSubsampling=1,1/1,2/1,2 ; expect
+    siz.sub=1x1,1x2,1x2
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.odd
+what: Subsampled components of an image with odd width and height
+source: T.800 B.2 (a component is the ceiling of the image size over its factor)
+basis: tool
+read-probe: ojph c420 -reversible true ; expect siz.sub=1x1,2x2,2x2 siz.w=61
+read: exact
+read-note: 3987 samples
+write-probe: go ycbcr444 Lossless=true ComponentSubsampling=1,1/2,2/2,2 ; expect siz.w=61
+    siz.sub=1x1,2x2,2x2
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: opj_compress cannot make this fixture: its raw reader takes fewer samples than an odd-sized
+    subsampled component has, so its own round trip fails.
+
+id: subsampling.whole-image
+what: Every component subsampled: the whole image on a coarser grid
+source: T.800 A.5.1; opj_compress -s
+basis: source
+covers: opj_compress -s, opj_cparameters_t.subsampling_dx, opj_cparameters_t.subsampling_dy
+read-probe: opj gray8@64x48 -s 2,2 ; expect siz.sub=2x2
+read: exact
+read-note: 3072 samples
+write-probe: go gray8 Lossless=true *ComponentSubsampling=2,2 ; expect siz.sub=2x2
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.large
+what: Large and unequal subsampling factors (11x5 and 13x6)
+source: T.800 A.5.1 (XRsiz, YRsiz from 1 to 255)
+basis: source
+read-probe: file a6_mono_colr.j2c ; expect siz.sub=11x5,13x6,13x6,13x6
+read: exact
+read-note: 168669 samples
+write: not offered
+remark: A file of the conformance suite outside its class 1 table, held to OpenJPEG's decode of it.
+
+id: subsampling.tiles
+what: Subsampled components in a tiled image
+source: T.800 B.3 (a tile cuts each component's own rectangle)
+basis: source
+read-probe: opj c420@64x48 -t 32,32 -n 3 ; expect tiles=4 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 4608 samples
+write-probe: go ycbcr444 Lossless=true ComponentSubsampling=1,1/2,2/2,2 *TileSize=32,32
+    NumResolutions=3 ; expect tiles=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.irreversible
+what: Subsampled components with the irreversible wavelet
+source: T.800 F.3, B.2
+basis: source
+read-probe: opj c420@64x48 -I ; lossy ; expect cod.xform=0 siz.sub=1x1,2x2,2x2
+read: within 1
+read-note: 2 of 4608 samples differ from the oracle's decode, none by more than 1
+write-probe: go ycbcr444 Quality=90 *ComponentSubsampling=1,1/2,2/2,2 ; expect cod.xform=0
+    siz.sub=1x1,2x2,2x2
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: subsampling.ht
+what: Subsampled components in an HT codestream
+source: T.800 A.5.1; ojph_compress -downsamp
+basis: tool
+read-probe: ojph c422@64x48 -reversible true ; expect siz.sub=1x1,2x1,2x1
+read: exact
+read-note: 6144 samples
+write-probe: go ycbcr444 Lossless=true HighThroughput=true *ComponentSubsampling=1,1/2,2/2,2 ; via
+    opj ; expect siz.sub=1x1,2x2,2x2
+write: verified
+write-note: OpenJPEG decodes it exactly

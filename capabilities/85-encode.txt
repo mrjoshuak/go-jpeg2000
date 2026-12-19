@@ -1,0 +1,157 @@
+#area: Encoder controls and input
+#about: What a caller hands an encoder and how the call is made. The settings that end up in the
+#about: codestream are in the sections above; this one has the entry points, the image types this
+#about: package takes, and the encoder options of the references that are about the process and not
+#about: the file.
+
+id: encode.whole
+what: Encode a whole image to a stream
+source: openjpeg.h opj_create_compress, opj_setup_encoder, opj_start_compress, opj_encode, opj_end_compress
+basis: source
+covers: opj_create_compress(), opj_set_default_encoder_parameters(), opj_setup_encoder(), opj_start_compress(), opj_encode(), opj_end_compress(), opj_encoder_set_extra_options(), Encode, Options, DefaultOptions, opj_compress -i, opj_compress -o, ojph_compress -i, ojph_compress -o, opj_compress -h
+read: -
+write: equivalent: Encode
+remark: DefaultOptions is lossy at quality 75 in a JP2 file; opj_compress defaults to lossless and
+    ojph_compress to lossy.
+
+id: encode.tile-by-tile
+what: Write an image one tile at a time, from the caller's buffer
+source: openjpeg.h opj_write_tile
+basis: source
+covers: opj_write_tile()
+read: -
+write: none
+remark: Encode needs the whole image in memory.
+
+id: encode.gray8
+what: Encode an 8-bit grayscale image (image.Gray)
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go gray8 Lossless=true ; expect siz.ncomp=1 siz.depth=8
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: encode.gray16
+what: Encode a 16-bit grayscale image (image.Gray16)
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go gray16 Lossless=true ; expect siz.ncomp=1 siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: encode.rgba8
+what: Encode an 8-bit image with premultiplied alpha (image.RGBA): four components
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go rgba8 Lossless=true ; expect siz.ncomp=4 siz.depth=8
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: The fourth component is written like the other three, with no channel definition box in a
+    JP2 file to say it is opacity (see the JP2 section).
+
+id: encode.rgba64
+what: Encode a 16-bit image with premultiplied alpha (image.RGBA64)
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go rgba64 Lossless=true ; expect siz.ncomp=4 siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: encode.nrgba
+what: Encode images with straight alpha (image.NRGBA, image.NRGBA64)
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go nrgba64 Lossless=true ; expect siz.ncomp=4 siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+defect: 18
+remark: The stored samples are exact. Nothing in the file says the alpha is straight, and Decode
+    returns an image.RGBA64 holding them, which Go reads as premultiplied (defect 18).
+
+id: encode.ycbcr
+what: Encode an image.YCbCr, with or without chroma subsampling
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go ycbcr420 Lossless=true ; expect siz.ncomp=3 siz.sub=1x1,1x1,1x1
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Converted to full-resolution RGB before coding: the chroma is upsampled and the result is
+    stored as three RGB components. To keep 4:2:0, set Options.ComponentSubsampling.
+
+id: encode.paletted
+what: Encode an image.Paletted
+source: jpeg2000.go Encode
+basis: library
+read: -
+write-probe: go paletted Lossless=true ; expect siz.ncomp=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Expanded to RGB; no palette box is written.
+
+id: encode.other
+what: Encode any other image.Image, through its color model
+source: jpeg2000.go Encode
+basis: library
+read: -
+write: offered, unverified
+remark: Read through At and converted to 8-bit RGB or RGBA, so an image.CMYK or a 16-bit type other
+    than those above loses what 8-bit RGB cannot hold.
+
+id: encode.int16
+what: Encode signed integer samples of 1 to 16 bits (EncodeInt16)
+source: int16image.go
+basis: library
+covers: EncodeInt16, Int16Image, Int16Image.Width, Int16Image.Height, Int16Image.Components,
+    Int16Image.BitDepth, Int16Image.At, Int16Image.Bounds, Int16Image.ComponentCount
+read: -
+write-probe: go int16x3 Int16Image.BitDepth=12 HighThroughput=true ; via opj ; expect siz.ncomp=3
+    siz.signs=s,s,s siz.depth=12
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: encode.float
+what: Encode 32-bit float samples, bit for bit (EncodeFloat)
+source: encoder.go EncodeFloat; nlt.go
+basis: library
+covers: EncodeFloat, FloatImage, FloatImage.Width, FloatImage.Height, FloatImage.Components,
+    FloatImage.At, FloatImage.Bounds, FloatImage.ComponentCount
+read: -
+write-probe: go float3 ; via ojph ; expect siz.depth=32 main.NLT>=1
+write: verified
+write-note: OpenJPH decodes it exactly
+evidence: TestFloatImageBitDepthIsOutputOnly
+
+id: encode.half
+what: Encode 16-bit half-float samples, bit for bit (EncodeHalf)
+source: halfimage.go EncodeHalf
+basis: library
+covers: EncodeHalf, HalfImage, HalfImage.Width, HalfImage.Height, HalfImage.Components,
+    HalfImage.At, HalfImage.Bounds, HalfImage.ComponentCount
+read: -
+write-probe: go half1 HighThroughput=true ; via ojph ; expect siz.depth=16 main.NLT>=1
+write: verified
+write-note: OpenJPH decodes it exactly
+
+id: encode.raw-geometry
+what: Describe raw input samples: size, component count, depth, sign, subsampling
+source: opj_compress -F; ojph_compress -dims, -num_comps, -signed, -bit_depth, -downsamp
+basis: tool
+covers: opj_compress -F, ojph_compress -dims
+read: -
+write: equivalent: Int16Image, FloatImage
+remark: The Go image types carry their own geometry. Unsigned samples of a depth other than 8 or 16
+    have no type: Options.Precision rescales 8- or 16-bit samples instead.
+
+id: encode.target-depth
+what: Use fewer bits per sample than the input file has
+source: opj_compress -TargetBitDepth (TIFF input only)
+basis: tool
+covers: opj_compress -TargetBitDepth
+read: -
+write: equivalent: Options.Precision

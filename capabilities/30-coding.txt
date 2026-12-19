@@ -1,0 +1,462 @@
+#area: Coding style: progression, layers, resolutions, code-blocks, precincts
+#about: What COD and COC can say (ISO/IEC 15444-1 A.6.1, A.6.2, Annex B). The progression fixtures have
+#about: three components, three resolutions, three layers and several precincts, because the five orders
+#about: only differ when all of those have more than one value. The rows on components that differ from
+#about: each other use two OpenJPEG codestreams joined into one image, each component keeping the
+#about: packets it was coded with.
+
+id: progression.lrcp
+what: LRCP progression: layer, resolution, component, position
+source: T.800 A.6.1 Table A.16, B.12.1.1; pi.c opj_pi_next_lrcp; opj_compress -p; ojph_compress
+    -prog_order
+basis: source
+covers: opj_compress -p, ojph_compress -prog_order, opj_cparameters_t.prog_order, OPJ_LRCP,
+    OPJ_PROG_UNKNOWN, Options.ProgressionOrder, ProgressionOrder, ProgressionOrder.String, LRCP
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -c [32,32] -p LRCP ; lossy ; expect cod.prog=0 cod.layers=3
+read: exact
+read-note: 12288 samples
+write-probe: go rgba8@64x64 Lossless=true NumResolutions=3 NumLayers=3 PrecinctSizes=5,5
+    *ProgressionOrder=LRCP ; baseline ProgressionOrder=RLCP ; expect cod.prog=0 cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: progression.rlcp
+what: RLCP progression: resolution, layer, component, position
+source: T.800 A.6.1 Table A.16, B.12.1.2; pi.c opj_pi_next_rlcp
+basis: source
+covers: OPJ_RLCP, RLCP
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -c [32,32] -p RLCP ; lossy ; expect cod.prog=1 cod.layers=3
+read: exact
+read-note: 12288 samples
+write-probe: go rgba8@64x64 Lossless=true NumResolutions=3 NumLayers=3 PrecinctSizes=5,5
+    *ProgressionOrder=RLCP ; expect cod.prog=1 cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: progression.rpcl
+what: RPCL progression: resolution, position, component, layer
+source: T.800 A.6.1 Table A.16, B.12.1.3; pi.c opj_pi_next_rpcl
+basis: source
+covers: OPJ_RPCL, RPCL
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -c [32,32] -p RPCL ; lossy ; expect cod.prog=2 cod.layers=3
+read: exact
+read-note: 12288 samples
+write-probe: go rgba8@64x64 Lossless=true NumResolutions=3 NumLayers=3 PrecinctSizes=5,5
+    *ProgressionOrder=RPCL ; expect cod.prog=2 cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: progression.pcrl
+what: PCRL progression: position, component, resolution, layer
+source: T.800 A.6.1 Table A.16, B.12.1.4; pi.c opj_pi_next_pcrl
+basis: source
+covers: OPJ_PCRL, PCRL
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -c [32,32] -p PCRL ; lossy ; expect cod.prog=3 cod.layers=3
+read: exact
+read-note: 12288 samples
+write-probe: go rgba8@64x64 Lossless=true NumResolutions=3 NumLayers=3 PrecinctSizes=5,5
+    *ProgressionOrder=PCRL ; expect cod.prog=3 cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: progression.cprl
+what: CPRL progression: component, position, resolution, layer
+source: T.800 A.6.1 Table A.16, B.12.1.5; pi.c opj_pi_next_cprl
+basis: source
+covers: OPJ_CPRL, CPRL
+read-probe: opj rgb8@64x64 -n 3 -r 4,2,1 -c [32,32] -p CPRL ; lossy ; expect cod.prog=4 cod.layers=3
+read: exact
+read-note: 12288 samples
+write-probe: go rgba8@64x64 Lossless=true NumResolutions=3 NumLayers=3 PrecinctSizes=5,5
+    *ProgressionOrder=CPRL ; expect cod.prog=4 cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: progression.ht
+what: The five progression orders in an HT codestream (PCRL here)
+source: T.800 B.12; ojph_compress -prog_order
+basis: tool
+read-probe: ojph rgb8@64x64 -reversible true -num_decomps 2 -precincts {32,32} -prog_order PCRL ;
+    expect cod.prog=3
+read: exact
+read-note: 12288 samples
+write-probe: go ycbcr444@64x64 Lossless=true HighThroughput=true NumResolutions=3 PrecinctSizes=5,5
+    *ProgressionOrder=PCRL ; via both ; expect cod.prog=3
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: progression.subsampled
+what: Position-first progressions over subsampled components, where a precinct's position depends on
+    the component
+source: T.800 B.12.1.3 to B.12.1.5 (the position loops step in reference grid units)
+basis: source
+read-probe: opj c420@64x48 -n 3 -c [16,16] -p PCRL ; expect cod.prog=3 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 4608 samples
+write-probe: go ycbcr444@64x48 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
+    PrecinctSizes=4,4 *ProgressionOrder=PCRL ; expect cod.prog=3
+write: wrong
+write-note: OpenJPEG decodes 3623 of 4608 samples differently from the source, the largest by 232
+defect: 50
+remark: Reading OpenJPEG's file is exact. Writing is wrong for RPCL and PCRL when components are
+    subsampled and a resolution has more than one precinct: OpenJPEG decodes the file to a different
+    image. LRCP, RLCP and CPRL, and any order with one precinct per resolution, are read back
+    exactly.
+
+id: progression.subsampled.rpcl
+what: RPCL over subsampled components, where the position loop runs in image coordinates
+source: T.800 B.12.1.3; pi.c opj_pi_next_rpcl
+basis: source
+read-probe: opj c420@64x48 -n 3 -c [16,16] -p RPCL ; expect cod.prog=2 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 4608 samples
+write-probe: go ycbcr444@64x48 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
+    PrecinctSizes=4,4 *ProgressionOrder=RPCL ; expect cod.prog=2
+write: wrong
+write-note: OpenJPEG decodes 3426 of 4608 samples differently from the source, the largest by 196
+defect: 50
+
+id: layers.one
+what: A single quality layer
+source: T.800 A.6.1 SGcod, B.8
+basis: source
+covers: opj_cparameters_t.tcp_numlayers, Options.NumLayers, Metadata.NumQualityLayers
+read-probe: opj rgb8 ; expect cod.layers=1
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true ; expect cod.layers=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: layers.several
+what: Several quality layers, decoded whole
+source: T.800 B.8, B.10; t2.c opj_t2_decode_packets
+basis: source
+read-probe: opj rgb8 -r 8,4,2,1 ; lossy ; expect cod.layers=4
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true *NumLayers=5 ; expect cod.layers=5
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestTruncatedPassesMatchOpenJPEG
+
+id: layers.many
+what: Twenty quality layers
+source: T.800 A.6.1 (the number of layers is 16 bits)
+basis: source
+read-probe: opj gray8@128x128 -r 40,36,32,28,24,20,18,16,14,12,10,9,8,7,6,5,4,3,2,1 ; lossy ; expect
+    cod.layers=20
+read: exact
+read-note: 16384 samples
+write-probe: go gray8@128x128 Lossless=true *NumLayers=20 ; expect cod.layers=20
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: layers.limit
+what: Up to 65535 quality layers
+source: T.800 A.6.1; openjpeg.h tcp_rates[100] (OpenJPEG writes at most 100)
+basis: source
+read: untested: no installed tool writes more than 100 layers
+write: untested: not exercised beyond 20 layers
+
+id: layers.empty-packets
+what: Empty packets, and code-blocks first included in a later layer
+source: T.800 B.10.3, B.10.4 (the zero-length packet bit and the inclusion tag tree)
+basis: source
+read-probe: opj gray8@128x128 -n 5 -r 400,200,1 ; lossy ; expect cod.layers=3
+read: exact
+read-note: 16384 samples
+write: offered, unverified
+remark: The first layer is asked to hold a four-hundredth of the image, so most code-blocks first
+    appear in a later layer. That the file has empty packets was not checked from its bytes, and
+    whether this encoder ever writes one was not looked for.
+
+id: resolutions.zero-levels
+what: No wavelet decomposition (one resolution)
+source: T.800 A.6.1 SPcod; opj_compress -n 1; ojph_compress -num_decomps 0
+basis: source
+covers: opj_compress -n, ojph_compress -num_decomps, opj_cparameters_t.numresolution,
+    Options.NumResolutions, Metadata.NumResolutions
+read-probe: opj rgb8 -n 1 ; expect cod.levels=0
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true *NumResolutions=1 ; expect cod.levels=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: resolutions.default
+what: Five decomposition levels (six resolutions), the default of both tools
+source: T.800 A.6.1 SPcod
+basis: source
+read-probe: opj rgb8 ; expect cod.levels=5
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true NumResolutions=6 ; expect cod.levels=5
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: resolutions.deeper-than-image
+what: More decomposition levels than the image has samples to halve (10 levels on 61 by 43)
+source: T.800 F.3 (a band may be empty); ojph_compress -num_decomps
+basis: tool
+read-probe: ojph gray8 -reversible true -num_decomps 10 ; expect cod.levels=10
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *NumResolutions=11 ; expect cod.levels=10
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: resolutions.limit
+what: 32 decomposition levels, the most the format allows
+source: T.800 A.6.1 Table A.15; openjpeg.h OPJ_J2K_MAXRLVLS, OPJ_J2K_MAXBANDS
+basis: source
+covers: OPJ_J2K_MAXRLVLS, OPJ_J2K_MAXBANDS
+read-probe: ojph gray8 -reversible true -num_decomps 32 ; expect cod.levels=32
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *NumResolutions=33 ; expect cod.levels=32
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: codeblock.64
+what: 64 by 64 code-blocks, the default
+source: T.800 A.6.1 Table A.18; opj_compress -b; ojph_compress -block_size
+basis: source
+covers: opj_compress -b, ojph_compress -block_size, opj_cparameters_t.cblockw_init,
+    opj_cparameters_t.cblockh_init, Options.CodeBlockSize
+read-probe: opj gray8@128x128 ; expect cod.cbw=64 cod.cbh=64
+read: exact
+read-note: 16384 samples
+write-probe: go gray8@128x128 Lossless=true ; expect cod.cbw=64 cod.cbh=64
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: codeblock.4
+what: 4 by 4 code-blocks, the smallest
+source: T.800 A.6.1 Table A.18
+basis: source
+read-probe: opj gray8 -b 4,4 ; expect cod.cbw=4 cod.cbh=4
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *CodeBlockSize=2,2 ; expect cod.cbw=4 cod.cbh=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: codeblock.16
+what: 16 by 16 code-blocks
+source: T.800 A.6.1 Table A.18
+basis: source
+read-probe: opj rgb8 -b 16,16 ; expect cod.cbw=16
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true *CodeBlockSize=4,4 ; expect cod.cbw=16 cod.cbh=16
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: codeblock.non-square
+what: Code-blocks wider than tall and taller than wide (64 by 16, 16 by 64)
+source: T.800 A.6.1 Table A.18
+basis: source
+read-probe: opj gray8@128x128 -b 64,16 ; expect cod.cbw=64 cod.cbh=16
+read: exact
+read-note: 16384 samples
+write-probe: go gray8@128x128 Lossless=true *CodeBlockSize=4,6 ; expect cod.cbw=16 cod.cbh=64
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: codeblock.1024
+what: 1024 by 4 and 4 by 1024 code-blocks, the widest and tallest the format allows
+source: T.800 A.6.1 Table A.18 (xcb + ycb at most 12); opj_compress -b refuses above 64
+basis: source
+read-probe: opj gray8@1100x8 -b 1024,4 -n 1 ; expect cod.cbw=1024 cod.cbh=4
+read: exact
+read-note: 8800 samples
+write-probe: go gray8@1100x8 Lossless=true NumResolutions=1 *CodeBlockSize=10,2 ; expect
+    cod.cbw=1024 cod.cbh=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: opj_compress's help gives 64 as the largest code-block dimension; it writes 1024 by 4 all
+    the same.
+
+id: codeblock.ht
+what: HT code-block sizes from 4 to 256 and non-square
+source: T.800 A.6.1 Table A.18; ojph_compress -block_size
+basis: tool
+covers: Options.HTBlockWidth, Options.HTBlockHeight
+read-probe: ojph gray8@300x300 -reversible true -block_size {256,16} ; expect cod.cbw=256 cod.cbh=16
+read: exact
+read-note: 90000 samples
+write-probe: go gray8@300x300 Lossless=true HighThroughput=true *HTBlockWidth=32 *HTBlockHeight=128
+    ; via both ; expect cod.cbw=32 cod.cbh=128
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: precincts.maximal
+what: No precinct partition: one precinct per resolution (Scod bit 0 clear)
+source: T.800 A.6.1 Table A.13, B.6
+basis: source
+read-probe: opj rgb8 ; expect cod.scod=0
+read: exact
+read-note: 7869 samples
+write-probe: go rgba8 Lossless=true ; expect cod.scod=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.sizes
+what: A precinct partition, one size for every resolution
+source: T.800 A.6.1 Table A.21, B.6; opj_compress -c; ojph_compress -precincts
+basis: source
+covers: opj_compress -c, ojph_compress -precincts, opj_cparameters_t.csty,
+    opj_cparameters_t.res_spec, opj_cparameters_t.prcw_init, opj_cparameters_t.prch_init,
+    Options.PrecinctSizes, PrecinctSize, PrecinctSize.WidthExp, PrecinctSize.HeightExp
+read-probe: opj rgb8@128x128 -n 3 -c [64,64],[64,64],[64,64] ; expect cod.scod=1
+    cod.precincts=6x6,6x6,6x6
+read: exact
+read-note: 49152 samples
+write-probe: go rgba8@128x128 Lossless=true NumResolutions=3 *PrecinctSizes=6,6 ; expect cod.scod=1
+    cod.precincts=6x6,6x6,6x6
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.per-resolution
+what: A different precinct size at each resolution
+source: T.800 A.6.1 Table A.21
+basis: source
+read-probe: opj rgb8@128x128 -n 3 -c [128,128],[64,64],[32,32] ; expect cod.precincts=5x5,6x6,7x7
+read: exact
+read-note: 49152 samples
+write-probe: go rgba8@128x128 Lossless=true NumResolutions=3 *PrecinctSizes=5,5/6,6/7,7 ; expect
+    cod.precincts=5x5,6x6,7x7
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.small
+what: Precincts smaller than the code-block, which clip the code-block partition
+source: T.800 B.7 (the code-block is at most the precinct at that resolution)
+basis: source
+read-probe: opj gray8@128x128 -n 3 -b 64,64 -c [16,16],[16,16],[16,16] ; expect
+    cod.precincts=4x4,4x4,4x4 cod.cbw=64
+read: exact
+read-note: 16384 samples
+write-probe: go gray8@128x128 Lossless=true NumResolutions=3 CodeBlockSize=6,6 *PrecinctSizes=4,4 ;
+    expect cod.precincts=4x4,4x4,4x4 cod.cbw=64
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.non-square
+what: Precincts wider than tall
+source: T.800 A.6.1 Table A.21
+basis: source
+read-probe: opj gray8@128x128 -n 3 -c [64,16],[64,16],[64,16] ; expect cod.precincts=6x4,6x4,6x4
+read: exact
+read-note: 16384 samples
+write-probe: go gray8@128x128 Lossless=true NumResolutions=3 *PrecinctSizes=6,4 ; expect
+    cod.precincts=6x4,6x4,6x4
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.ht
+what: A precinct partition in an HT codestream
+source: T.800 B.6; ojph_compress -precincts
+basis: tool
+read-probe: ojph rgb8@128x128 -reversible true -num_decomps 2 -precincts {32,32},{64,64} ; expect
+    cod.scod=1
+read: exact
+read-note: 49152 samples
+write-probe: go gray8@128x128 Lossless=true HighThroughput=true NumResolutions=3 *PrecinctSizes=5,5
+    ; via both ; expect cod.scod=1
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: precincts.tiles
+what: A precinct partition in a tiled image
+source: T.800 B.6 (precincts are laid out in each tile's own coordinates)
+basis: source
+read-probe: opj rgb8@128x128 -t 64,64 -n 3 -c [32,32],[32,32],[32,32] -p RPCL ; expect tiles=4
+    cod.scod=1
+read: exact
+read-note: 49152 samples
+write-probe: go rgba8@128x128 Lossless=true TileSize=64,64 NumResolutions=3 *PrecinctSizes=5,5 ;
+    expect tiles=4 cod.scod=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+
+id: precincts.unread-option
+what: Options.PrecinctSize, the older field for the same thing
+source: jpeg2000.go Options.PrecinctSize
+basis: library
+covers: Options.PrecinctSize
+read: -
+write-probe: go gray8@128x128 Lossless=true NumResolutions=3 *PrecinctSize=32,32
+write: option does nothing
+write-note: 14601 bytes, identical with and without PrecinctSize
+defect: 20
+
+id: component.levels
+what: Components with different numbers of decomposition levels (COC)
+source: T.800 A.6.2 SPcoc; tcd.c (per tile-component resolutions)
+basis: source
+read-probe: opj gray8 -p CPRL -n 3 ; derive merge gray8 -p CPRL -n 5 ; expect main.COC=1 siz.ncomp=2
+    ; names coding style that differs between components
+read: refused by name
+read-note: jpeg2000: a coding style that differs between components (COC: component 1 has 4
+    decomposition levels against 2 on component 0) is not supported
+write: not offered
+defect: 13
+
+id: component.codeblock
+what: Components with different code-block sizes (COC)
+source: T.800 A.6.2 SPcoc
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -b 16,16 ; expect main.COC=1 ; names
+    coding style that differs between components
+read: refused by name
+read-note: jpeg2000: a coding style that differs between components (COC: component 1 has 16x16
+    code-blocks against 64x64 on component 0) is not supported
+write: not offered
+defect: 13
+
+id: component.style
+what: Components with different code-block styles (COC)
+source: T.800 A.6.2 SPcoc
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -M 2 ; expect main.COC=1 ; names coding
+    style that differs between components
+read: refused by name
+read-note: jpeg2000: a coding style that differs between components (COC: component 1 has code-block
+    style 0x02 against 0x00 on component 0) is not supported
+write: not offered
+defect: 13
+
+id: component.wavelet
+what: Reversible and irreversible components in one image (COC)
+source: T.800 A.6.2 SPcoc
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -I ; lossy ; expect main.COC=1 ; names
+    coding style that differs between components
+read: refused by name
+read-note: jpeg2000: a coding style that differs between components (COC: component 1 has wavelet
+    transform 0 against 1 on component 0) is not supported
+write: not offered
+defect: 13
+
+id: component.precincts
+what: Components with different precinct partitions (COC)
+source: T.800 A.6.2 Scoc, SPcoc
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -c [32,32] ; expect main.COC=1 ; names
+    coding style that differs between components
+read: refused by name
+read-note: jpeg2000: a coding style that differs between components (COC: component 1 has precinct
+    size 2^0x2^0 against 2^15x2^15 at resolution 0 on component 0) is not supported
+write: not offered
+defect: 13
+
+id: component.same
+what: A COC that repeats what the COD says
+source: T.800 A.6.2
+basis: source
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL ; expect main.COC=1 main.QCC=1
+read: exact
+read-note: 5246 samples
+write: not offered

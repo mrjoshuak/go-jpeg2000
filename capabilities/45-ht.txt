@@ -1,0 +1,140 @@
+#area: Block coding, Part 15 (HTJ2K)
+#about: The high-throughput block coder of ISO/IEC 15444-15. OpenJPH writes one coding pass per block,
+#about: the cleanup pass, and OpenJPEG does not write HT at all, so everything past a single cleanup
+#about: pass has no fixture: no installed tool writes a refinement pass, a second HT set, quality layers
+#about: in HT, or a mix of HT and Part 1 blocks. Those rows are untested, which is not the same as working.
+
+id: ht.signaling
+what: Rsiz bit 14 and the CAP segment that announce an HT codestream
+source: T.814 A.2, A.3; j2k.c opj_j2k_read_cap; ojph_params.cpp
+basis: source
+covers: Options.HighThroughput
+read-probe: ojph gray8 -reversible true ; expect main.CAP=1 siz.rsiz=0x4000 cod.sty=0x40
+read: exact
+read-note: 2623 samples
+write-probe: go gray8 Lossless=true *HighThroughput=true ; via both ; expect main.CAP=1
+    siz.rsiz=0x4000 cod.sty=0x40
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: ht.cleanup.reversible
+what: HT cleanup pass, reversible wavelet
+source: T.814 clause 7; ht_dec.c opj_t1_ht_decode_cblk; ojph_compress -reversible true
+basis: source
+covers: ojph_compress -reversible
+read-probe: ojph rgb8 -reversible true ; expect cod.sty=0x40 cod.xform=1
+read: exact
+read-note: 7869 samples
+write-probe: go ycbcr444 Lossless=true HighThroughput=true ; via both ; expect cod.sty=0x40
+    cod.xform=1
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: ht.cleanup.irreversible
+what: HT cleanup pass, irreversible wavelet
+source: T.814 clause 7; ojph_compress -reversible false
+basis: source
+read-probe: ojph gray8 -reversible false ; lossy ; expect cod.sty=0x40 cod.xform=0
+read: within 1
+read-note: all 2623 samples equal the oracle's decode
+write-probe: go gray8 Quality=90 HighThroughput=true ; via both ; expect cod.sty=0x40 cod.xform=0
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: ht.16bit
+what: HT cleanup pass on 16-bit samples, both wavelets
+source: T.814 clause 7
+basis: tool
+read-probe: ojph gray16@128x128 -reversible false ; lossy ; expect siz.depth=16 cod.xform=0
+read: within 1
+read-note: 35 of 16384 samples differ from the oracle's decode, none by more than 1
+write-probe: go gray16 Lossless=true HighThroughput=true ; via both ; expect siz.depth=16
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+
+id: ht.refinement
+what: HT significance propagation and magnitude refinement passes (a block of more than one pass)
+source: T.814 clause 7; ht_dec.c opj_t1_ht_decode_cblk; t2.c opj_t2_read_packet_header
+basis: source
+read: untested: no installed tool writes an HT block of more than one pass
+write: not offered
+defect: 39
+remark: Read from the source and not measured: the decoder now refuses such a block by name where
+    its pass count is read (defect 39). No installed tool writes one, so nothing reaches the
+    refusal; a fixture needs Kakadu, or an encoder that writes the passes.
+
+id: ht.layers
+what: Quality layers in an HT codestream
+source: T.814 (HT sets and placeholder passes); T.800 B.8
+basis: memory
+read: untested: ojph_compress has no layers option and OpenJPEG does not write HT
+write-probe: go gray8@128x128 Lossless=true HighThroughput=true *NumLayers=3 ; via opj ; expect
+    cod.layers=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: An HT block here has one pass, so the layers this writes cannot divide a block: every block
+    is whole in one layer. OpenJPEG reads the file; OpenJPH refuses any codestream of more than one
+    layer, its own limit and not a fault of the file.
+
+id: ht.mixed
+what: HT and Part 1 code-blocks mixed in one tile-component (code-block style bit 7)
+source: T.814 A.4; j2k.h J2K_CCP_CBLKSTY_HTMIXED
+basis: source
+read-probe: ojph gray8 -reversible true ; derive codsty 0x80 ; expect cod.sty=0xC0 ; names mixed
+read: untested: OpenJPEG refuses the mixed-mode style bit itself, so a derived file has no control
+write: not offered
+remark: Read from the source: this decoder refuses the bit by name.
+
+id: ht.vcausal
+what: HT with the vertically causal context bit, which governs its refinement passes
+source: T.814 A.4 (the one Part 1 style bit allowed beside HT)
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: ht.float
+what: 32-bit float samples in HT: more magnitude bit-planes than 32-bit arithmetic holds
+source: T.814 (MAGB in Ccap15); ojph_compress with a .pfm input
+basis: tool
+read-probe: ojph float3 -reversible true ; expect siz.depth=32 main.NLT>=1
+read: exact
+read-note: 7869 samples
+write-probe: go float3 ; via ojph ; expect siz.depth=32 main.NLT>=1
+write: verified
+write-note: OpenJPH decodes it exactly
+
+id: ht.capabilities
+what: The Ccap15 fields: HT-only or mixed, one HT set or several, region of interest, reversible or
+    not, magnitude bound
+source: T.814 A.3 Table A.3
+basis: memory
+read: untested: this decoder does not consult Ccap15, and no tool writes any value but the plain one
+write-probe: go gray8 Lossless=true HighThroughput=true ; via both ; expect main.CAP=1
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+remark: Verified in the sense that both references accept the value this encoder writes.
+
+id: ht.qfactor
+what: HT quantization chosen by a quality factor
+source: ojph_compress -qfactor
+basis: tool
+covers: ojph_compress -qfactor
+read-probe: ojph rgb8 -reversible false -qfactor 85 -colour_trans false ; lossy ; expect cod.xform=0
+    ; names quantization that differs between components
+read: refused by name
+read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
+    11 mantissa 232 against exponent 11 mantissa 329 on component 0) is not supported
+write: not offered
+defect: 13
+remark: With a quality factor OpenJPH quantizes each component differently and writes a QCC for
+    each, which this decoder refuses by name.
+
+id: ht.qstep
+what: HT quantization chosen by a base step size
+source: ojph_compress -qstep
+basis: tool
+covers: ojph_compress -qstep
+read-probe: ojph gray8 -reversible false -qstep 0.01 ; lossy ; expect cod.xform=0
+read: within 1
+read-note: all 2623 samples equal the oracle's decode
+write: not offered

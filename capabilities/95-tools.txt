@@ -1,0 +1,14 @@
+#area: Out of scope: the command-line tools' own file formats
+#about: opj_compress and opj_decompress read and write PNM, PGX, PNG, BMP, TIFF, TGA and raw rasters,
+#about: and OpenJPH's tools PNM, PFM, TIFF and raw. Those are the tools' input and output, not the
+#about: codec's: a Go program reads a PNG with image/png. They are listed once so that nobody looks for
+#about: them among the gaps.
+
+id: tools.rasters
+what: Reading and writing PNM, PGX, PNG, BMP, TIFF, TGA, PFM and raw raster files
+source: opj_compress -i, opj_decompress -o, -split-pnm; ojph_compress -i; ojph_expand -o
+basis: tool
+covers: opj_decompress -split-pnm, opj_cparameters_t.infile, opj_cparameters_t.outfile, opj_cparameters_t.decod_format, opj_cparameters_t.cod_format, opj_dparameters_t.infile, opj_dparameters_t.outfile, opj_dparameters_t.decod_format, opj_dparameters_t.cod_format, OPJ_PATH_LEN, OPJ_J2K_DEFAULT_NB_SEGS, OPJ_J2K_DEFAULT_HEADER_SIZE
+read: none
+write: none
+remark: By design. The standard library and its neighbors cover the raster formats.

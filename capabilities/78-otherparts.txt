@@ -1,0 +1,92 @@
+#area: Other parts of the standard
+#about: JPEG 2000 has more parts than the two this library aims at. These rows are here so that a
+#about: reader looking for one finds it and its answer. None is implemented, most have no installed
+#about: tool that writes them, and most are cited from memory: the text of these parts was not
+#about: consulted and OpenJPEG's source does not implement them.
+
+id: part2.dc-offset
+what: Variable DC offset (DCO)
+source: T.801 Annex B
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.decomposition
+what: Arbitrary decomposition styles and wavelet packets (DFS, ADS)
+source: T.801 Annex F
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.kernels
+what: Arbitrary wavelet transform kernels (ATK)
+source: T.801 Annexes G and H
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.tcq
+what: Trellis coded quantization
+source: T.801 Annex D
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.visual-masking
+what: Visual masking (VMS)
+source: T.801 Annex E
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.overlap
+what: Single sample overlap transforms
+source: T.801 Annex I
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part2.nlt-other
+what: Non-linear point transforms other than type 3: gamma and lookup table
+source: T.801 Annex K
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+remark: Type 3, the sign-magnitude transform floats need, is read and written (marker.nlt).
+
+id: part2.component-collections
+what: Multiple component transforms by dependency or wavelet, over component collections
+source: T.801 Annex J
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+remark: The array-based kind, which OpenJPEG implements, is its own row (marker.mct-mcc-mco).
+
+id: part3.mj2
+what: Motion JPEG 2000 files
+source: T.802
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+remark: Each frame is an ordinary codestream, which a caller who can find the frames can decode.
+
+id: part6.jpm
+what: JPM compound image files
+source: ISO/IEC 15444-6
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part10.jp3d
+what: JP3D volumetric coding
+source: T.809
+basis: memory
+read: untested: no installed tool writes one
+write: not offered
+
+id: part16.heif
+what: JPEG 2000 codestreams carried in HEIF and ISO base media files
+source: ISO/IEC 15444-16
+basis: memory
+read: untested: no installed tool writes one
+write: not offered

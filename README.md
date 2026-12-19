@@ -8,16 +8,27 @@ A pure Go implementation of the JPEG 2000 image codec (ISO/IEC 15444-1) with HTJ
 
 ## Overview
 
-**Every codestream this library writes is decoded to the exact source samples by
-OpenJPEG and OpenJPH, and every codestream they write is decoded to the exact
-source samples by this library.** That holds for Part 1 and for HTJ2K, 8- and
-16-bit integer and binary32 float, one and three components, tiled and
-untiled, across resolution levels and quality layers, wherever the coding is
-lossless. An irreversible 9/7 file is lossy and is held to its own markers
+**At the settings its gate measures, every codestream this library writes is
+decoded to the exact source samples by OpenJPEG and OpenJPH, and every
+codestream they write is decoded to the exact source samples by this library.**
+Those settings span Part 1 and HTJ2K, 8- and 16-bit integer and binary32
+float, one and three components, tiled and untiled, across resolution levels
+and quality layers, wherever the coding is lossless. An irreversible 9/7 file is lossy and is held to its own markers
 instead: OpenJPEG and OpenJPH decode this library's inside the error the
 file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. `scripts/validate.sh` runs 466 checks, 457 of them
+of their own decode. `scripts/validate.sh` runs 468 checks, 458 of them
 against those two implementations, and fails the build on any regression.
+
+[CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
+row for each capability of the format and of the two reference
+implementations, graded by measurement. Today this library writes one thing
+wrong, RPCL and PCRL over subsampled components with a precinct partition
+(defect 50), and reads several wrong, among them a JP2 palette, channel
+definition or CMYK colorspace (defects 48, 49 and 47), integer samples deeper
+than 24 bits (defect 45), and a reduced-resolution decode of an image with an
+offset (defect 19). Most of what it does not implement it refuses with an error
+that names the feature; what it gets wrong without an error is a numbered
+defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
 
 No cgo. The codec, both wavelets, the MQ arithmetic coder, the HT block coder
 and the packet layer are all Go.
@@ -39,9 +50,9 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 - **Float Image Output**: `FloatImage` type preserves HDR float precision through the decode pipeline
 - **Packet Extraction**: `ExtractPackets` / `BuildPacketIndex` for server-side progressive streaming
 - **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations
-- **Full Colorspace Support**: All 19 ISO/IEC 15444-1 colorspaces with automatic conversion to sRGB
+- **Colorspace Conversion**: `Decode` converts 19 enumerated colorspaces to sRGB. Three of the conversions can be compared with OpenJPEG's, and all three differ from it: sYCC and e-sYCC (defect 17) and CMYK, which also comes back with its K channel as alpha (defect 47). sRGB and grayscale need none; the other fourteen have never been checked against another implementation. Palettes and channel definitions are not applied (defects 48 and 49)
 - **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform
-- **Flexible Precision**: 1-32 bit component precision, including 4-bit, 10-bit, 12-bit, and 32-bit float
+- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits come back with their low bits lost (defect 45). Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
 - **Standard Library Integration**: Implements `image.Image` interface
 - **Auto-registration**: Registers with Go's `image` package for transparent decode
 
@@ -275,7 +286,10 @@ tile, so that holds for each tile and not for a prefix of the file.
 
 ## Colorspace Support
 
-Full support for all colorspaces defined in ISO/IEC 15444-1 Annex M:
+The enumerated colorspaces this library recognizes in a JP2 file. Part 1
+defines three of them (16, 17 and 18); the rest are Part 2's. Recognizing one
+means `Decode` runs a conversion to sRGB for it, not that the conversion has
+been verified: see [CAPABILITIES.md](CAPABILITIES.md), "The JP2 file format".
 
 | enumcs | Colorspace  | API Constant         | Description                         |
 | ------ | ----------- | -------------------- | ----------------------------------- |
@@ -301,7 +315,8 @@ Full support for all colorspaces defined in ISO/IEC 15444-1 Annex M:
 
 ### Colorspace Handling
 
-- **Automatic Conversion**: All colorspaces are automatically converted to sRGB during decode
+- **Automatic Conversion**: `Decode` converts each of these to sRGB; `DecodeFloat` and the other planar decodes return the components as stored
+- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples. Asking for `ColorSpaceSYCC` writes enumeration 1 where sYCC is 18 (defect 46)
 - **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum
 - **Unspecified vs Unknown**:
   - `ColorSpaceUnspecified` (0): Returned for raw J2K codestreams without JP2 container
@@ -309,7 +324,9 @@ Full support for all colorspaces defined in ISO/IEC 15444-1 Annex M:
 
 ### Color Conversion Details
 
-The decoder applies mathematically correct color transformations based on the specifications:
+The conversions `Decode` applies. Only the first row's sYCC and e-sYCC cases
+and CMYK have an outside implementation to compare with, and they differ from
+it (defects 17 and 47); the others are this library's own arithmetic, unchecked:
 
 | Colorspace     | Conversion Method                    |
 | -------------- | ------------------------------------ |
@@ -322,7 +339,11 @@ The decoder applies mathematically correct color transformations based on the sp
 
 ## JPEG 2000 Profiles
 
-Supported profiles (RSIZ parameter):
+Profile constants (the Rsiz field). `Options.Profile` writes the number into the
+codestream and enforces none of the profile's limits, so a file can claim a
+profile it does not meet; reading reports the number in `Metadata.Profile`.
+There is no constant for the reversible IMF and broadcast profiles, and main
+level and sublevel have to be added to the value by hand:
 
 | Profile          | Constant                 | Description                 |
 | ---------------- | ------------------------ | --------------------------- |
@@ -380,17 +401,22 @@ what an *external* decoder was measured doing, not in terms of test coverage.
 `scripts/validate.sh` runs these checks against separately installed reference
 tools and fails the build if any regresses.
 
-| Direction                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3; and irreversible 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB |
-| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float; its irreversible ones to within one count of OpenJPH's own decode, tiled and untiled, 8- and 16-bit, with and without the color transform |
+| Direction                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3; and irreversible 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB                                                                                                                                                                           |
+| HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float; its irreversible ones to within one count of OpenJPH's own decode, tiled and untiled, 8- and 16-bit, with and without the color transform                                                                                                                                                                                                                                                                                           |
 | Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Its irreversible codestreams with every pass kept are within one count of OpenJPEG's own decode as well: tiled and untiled, at tile origins that are odd at some decomposition level, with and without the color transform |
-| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, colour, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB |
+| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, color, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB                                                                                                                                                                                      |
 
+
+The table is about the settings the gate asks for. Outside them one of these
+directions has a measured exception, a row of
+[CAPABILITIES.md](CAPABILITIES.md): writing RPCL or PCRL over subsampled
+components with a precinct partition is wrong (defect 50).
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 466 checks, 457 of them against OpenJPEG and
+`scripts/validate.sh` runs 468 checks, 458 of them against OpenJPEG and
 OpenJPH, and fails the build on any regression. The matrix spans both block
 coders, 8- and 16-bit integer greyscale, three-component colour, binary32
 float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
@@ -423,26 +449,40 @@ known-good. [ROADMAP.md](ROADMAP.md) tracks all of it:
 
 ## Implementation Status
 
-"Complete" in this table means the component exists and passes this
-repository's own checks against OpenJPEG and OpenJPH. It does not mean every
-codestream the standard allows is decoded. Measured against the standard's
-conformance suite, 8 of 23 class 1 codestreams are, and the other 15 are
-refused by name; see Standards Compliance below for what they carry.
+This table is generated from [CAPABILITIES.md](CAPABILITIES.md), which has a
+row for every capability the two standards define, every option OpenJPEG and
+OpenJPH offer and everything this package exports, each graded by measurement
+against those two implementations. A number here is a count of such rows. An
+earlier version of this table had twelve components, each marked "Complete";
+that word described the existence of the code and was read as a claim about
+the format.
 
-| Component                | Status      | Notes                                                                                                      |
-| ------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| JP2 Box Parsing          | ✅ Complete | All standard box types                                                                                     |
-| Codestream Parsing       | ✅ Complete | All main and tile-part header markers are read; see Known Limitations for the ones a decode then refuses   |
-| 5-3 DWT (Lossless)       | ✅ Complete | Reversible wavelet                                                                                         |
-| 9-7 DWT (Lossy)          | ✅ Complete | Irreversible wavelet                                                                                       |
-| MCT (Color Transform)    | ✅ Complete | RCT and ICT                                                                                                |
-| MQ Coder                 | ✅ Complete | Arithmetic coding                                                                                          |
-| HTJ2K (Part 15)          | ✅ Complete | Cleanup pass, verified against OpenJPH in both directions; encoder does not emit SPP/MRP                   |
-| EBCOT (Tier-1)           | ✅ Complete | All coding passes; reset, causal and segmentation-symbol styles. Bypass and termination per pass refused   |
-| Packet Assembly (Tier-2) | ✅ Complete | Conforming packets for both block coders, including tiling, quality layers and all five progression orders |
-| Colorspace Conversion    | ✅ Complete | All 19 colorspaces                                                                                         |
-| Encoder                  | ✅ Complete | All image types                                                                                            |
-| Decoder                  | ✅ Complete | Full colorspace support                                                                                    |
+<!-- capabilities:status, generated by scripts/capabilities.py; do not edit -->
+| Area                                                                   | Read exactly or within a bound | Refused | Read wrong | Untested or no API | Written and verified | Written wrong | Not offered |
+| ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
+| Codestream markers and marker segments                                 | 30                             | 6       |            | 4                  | 14                   |               | 24          |
+| Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
+| Coding style: progression, layers, resolutions, code-blocks, precincts | 30                             | 5       |            | 1                  | 26                   | 2             | 7           |
+| Block coding, Part 1 (the MQ coder)                                    | 8                              | 4       |            | 1                  | 1                    |               | 12          |
+| Block coding, Part 15 (HTJ2K)                                          | 6                              | 1       |            | 5                  | 7                    |               | 5           |
+| Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
+| Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
+| Tile-parts, packets and progression order changes                      | 9                              | 1       |            | 1                  | 4                    |               | 6           |
+| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 5                    | 2             | 19          |
+| Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
+| Other parts of the standard                                            |                                |         |            | 12                 |                      |               | 12          |
+| Decoder controls                                                       | 15                             | 1       | 1          | 7                  |                      |               |             |
+| Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
+| This package's decode entry points                                     | 14                             | 5       | 1          | 1                  |                      |               |             |
+<!-- /capabilities:status -->
+
+"Read wrong" and "written wrong" are defects, each numbered in
+[design/PLAN-test-rigor.md](design/PLAN-test-rigor.md): the file decodes, or
+is written, without an error and holds the wrong samples. "Refused" is an
+error in place of an image, nearly always one that names the feature.
+Measured against the standard's conformance suite, 8 of 23 class 1
+codestreams decode within its limits, and the other 15 are refused by name;
+see Standards Compliance below for what they carry.
 
 Statement coverage is held at or above 90% in every package by
 `scripts/coverage.sh`, which the gate runs. An earlier version of this table
@@ -454,8 +494,9 @@ fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 
 ### Decoding Output
 - `image.Gray` / `image.Gray16` - Grayscale
-- `image.RGBA` / `image.RGBA64` - RGB with alpha
-- `image.NRGBA` / `image.NRGBA64` - Non-premultiplied RGBA
+- `image.RGBA` / `image.RGBA64` - three or four components. `Decode` never
+  returns the `image.NRGBA` types: a fourth component comes back as the alpha
+  of an `image.RGBA` whatever the file says it is (defect 18)
 - `jpeg2000.FloatImage` - Planar float32 components (via `DecodeFloat`)
 
 ### Encoding Input
@@ -520,6 +561,11 @@ This implementation aims to conform to:
   refuses components of different precisions; `DecodeFloat` returns them
 - Progression order changes (POC), quantization declared per tile, and the
   reset, vertically causal and segmentation-symbol code-block styles are read
+- Some files decode, or are written, without an error and hold the wrong
+  samples. Each is a numbered defect, and
+  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the current
+  list with the command that reproduces each one. A JP2 palette and a channel
+  definition are among them: both are ignored
 
 ## Standards Compliance
 
@@ -536,6 +582,13 @@ matching what the decoder does, in either direction, or if a listed file is
 anything but refused.
 [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) is the plan for closing
 it.
+
+**[CAPABILITIES.md](CAPABILITIES.md) is the whole list**: every capability
+the two standards define, every option OpenJPEG and OpenJPH offer and
+everything this package exports, each graded for reading and for writing. Look
+there for a feature by the name you know it by. A grade in it is measured by
+`scripts/capabilities.py`, which the gate runs, and the file fails the build
+if it stops matching what the library does.
 
 The two are different claims. The interoperability table above is about the
 codestreams OpenJPEG and OpenJPH write at the settings the gate asks for, and

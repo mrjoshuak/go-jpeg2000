@@ -1,0 +1,269 @@
+#area: This package's decode entry points
+#about: What each way of decoding returns. Decode gives a standard-library image, which holds
+#about: unsigned samples of 8 or 16 bits in one, three or four channels, so every other kind of file
+#about: is either converted or refused there; the planar decodes return the samples as they are.
+
+id: api.decode.gray8
+what: Decode an 8-bit grayscale file to an image.Gray
+source: decoder.go createImage
+basis: library
+read-probe: opj gray8 ; decode api=image
+read: exact
+read-note: 2623 samples
+write: -
+
+id: api.decode.gray16
+what: Decode a 16-bit grayscale file to an image.Gray16
+source: decoder.go createImage
+basis: library
+read-probe: opj gray16 ; decode api=image
+read: exact
+read-note: 2623 samples
+write: -
+
+id: api.decode.rgb8
+what: Decode an 8-bit three-component file to an image.RGBA, opaque
+source: decoder.go createImage
+basis: library
+read-probe: opj rgb8 ; decode api=image
+read: exact
+read-note: 10492 samples
+write: -
+
+id: api.decode.rgb16
+what: Decode a 16-bit three-component file to an image.RGBA64, opaque
+source: decoder.go createImage
+basis: library
+read-probe: opj rgb16 ; decode api=image
+read: exact
+read-note: 10492 samples
+write: -
+
+id: api.decode.rgba
+what: Decode a four-component file to an image.RGBA or image.RGBA64
+source: decoder.go createImage
+basis: library
+read-probe: opj rgba8 ; decode api=image
+read: exact
+read-note: 10492 samples
+write: -
+defect: 18
+remark: The samples are exact. The type says the alpha is premultiplied whether or not it is.
+
+id: api.decode.odd-depth
+what: Decode a 12-bit file to 16-bit, scaled to the full range
+source: decoder.go createImage, scaleTo16
+basis: library
+read-probe: opj gray12 ; decode api=image
+read: exact
+read-note: 2623 samples
+write: -
+remark: Exact against the rule the runner holds it to: the oracle's sample times 65535 over 4095,
+    rounded down. That is one convention among several, and the caller is not told it was applied.
+
+id: api.decode.shallow
+what: Decode a file of fewer than 8 bits to 8-bit, scaled to the full range
+source: decoder.go createImage
+basis: library
+read-probe: opj gray4 ; decode api=image
+read: exact
+read-note: 2623 samples
+write: -
+
+id: api.decode.signed
+what: Decode a signed file through Decode
+source: decoder.go createImage
+basis: library
+read-probe: opj sgray12 ; decode api=image
+read: wrong
+read-note: 2621 of 2623 samples differ from the oracle's decode, the largest by 32776
+write: -
+defect: 15
+remark: Held to what OpenJPEG's raster writers do with a signed sample, which is to offset it into
+    the unsigned range. Decode sets every negative sample to zero.
+
+id: api.decode.mixed
+what: Decode components of different depths through Decode
+source: decoder.go createImage
+basis: library
+read-probe: ojph mix -reversible true ; decode api=image ; names precision|depths
+read: refused for another feature
+read-note: decoding tiles: jpeg2000: quantization that differs between components (QCC: component 1
+    has step size 0: exponent 13 mantissa 0 against exponent 9 mantissa 0 on component 0) is not
+    supported
+write: -
+defect: 16
+remark: The file is refused for its per-component quantization before Decode's own refusal of mixed
+    depths is reached. No installed tool writes components of different depths with one quantization
+    for all.
+
+id: api.decode.two-components
+what: Decode a file of two components, or of five or more, through Decode
+source: decoder.go createImage
+basis: library
+read-probe: opj ya8 ; decode api=image ; names number of components
+read: refused by name
+read-note: decoding tiles: unsupported number of components: 2
+write: -
+remark: The planar decodes return any number of components.
+
+id: api.decode.registered
+what: image.Decode and image.DecodeConfig recognize JP2 and raw codestreams once this package is imported
+source: jpeg2000.go init
+basis: library
+read: equivalent: Decode
+write: -
+
+id: api.decode.planar
+what: Decode to planes of float32, one per component, at each sample's own value and sign
+source: decoder.go decodeFloat
+basis: library
+covers: DecodeFloat, DecodeFloatConfig
+read-probe: opj sgray12 ; expect siz.signed=1
+read: exact
+read-note: 2623 samples
+write: -
+remark: This is the decode every sample comparison in this document goes through unless its row says
+    otherwise. It holds integers up to 24 bits exactly and no further (depth.31), and it does not
+    clip a lossy overshoot to the component's range: the runner does, as the references do.
+
+id: api.decode.int16
+what: Decode signed samples of at most 16 bits to int16 planes (DecodeInt16)
+source: decoder.go decodeInt16
+basis: library
+covers: DecodeInt16, DecodeInt16Config, Int16Image.Cost
+read-probe: opj sgray12 ; decode api=int16 ; expect siz.signed=1
+read: exact
+read-note: 2623 samples
+write: -
+
+id: api.decode.int16.refuses
+what: DecodeInt16 on an unsigned file
+source: decoder.go decodeInt16
+basis: library
+read-probe: opj gray8 ; decode api=int16 ; names is unsigned
+read: refused by name
+read-note: component 0 is unsigned: not signed integer data
+write: -
+
+id: api.decode.half
+what: Decode half-float samples to their 16-bit patterns (DecodeHalf)
+source: decoder.go decodeHalf
+basis: library
+covers: DecodeHalf, DecodeHalfConfig, HalfImage.Cost
+read: untested: no installed tool writes binary16 samples
+write: -
+
+id: api.decode.float
+what: Decode 32-bit float samples, bit for bit, three components
+source: decoder.go decodeTilesFloat; ojph_compress with a .pfm input
+basis: tool
+read-probe: ojph float3 -reversible true ; expect main.NLT>=1 siz.ncomp=3
+read: exact
+read-note: 7869 samples
+write: -
+
+id: api.decode.cost
+what: Report what a decode cost: code-block bytes decoded, bytes skipped, packets resynchronized
+source: jpeg2000.go DecodeConfigCost
+basis: library
+covers: DecodeConfigCost, DecodeCost, DecodeCost.Decoded, DecodeCost.Skipped, FloatImage.Cost
+read: equivalent: DecodeConfigCost
+write: -
+evidence: TestRegionDecodeReadsASubset
+remark: Neither reference reports this.
+
+id: api.progressive
+what: Decode from packets fed one at a time, in any order, reconstructing whenever asked
+source: progressive.go
+basis: library
+covers: ProgressiveDecoder, ProgressiveDecoder.FeedPacket, ProgressiveDecoder.Reconstruct,
+    ProgressiveDecoder.Complete, ProgressiveDecoder.ReceivedPackets,
+    NewProgressiveDecoderFromCodestream, ExtractPackets, Packet, Packet.Address, Packet.Data
+read-probe: opj rgb8 -n 3 -r 8,4,2,1 ; decode api=progressive ; lossy ; expect cod.layers=4
+read: exact
+read-note: 7869 samples
+write: -
+evidence: TestTruncatedPassesThroughProgressiveDecoder
+remark: Neither reference has an equivalent. Every packet of an OpenJPEG file, extracted and fed,
+    reconstructs what OpenJPEG decodes.
+
+id: api.progressive.layers
+what: Reconstruct from the packets of the first quality layers only
+source: progressive.go
+basis: library
+read-probe: opj rgb8 -n 3 -r 8,4,2,1 ; decode api=progressive layers=2 ; lossy ; expect cod.layers=4
+read: exact
+read-note: 7869 samples
+write: -
+
+id: api.progressive.irreversible
+what: Progressive reconstruction of an irreversible file
+source: progressive.go
+basis: library
+read-probe: opj gray8 -I -n 3 -r 20,10,5 ; decode api=progressive ; lossy ; expect cod.xform=0
+read: within 1
+read-note: 2 of 2623 samples differ from the oracle's decode, none by more than 1
+write: -
+
+id: api.progressive.precincts
+what: Progressive reconstruction where the precinct is smaller than the code-block
+source: progressive.go
+basis: library
+read-probe: opj gray8@128x128 -n 3 -b 64,64 -c [16,16],[16,16],[16,16] ; decode api=progressive
+read: exact
+read-note: 16384 samples
+write: -
+
+id: api.progressive.subsampled
+what: Progressive reconstruction of subsampled components
+source: progressive.go
+basis: library
+read-probe: opj c420@64x48 ; decode api=progressive ; names subsampled components
+read: refused by name
+read-note: NewProgressiveDecoderFromCodestream: jpeg2000: subsampled components in the progressive
+    decoder (component 1 is subsampled 2x2) is not supported
+write: -
+defect: 43
+
+id: api.progressive.float
+what: Progressive reconstruction of 32-bit float samples
+source: progressive.go
+basis: library
+read-probe: ojph float1 -reversible true ; decode api=progressive ; names wider than 32 bits
+read: refused by name
+read-note: NewProgressiveDecoderFromCodestream: jpeg2000: coefficients wider than 32 bits in the
+    progressive decoder (a magnitude budget above 31 bit-planes, as binary32 samples need) is not
+    supported
+write: -
+defect: 43
+
+id: api.unsupported
+what: An error a caller can test for when a well-formed file uses something this decoder does not implement
+source: unsupported.go ErrUnsupportedFeature
+basis: library
+covers: ErrUnsupportedFeature
+read: equivalent: ErrUnsupportedFeature
+write: -
+remark: Every "refused by name" in this document is this error with the feature in its text. Neither
+    reference has a counterpart: OpenJPEG reports through its message callbacks.
+
+id: api.progressive.header
+what: Build a progressive decoder from an already parsed header
+source: progressive.go NewProgressiveDecoder
+basis: library
+covers: NewProgressiveDecoder, DecoderOption
+read: none
+write: -
+remark: Exported, and not callable from outside this module: its argument is a type of an internal
+    package. DecoderOption has no values. NewProgressiveDecoderFromCodestream is the usable form.
+
+id: api.region-packets
+what: Find the packets, and so the byte ranges, that cover a rectangle of the image
+source: packets.go PacketsForRegion
+basis: library
+covers: PacketIndex.PacketsForRegion, PacketIndex.IndexCost
+read: equivalent: PacketIndex.PacketsForRegion
+write: -
+evidence: TestPacketsForRegionCoversTheRegion
+remark: Neither reference exposes this as a call; it is what JPIP servers compute.
