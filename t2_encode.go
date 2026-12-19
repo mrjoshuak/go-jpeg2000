@@ -391,21 +391,9 @@ func (e *encoder) bandMb(res, bandIdx int) int {
 		}
 		return 1
 	}
-	maxPrec := e.maxPrecision()
-	// Must match generateQCD.
-	guardBits := 2
-	if maxPrec > 16 {
-		guardBits = 2
-	}
-	exp := maxPrec + idx/3
-	if exp > 31 {
-		exp = 31
-	}
-	mb := guardBits + exp - 1
-	if mb < 1 {
-		mb = 1
-	}
-	return mb
+	// The same guard bits and the same exponent generateQCD writes, from the
+	// same two functions.
+	return e.reversibleGuard() + reversibleExponent(e.maxPrecision(), res, bandIdx) - 1
 }
 
 // layerContributions splits one code-block's coded bytes into quality layers.

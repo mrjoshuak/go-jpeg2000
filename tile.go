@@ -11,11 +11,7 @@ package jpeg2000
 // "Error decoding a codeblock" (ojph_codeblock.cpp:221) — while this
 // library's own decoder, sharing the same mistake, read it back perfectly.
 
-import (
-	"fmt"
-
-	"github.com/mrjoshuak/go-jpeg2000/internal/dwt"
-)
+import "fmt"
 
 // tileDims returns the tile size to record in SIZ. A tile larger than the
 // image is legal and yields a 1x1 grid.
@@ -109,23 +105,10 @@ func (e *encoder) encodeTileAt(tileIdx int) ([]byte, error) {
 		// is the defect that path replaced.
 		comps = e.irrevTiles[tileIdx]
 	default:
-		numLevels := e.numResolutions() - 1
-		comps = make([][]int32, e.numComponents)
-		for c := 0; c < e.numComponents; c++ {
-			cx0, cy0, cx1, cy1 := e.tileComponentBounds(tileIdx, c)
-			pw, _ := e.planeDims(c)
-			tile, ok := cutTileComponent(e.componentData[c], pw, cx0, cy0, cx1, cy1)
-			if !ok {
-				return nil, fmt.Errorf("component %d is short of samples", c)
-			}
-			// The same transform preprocess applies to a single-tile image,
-			// with the origin made explicit: the subband a sample lands in
-			// depends on whether its coordinate is even, and a tile does not
-			// generally start at an even coordinate once it has been halved a
-			// few times.
-			dwt.DecomposeMultiLevel53Tile(tile, cx1-cx0, cy1-cy0, cx0, cy0, numLevels)
-			comps[c] = tile
-		}
+		// Transformed before the main header was written as well, so that
+		// the guard bits in QCD cover the coefficients of every tile; see
+		// transformReversible.
+		comps = e.revTiles[tileIdx]
 	}
 
 	jobs, layout := e.collectJobs(comps, comps64, x0, y0, x1, y1)

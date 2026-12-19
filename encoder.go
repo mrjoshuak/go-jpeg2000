@@ -85,6 +85,13 @@ type encoder struct {
 	// stored here. Nil for an untiled image, whose indices replace
 	// componentData in place, and for the reversible path.
 	irrevTiles [][][]int32
+
+	// The reversible path's counterparts, set by transformReversible: the 5/3
+	// coefficients of a tiled image, per tile and component, and the guard-bit
+	// count QCD carries, which is measured from the coefficients of every tile.
+	// See reversible.go.
+	revTiles     [][][]int32
+	revGuardBits int
 }
 
 // htCoder reports whether this codestream's code-blocks are HT-coded.
@@ -760,27 +767,9 @@ func (e *encoder) preprocess() error {
 		return e.transformIrreversible(numLevels)
 	}
 
-	// A tiled reversible image is transformed one tile at a time, at each
-	// tile's own absolute origin: the wavelet does not run across a tile
-	// boundary, and which coefficients are lowpass depends on where the tile
-	// starts. Nothing in the main header depends on the result, so
-	// encodeTileAt does it as each tile is coded.
-	if e.numTiles() > 1 {
-		return nil
-	}
-
-	for c := 0; c < e.numComponents; c++ {
-		// The transform runs on the component's own plane, which a subsampled
-		// component makes smaller than the image.
-		w, h := e.planeDims(c)
-		if e.maxPrecision() > 16 {
-			dwt.DecomposeMultiLevel53_32bit(e.componentData[c], w, h, numLevels)
-		} else {
-			dwt.DecomposeMultiLevel53(e.componentData[c], w, h, numLevels)
-		}
-	}
-
-	return nil
+	// Reversible, tiled or not, and here for the same reason: the guard bits
+	// QCD carries are measured from the coefficients of the whole image.
+	return e.transformReversible(numLevels)
 }
 
 // planeDims returns the dimensions of one component's sample plane, which is
@@ -1328,27 +1317,16 @@ func (e *encoder) generateQCD() []byte {
 			return buf
 		}
 
-		// Sqcd: no quantization, guard bits
-		maxPrec := e.maxPrecision()
-		// Two guard bits. Mb = guardBits + exponent - 1 bounds U_q, the
-		// per-quad exponent the HT block coder emits in the doubled domain,
-		// and a conforming decoder rejects any block with
-		// U_q > Mb + 2 - numbps. With no guard bits Mb is one or two short of
-		// the U_q the detail bands actually produce, which is why OpenJPH and
-		// OpenJPEG refused those code-blocks.
-		guardBits := uint8(2)
-		if maxPrec > 16 {
-			guardBits = 2 // need more guard bits for 32-bit
-		}
-		buf[4] = codestream.QuantizationNone | (guardBits << 5)
-
-		// SPqcd: one exponent per subband
-		for i := 0; i < numBands; i++ {
-			// Default exponent based on subband level
-			exp := maxPrec + i/3
-			if exp > 31 {
-				exp = 31 // clamp to 5-bit range
-			}
+		// Sqcd: no quantization, and the guard bits transformReversible
+		// measured the coefficients to need. SPqcd: one exponent per subband,
+		// the precision plus the band's Table E.1 gain. Mb = G + exponent - 1
+		// is then at least the bit-planes the block coder will emit for every
+		// subband, which is what a decoder holds each code-block to: the MQ
+		// coder's plane count, and the per-quad exponent U_q of the HT coder.
+		// A precision on this path is at most 16, so the exponent is at most
+		// 18 and fits its five bits.
+		buf[4] = codestream.QuantizationNone | uint8(e.reversibleGuard())<<5
+		for i, exp := range reversibleExponents(numRes, e.maxPrecision()) {
 			buf[5+i] = uint8(exp) << 3
 		}
 	} else {
