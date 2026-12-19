@@ -59,35 +59,21 @@ const (
 	scopeLayout
 )
 
-// codeBlockStyleNames names the bits of the SPcod and SPcoc code-block style
-// (ISO/IEC 15444-1 Table A.19; bits 6 and 7 are ISO/IEC 15444-15's additions
-// to that table).
-var codeBlockStyleNames = []struct {
-	bit  uint8
-	name string
-}{
-	{codestream.CodeBlockBypass, "selective arithmetic coding bypass"},
-	{codestream.CodeBlockReset, "reset of context probabilities"},
-	{codestream.CodeBlockTermination, "termination on each coding pass"},
-	{codestream.CodeBlockVerticalCausal, "vertically causal context"},
-	{codestream.CodeBlockPredictableTermination, "predictable termination"},
-	{codestream.CodeBlockSegmentationSymbols, "segmentation symbols"},
-	{codestream.CodeBlockHT, "HT block coder"},
-	{codeBlockHTMixed, "HT and Part 1 code-blocks mixed"},
-}
-
 // codeBlockHTMixed is bit 7 of the code-block style, which ISO/IEC 15444-15
 // sets together with bit 6 when a tile-component mixes HT code-blocks with
 // Part 1 ones. Alone it is reserved.
 const codeBlockHTMixed uint8 = 0x80
 
-// describeStyleBits lists the named bits set in mask, as "name (0x04)".
-func describeStyleBits(mask uint8) string {
+// describeSegmenting names the two bits of the SPcod and SPcoc code-block
+// style (ISO/IEC 15444-1 Table A.19) that divide a code-block's data into
+// several codeword segments, for those set in mask.
+func describeSegmenting(mask uint8) string {
 	var parts []string
-	for _, b := range codeBlockStyleNames {
-		if mask&b.bit != 0 {
-			parts = append(parts, fmt.Sprintf("%s (0x%02X)", b.name, b.bit))
-		}
+	if mask&codestream.CodeBlockBypass != 0 {
+		parts = append(parts, fmt.Sprintf("selective arithmetic coding bypass (0x%02X)", codestream.CodeBlockBypass))
+	}
+	if mask&codestream.CodeBlockTermination != 0 {
+		parts = append(parts, fmt.Sprintf("termination on each coding pass (0x%02X)", codestream.CodeBlockTermination))
 	}
 	return strings.Join(parts, " and ")
 }
@@ -105,11 +91,15 @@ func describeStyleBits(mask uint8) string {
 // does that, and reading one length where several were written loses the
 // packet stream from that code-block on.
 //
-// For the HT coder, ISO/IEC 15444-15 requires five of the six Part 1 bits to
-// be zero and allows the vertically causal one, which changes how the HT
-// refinement passes form their contexts and leaves the cleanup pass alone.
-// This decoder reads the cleanup pass and refuses a code-block that carries
-// more (see readPacket), so the causal bit has nothing left to change.
+// For the HT coder none of the six Part 1 bits is refused, because none
+// changes what this decoder reads. ISO/IEC 15444-15 allows the vertically
+// causal one beside HT, where it governs how the refinement passes form their
+// contexts and leaves the cleanup pass alone; this decoder reads the cleanup
+// pass and refuses a code-block that carries more (see readPacket). The other
+// five it requires to be zero when every code-block is HT, and they describe
+// nothing an HT code-block has. ojph_expand refuses a codestream that sets
+// one; opj_decompress decodes it as if it were clear, and so does this
+// decoder, as it always has.
 func checkCodeBlockStyle(style uint8, capHT bool) error {
 	if style&codeBlockHTMixed != 0 {
 		if style&codestream.CodeBlockHT == 0 {
@@ -118,13 +108,10 @@ func checkCodeBlockStyle(style uint8, capHT bool) error {
 		return unsupportedf("code-block style 0x%02X: HT and Part 1 code-blocks mixed (0x80)", style)
 	}
 	if style&codestream.CodeBlockHT != 0 {
-		if bad := style &^ (codestream.CodeBlockHT | codestream.CodeBlockVerticalCausal); bad != 0 {
-			return unsupportedf("code-block style 0x%02X: %s with the HT block coder", style, describeStyleBits(bad))
-		}
 		return nil
 	}
 	if bad := style & (codestream.CodeBlockBypass | codestream.CodeBlockTermination); bad != 0 {
-		return unsupportedf("code-block style 0x%02X: %s", style, describeStyleBits(bad))
+		return unsupportedf("code-block style 0x%02X: %s", style, describeSegmenting(bad))
 	}
 	// A CAP marker segment declares that HT code-blocks may be present; bit 6
 	// of the style is what selects them for a tile-component. This decoder
@@ -340,7 +327,7 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 	case a.CodingStyle&(codestream.CodingStyleSOP|codestream.CodingStyleEPH) !=
 		b.CodingStyle&(codestream.CodingStyleSOP|codestream.CodingStyleEPH):
 		d = fmt.Sprintf("coding style 0x%02X against 0x%02X", a.CodingStyle, b.CodingStyle)
-	case scope == scopeSamples && a.MultipleComponentXf != b.MultipleComponentXf:
+	case scope == scopeSamples && image.NumComponents >= 3 && a.MultipleComponentXf != b.MultipleComponentXf:
 		d = fmt.Sprintf("component transform %d against %d", a.MultipleComponentXf, b.MultipleComponentXf)
 	}
 	if d != "" {

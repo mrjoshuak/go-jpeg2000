@@ -353,18 +353,8 @@ func refusalCases() []refusalCase {
 		{"reserved style bit", style(grayLossless, 0x80),
 			"code-block style 0x80: the reserved bit 0x80 is not supported", true, true},
 
-		// The HT block coder (ISO/IEC 15444-15, code-block style): five of the six
-		// Part 1 bits must be zero beside it.
-		{"HT with bypass", style(grayHT, 0x41),
-			"code-block style 0x41: selective arithmetic coding bypass (0x01) with the HT block coder is not supported", true, true},
-		{"HT with reset", style(grayHT, 0x42),
-			"code-block style 0x42: reset of context probabilities (0x02) with the HT block coder is not supported", true, true},
-		{"HT with termination", style(grayHT, 0x44),
-			"code-block style 0x44: termination on each coding pass (0x04) with the HT block coder is not supported", true, true},
-		{"HT with predictable termination", style(grayHT, 0x50),
-			"code-block style 0x50: predictable termination (0x10) with the HT block coder is not supported", true, true},
-		{"HT with segmentation symbols", style(grayHT, 0x60),
-			"code-block style 0x60: segmentation symbols (0x20) with the HT block coder is not supported", true, true},
+		// The HT block coder: bit 7 beside bit 6 says a tile-component mixes
+		// HT code-blocks with Part 1 ones (ISO/IEC 15444-15).
 		{"HT mixed with Part 1 code-blocks", style(grayHT, 0xC0),
 			"code-block style 0xC0: HT and Part 1 code-blocks mixed (0x80) is not supported", true, true},
 		// The CAP marker segment stays and bit 6 of the style goes: the header
@@ -543,7 +533,6 @@ func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 	for name, cs := range map[string][]byte{
 		"PPM":              inMainHeader(t, base, segment(codestream.PPM, 0)),
 		"PPT":              inTilePartHeader(t, base, 0, segment(codestream.PPT, 0)),
-		"HT with reset":    withCodeBlockStyle(t, base, 0x42),
 		"HT mixed":         withCodeBlockStyle(t, base, 0xC0),
 		"CAP and no HT":    withCodeBlockStyle(t, base, 0x00),
 		"a COD for a tile": inTilePartHeader(t, base, 0, tileCOD),
@@ -745,7 +734,7 @@ func editedInputs(t *testing.T) map[string][]byte {
 		"COD in a tile-part header with another layer count":        true,
 		"COC in a tile-part header with other decomposition levels": true,
 		"QCC in a tile-part header for one of several components":   true,
-		"HT with reset": true,
+		"HT mixed with Part 1 code-blocks":                          true,
 	}
 	for _, c := range refusalCases() {
 		if keep[c.name] {

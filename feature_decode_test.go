@@ -189,6 +189,12 @@ func TestSupportedNeighborsDecodeAsBefore(t *testing.T) {
 		{"HT with vertically causal context", grayHT, func(t *testing.T, cs []byte) []byte {
 			return withCodeBlockStyle(t, cs, 0x48)
 		}},
+		// The other five Part 1 bits it requires to be zero beside HT. They
+		// describe nothing an HT code-block has, opj_decompress reads such a
+		// codestream as if they were clear, and so has this decoder always.
+		{"HT with the five Part 1 bits that should be clear", grayHT, func(t *testing.T, cs []byte) []byte {
+			return withCodeBlockStyle(t, cs, 0x77)
+		}},
 
 		// Reserved markers are two bytes and no more (A.1).
 		{"reserved marker 0xFF30 in the main header", grayLossless, func(t *testing.T, cs []byte) []byte {
