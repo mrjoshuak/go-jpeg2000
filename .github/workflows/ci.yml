@@ -99,6 +99,19 @@ jobs:
           sudo cmake --install /tmp/openjph/build
           sudo ldconfig
 
+      # The ISO/IEC 15444-4 conformance codestreams, which the gate below
+      # runs the decoder against. They are fetched at a pinned commit rather
+      # than kept in this repository; see scripts/fetch-conformance.sh. The
+      # cache key is that script, so changing the pin refetches.
+      - name: Cache the ISO conformance codestreams
+        uses: actions/cache@v4
+        with:
+          path: reference/openjpeg-data
+          key: iso-conformance-${{ hashFiles('scripts/fetch-conformance.sh') }}
+
+      - name: Fetch the ISO conformance codestreams
+        run: bash scripts/fetch-conformance.sh
+
       - name: Report the oracles in use
         run: |
           opj_compress -h 2>&1 | head -2 || true
