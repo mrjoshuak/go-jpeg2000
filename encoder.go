@@ -1042,7 +1042,7 @@ func (e *encoder) generateCodestream() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if e.options.WritePacketLengths {
+	if e.options.WritePacketLengths || e.options.WriteTilePartLengths {
 		tlm, err := generateTLM(e.tilePartIdx, e.tilePartLen)
 		if err != nil {
 			return nil, err

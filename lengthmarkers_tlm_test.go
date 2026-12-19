@@ -276,3 +276,99 @@ func TestGenerateTLMRefusesWhatItCannotWrite(t *testing.T) {
 		t.Errorf("no tile-parts: got %d bytes, err %v; want nothing", len(seg), err)
 	}
 }
+
+// hasPLT reports whether any tile-part header of a codestream carries a PLT
+// segment (marker 0xFF58, A.7.3), walking each header from SOT to SOD.
+func hasPLT(t *testing.T, cs []byte) bool {
+	t.Helper()
+	pos := firstSOT(cs)
+	if pos == 0 {
+		t.Fatal("no SOT after the main header")
+	}
+	for pos+12 <= len(cs) && binary.BigEndian.Uint16(cs[pos:]) == 0xFF90 {
+		psot := int(binary.BigEndian.Uint32(cs[pos+6:]))
+		for q := pos + 12; binary.BigEndian.Uint16(cs[q:]) != 0xFF93; {
+			if binary.BigEndian.Uint16(cs[q:]) == 0xFF58 {
+				return true
+			}
+			q += 2 + int(binary.BigEndian.Uint16(cs[q+2:]))
+		}
+		pos += psot
+	}
+	return false
+}
+
+// TestWriteTilePartLengthsWritesTLMAlone checks that the option writes the
+// marker it names and not the other one.
+//
+// TLM and PLT change no pixel, so a decode cannot tell whether either is
+// there: the markers are read out of the bytes. The three settings are tried
+// side by side so the test also shows what it is distinguishing: neither
+// marker by default, TLM alone with WriteTilePartLengths, both with
+// WritePacketLengths.
+func TestWriteTilePartLengthsWritesTLMAlone(t *testing.T) {
+	src := tpImage(96, 80)
+	for _, tc := range []struct {
+		name             string
+		tile             int
+		perResolution    bool
+		wantTileParts    int
+		tlmOnly, pktLens bool
+		wantTLM, wantPLT bool
+	}{
+		{"neither", 0, true, 4, false, false, false, false},
+		{"TLM alone, one tile, per resolution", 0, true, 4, true, false, true, false},
+		{"TLM alone, four tiles", 48, false, 4, true, false, true, false},
+		{"TLM alone, four tiles, per resolution", 48, true, 16, true, false, true, false},
+		{"both", 0, true, 4, false, true, true, true},
+		{"both options set", 0, true, 4, true, true, true, true},
+	} {
+		for _, ht := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/ht=%v", tc.name, ht), func(t *testing.T) {
+				o := DefaultOptions()
+				o.Format = FormatJ2K
+				o.Lossless = true
+				o.HighThroughput = ht
+				o.ProgressionOrder = RPCL
+				o.NumResolutions = 4
+				o.TilePartsPerResolution = tc.perResolution
+				o.WriteTilePartLengths = tc.tlmOnly
+				o.WritePacketLengths = tc.pktLens
+				if tc.tile > 0 {
+					o.TileSize = image.Pt(tc.tile, tc.tile)
+				}
+				var buf bytes.Buffer
+				if err := Encode(&buf, src, o); err != nil {
+					t.Fatal(err)
+				}
+				tlm, sot, _, _, err := readTLMAndSOT(buf.Bytes())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(sot) != tc.wantTileParts {
+					t.Fatalf("%d tile-parts, want %d", len(sot), tc.wantTileParts)
+				}
+				if got := len(tlm) > 0; got != tc.wantTLM {
+					t.Errorf("TLM present = %v, want %v", got, tc.wantTLM)
+				}
+				if tc.wantTLM {
+					if len(tlm) != len(sot) {
+						t.Fatalf("TLM lists %d tile-parts, the codestream has %d", len(tlm), len(sot))
+					}
+					for i := range sot {
+						if tlm[i] != sot[i] {
+							t.Errorf("entry %d: TLM says tile %d, %d bytes; SOT says tile %d, %d bytes",
+								i, tlm[i].tile, tlm[i].length, sot[i].tile, sot[i].length)
+						}
+					}
+				}
+				if got := hasPLT(t, buf.Bytes()); got != tc.wantPLT {
+					t.Errorf("PLT present = %v, want %v", got, tc.wantPLT)
+				}
+				if bad, err := tpWrong(t, buf.Bytes(), src); err != nil || bad != 0 {
+					t.Errorf("decode: %d samples wrong, err %v", bad, err)
+				}
+			})
+		}
+	}
+}

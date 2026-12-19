@@ -900,6 +900,7 @@ func main() {
 	pktlen := arg(11, 0)  // non-zero writes PLT in every tile-part and TLM in the main header
 	tileparts := arg(12, 0) // non-zero writes one tile-part per resolution
 	ht := arg(13, 0)        // non-zero uses the HT block coder
+	tlmonly := arg(14, 0)   // non-zero writes TLM without PLT
 
 	maxv := (1 << depth) - 1
 	sample := func(x, y, c int) int {
@@ -957,6 +958,7 @@ func main() {
 	opts.WritePacketLengths = pktlen != 0
 	opts.TilePartsPerResolution = tileparts != 0
 	opts.HighThroughput = ht != 0
+	opts.WriteTilePartLengths = tlmonly != 0
 	if quality > 0 {
 		opts.Quality = quality
 	}
@@ -1541,6 +1543,41 @@ PYEOF
 	# fixture above is big enough that no resolution is empty.
 	tp_write "ht_rpcl_empty_resolutions" 101 6 50 1 8 1 0 2 0 1 1 1
 	tp_write "p1_rlcp_empty_resolutions" 101 6 50 1 8 1 0 1 0 1 1 0
+
+	# TLM without PLT: Options.WriteTilePartLengths, OpenJPH's "-tlm_marker"
+	# on its own. tp_write checks that TLM lists every tile-part as the SOT
+	# segments have it and that both references decode the file; what is added
+	# here is that no tile-part header carries a PLT, which is the point of
+	# asking for one marker and not the other. Argument 11 (PLT and TLM) is 0
+	# and argument 14 (TLM only) is 1.
+	no_plt() {
+		python3 - "$1" <<'PYEOF'
+import struct, sys
+cs = open(sys.argv[1], 'rb').read(); p = 2
+while struct.unpack('>H', cs[p:p+2])[0] != 0xFF90:
+    p += 2 + struct.unpack('>H', cs[p+2:p+4])[0]
+n = 0
+while cs[p:p+2] == b'\xff\x90':
+    psot = struct.unpack('>I', cs[p+6:p+10])[0]; q = p + 12
+    while cs[q:q+2] != b'\xff\x93':
+        if cs[q:q+2] == b'\xff\x58':
+            print("tile-part %d carries a PLT" % n); sys.exit(1)
+        q += 2 + struct.unpack('>H', cs[q+2:q+4])[0]
+    n += 1; p += psot
+PYEOF
+	}
+	for spec in "ht_rpcl:64 4 0 1 8 1 0 2 0 0 1 1 1" "ht_rpcl_tiled:128 3 64 1 8 1 0 2 0 0 1 1 1" "p1_rlcp:64 4 0 1 8 1 0 1 0 0 1 0 1"; do
+		name=${spec%%:*}
+		# shellcheck disable=SC2086
+		tp_write "tlm_only_$name" ${spec#*:}
+		if [ -f "$WORK/tp_tlm_only_$name.j2k" ]; then
+			if out=$(no_plt "$WORK/tp_tlm_only_$name.j2k"); then
+				pass "write TLM without PLT $name: no tile-part header carries a PLT"
+			else
+				fail "write TLM without PLT $name: $out"
+			fi
+		fi
+	done
 
 	# An index built from the markers must name the same packets, at the same
 	# byte ranges, as one built by parsing every packet header; and it must

@@ -240,6 +240,7 @@ opts.ProgressionOrder = jpeg2000.RPCL
 opts.NumResolutions = 5                        // 736 / 2^4 = 46, at most 64
 opts.HTBlockWidth, opts.HTBlockHeight = 64, 64
 opts.WritePacketLengths = true                 // TLM in the main header, PLT per tile-part
+// or opts.WriteTilePartLengths = true for TLM alone
 opts.TilePartsPerResolution = true             // one tile-part per resolution
 ```
 

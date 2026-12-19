@@ -620,6 +620,37 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "tile-part-lengths-option-ignored",
+      "codec": "T2",
+      "description": "Options.WriteTilePartLengths is declared and read by nothing: TLM is written only with WritePacketLengths",
+      "spec": "An option that changes nothing is how this library came to have five of them. TLM changes no pixel, so every decode of the file is exact with or without it; only a test that reads the marker out of the bytes can tell whether the option did anything.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "encoder.go",
+          "count": 1,
+          "old": "\tif e.options.WritePacketLengths || e.options.WriteTilePartLengths {",
+          "new": "\tif e.options.WritePacketLengths {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTLMListsEveryTilePartBeyond256Tiles"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestWriteTilePartLengthsWritesTLMAlone"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

@@ -56,7 +56,9 @@ written.
 - A unit test with the extremes of each depth and one value past each end.
 - A mutation that drops the range check, killed by the test above.
 
-## 2. TLM without PLT
+## 2. TLM without PLT (built)
+
+Built the same day, as specified.
 
 **Why.** `WritePacketLengths` writes both markers. A reader that only wants the
 tile-part map, which is the DICOM use, pays a few bytes per packet for PLT it

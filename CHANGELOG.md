@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside that depth's signed range, naming it. `DecodeInt16` sets the field
   from the codestream. Zero means 16, so existing callers write the same bytes
   as before.
+- **`Options.WriteTilePartLengths`: TLM without PLT.** `WritePacketLengths`
+  writes both markers; this writes the tile-part map alone, as OpenJPH's
+  `-tlm_marker` does, for a reader that wants to find tile-parts and never
+  opens a packet length. With `TilePartsPerResolution` that is where each
+  resolution ends.
 
 ### Fixed
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder

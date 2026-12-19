@@ -333,6 +333,17 @@ type Options struct {
 	// not want them skips both markers.
 	WritePacketLengths bool
 
+	// WriteTilePartLengths writes the TLM marker in the main header: every
+	// tile-part's tile index and length, in the order they appear. It is
+	// OpenJPH's "-tlm_marker". WritePacketLengths implies it.
+	//
+	// Set alone, it gives a reader the tile-part map without the PLT segments,
+	// which cost a few bytes per packet and which a reader that only wants to
+	// find tile-parts never opens. With TilePartsPerResolution that map is
+	// where each resolution ends, which is all the DICOM HTJ2K Lossless RPCL
+	// transfer syntax asks of TLM.
+	WriteTilePartLengths bool
+
 	// TilePartsPerResolution writes each tile as one tile-part per resolution
 	// level, lowest first, instead of a single tile-part. It is OpenJPH's
 	// "-tileparts R".
