@@ -960,9 +960,11 @@ func (e *encoder) generateCodestream() ([]byte, error) {
 		return nil, err
 	}
 	if e.options.WritePacketLengths {
-		if tlm := generateTLM(e.tilePartIdx, e.tilePartLen); tlm != nil {
-			buf = append(buf, tlm...)
+		tlm, err := generateTLM(e.tilePartIdx, e.tilePartLen)
+		if err != nil {
+			return nil, err
 		}
+		buf = append(buf, tlm...)
 	}
 	buf = append(buf, tileData...)
 
