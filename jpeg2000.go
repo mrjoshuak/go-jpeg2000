@@ -469,12 +469,14 @@ func DefaultOptions() *Options {
 // image.Image cannot hold and DecodeFloat returns as they are. The same holds
 // for every Decode function in this package.
 //
-// Two limits bound what a header can make a decode build, and each refuses
-// with an error that says which. The planes a decode returns may hold 2^28
-// samples in all. And a codestream with fewer bytes than its headers
-// describe packets, which is one that was cut short or is not a codestream,
-// may declare 2^19 precincts; a complete codestream may declare as many as
-// it likes.
+// What a decode builds follows what it is given. The planes it returns may
+// hold 2^28 samples in all, and more is refused with an error that says so.
+// The precincts a header describes are set up as their packets are read, so
+// a header with little behind it costs little more than those planes. A
+// tile is set up when it has data, every resolution of every component of
+// it, and a codestream with fewer bytes than its headers describe packets,
+// which is one that was cut short or is not a codestream, is refused when
+// its tiles have more than 2^19 of those between them.
 func Decode(r io.Reader) (image.Image, error) {
 	return DecodeConfig(r, nil)
 }

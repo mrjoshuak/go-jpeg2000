@@ -4,23 +4,20 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
 
-// The packet index makes a record for every packet a codestream's headers
-// describe, present or not, and sets up every precinct, so those two counts
-// are all that stand between a small file and whatever its header cares to
-// claim. They are the header's to choose: a large image under small
-// precincts, or many tiles opened and left empty under many layers.
-//
-// A packet is at least one byte: an empty one is the single bit that says so,
-// padded to a byte (ISO/IEC 15444-1 B.10.3). So a codestream with a byte or
-// more for each packet may be complete, and is indexed whatever it declares.
-// One with fewer was cut short or is not a codestream, and is held to the
-// precinct budget the decoders use and to a ceiling on packet records. A
-// prefix of a real file is within both, and is indexed with what it does not
-// reach recorded as absent.
+// The packet index answers for every packet a codestream's headers describe,
+// present or not, and the number is the header's to choose: a large image
+// under small precincts, or many tiles opened and left empty under many
+// layers. It used to make a record for each and set up every precinct, which
+// let a file of 3,901 bytes have it allocate 4.7 GiB and one of 19,717 bytes
+// 5.5 GiB (defect 56), and then to refuse past a budget of precincts and a
+// ceiling on records. It now builds a precinct when a packet names it and
+// keeps the packets a codestream does not reach as a count, so the tests here
+// hold it to the count and to costing what the codestream holds.
 //
 // How many packets a header describes is B.6 and B.10: for each tile, each
 // layer of each precinct of each resolution of each component, where a
@@ -78,149 +75,122 @@ func emptyTiles(t *testing.T, tiles, layers int) []byte {
 	return append(cs, 0xFF, 0xD9)
 }
 
-func TestPacketIndexIsHeldToItsBudgets(t *testing.T) {
-	underHeapGuard(t.Name(), 1<<30, func() { packetIndexIsHeldToItsBudgets(t) })
+// TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds
+// indexes headers that describe far more than the file behind them holds.
+// Each is indexed, Len is the header's count, and building the index costs
+// megabytes at the most. ExtractPackets, which returns a Packet for each,
+// refuses the ones that describe more than 2^22 and cannot be complete.
+func TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds(t *testing.T) {
+	underHeapGuard(t.Name(), 1<<30, func() { packetIndexCountsAndCosts(t) })
 }
 
-// packetIndexIsHeldToItsBudgets is the test, which the function above runs
-// under a cap: what it indexes by right is under 64 MiB, and a header that
-// a budget no longer stops would be gigabytes.
-func packetIndexIsHeldToItsBudgets(t *testing.T) {
-	// Refusing is counting from the headers, before anything is built.
-	const refusalCeiling = (1 << 20) * allocBudgetScale
+// packetIndexCountsAndCosts is the test, which the function above runs under
+// a cap: what it indexes costs megabytes by right, and the same headers cost
+// gigabytes when every packet they describe was recorded.
+func packetIndexCountsAndCosts(t *testing.T) {
+	// What an index of a 3,901-byte file may cost, and of one of 20 KB in
+	// 1,400 tile-parts.
+	const ceiling = (4 << 20) * allocBudgetScale
+	// A count the platform's int cannot hold is held at its largest.
+	held := func(n uint64) int { return int(min(n, uint64(math.MaxInt))) }
 
 	// One tile, and an image larger than the file can be about.
 	t.Run("precincts", func(t *testing.T) {
 		// Luma 128 wide: 8x8, 4x4 and 2x2 precincts at the three
-		// resolutions, 84. Each chroma, 64 wide: 4x4, 2x2 and 1, 21. Fewer
-		// packets than the file's 3,901 bytes.
-		cs := declared(t, 128, 128, 128, 128, 1)
-		idx, err := BuildPacketIndex(cs)
-		if err != nil {
-			t.Fatalf("declaring 128x128, %d packets in %d bytes: %v", 84+2*21, len(cs), err)
-		}
-		if idx.Len() != 84+2*21 {
-			t.Errorf("declaring 128x128, the index lists %d packets; the precincts number %d (B.6)", idx.Len(), 84+2*21)
-		}
-
+		// resolutions, 84. Each chroma, 64 wide: 4x4, 2x2 and 1, 21.
+		//
 		// Luma 1024 wide: 64x64, 32x32 and 16x16, 5,376. Each chroma, 512
 		// wide: 32x32, 16x16 and 8x8, 1,344. That is 8,064 packets, more
-		// than the bytes, so the file cannot be complete; and it is within
-		// both budgets, so it is indexed, as a prefix of a real file is.
-		const big = 5376 + 2*1344
-		cs = declared(t, 1024, 1024, 1024, 1024, 1)
-		grew := allocatedBy(func() { idx, err = BuildPacketIndex(cs) })
-		if err != nil {
-			t.Fatalf("declaring 1024x1024, %d precincts, within the budget of %d: %v", big, precinctBudget, err)
-		}
-		if idx.Len() != big {
-			t.Errorf("declaring 1024x1024, the index lists %d packets; the precincts number %d (B.6)", idx.Len(), big)
-		}
-		// About 2.3 KB a precinct here.
-		if grew > (64<<20)*allocBudgetScale {
-			t.Errorf("indexing %d precincts allocated %d MiB", big, grew>>20)
-		}
-
-		// The same header under a budget it is past is refused, with the
-		// feature, the count and the budget, having built nothing.
-		func() {
-			defer func(was uint64) { precinctBudget = was }(precinctBudget)
-			precinctBudget = 1000
-			grew := allocatedBy(func() { idx, err = BuildPacketIndex(cs) })
-			if err == nil {
-				t.Fatalf("declaring 1024x1024 in %d bytes, %d precincts under a budget of 1000: indexed %d packets",
-					len(cs), big, idx.Len())
-			}
-			if !strings.Contains(err.Error(), "precinct partition") {
-				t.Errorf("the refusal does not name the precinct partition: %v", err)
-			}
-			refusalSays(t, err, big, 1000, uint64(len(cs)))
-			if grew > refusalCeiling {
-				t.Errorf("refusing it allocated %d KiB", grew>>10)
-			}
-		}()
-
-		// The largest image SIZ holds here, under the budget as it ships.
-		// Luma is 2^27, 2^26 and 2^25 precincts each way at the three
-		// resolutions, and each chroma 2^26, 2^25 and 2^24: 2^54 + 3*2^52 +
-		// 3*2^50 + 2^49 in all. Both entry points that build an index refuse
-		// it. This one stopped the program in make.
+		// than the file's bytes.
+		//
+		// The largest image SIZ holds here: luma is 2^27, 2^26 and 2^25
+		// precincts each way at the three resolutions, and each chroma 2^26,
+		// 2^25 and 2^24, 2^54 + 3*2^52 + 3*2^50 + 2^49 in all. This one
+		// stopped the program in make, and then was refused.
 		const most = 1<<54 + 3<<52 + 3<<50 + 1<<49
-		cs = declared(t, 1<<31-1, 1<<31-1, 1<<31-1, 1<<31-1, 1)
-		for name, build := range map[string]func() error{
-			"BuildPacketIndex": func() error { _, err := BuildPacketIndex(cs); return err },
-			"ExtractPackets":   func() error { _, err := ExtractPackets(cs); return err },
-		} {
+		for _, c := range []struct {
+			side    int
+			packets uint64
+		}{{128, 84 + 2*21}, {1024, 5376 + 2*1344}, {1<<31 - 1, most}} {
+			cs := declared(t, c.side, c.side, c.side, c.side, 1)
+			var idx *PacketIndex
 			var err error
-			grew := allocatedBy(func() { err = build() })
-			if err == nil {
-				t.Fatalf("%s indexed a %d-byte codestream that declares 2^31-1 square, %d precincts", name, len(cs), uint64(most))
+			grew := allocatedBy(func() { idx, err = BuildPacketIndex(cs) })
+			if err != nil {
+				t.Fatalf("declaring %dx%d in %d bytes: %v", c.side, c.side, len(cs), err)
 			}
-			refusalSays(t, err, most, maxDecodedPrecincts, uint64(len(cs)))
-			if grew > refusalCeiling {
-				t.Errorf("%s: refusing it allocated %d KiB", name, grew>>10)
+			if idx.Len() != held(c.packets) {
+				t.Errorf("declaring %dx%d, Len is %d; the precincts number %d (B.6)", c.side, c.side, idx.Len(), c.packets)
+			}
+			if grew > ceiling {
+				t.Errorf("declaring %dx%d, indexing %d bytes allocated %d KiB", c.side, c.side, len(cs), grew>>10)
+			}
+			// ExtractPackets returns a Packet for each, and refuses to for
+			// more than 2^22 of them in a file this size, with the numbers.
+			var packets []Packet
+			grew = allocatedBy(func() { packets, err = ExtractPackets(cs) })
+			switch {
+			case c.packets <= 1<<22:
+				if err != nil || uint64(len(packets)) != c.packets {
+					t.Errorf("declaring %dx%d, ExtractPackets returned %d packets and %v; the header describes %d",
+						c.side, c.side, len(packets), err, c.packets)
+				}
+			case err == nil:
+				t.Errorf("declaring %dx%d, ExtractPackets returned %d packets for a %d-byte codestream", c.side, c.side, len(packets), len(cs))
+			default:
+				refusalSays(t, err, uint64(held(c.packets)), 1<<22, uint64(len(cs)))
+				if grew > ceiling {
+					t.Errorf("declaring %dx%d, ExtractPackets allocated %d KiB before it refused", c.side, c.side, grew>>10)
+				}
 			}
 		}
 	})
 
 	// Many tiles, each opened and left empty, under a header that declares
-	// several layers. The image is 700 samples wide and one high, in tiles of
-	// one sample, so tile x is the sample at x. Its luma has a sample at the
-	// highest resolution always, at the next when x is even and at the lowest
-	// when x is a multiple of four (B.5): 700 + 350 + 175 precincts over the
-	// 700 tiles. A chroma component has a sample in the tile when x is even,
-	// and then at its lower resolutions when x is a multiple of four and of
-	// eight: 350 + 175 + 88 each. That is 2,451 packets to a layer.
+	// several layers. The image is some hundreds of samples wide and one
+	// high, in tiles of one sample, so tile x is the sample at x. Its luma
+	// has a sample at the highest resolution always, at the next when x is
+	// even and at the lowest when x is a multiple of four (B.5). A chroma
+	// component has a sample in the tile when x is even, and then at its
+	// lower resolutions when x is a multiple of four and of eight. Over 700
+	// tiles that is 700 + 350 + 175 luma precincts and 350 + 175 + 88 in each
+	// chroma, 2,451 packets to a layer; over 1,400 it is 1,400 + 700 + 350
+	// and 700 + 350 + 175, 4,900.
 	t.Run("tiles", func(t *testing.T) {
-		const tiles, perLayer = 700, 700 + 350 + 175 + 2*(350+175+88)
-
-		// Four layers are 9,804 packets in 9,917 bytes, which may be a
-		// complete codestream, and it is indexed whatever the ceiling.
-		func() {
-			defer func(was uint64) { packetRecordCeiling = was }(packetRecordCeiling)
-			packetRecordCeiling = 100
-			cs := emptyTiles(t, tiles, 4)
-			idx, err := BuildPacketIndex(cs)
-			if err != nil {
-				t.Fatalf("%d packets in %d bytes, under a ceiling of 100 records: %v", 4*perLayer, len(cs), err)
-			}
-			if idx.Len() != 4*perLayer {
-				t.Errorf("the index lists %d packets; the precincts number %d a layer (B.6) and there are 4", idx.Len(), perLayer)
-			}
-		}()
-
-		// Five layers are 12,255 packets in the same bytes. That cannot be
-		// complete; it is within the ceiling of 2^22 records, and is indexed.
-		cs := emptyTiles(t, tiles, 5)
-		idx, err := BuildPacketIndex(cs)
-		if err != nil {
-			t.Fatalf("%d packets in %d bytes: %v", 5*perLayer, len(cs), err)
-		}
-		if idx.Len() != 5*perLayer {
-			t.Errorf("the index lists %d packets; the precincts number %d a layer (B.6) and there are 5", idx.Len(), perLayer)
-		}
-
-		// Under a ceiling of 10,000 records it is refused, at the tile that
-		// takes the count past it. The tiles are counted as they are opened.
-		// The 571 up to tile 570 have 571 + 286 + 143 luma precincts and
-		// 286 + 143 + 72 in each chroma, 2,002 packets to a layer and 10,010
-		// in all; the 570 before it have 9,990. A count kept for each tile by
-		// itself never passes anything: no tile has more than 45.
-		func() {
-			defer func(was uint64) { packetRecordCeiling = was }(packetRecordCeiling)
-			packetRecordCeiling = 10000
+		for _, c := range []struct {
+			tiles, layers int
+			perLayer      uint64
+		}{
+			// 9,804 packets in 9,917 bytes, which may be a whole codestream.
+			{700, 4, 700 + 350 + 175 + 2*(350+175+88)},
+			// 12,255 in the same bytes, which cannot be.
+			{700, 5, 700 + 350 + 175 + 2*(350+175+88)},
+			// 9,800,000 in 19,717 bytes. This was given 5.5 GiB of records.
+			{1400, 2000, 1400 + 700 + 350 + 2*(700+350+175)},
+		} {
+			cs := emptyTiles(t, c.tiles, c.layers)
+			var idx *PacketIndex
 			var err error
 			grew := allocatedBy(func() { idx, err = BuildPacketIndex(cs) })
-			if err == nil {
-				t.Fatalf("a %d-byte codestream of %d empty tiles and 5 layers was given an index of %d packets "+
-					"under a ceiling of 10000", len(cs), tiles, idx.Len())
+			if err != nil {
+				t.Fatalf("%d empty tiles under %d layers, %d bytes: %v", c.tiles, c.layers, len(cs), err)
 			}
-			refusalSays(t, err, 5*(571+286+143+2*(286+143+72)), 10000, uint64(len(cs)))
-			// The 570 tiles before it were indexed first, 9,990 records.
-			if grew > (16<<20)*allocBudgetScale {
-				t.Errorf("refusing it allocated %d MiB", grew>>20)
+			want := uint64(c.layers) * c.perLayer
+			if idx.Len() != held(want) {
+				t.Errorf("%d empty tiles under %d layers: Len is %d; the precincts number %d a layer (B.6)",
+					c.tiles, c.layers, idx.Len(), c.perLayer)
 			}
-		}()
+			if grew > ceiling {
+				t.Errorf("%d empty tiles under %d layers: indexing %d bytes allocated %d KiB", c.tiles, c.layers, len(cs), grew>>10)
+			}
+			_, err = ExtractPackets(cs)
+			if refused := want > 1<<22; refused != (err != nil) {
+				t.Errorf("%d empty tiles under %d layers, %d packets in %d bytes: ExtractPackets returned %v",
+					c.tiles, c.layers, want, len(cs), err)
+			} else if refused {
+				refusalSays(t, err, want, 1<<22, uint64(len(cs)))
+			}
+		}
 	})
 }
 
@@ -265,7 +235,7 @@ func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 				// refused for what the bytes after the cut packet's header
 				// appear to say, which is the same defect. It is the count
 				// that must not refuse.
-				if strings.Contains(err.Error(), "describe") || strings.Contains(err.Error(), "precinct partition") {
+				if strings.Contains(err.Error(), "describe") {
 					t.Fatalf("%s cut to %d bytes: %v", f.name, n, err)
 				}
 				continue

@@ -1,0 +1,390 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"strings"
+	"testing"
+)
+
+// A reader used to set up every precinct a tile's header describes before it
+// read a packet, about 1.6 KB each, and a header may declare a precinct for
+// every 2x2 samples (B.6). The sample limit does not bound that. A header of
+// 210 bytes for a 4096x4096 image under the smallest precincts cost 10.5 GiB
+// in every decode entry point when it was measured, where the same header
+// with one precinct to a resolution cost 145 MiB.
+//
+// A precinct is now built when a packet that is not empty is read for it, and
+// the tests here hold the readers to that from both sides: a header with no
+// packets behind it sets up none, and a packet sets up its own precinct and
+// not its neighbors.
+
+// precinctCostEntries are the entry points that read packets, each run on a
+// codestream written for it. signed says the entry point wants signed
+// samples; packets, where it is set, feeds a progressive decoder in place of
+// the codestream's own data.
+var precinctCostEntries = []struct {
+	name   string
+	signed bool
+	run    func(cs []byte, levels int, late *Packet) (image.Rectangle, []float32, error)
+}{
+	{"Decode", false, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		img, err := Decode(bytes.NewReader(cs))
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		return img.Bounds(), grays(img), nil
+	}},
+	{"DecodeConfig-reduced", false, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		img, err := DecodeConfig(bytes.NewReader(cs), &Config{ReduceResolution: 2})
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		return img.Bounds(), grays(img), nil
+	}},
+	{"DecodeConfig-area", false, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		area := image.Rect(8, 8, 24, 24)
+		img, err := DecodeConfig(bytes.NewReader(cs), &Config{DecodeArea: &area})
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		return img.Bounds(), grays(img), nil
+	}},
+	{"DecodeFloat", false, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		img, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		return image.Rect(0, 0, img.Width, img.Height), img.Components[0], nil
+	}},
+	{"DecodeInt16", true, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		img, err := DecodeInt16(bytes.NewReader(cs))
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		// A signed component has no level shift, so nothing decodes to 0;
+		// reported as the 128 the others give, to keep one expectation.
+		out := make([]float32, len(img.Components[0]))
+		for i, v := range img.Components[0] {
+			out[i] = float32(v) + 128
+		}
+		return image.Rect(0, 0, img.Width, img.Height), out, nil
+	}},
+	{"BuildPacketIndex", false, func(cs []byte, _ int, _ *Packet) (image.Rectangle, []float32, error) {
+		_, err := BuildPacketIndex(cs)
+		return image.Rectangle{}, nil, err
+	}},
+	{"ProgressiveDecoder", false, func(cs []byte, levels int, late *Packet) (image.Rectangle, []float32, error) {
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err != nil {
+			return image.Rectangle{}, nil, fmt.Errorf("NewProgressiveDecoderFromCodestream: %w", err)
+		}
+		// An empty packet, the single zero bit, for the first precinct of
+		// each resolution, which is what the decoder wants before it
+		// reconstructs at full size; and the late packet where there is one.
+		for r := 0; r <= levels; r++ {
+			if err := pd.FeedPacket(Packet{Address: PacketAddress{Resolution: uint8(r)}, Data: []byte{0}}); err != nil {
+				return image.Rectangle{}, nil, fmt.Errorf("FeedPacket: %w", err)
+			}
+		}
+		if late != nil {
+			if err := pd.FeedPacket(*late); err != nil {
+				return image.Rectangle{}, nil, fmt.Errorf("FeedPacket: %w", err)
+			}
+		}
+		img, err := pd.Reconstruct()
+		if err != nil {
+			return image.Rectangle{}, nil, err
+		}
+		return image.Rect(0, 0, img.Width, img.Height), img.Components[0], nil
+	}},
+}
+
+// grays returns an image's samples as its gray values.
+func grays(img image.Image) []float32 {
+	b := img.Bounds()
+	out := make([]float32, 0, b.Dx()*b.Dy())
+	if g, ok := img.(*image.Gray); ok {
+		for _, v := range g.Pix {
+			out = append(out, float32(v))
+		}
+		return out
+	}
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, _, _, _ := img.At(x, y).RGBA()
+			out = append(out, float32(r>>8))
+		}
+	}
+	return out
+}
+
+// The image of both tests: 1280x1280 in six resolutions of 1280, 640, 320,
+// 160, 80 and 40 samples a side, under the smallest precincts. That is
+// 640^2, 320^2, 160^2, 80^2 and 40^2 precincts of 2x2 samples at the upper
+// five and 40^2 of one sample at the lowest (B.6), 547,200, which every
+// reader used to set up for about 850 MiB.
+const (
+	precinctCostSide   = 1280
+	precinctCostLevels = 5
+	// The ceiling for each entry point. The planes of a 1280x1280 image
+	// are 16 MiB in Decode and 32 in DecodeFloat, and the index of 137,601
+	// packets in the second test is 20.
+	precinctCostCeiling = (64 << 20) * allocBudgetScale
+	// Where the heap guard ends the run: see heapguard_test.go.
+	precinctCostGuard = 256 << 20
+)
+
+// TestAHeaderWithNoPacketsSetsUpNoPrecinct reads a header with nothing behind
+// it through every entry point that reads packets. Each has to return what
+// the header describes with no coefficients, which is an image of the level
+// shift (G.1.2: 128 for an unsigned 8-bit component), and to have allocated
+// no more than its planes account for.
+func TestAHeaderWithNoPacketsSetsUpNoPrecinct(t *testing.T) {
+	// The two ways a tile-part with nothing in it still has data: Psot of 0,
+	// which gives it the rest of the codestream, here the EOC marker, and a
+	// Psot that counts one byte after SOD, which is one empty packet.
+	forms := []struct {
+		name string
+		psot int64
+		data []byte
+	}{
+		{"psot0", 0, nil},
+		{"one-byte", psotExact, []byte{0}},
+	}
+	for _, e := range precinctCostEntries {
+		for _, f := range forms {
+			t.Run(e.name+"/"+f.name, func(t *testing.T) {
+				spec := baseHeader(precinctCostSide, precinctCostSide)
+				spec.levels, spec.precincts = precinctCostLevels, smallestPrecincts(precinctCostLevels)
+				spec.signed, spec.psot, spec.data = e.signed, f.psot, f.data
+				cs := spec.codestream()
+
+				var err error
+				var grew uint64
+				var samples []float32
+				underHeapGuard(t.Name(), precinctCostGuard, func() {
+					grew = allocatedBy(func() { _, samples, err = e.run(cs, precinctCostLevels, nil) })
+				})
+				if err != nil {
+					t.Fatalf("a %d-byte codestream with no packets: %v", len(cs), err)
+				}
+				for i, v := range samples {
+					if v != 128 {
+						t.Fatalf("sample %d is %v; with no coefficients every sample is the level shift, 128", i, v)
+					}
+				}
+				if grew > precinctCostCeiling {
+					t.Errorf("a %d-byte codestream with no packets cost %d MiB; its planes account for less than %d, "+
+						"and the 547,200 precincts its header describes for 850", len(cs), grew>>20, uint64(precinctCostCeiling)>>20)
+				}
+			})
+		}
+	}
+}
+
+// TestAPacketSetsUpItsOwnPrecinctAndNoOther reads the same header with one
+// packet behind it that is not empty, for the first precinct of the highest
+// resolution, which has 409,600 precincts. In LRCP that packet is the
+// 137,601st: every precinct of the five resolutions below comes first, 1,600
+// + 1,600 + 6,400 + 25,600 + 102,400 of them, and each is given the one byte
+// of an empty packet. The packet itself is a byte that says it is not empty
+// and that nothing is included (B.10.3, B.10.4).
+//
+// One precinct is named, and a reader that built its resolution's precincts
+// with it would allocate 650 MiB here. The answer is still an image of the
+// level shift: the packet names no code-block.
+func TestAPacketSetsUpItsOwnPrecinctAndNoOther(t *testing.T) {
+	const before = 40*40 + 40*40 + 80*80 + 160*160 + 320*320
+	data := append(make([]byte, before), 0x80)
+	// The progressive decoder is fed its packets, and is given this one for
+	// the eighth precinct of the highest resolution beside the empty ones it
+	// is given for the first of each.
+	late := &Packet{Address: PacketAddress{Resolution: precinctCostLevels, Precinct: 7}, Data: []byte{0x80}}
+	for _, e := range precinctCostEntries {
+		t.Run(e.name, func(t *testing.T) {
+			spec := baseHeader(precinctCostSide, precinctCostSide)
+			spec.levels, spec.precincts = precinctCostLevels, smallestPrecincts(precinctCostLevels)
+			spec.signed, spec.psot, spec.data = e.signed, psotExact, data
+			cs := spec.codestream()
+
+			var err error
+			var grew uint64
+			var samples []float32
+			underHeapGuard(t.Name(), precinctCostGuard, func() {
+				grew = allocatedBy(func() { _, samples, err = e.run(cs, precinctCostLevels, late) })
+			})
+			if err != nil {
+				t.Fatalf("a codestream of %d empty packets and one that names a precinct: %v", before, err)
+			}
+			for i, v := range samples {
+				if v != 128 {
+					t.Fatalf("sample %d is %v; no code-block is included, so every sample is the level shift, 128", i, v)
+				}
+			}
+			if grew > precinctCostCeiling {
+				t.Errorf("one packet for one precinct of 409,600 cost %d MiB; the planes and the packets read account for less than %d",
+					grew>>20, uint64(precinctCostCeiling)>>20)
+			}
+		})
+	}
+	// The packet is where the test says it is: the index has it as the
+	// first packet of the highest resolution, one byte long, after 137,600
+	// others of one byte.
+	t.Run("the packet is the one meant", func(t *testing.T) {
+		spec := baseHeader(precinctCostSide, precinctCostSide)
+		spec.levels, spec.precincts = precinctCostLevels, smallestPrecincts(precinctCostLevels)
+		spec.psot, spec.data = psotExact, data
+		idx, err := BuildPacketIndex(spec.codestream())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if idx.Len() != 547200 {
+			t.Errorf("the index counts %d packets; the header describes 547,200", idx.Len())
+		}
+		held := idx.PacketsForRegion(0, 0, precinctCostSide, precinctCostSide, -1)
+		if len(held) != before+1 {
+			t.Fatalf("the index holds %d packets; the codestream has %d", len(held), before+1)
+		}
+		if last := held[len(held)-1]; last != (PacketAddress{Resolution: precinctCostLevels}) {
+			t.Errorf("the last packet held is %+v, not the first precinct of the highest resolution", last)
+		}
+	})
+}
+
+// What a reader still sets up from a header is the tile: every resolution of
+// every component of each tile that has data, whether or not a packet comes
+// for it. Those have a budget, maxDecodedResolutions, applied by the rule
+// the precincts' budget was: a codestream with fewer bytes than its tiles
+// have packets cannot be complete, since a packet is at least one byte
+// (B.10.3), and is refused past the budget before anything is built; a
+// complete codestream is read whatever it declares.
+
+// manyResolutions is a header that gives 33 tiles of one sample 16,384
+// components each, in one resolution: 540,672 resolutions of components
+// (A.5.1 allows the components), each with one precinct and so one packet.
+// perTile is the data each tile-part holds.
+func manyResolutions(perTile []byte) headerSpec {
+	s := baseHeader(33, 1)
+	s.xtsiz, s.ytsiz, s.tiles = 1, 1, 33
+	s.comps, s.levels = 16384, 0
+	s.psot, s.data = psotExact, perTile
+	return s
+}
+
+const manyResolutionsCount = 33 * 16384
+
+// TestAnIncompleteCodestreamIsHeldToTheResolutionBudget gives each of the 33
+// tiles one byte, which is one packet of the 16,384 the tile has. The
+// codestream is 50 KB and its header describes 540,672 packets, so it cannot
+// be complete, and it is over the budget of 2^19. Each entry point has to
+// refuse it, saying what did it and by how much, and to have allocated next
+// to nothing by then. Without the budget DecodeFloat allocates 80 MiB here,
+// and the packet index 20.
+func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
+	if manyResolutionsCount <= maxDecodedResolutions {
+		t.Fatalf("the header has %d resolutions of components, which is within the budget of %d", manyResolutionsCount, maxDecodedResolutions)
+	}
+	// Reading a SIZ of 16,384 components is itself a megabyte. The index
+	// counts tiles as it opens them, so it has opened the 32 that are within
+	// the budget by the time the 33rd passes it: 59 MiB of partitions, which
+	// is what the budget comes to there.
+	const ceiling, indexCeiling = (4 << 20) * allocBudgetScale, (72 << 20) * allocBudgetScale
+	entries := []struct {
+		name   string
+		signed bool
+		run    func(cs []byte) error
+	}{
+		{"Decode", false, func(cs []byte) error { _, err := Decode(bytes.NewReader(cs)); return err }},
+		{"DecodeConfig-reduced", false, func(cs []byte) error {
+			_, err := DecodeConfig(bytes.NewReader(cs), &Config{ReduceResolution: 0, QualityLayers: 1})
+			return err
+		}},
+		{"DecodeFloat", false, func(cs []byte) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+		{"DecodeInt16", true, func(cs []byte) error { _, err := DecodeInt16(bytes.NewReader(cs)); return err }},
+		{"BuildPacketIndex", false, func(cs []byte) error { _, err := BuildPacketIndex(cs); return err }},
+		{"ProgressiveDecoder", false, func(cs []byte) error {
+			// Fed its packets and holding no codestream: one empty packet
+			// for each tile.
+			h, _, err := parseMainHeader(cs)
+			if err != nil {
+				return fmt.Errorf("parseMainHeader: %w", err)
+			}
+			pd, err := NewProgressiveDecoder(h)
+			if err != nil {
+				return fmt.Errorf("NewProgressiveDecoder: %w", err)
+			}
+			for tile := 0; tile < 33; tile++ {
+				if err := pd.FeedPacket(Packet{Address: PacketAddress{Tile: uint16(tile)}, Data: []byte{0}}); err != nil {
+					return fmt.Errorf("FeedPacket: %w", err)
+				}
+			}
+			_, err = pd.Reconstruct()
+			return err
+		}},
+	}
+	for _, e := range entries {
+		t.Run(e.name, func(t *testing.T) {
+			spec := manyResolutions([]byte{0})
+			spec.signed = e.signed
+			cs := spec.codestream()
+			var err error
+			var grew uint64
+			underHeapGuard(t.Name(), precinctCostGuard, func() { grew = allocatedBy(func() { err = e.run(cs) }) })
+			if err == nil {
+				t.Fatalf("a %d-byte codestream whose tiles have %d resolutions of components was read, allocating %d MiB; "+
+					"it holds 33 packets and the budget is %d", len(cs), manyResolutionsCount, grew>>20, maxDecodedResolutions)
+			}
+			for _, want := range []string{"resolutions of components", fmt.Sprint(manyResolutionsCount), fmt.Sprint(maxDecodedResolutions)} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal does not say %q: %v", want, err)
+				}
+			}
+			limit := uint64(ceiling)
+			if e.name == "BuildPacketIndex" {
+				limit = indexCeiling
+			}
+			if grew > limit {
+				t.Errorf("refusing a %d-byte codestream allocated %d KiB, more than the %d KiB it may take", len(cs), grew>>10, limit>>10)
+			}
+		})
+	}
+}
+
+// TestACompleteCodestreamIsNotHeldToTheResolutionBudget gives each tile all
+// its packets, 16,384 of one empty byte: a byte for each packet the header
+// describes, so the codestream may be complete, and is read though it has
+// the same 540,672 resolutions of components. With no coefficients every
+// sample is the level shift (G.1.2).
+//
+// The progressive decoder is the exception the rule states: it is fed
+// packets and holds no codestream to measure, so the budget alone applies to
+// it; the test above has it refuse.
+func TestACompleteCodestreamIsNotHeldToTheResolutionBudget(t *testing.T) {
+	cs := manyResolutions(make([]byte, 16384)).codestream()
+	if len(cs) < manyResolutionsCount {
+		t.Fatalf("the codestream is %d bytes and describes %d packets; it was built to hold a byte for each", len(cs), manyResolutionsCount)
+	}
+	img, err := DecodeFloat(bytes.NewReader(cs))
+	if err != nil {
+		t.Fatalf("DecodeFloat of a codestream with a byte for each of its %d packets: %v", manyResolutionsCount, err)
+	}
+	if img.Width != 33 || img.Height != 1 || len(img.Components) != 16384 {
+		t.Fatalf("decoded to %dx%d in %d components", img.Width, img.Height, len(img.Components))
+	}
+	for c, plane := range img.Components {
+		for i, v := range plane {
+			if v != 128 {
+				t.Fatalf("component %d sample %d is %v; with no coefficients every sample is 128", c, i, v)
+			}
+		}
+	}
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex of the same codestream: %v", err)
+	}
+	if idx.Len() != manyResolutionsCount {
+		t.Errorf("the index counts %d packets; the header describes %d", idx.Len(), manyResolutionsCount)
+	}
+}

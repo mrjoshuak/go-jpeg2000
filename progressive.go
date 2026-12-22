@@ -28,11 +28,11 @@ type DecoderOption func(*ProgressiveDecoder)
 // The resolutions that have arrived fix the reduction level the
 // reconstruction is produced at.
 //
-// A reconstruction sets up every precinct of each resolution that has a
-// packet, about 1.6 KB a precinct, and is refused when those pass 2^19. The
-// decode entry points hold only an incomplete codestream to that number; this
-// decoder is fed packets, cannot tell whether a codestream was complete, and
-// applies it to all.
+// A reconstruction sets up every resolution of every component of each tile
+// that has a packet, and is refused when those pass 2^19, which is 29,000
+// tiles of three components in six resolutions. The decode entry points hold
+// only an incomplete codestream to that number; this decoder is fed packets,
+// cannot tell whether a codestream was complete, and applies it to all.
 //
 // It reconstructs integer samples. A codestream carrying an NLT point
 // transform comes back as the integers that transform maps from, not as the
@@ -238,7 +238,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		return nil, fmt.Errorf("jpeg2000: %d component planes of %dx%d exceed the %d sample limit",
 			numComp, width, height, limit)
 	}
-	if err := d.checkPrecincts(reduce); err != nil {
+	if err := d.checkResolutions(); err != nil {
 		return nil, err
 	}
 
@@ -413,33 +413,34 @@ func precinctSetOf(h *codestream.Header, tc *tcd.TileComponent, res int) *precin
 	return set
 }
 
-// checkPrecincts refuses a reconstruction that would set up more precincts
-// than maxDecodedPrecincts. What is counted is what Reconstruct builds: the
-// precincts of each component and resolution of each tile that has a packet
-// and lies within the resolutions being reconstructed, by the header (B.6).
+// checkResolutions refuses a reconstruction that would set up more
+// resolutions of tile-components than maxDecodedResolutions. What is counted
+// is what Reconstruct sets up: every resolution of every component of each
+// tile that has a packet, by the header (B.5).
 //
 // The full decoder applies the same budget only to a codestream with fewer
 // bytes than its packets, which cannot be complete. This decoder is fed
 // packets and does not hold the codestream, so it has no such test to make
 // and the budget stands alone.
-func (d *ProgressiveDecoder) checkPrecincts(reduce int) error {
+func (d *ProgressiveDecoder) checkResolutions() error {
 	nx, ny := int(d.header.NumTilesX), int(d.header.NumTilesY)
-	seen := map[[3]int]bool{}
-	var precincts uint64
+	seen := map[int]bool{}
+	var resolutions uint64
 	for addr := range d.receivedPkts {
-		tile, comp, res := int(addr.Tile), int(addr.Component), int(addr.Resolution)
+		tile := int(addr.Tile)
+		if nx == 0 || tile/nx >= ny || seen[tile] {
+			continue
+		}
+		seen[tile] = true
 		h := d.header
 		if th := d.tileHeaders[tile]; th != nil {
 			h = th
 		}
-		if nx == 0 || tile/nx >= ny || res > h.CodingStyle.NumResolutions()-1-reduce || seen[[3]int{tile, comp, res}] {
-			continue
-		}
-		seen[[3]int{tile, comp, res}] = true
 		tx0, ty0, tx1, ty1 := d.header.TileBounds(tile%nx, tile/nx)
-		precincts = addSat(precincts, precinctCount(h, tx0, ty0, tx1, ty1, comp, res))
+		n, _ := tileResolutions(h, tx0, ty0, tx1, ty1)
+		resolutions = addSat(resolutions, n)
 	}
-	return precinctRefusal(len(seen), precincts, 0, -1)
+	return resolutionRefusal(len(seen), resolutions, 0, -1)
 }
 
 // bestReduction returns the number of resolution levels to skip based on

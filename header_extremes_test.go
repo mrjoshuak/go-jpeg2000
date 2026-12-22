@@ -22,12 +22,16 @@ import (
 // What is held is the cost, not the answer. An entry point may refuse a
 // header or decode it to an image of nothing; it may not panic, and it may
 // not allocate or take more than what the header declares accounts for. The
-// allowance is what a decode needs by right: a fixed amount, so many bytes
-// for each sample of the planes it returns where those are within the sample
-// limit, and so many for each precinct within the precinct budget. Those two
-// limits, maxDecodedSamples and maxDecodedPrecincts, are what make the
-// allowance finite, and a header that costs more than it has found a third
-// thing that needs one.
+// allowance is what a decode needs by right: a fixed amount, and so many
+// bytes for each sample of the planes it returns where those are within the
+// sample limit. That limit, maxDecodedSamples, is what makes the allowance
+// finite, and a header that costs more than it has found a second thing that
+// needs one.
+//
+// The allowance used to have a term for each precinct a header describes,
+// because every reader built them all, and a budget of precincts to make
+// that term finite. A reader builds a precinct when a packet names it, and a
+// header with nothing behind it is allowed its samples and no more.
 
 // An extreme is one header.
 type extreme struct {
@@ -45,6 +49,9 @@ type extreme struct {
 	// reported, not failed, and it fails the day it stops costing more: a
 	// mark that outlives its defect hides the next one.
 	known string
+	// knownAt, where it is set, names the entry points the defect shows at.
+	// The others are held to the allowance.
+	knownAt []string
 	// reduce, where it is not 0, is the reduction the reduced decode of this
 	// header is made at, in place of the entry point's own.
 	reduce int
@@ -52,13 +59,11 @@ type extreme struct {
 
 // The allowance. A plain header costs Decode about 10 bytes a sample,
 // DecodeFloat 20 and the progressive decoder 12; 64 leaves room for the
-// 64-bit planes of a deep component and for 4x4 code-blocks, which add about
-// 6. A precinct is about 1.6 KB.
+// 64-bit planes of a deep component.
 const (
-	extremeFixed       = 16 << 20
-	extremePerSample   = 64
-	extremePerPrecinct = 2560
-	extremeTime        = 20 * time.Second
+	extremeFixed     = 16 << 20
+	extremePerSample = 64
+	extremeTime      = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
 	// marked heavy. The most any of them allocates by right is 151 MiB in
 	// all, the reduced decode of an image one column past the sample limit,
@@ -130,6 +135,12 @@ func extremes() []extreme {
 	// ---- one field at a time ----------------------------------------------
 	add("plain", false, func(s *headerSpec) {})
 	add("the largest image", false, func(s *headerSpec) { size(s, top, top) })
+	// Every decode refuses it for its samples. The index has no sample
+	// limit, and the tile-part runs to the end of the codestream, so its
+	// data is the two bytes of EOC, which read as a packet that is not
+	// empty: the one precinct of the lowest resolution is built, 512x512
+	// code-blocks of it, 24 MiB for two bytes. That is defect 59.
+	out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
 	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
 	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
 	add("one row", false, func(s *headerSpec) { size(s, 1<<20, 1) })
@@ -180,11 +191,13 @@ func extremes() []extreme {
 		size(s, 1280, 1280)
 		s.precincts = smallestPrecincts(5)
 	})
-	add("the sample limit under the smallest precincts", false, func(s *headerSpec) {
+	// 2^28 samples in 89 million precincts. It is decoded, to an image of
+	// nothing, and costs what the same image costs with no partition.
+	add("the sample limit under the smallest precincts", true, func(s *headerSpec) {
 		size(s, 16384, 16384)
 		s.precincts = smallestPrecincts(5)
 	})
-	add("the precinct budget, nearly", true, func(s *headerSpec) { size(s, 1024, 1024); s.precincts = smallestPrecincts(5) })
+	add("1024x1024 under the smallest precincts", false, func(s *headerSpec) { size(s, 1024, 1024); s.precincts = smallestPrecincts(5) })
 	add("the sample limit in 4x4 code-blocks", true, func(s *headerSpec) {
 		size(s, 16384, 16384)
 		s.xcb, s.ycb = 2, 2
@@ -301,14 +314,14 @@ func extremes() []extreme {
 	})
 	add("a grid 255 times a 256x256 component", true, func(s *headerSpec) { size(s, 255*256, 255*256); sub255(s) })
 	add("a grid of 2^31-1 under a component subsampled by 255", false, func(s *headerSpec) { size(s, top, top); sub255(s) })
-	// Not through the packet index. The component is 8,421,505 samples a
-	// side, which every decode refuses for its samples, and 88,889 precincts
-	// of 32768x32768, which is within the precinct budget; the index has no
-	// sample limit and would set up the 17 thousand million code-blocks
-	// those precincts hold. That is defect 59 at a size no machine finishes.
-	// With this line gone the heap guard ends the test binary at its limit,
-	// which is a failure and not a measurement, so the line stays.
-	out[len(out)-1].only = []string{"Decode", "DecodeConfig-reduced", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
+	// The component is 8,421,505 samples a side, which every decode refuses
+	// for its samples, in 88,889 precincts of 32768x32768 that hold 17
+	// thousand million code-blocks between them. The index has no sample
+	// limit, and set all of them up: it was this header that took 36 GB of
+	// the machine. It sets up one now, the precinct the two bytes of EOC
+	// name when they are read as a packet, and its 262,144 code-blocks are
+	// 24 MiB: defect 59, at one precinct where it was at all of them.
+	out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
 	// The top of the grid with each.
 	atTop := func(s *headerSpec, n uint32) {
 		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top
@@ -418,7 +431,7 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			// much, so the ceiling is scaled for it as the other allocation
 			// tests are. Whether a known defect still shows is asked of the
 			// allowance as it is written.
-			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerPrecinct*min(precincts, maxDecodedPrecincts))
+			unscaled := uint64(extremeFixed + extremePerSample*samples)
 			allowed := unscaled * allocBudgetScale
 			if testing.Verbose() {
 				// Said before the call, so that a run killed for its memory
@@ -426,6 +439,9 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				t.Logf("%s, %s", e.name, entry.name)
 			}
 			known := e.known
+			if e.knownAt != nil && !strings.Contains(" "+strings.Join(e.knownAt, " ")+" ", " "+entry.name+" ") {
+				known = ""
+			}
 			var err error
 			var panicked any
 			var before, after runtime.MemStats

@@ -319,60 +319,58 @@ func (d *decoder) parseCodestream() error {
 // compression efficiency.
 const maxDecodedSamples = 1 << 28
 
-// maxDecodedPrecincts is how many precincts a decode sets up for a codestream
-// that does not hold a byte for each packet its headers describe.
+// maxDecodedResolutions is how many resolutions of tile-components a reader
+// sets up for a codestream that does not hold a byte for each packet its
+// headers describe.
 //
-// The sample limit bounds the samples. It does not bound what a decode builds
-// around them. A tile's precincts are set up from the header before a packet
-// is read, each with its band geometry, its code-block states and two tag
-// trees to a band, and a header may declare precincts of one sample at the
-// lowest resolution and of 2x2 samples above it (B.6). Measured on a header
-// with nothing behind it, SIZ for 1024x1024 in one component and COD with
-// six resolutions under those precincts, Decode allocates 545 MiB where the
-// same header with one precinct to a resolution allocates 9: 536 MiB for
-// 350,208 precincts, about 1.6 KB each. When this was found a precinct cost
-// 1.9 KB, and a file of 210 bytes declaring 4096x4096, a sixteenth of the
-// sample limit, cost 10.5 GiB.
+// The sample limit bounds the samples, and a precinct is built when a packet
+// names it. What a reader still sets up from the header, before it reads a
+// packet of a tile, is the tile itself: every resolution of every component,
+// about 74 bytes each in a decode. A header may declare 16,384 components
+// and 33 resolutions (A.5.1, A.6.1), which is 540,672 of them and 38 MiB for
+// a tile of one sample a component, and a codestream may open a tile with
+// every 15 bytes. So they have a budget.
 //
-// So the precincts have a budget of their own, sized as the sample limit is:
-// 2^19 of them is a little under 1 GiB. It applies only to a codestream that cannot be
-// complete. A packet is at least one byte, so a codestream with fewer bytes
-// than its tiles have packets was cut short, or never was one, and that is
-// the codestream held to the budget. A complete one is decoded whatever its
-// partition, and so is one cut short that stays within the budget. See
-// checkPrecincts.
-const maxDecodedPrecincts = 1 << 19
+// It applies only to a codestream that cannot be complete. A resolution that
+// holds samples has a precinct, and so a packet in every layer, and a packet
+// is at least one byte (B.10.3): a codestream with fewer bytes than its tiles
+// have packets was cut short, or never was one, and that is the codestream
+// held to the budget. A complete one is decoded whatever it declares, and so
+// is one cut short that stays within the budget, which every file there is
+// does by a wide margin: 2^19 is 29,000 tiles of three components in six
+// resolutions. See checkResolutions.
+//
+// This was a budget of precincts while every reader built every precinct a
+// header describes, about 1.6 KB each: a file of 210 bytes declaring
+// 4096x4096 under the smallest precincts cost 10.5 GiB.
+const maxDecodedResolutions = 1 << 19
 
-// precinctBudget is maxDecodedPrecincts. It is a variable so that a test can
-// lower it and reach the rule with a small file.
-var precinctBudget uint64 = maxDecodedPrecincts
-
-// precinctRefusal decides, for every reader, whether a codestream's headers
-// describe more precincts than the reader may set up. The decode entry
-// points, the packet index and the progressive decoder all ask it, so that
-// the rule is in one place and they cannot come to differ.
+// resolutionRefusal decides, for every reader, whether a codestream's headers
+// describe more resolutions of tile-components than the reader may set up.
+// The decode entry points, the packet index and the progressive decoder all
+// ask it, so that the rule is in one place and they cannot come to differ.
 //
-// tiles is how many tiles were counted, precincts and packets what their
+// tiles is how many tiles were counted, resolutions and packets what their
 // headers describe between them, and held how many bytes of codestream the
 // reader holds. A codestream that holds a byte or more for each packet may be
 // complete and is not refused whatever it declares; one that holds fewer is
 // refused past the budget. A reader that holds no codestream to measure
 // passes a negative held, and the budget stands alone.
-func precinctRefusal(tiles int, precincts, packets uint64, held int) error {
-	if precincts <= precinctBudget {
+func resolutionRefusal(tiles int, resolutions, packets uint64, held int) error {
+	if resolutions <= maxDecodedResolutions {
 		return nil
 	}
 	if held < 0 {
-		return fmt.Errorf("jpeg2000: the precinct partition divides the resolutions that have packets into %d "+
-			"precincts, more than the %d a progressive decoder sets up", precincts, precinctBudget)
+		return fmt.Errorf("jpeg2000: the %d tile(s) that have packets have %d resolutions of components between them, "+
+			"more than the %d a progressive decoder sets up", tiles, resolutions, maxDecodedResolutions)
 	}
 	if packets <= uint64(held) {
 		return nil
 	}
-	return fmt.Errorf("jpeg2000: the precinct partition divides the %d tile(s) counted into %d precincts, "+
+	return fmt.Errorf("jpeg2000: the %d tile(s) counted have %d resolutions of components between them, "+
 		"more than the %d set up for a codestream that is not complete: their %d packets are at least "+
 		"a byte each and the codestream has %d bytes",
-		tiles, precincts, precinctBudget, packets, held)
+		tiles, resolutions, maxDecodedResolutions, packets, held)
 }
 
 // maxPackets is the absolute ceiling on packet records, before the
@@ -381,11 +379,6 @@ func precinctRefusal(tiles int, precincts, packets uint64, held int) error {
 // The packet count is the product of four independent header fields, so an
 // otherwise unremarkable header can claim trillions of them.
 const maxPackets = 1 << 22
-
-// packetRecordCeiling is maxPackets, as the ceiling on the packets a packet
-// index records for a codestream that cannot be complete. It is a variable so
-// that a test can lower it and reach the rule with a small file.
-var packetRecordCeiling uint64 = maxPackets
 
 // maxPacketsForInput bounds the packet records an n-byte codestream may
 // describe. Unlike the sample count, this one genuinely is derivable from the
@@ -451,31 +444,32 @@ func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err e
 			"the %d samples a %d-byte codestream can justify",
 			numComp, width, height, limit, len(d.codestream))
 	}
-	if err := d.checkPrecincts(); err != nil {
+	if err := d.checkResolutions(); err != nil {
 		return 0, 0, 0, err
 	}
 
 	return width, height, numComp, nil
 }
 
-// checkPrecincts refuses a codestream whose tiles declare more precincts than
-// maxDecodedPrecincts while it holds fewer bytes than those tiles have
-// packets. Both have to hold: see precinctRefusal, which decides. It is called
-// from planeDimensions, which every decode path goes through before it
-// allocates a plane, so the refusal comes before anything is built.
+// checkResolutions refuses a codestream whose tiles have more resolutions of
+// components than maxDecodedResolutions while it holds fewer bytes than those
+// tiles have packets. Both have to hold: see resolutionRefusal, which
+// decides. It is called from planeDimensions, which every decode path goes
+// through before it allocates a plane, so the refusal comes before anything
+// is built.
 //
 // A tile is counted when the codestream holds data for it, because a tile
-// with none is left as it was initialized and no precinct is set up for it.
-// The counts are the header's (tilePrecincts), over every component and
+// with none is left as it was initialized and nothing is set up for it. The
+// counts are the header's (tileResolutions), over every component and
 // resolution: a decode at a reduced resolution, or of a region, still sets up
-// the precincts of the whole tile.
-func (d *decoder) checkPrecincts() error {
+// the whole tile.
+func (d *decoder) checkResolutions() error {
 	h := d.header
 	if d.tileParts == nil {
 		d.tileParts = d.indexTileParts()
 	}
 	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
-	var precincts, packets uint64
+	var resolutions, packets uint64
 	tiles := 0
 	for tileIdx, parts := range d.tileParts {
 		if nx == 0 || tileIdx < 0 || tileIdx/nx >= ny {
@@ -493,12 +487,12 @@ func (d *decoder) checkPrecincts() error {
 			th = t
 		}
 		tx0, ty0, tx1, ty1 := h.TileBounds(tileIdx%nx, tileIdx/nx)
-		n := tilePrecincts(th, tx0, ty0, tx1, ty1)
-		precincts = addSat(precincts, n)
-		packets = addSat(packets, mulSat(n, uint64(th.CodingStyle.Layers())))
+		n, precincts := tileResolutions(th, tx0, ty0, tx1, ty1)
+		resolutions = addSat(resolutions, n)
+		packets = addSat(packets, mulSat(precincts, uint64(th.CodingStyle.Layers())))
 		tiles++
 	}
-	return precinctRefusal(tiles, precincts, packets, len(d.codestream))
+	return resolutionRefusal(tiles, resolutions, packets, len(d.codestream))
 }
 
 // minBytesPerTile is the smallest number of codestream bytes a tile can

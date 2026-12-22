@@ -200,19 +200,23 @@ func precinctCount(h *codestream.Header, tx0, ty0, tx1, ty1, comp, res int) uint
 	return uint64(pw) * uint64(ph)
 }
 
-// tilePrecincts returns how many precincts a tile has over all its components
-// and resolutions, by the header alone. It is what a reader counts before it
-// builds anything a precinct at a time: the header is free to declare
-// precincts of a sample or two under an image of any size, so the number is
-// the file's to choose and is in 64 bits, held at the largest of them if the
-// sum passes it.
-func tilePrecincts(h *codestream.Header, tx0, ty0, tx1, ty1 int) uint64 {
-	var n uint64
+// tileResolutions returns how many resolutions of components a tile has that
+// hold samples, and how many precincts those have between them, by the header
+// alone (B.5, B.6). The first is what a reader still sets up for a tile
+// before it reads a packet; the second times the layers is the tile's
+// packets. The sum is held at the largest number 64 bits have if it passes
+// it.
+func tileResolutions(h *codestream.Header, tx0, ty0, tx1, ty1 int) (resolutions, precincts uint64) {
 	numRes := h.CodingStyle.NumResolutions()
 	for c := range h.ComponentInfo {
 		for r := 0; r < numRes; r++ {
-			n = addSat(n, precinctCount(h, tx0, ty0, tx1, ty1, c, r))
+			n := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
+			if n == 0 {
+				continue
+			}
+			resolutions++
+			precincts = addSat(precincts, n)
 		}
 	}
-	return n
+	return resolutions, precincts
 }

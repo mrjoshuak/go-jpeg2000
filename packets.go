@@ -60,13 +60,13 @@ type PacketIndex struct {
 	totalBytes  int
 	fromPLT     bool
 
-	// tiles and precincts are how many tiles have been opened and how many
-	// precincts their headers describe between them, and
-	// described is how many packets the tiles indexed so far have between
-	// them, by their headers. See indexTilePackets, which bounds it.
-	described uint64
-	tiles     int
-	precincts uint64
+	// tiles is how many tiles have been opened, resolutions how many
+	// resolutions of components their headers give them between them, and
+	// described how many packets. See indexTilePackets, which bounds the
+	// second by the third.
+	tiles       int
+	resolutions uint64
+	described   uint64
 
 	// tails are the packets the headers describe and the codestream does not
 	// reach, one run for each tile that has any. They are not stored: a
@@ -103,11 +103,23 @@ func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
 	return idx.headerBytes, idx.totalBytes, idx.fromPLT
 }
 
-// ExtractPackets parses a J2K codestream and returns all packets with their data.
+// ExtractPackets parses a J2K codestream and returns all packets with their
+// data: every packet its headers describe, with no bytes for one the
+// codestream does not reach.
+//
+// That is a Packet for each, whatever the codestream holds, so it refuses a
+// codestream that cannot be complete and describes more than 2^22 packets. A
+// packet is at least one byte: a codestream with a byte or more for each
+// packet its headers describe may be complete, and is never refused for
+// their number. BuildPacketIndex indexes what this refuses.
 func ExtractPackets(cs []byte) ([]Packet, error) {
 	idx, err := BuildPacketIndex(cs)
 	if err != nil {
 		return nil, err
+	}
+	if n := idx.Len(); n > len(cs) && n > maxPackets {
+		return nil, fmt.Errorf("jpeg2000: the headers describe %d packets, more than the %d returned for a codestream "+
+			"that is not complete: they are at least a byte each and the codestream has %d bytes", n, maxPackets, len(cs))
 	}
 
 	packets := make([]Packet, 0, idx.Len())
@@ -136,13 +148,16 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // bytes for one. They are not stored, and a precinct is set up when a packet
 // names it, so the index is built from what the codestream holds.
 //
-// A packet is at least one byte, so an input with a byte or more for
-// each packet its headers describe may be complete, and is indexed whatever
-// it declares. One with fewer is a codestream cut short, or not one at all,
-// and is refused when its headers describe more than 2^19 precincts or 2^22
-// packets, with the numbers in the error. A prefix of a real codestream is
-// within both, and so is what a hostile header can have built: about a
-// gigabyte of precincts and four million packet records.
+// So a header that describes a great deal over a codestream that holds little
+// is indexed, and cheaply, where it used to be refused past 2^19 precincts
+// or 2^22 packets. What such an index may not be asked for cheaply is every
+// address: see AllAddresses, and ExtractPackets, which refuses.
+//
+// One count is still held to a budget. A tile is set up when it is opened,
+// two words for each resolution of each of its components, and a codestream
+// with fewer bytes than its headers describe packets, which cannot be
+// complete, is refused when the tiles it opens have more than 2^19
+// resolutions of components between them.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	if len(cs) < 2 {
 		return nil, fmt.Errorf("codestream too short")
@@ -625,47 +640,19 @@ func (idx *PacketIndex) indexTilePackets(
 				ceilDivInt(tx1, int(comp.SubsamplingX)), ceilDivInt(ty1, int(comp.SubsamplingY))
 		}
 
-		// How many packets this tile has by its header: one for each layer
-		// of each precinct of each resolution of each component (B.10). The
-		// index gets a record for every one of them, and the geometry below
-		// a structure for every precinct, whether or not the codestream goes
-		// on to hold the packet, because one it does not hold is recorded as
-		// absent. So the counts are taken from the header before anything is
-		// built, over all the tiles opened so far.
-		//
-		// The check above counts components, resolutions and layers, one
-		// precinct to a resolution, and each tile by itself, and for a long
-		// time it was the only one. A header is free to declare a large
-		// image under small precincts, and a file to open many tiles and put
-		// nothing in them. A file of 3,901 bytes that declared 16384x16384
-		// under 16x16 precincts was given an index of 2,064,384 packets and
-		// 4.7 GiB to build it in, and one that declared 2^31-1 square
-		// stopped the program in make. A file of 19,717 bytes, 1,400 empty
-		// tile-parts with 2,000 layers declared, was given 9,800,000 packets
-		// and 5.5 GiB.
-		//
-		// A codestream that holds a byte or more for each packet may be
-		// complete, and is indexed whatever it declares. One that holds
-		// fewer was cut short, or is not a codestream: its precincts are
-		// held to the budget the decoders hold them to (precinctRefusal),
-		// and its packet records to a ceiling of their own, because a
-		// header's layers multiply the records and not the precincts. A
-		// prefix of a real file is inside both, and is indexed with the
-		// packets it does not reach recorded as absent.
-		//
-		// The counts are in 64 bits, and hold at the largest number 64 bits
-		// have if they pass it, which no file that is not refused comes near.
-		precincts := tilePrecincts(header, tx0, ty0, tx1, ty1)
+		// What is set up when a tile is opened is its partitions: two words
+		// for each resolution of each component. A header may declare
+		// 16,384 components and 33 resolutions and a codestream open a tile
+		// with every 14 bytes, so the count is taken from the header, over
+		// all the tiles opened so far, and a codestream that cannot be
+		// complete is held to the budget the decoders hold it to
+		// (resolutionRefusal). A prefix of a real file is far inside it.
+		resolutions, precincts := tileResolutions(header, tx0, ty0, tx1, ty1)
 		idx.tiles++
-		idx.precincts = addSat(idx.precincts, precincts)
+		idx.resolutions = addSat(idx.resolutions, resolutions)
 		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))
-		if err := precinctRefusal(idx.tiles, idx.precincts, idx.described, len(cs)); err != nil {
+		if err := resolutionRefusal(idx.tiles, idx.resolutions, idx.described, len(cs)); err != nil {
 			return err
-		}
-		if idx.described > uint64(len(cs)) && idx.described > packetRecordCeiling {
-			return fmt.Errorf("jpeg2000: the headers of the %d tile(s) opened describe %d packets, more than the %d "+
-				"an index records for a codestream that is not complete: they are at least a byte each and "+
-				"the codestream has %d bytes", idx.tiles, idx.described, packetRecordCeiling, len(cs))
 		}
 
 		walk.grid = newPrecinctGrid(numComp, numRes, cbWidth, cbHeight,
