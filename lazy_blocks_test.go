@@ -354,8 +354,8 @@ type readTally struct {
 // node of both trees. The stream is cut at cut bytes; what follows the cut
 // is given to a second reader that takes the reading up at the next packet,
 // with the bands as the first left them, which is what the packet index
-// does at a tile-part's end and the one place where what a reading leaves
-// behind after it has run out is read again.
+// does at a tile-part's end, where what a reading leaves behind after it
+// has run out is read again.
 func readBothWays(s packetStream, cut int, keepLayers int, tally *readTally) error {
 	h := &codestream.Header{}
 	if s.ht {
@@ -472,7 +472,7 @@ func packetStreams() []packetStream {
 // Each is read whole and cut at every byte, and where it is cut the rest
 // is given to a second reader that goes on from the next packet with the
 // bands as they were left, because what a reading leaves in the trees after
-// it has run out of bytes is read again there and nowhere else.
+// it has run out of bytes is read again there.
 func TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid(t *testing.T) {
 	var tally readTally
 	failures := 0
@@ -726,9 +726,11 @@ func TestAPacketThatIncludesNothingIsReadInNoTime(t *testing.T) {
 // entry point to the same answer with packet headers read down the tree and
 // along the grid.
 //
-// It is the one place where what a reading leaves in a precinct's tag trees
-// after its bytes have run out is read again. A decode joins a tile's
-// tile-parts and reads them as one, and stops where they end. The packet
+// It is where what a reading leaves in a precinct's tag trees after its
+// bytes have run out was found to be read again. A decode joins a tile's
+// tile-parts and reads them as one, and where a header runs out there it
+// goes on only by going back to an SOP segment (sopWalk.recover), which no
+// file here was found to show a difference through. The packet
 // index reads each tile-part with a reader of its own and keeps the tile's
 // precincts from one to the next: a packet whose header runs past the end
 // of its tile-part is lost, the next tile-part is read on from the packet
