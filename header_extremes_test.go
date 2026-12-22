@@ -130,9 +130,16 @@ func (s headerSpec) declares(reduce int) (samples, precincts uint64) {
 
 // resolutions returns how many resolutions of tile-components a header
 // declares for the tiles its codestream opens: each component of each has
-// one more than its decomposition levels (B.5).
+// one more than its decomposition levels (B.5). It is 0 where they pass
+// maxDecodedResolutions, as the samples are 0 past the sample limit: the
+// codestreams here hold a few bytes, fewer than their packets, so such a
+// header is refused and is allowed nothing for what it is not let set up.
 func (s headerSpec) resolutions() uint64 {
-	return uint64(max(s.tiles, 1)) * uint64(s.comps) * uint64(s.levels+1)
+	n := uint64(max(s.tiles, 1)) * uint64(s.comps) * uint64(s.levels+1)
+	if n > maxDecodedResolutions {
+		return 0
+	}
+	return n
 }
 
 // extremes returns the headers. Each starts from baseHeader at 512x512, with
