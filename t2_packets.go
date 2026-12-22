@@ -15,6 +15,7 @@ package jpeg2000
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
@@ -306,85 +307,135 @@ func precinctExps(cs codestream.CodingStyleDefault, res int) (int, int) {
 // A resolution with no samples has no precinct, so the codestream holds no
 // packet for it at all (B.6); that case returns nil.
 func precinctsFor(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy int) [][]*bandGeometry {
+	s := newPrecinctSet(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy)
+	if s == nil {
+		return nil
+	}
+	precincts := make([][]*bandGeometry, s.count())
+	for p := range precincts {
+		precincts[p] = s.build(p)
+	}
+	return precincts
+}
+
+// precinctSet is the precinct partition of one resolution of one
+// tile-component: how many precincts it has and where each lies, which is
+// arithmetic on the header, and the precincts that have been built, which is
+// memory. The two are kept apart because the first is the file's to declare
+// and the second should follow what the file holds: a header may describe a
+// precinct for every 2x2 samples of an image it has no data for.
+//
+// See precinctsFor for what a precinct is and where its coordinates come
+// from. build makes one; at returns one, building it the first time it is
+// asked for.
+type precinctSet struct {
+	numBands int
+	bandType [3]int
+	sb       [3]subbandGeom
+	// The precinct grid of the resolution, anchored at zero (B-16).
+	prcX0, prcY0 int
+	npx, npy     int
+	// A precinct's size in a band, as exponents, and the code-block's in
+	// force there (B.7 clips the code-block partition to the precinct).
+	bppx, bppy int
+	ecbW, ecbH int
+	// built holds the precincts that exist, by index, and is as long as the
+	// highest one built: a precinct that has not been built is a nil entry
+	// or past the end.
+	built [][]*bandGeometry
+}
+
+// newPrecinctSet works out the partition and builds nothing. It returns nil
+// for a resolution with no precincts.
+func newPrecinctSet(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy int) *precinctSet {
 	rx0, ry0, rx1, ry1 := tileResCoords(x0, y0, x1, y1, numRes, res)
 	if rx1 <= rx0 || ry1 <= ry0 {
 		return nil
 	}
-
-	// The precinct grid of the resolution, anchored at zero (B-16).
-	prcX0, prcY0 := rx0>>uint(ppx), ry0>>uint(ppy)
-	npx := ceilShift(rx1, ppx) - prcX0
-	npy := ceilShift(ry1, ppy) - prcY0
-	if npx <= 0 || npy <= 0 {
+	s := &precinctSet{numBands: 1, bppx: ppx, bppy: ppy}
+	s.prcX0, s.prcY0 = rx0>>uint(ppx), ry0>>uint(ppy)
+	s.npx = ceilShift(rx1, ppx) - s.prcX0
+	s.npy = ceilShift(ry1, ppy) - s.prcY0
+	if s.npx <= 0 || s.npy <= 0 {
 		return nil
 	}
-
 	// In a band of resolution 0 the precinct keeps its size; above it the band
 	// is half the resolution in each direction, so the precinct is too.
-	bppx, bppy := ppx, ppy
 	if res > 0 {
-		bppx, bppy = ppx-1, ppy-1
+		s.numBands = 3
+		s.bppx, s.bppy = ppx-1, ppy-1
 	}
-
-	// B.7 clips the code-block partition to the precinct.
-	ecbW := min(cbWidth, 1<<uint(bppx))
-	ecbH := min(cbHeight, 1<<uint(bppy))
-
-	numBands := 1
-	if res > 0 {
-		numBands = 3
-	}
-
-	precincts := make([][]*bandGeometry, 0, npx*npy)
-	for py := 0; py < npy; py++ {
-		for px := 0; px < npx; px++ {
-			bands := make([]*bandGeometry, 0, numBands)
-			for b := 0; b < numBands; b++ {
-				bt := entropy.BandLL
-				if res > 0 {
-					switch b {
-					case bandHL:
-						bt = entropy.BandHL
-					case bandLH:
-						bt = entropy.BandLH
-					default:
-						bt = entropy.BandHH
-					}
-				}
-				sb := tileBandGeom(x0, y0, x1, y1, numRes, res, b)
-
-				// The precinct's rectangle in this band's coordinates, clipped
-				// to the band.
-				bx0 := (prcX0 + px) << uint(bppx)
-				by0 := (prcY0 + py) << uint(bppy)
-				px0, px1 := max(sb.x0, bx0), endWithin(bx0, 1<<uint(bppx), sb.x1)
-				py0, py1 := max(sb.y0, by0), endWithin(by0, 1<<uint(bppy), sb.y1)
-
-				firstX, nx := codeBlockRange(px0, px1, ecbW)
-				firstY, ny := codeBlockRange(py0, py1, ecbH)
-
-				bg := &bandGeometry{
-					bandType: bt, sb: sb,
-					firstX: firstX, firstY: firstY,
-					cbX: nx, cbY: ny,
-					cbW: ecbW, cbH: ecbH,
-				}
-				bg.blocks = make([]*cbState, nx*ny)
-				for i := range bg.blocks {
-					bg.blocks[i] = &cbState{lblock: 3}
-				}
-				// An empty precinct in this band still takes part in the
-				// packet: it contributes no code-blocks, and its tag trees are
-				// never read, but the band must be present so the bands stay
-				// in order.
-				bg.incl = newTagTree(nx, ny)
-				bg.imsb = newTagTree(nx, ny)
-				bands = append(bands, bg)
+	s.ecbW = min(cbWidth, 1<<uint(s.bppx))
+	s.ecbH = min(cbHeight, 1<<uint(s.bppy))
+	for b := 0; b < s.numBands; b++ {
+		s.bandType[b] = entropy.BandLL
+		if res > 0 {
+			switch b {
+			case bandHL:
+				s.bandType[b] = entropy.BandHL
+			case bandLH:
+				s.bandType[b] = entropy.BandLH
+			default:
+				s.bandType[b] = entropy.BandHH
 			}
-			precincts = append(precincts, bands)
 		}
+		s.sb[b] = tileBandGeom(x0, y0, x1, y1, numRes, res, b)
 	}
-	return precincts
+	return s
+}
+
+// count is the number of precincts in the set. Where the product does not
+// fit an int, which it may not on a 32-bit platform, it is the largest int: a
+// walk over precincts ends where the data does, and no input held in memory
+// has that many packets.
+func (s *precinctSet) count() int {
+	if s == nil {
+		return 0
+	}
+	if s.npx > math.MaxInt/s.npy {
+		return math.MaxInt
+	}
+	return s.npx * s.npy
+}
+
+// build makes precinct p of the set: the code-block grid of each band, every
+// block in the state it has before a packet has named it, and the two tag
+// trees of each band with nothing known.
+func (s *precinctSet) build(p int) []*bandGeometry {
+	px, py := p%s.npx, p/s.npx
+	bands := make([]*bandGeometry, 0, s.numBands)
+	for b := 0; b < s.numBands; b++ {
+		sb := s.sb[b]
+
+		// The precinct's rectangle in this band's coordinates, clipped
+		// to the band.
+		bx0 := (s.prcX0 + px) << uint(s.bppx)
+		by0 := (s.prcY0 + py) << uint(s.bppy)
+		px0, px1 := max(sb.x0, bx0), endWithin(bx0, 1<<uint(s.bppx), sb.x1)
+		py0, py1 := max(sb.y0, by0), endWithin(by0, 1<<uint(s.bppy), sb.y1)
+
+		firstX, nx := codeBlockRange(px0, px1, s.ecbW)
+		firstY, ny := codeBlockRange(py0, py1, s.ecbH)
+
+		bg := &bandGeometry{
+			bandType: s.bandType[b], sb: sb,
+			firstX: firstX, firstY: firstY,
+			cbX: nx, cbY: ny,
+			cbW: s.ecbW, cbH: s.ecbH,
+		}
+		bg.blocks = make([]*cbState, nx*ny)
+		for i := range bg.blocks {
+			bg.blocks[i] = &cbState{lblock: 3}
+		}
+		// An empty precinct in this band still takes part in the
+		// packet: it contributes no code-blocks, and its tag trees are
+		// never read, but the band must be present so the bands stay
+		// in order.
+		bg.incl = newTagTree(nx, ny)
+		bg.imsb = newTagTree(nx, ny)
+		bands = append(bands, bg)
+	}
+	return bands
 }
 
 // forEachPacket visits the (layer, resolution, component) triple of every
