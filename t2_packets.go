@@ -509,13 +509,15 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	// its precinct grid: whether trx0*2^(NL-r) is divisible by 2^(PPx+NL-r),
 	// which is trx0 by 2^PPx, with no subsampling in it. This used to divide
 	// by the reference grid spacing in both. For a component that is not
-	// subsampled the two are the same test. For one that is, a tile whose
-	// corner lies within XRsiz*2^(NL-r) short of a precinct boundary has
-	// trx0 on the grid, and the walk took a precinct to start at the corner
-	// and again at the boundary: one packet too many for every such tile, in
-	// what was written and in what was expected of a file. With 4:2:0 chroma
-	// and 30x30 tiles, 9,972 of the 16,384 luma samples of an RPCL file
-	// OpenJPEG wrote were decoded wrong, with no error.
+	// subsampled the two are the same test. For one that is they part where
+	// trx0 is a multiple of 2^PPx and not of XRsiz*2^PPx: the resolution
+	// begins on its precinct grid, so the standard has no precinct start at
+	// the tile's corner, and this had one start there. Unless the corner was
+	// itself a multiple of the spacing, the walk then came to the same
+	// precinct again at the next one: a packet too many, in what was written
+	// and in what was expected of a file. With 4:2:0 chroma and 30x30 tiles,
+	// 9,972 of the 16,384 luma samples of an RPCL file OpenJPEG wrote were
+	// decoded wrong, with no error.
 	okX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && trx0%(1<<uint(ppx)) != 0)
 	okY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && try0%(1<<uint(ppy)) != 0)
 	if !okX || !okY {

@@ -1565,17 +1565,21 @@ SUBWEOF
 	# tile's own corner when the corner is not on the precinct grid.
 	#
 	# And they are 63x63, which is the case that half was wrong in, reading
-	# and writing (defect 52). A chroma component of a tile that begins at 63
-	# begins at 32 at its highest resolution, and one that begins at 126
-	# begins at 32 at the next and 16 at the lowest: on the precinct grid of
-	# every partition here, while neither 63 nor 126 is a multiple of the
-	# precincts' spacing on the reference grid. The standard's test is on the
-	# component's own coordinates, so no precinct starts at such a corner.
-	# The walk had the subsampling in it and took one to start there and
-	# again at the next multiple. In 30x30 tiles of this image this library
-	# decoded 9,972 of the 16,384 luma samples of OpenJPEG's RPCL file wrong,
-	# and OpenJPEG refused most of what it wrote. The last column and row of
-	# 63x63 tiles are two samples across, and one of chroma.
+	# and writing (defect 52). The standard's test is whether the resolution's
+	# own first column, trx0, is on its precinct grid. The walk tested it
+	# against the grid's spacing on the reference grid, which has the
+	# component's subsampling in it, so the two parted where trx0 is a
+	# multiple of the precinct size and not of twice it: no precinct starts
+	# at such a tile's corner, the walk took one to start there, and came to
+	# the same precinct again at the next multiple of the spacing. A chroma
+	# component of the tile that begins at 63 begins at 32 at its highest
+	# resolution and 16 at the next, and of the one that begins at 126 at 16
+	# at its lowest, so every partition here has such a resolution: 32 is one
+	# precinct of 32 and not two, and 16 one of 16. In 30x30 tiles of
+	# this image this library decoded 9,972 of the 16,384 luma samples of
+	# OpenJPEG's RPCL file wrong, and OpenJPEG refused most of what it wrote.
+	# The last column and row of 63x63 tiles are two samples across, and one
+	# of chroma.
 	POS="$WORK/position"
 	POSN=128
 	mkdir -p "$POS"
