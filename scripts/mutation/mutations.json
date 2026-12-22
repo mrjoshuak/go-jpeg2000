@@ -3647,6 +3647,42 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "tile-part-end-in-an-int",
+      "codec": "decoder",
+      "description": "The tile-part scan adds Psot to the tile-part's offset in an int",
+      "spec": "ISO/IEC 15444-1 A.4.2: Psot is 32 bits, the length of the tile-part from its SOT. One that runs past the end of the codestream is a file that ends early, and the tile-part is what there is of it; ojph_expand reads such a file to the end. An int is 32 bits on 386 and arm, and there the sum wrapped once Psot was near 2^31: the tile-part's end came out before its beginning, it was passed over as a false SOT, and OpenJPH's file with only its Psot changed decoded to nothing, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\tif psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {",
+          "new": "\t\tif psot > 0 && i+int(psot) < tpEnd {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartLengthPastTheEndIsTheRestOfTheCodestream"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeRefusesTilePartsOutOfOrder"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartLengthPastTheEndIsTheRestOfTheCodestream",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
