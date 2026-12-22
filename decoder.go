@@ -590,6 +590,14 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An image.Image is one, three or four channels, and any other count is
+	// refused here, before a plane is allocated or a tile set up. It used to
+	// be refused by createImage, which is the last thing a decode does: a
+	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
+	// in full, 2.2 GiB of it, and then turned away.
+	if err := imageComponentCount(numComp); err != nil {
+		return nil, err
+	}
 	// A region decode allocates the region, not the image. That is most of the
 	// point: a 256-row band of a 32768-row image should cost a 256-row buffer.
 	if r := decodeRegion(cfg, h, reduce); r != nil {
@@ -1291,8 +1299,19 @@ func (d *decoder) createImage(
 		return img, nil
 
 	default:
-		return nil, fmt.Errorf("unsupported number of components: %d", numComp)
+		return nil, imageComponentCount(numComp)
 	}
+}
+
+// imageComponentCount refuses a component count that createImage has no
+// image.Image for. decodeTiles asks before it does any work, and createImage
+// answers with the same error for a count that reaches it.
+func imageComponentCount(numComp int) error {
+	switch numComp {
+	case 1, 3, 4:
+		return nil
+	}
+	return fmt.Errorf("unsupported number of components: %d", numComp)
 }
 
 // scaleTo16 maps a sample in [0, maxVal] onto [0, 65535].
