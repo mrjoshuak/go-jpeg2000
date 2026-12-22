@@ -1715,7 +1715,7 @@
           "file": "t2_packets.go",
           "count": 1,
           "old": "\tht := h.CodingStyle.UsesHT()\n\tcbStyle := h.CodingStyle.CodeBlockStyle",
-          "new": "\tht := h.IsHTJ2K()\n\tcbStyle := h.CodingStyle.CodeBlockStyle"
+          "new": "\tht := (h.Capabilities != nil && h.Capabilities.Pcap&codestream.CapPcapHTJ2K != 0) || h.CodingStyle.UsesHT()\n\tcbStyle := h.CodingStyle.CodeBlockStyle"
         }
       ],
       "existing_tests": [
@@ -1750,7 +1750,7 @@
           "file": "t2_packets.go",
           "count": 1,
           "old": "ht: h.CodingStyle.UsesHT()}",
-          "new": "ht: h.IsHTJ2K()}"
+          "new": "ht: (h.Capabilities != nil && h.Capabilities.Pcap&codestream.CapPcapHTJ2K != 0) || h.CodingStyle.UsesHT()}"
         }
       ],
       "existing_tests": [
@@ -1785,7 +1785,7 @@
           "file": "progressive.go",
           "count": 1,
           "old": "\tht := h.CodingStyle.UsesHT()\n\troiShift := 0",
-          "new": "\tht := h.IsHTJ2K()\n\troiShift := 0"
+          "new": "\tht := (h.Capabilities != nil && h.Capabilities.Pcap&codestream.CapPcapHTJ2K != 0) || h.CodingStyle.UsesHT()\n\troiShift := 0"
         }
       ],
       "existing_tests": [
