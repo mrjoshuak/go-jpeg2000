@@ -292,7 +292,6 @@ go-jpeg2000/
 ├── encoder.go           # Encoding implementation
 ├── colorspace.go        # Color conversion
 └── internal/
-    ├── bio/             # Bit I/O
     ├── box/             # JP2 box parsing
     ├── codestream/      # J2K markers
     ├── dwt/             # Wavelet transform

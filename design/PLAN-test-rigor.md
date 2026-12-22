@@ -510,7 +510,7 @@ ends with the output either right or refused.
 
   *Still to do:* delete the code no production path reaches, with its tests.
   `deadcode` found 122 such functions when this was written: all of
-  `internal/bio`, two thirds of `internal/tcd` (its packet coder, tag tree and
+  internal/bio, two thirds of `internal/tcd` (its packet coder, tag tree and
   tile encoder), the tile-part header readers in `internal/codestream`, and
   smaller pieces elsewhere. The tile-part header readers have a caller since
   (see below), six subband helpers joined with the lossy tiled fix, and one
@@ -543,7 +543,7 @@ with and without `purego`).
 
 | Group                                                                                         | Count                     | Ever reachable                      | What does the job now                                              | Action                                                       |
 | --------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Packet layer in `internal/tcd/t2.go`, and all of `internal/bio`                               | 47                        | never                               | `t2_packets.go`, `t2_encode.go`, verified against both references  | delete                                                       |
+| Packet layer in internal/tcd/t2.go, and all of internal/bio                                   | 47                        | never                               | `t2_packets.go`, `t2_encode.go`, verified against both references  | deleted                                                      |
 | `internal/tcd` tag tree, tile encoder, `DecodeCodeBlock`, accessors                           | 12                        | never                               | the root encoder and `decodeStandardTileData`                      | delete                                                       |
 | Single-level wavelet entry points                                                             | 6                         | until c3a484f, 2026-08-18           | the multi-level transforms                                         | delete                                                       |
 | `internal/dwt` `Quantize`, `Dequantize`, `CalculateSubbands`, "fast" stubs and their assembly | 3, and 5 per architecture | never                               | `quant.go` and the shared subband geometry                         | delete                                                       |

@@ -2766,6 +2766,92 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "packet-header-no-bit-stuffing",
+      "codec": "T2",
+      "description": "The packet-header writer and reader both give the byte after 0xFF eight bits, with no stuffed zero",
+      "spec": "ISO/IEC 15444-1 B.10.1: a byte that follows one of 0xFF carries seven bits under a zero in its most significant bit. The edit takes the rule out of the writer and the reader alike, so this library goes on reading what it writes and every round trip passes, while a header with a byte of 0xFF in it is one no other decoder reads the same way. The rule was asserted until December 2026 only on internal/bio, which no packet went through.",
+      "symmetric": true,
+      "edits": [
+        {
+          "file": "t2_encode.go",
+          "count": 1,
+          "old": "\tlimit := uint(8)\n\tif w.lastFF {\n\t\tlimit = 7\n\t}\n\tw.acc = (w.acc << 1) | (b & 1)",
+          "new": "\tlimit := uint(8)\n\tif w.lastFF {\n\t\tlimit = 8\n\t}\n\tw.acc = (w.acc << 1) | (b & 1)"
+        },
+        {
+          "file": "t2_encode.go",
+          "count": 1,
+          "old": "\t\tif w.lastFF {\n\t\t\tlimit = 7\n\t\t}",
+          "new": "\t\tif w.lastFF {\n\t\t\tlimit = 8\n\t\t}"
+        },
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\tr.bitBuf = uint32(b & 0x7F)\n\t\t\tr.bitCnt = 7",
+          "new": "\t\t\tr.bitBuf = uint32(b)\n\t\t\tr.bitCnt = 8"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncode_WithDifferentProgressionOrders"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthMarkersRoundTrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketHeaderBitStuffingB101"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packet-walk-position-orders-resolution-outside-component",
+      "codec": "T2",
+      "description": "PCRL and CPRL with one precinct a resolution walk resolutions outside components",
+      "spec": "ISO/IEC 15444-1 B.12.1.4 and B.12.1.5: in both orders the component loop is outside the resolution loop. The encoder and the decoder walk packets with the one function, so the edit moves both and every round trip passes; the file is then in an order its own COD marker does not name. The sequences were asserted until December 2026 only on internal/tcd's PacketIterator, which no packet went through.",
+      "symmetric": true,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 2,
+          "old": "\t\t\tfor c := rg.compStart; c < rg.compEnd; c++ {\n\t\t\t\tfor r := rg.resStart; r < rg.resEnd; r++ {\n\t\t\t\t\tfor l := 0; l < rg.layEnd; l++ {\n\t\t\t\t\t\tfor p := 0; p < numPrec(r, c); p++ {",
+          "new": "\t\t\tfor r := rg.resStart; r < rg.resEnd; r++ {\n\t\t\t\tfor c := rg.compStart; c < rg.compEnd; c++ {\n\t\t\t\t\tfor l := 0; l < rg.layEnd; l++ {\n\t\t\t\t\t\tfor p := 0; p < numPrec(r, c); p++ {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncode_WithDifferentProgressionOrders"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCWalkOrder"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketWalkOrdersB12"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

@@ -383,7 +383,6 @@ jpeg2000/
 ├── progressive.go       # ProgressiveDecoder for incremental decode
 ├── packets.go           # Packet extraction and indexing
 └── internal/
-    ├── bio/             # Bit I/O utilities
     ├── box/             # JP2 file format box handling
     ├── codestream/      # J2K codestream marker parsing
     ├── dwt/             # Discrete Wavelet Transform (5-3, 9-7)
