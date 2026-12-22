@@ -716,14 +716,48 @@ each of its tag trees in the band: a precinct of three such bands was 1,690
 bytes in 46 allocations and is 876 in 10.
 
 The sweep is now 59 headers through eight entry points, each held to a fixed
-16 MiB and 64 bytes for each sample of the planes it returns and to nothing
-for its precincts. 52 run in the suite; seven cost gigabytes by right or by
-defect 59 and run on request, under a cap of 18 GiB, of which two runs used
-6.5 and 11.8. Of
+16 MiB, 64 bytes for each sample of the planes it returns and 320 for each
+resolution of a component of a tile it opens, and to nothing for its
+precincts. 52 run in the suite; seven cost gigabytes by right or by
+defect 59 and run on request, under a cap of 18 GiB, of which three runs
+used 6.5, 11.8 and, once it collected between measurements, 5.3. Of
 425 measurements 293 are decoded, 126 refused and six marked defect 59, and
 none panics or passes its allowance but those six. The header that took 36
 GB of the machine through the index, a grid of 2^31-1 under a component
 subsampled by 255, is in the index's column again and costs it nothing.
+
+The first run of the whole sequence on this branch failed in the sweep three
+ways, each in a build the tightened allowance had not been run under. Under
+the race detector 16,384 components cost `DecodeFloat` 335 MiB against an
+allowance of 272, where an ordinary build costs 11: `sync.Pool` drops at
+random what is put back there, and the wavelet's pool then makes its 16 KB
+scratch buffer anew, about once a component, 317 of 330 MB in a profile.
+`main` cost 471 and passed, because its term for precincts had been
+covering what a tile's components cost to set up; with that term gone the
+header passed only where the fixed 16 MiB happened to cover it. So the
+allowance has a term for what is still set up from a header, 320 bytes for
+each resolution of a tile-component (defect 65), and that header is at 45%
+of it under the race detector. On linux/386 the byte that names the first
+precinct of the largest image costs the index 12 MiB, half of the 24 where
+a pointer is 64 bits and inside the fixed 16, so its mark failed as a
+defect that no longer shows; it is marked where a pointer is 64 bits, and
+the header of 4096x4096 in 4x4 code-blocks shows the defect on both, 37 MiB
+on 386. Under the build that poisons what goes back to a pool, a
+`DecodeFloat` of 16,384 components took 24 seconds in three runs of six
+and 0.2 in the others, against a limit of 20. The wavelet transforms keep
+their scratch in a pool at the size of the widest line they have been
+given, that build overwrites the whole of a pooled buffer at every return,
+and the image of one row, 2^20 samples wide, comes earlier in the sweep:
+16,384 components paid for its megabytes once each, when no collection had
+emptied the pool in between. On `main` the same header's `Decode`
+allocated 137 MiB before it refused the component count, and six runs
+there had nothing over a second; defect 64's fix and the precincts no
+longer built took that garbage away. The sweep now collects twice before
+each measurement, which empties the pools, so that a header is timed and
+charged for itself: poisoned it takes 2.3 seconds where it took 6 to 11,
+and on emulated linux/386 20 where it had taken 418. Of the table's 425
+measurements 16 moved, all in the three headers of one row or one column,
+which now pay for their own scratch, 8 and 16 MiB.
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived

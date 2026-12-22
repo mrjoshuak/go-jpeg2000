@@ -1205,9 +1205,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   grid, each with the precinct exponents, the code-block size, the
   resolutions and the layers). Each goes through eight entry points, which
   may refuse it or decode it and may not panic, nor allocate more than a
-  fixed 16 MiB and 64 bytes for each sample of the planes they return
-  within the sample limit. The allowance had a term for each precinct while
-  every reader built them all; a header is held to its samples now. 52 run
+  fixed 16 MiB, 64 bytes for each sample of the planes they return within
+  the sample limit, and 320 bytes for each resolution of a component of a
+  tile they open. The allowance had a term for each precinct while every
+  reader built them all; a header is held to its samples and its tiles'
+  resolutions now. Each measurement starts from empty pools, after two
+  collections, so that a header is not timed or charged for the scratch
+  the one before it left: the build that poisons what goes back to a pool
+  overwrites the whole of a pooled buffer each time, and 16,384 components
+  after the image of one row took 24 seconds where they take 0.2. 52 run
   in the suite and so on every platform CI has; seven declare as much as the
   limits allow and run on request. It found defects 59, 60, 64 and 66, and with
   the precinct budget gone it found what the budget had been bounding
