@@ -1,5 +1,3 @@
-//go:build !purego
-
 package entropy
 
 // mqByteOutLocal is a local version of byteOut that returns updated values.

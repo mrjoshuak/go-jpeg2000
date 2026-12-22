@@ -1,6 +1,7 @@
 package entropy
 
 import (
+	"bytes"
 	"encoding/hex"
 	"testing"
 )
@@ -109,6 +110,32 @@ func TestT1DecodeOpenJPEGBands(t *testing.T) {
 			}
 			if bad != 0 {
 				t.Fatalf("%d/64 coefficients differ from the OpenJPEG-encoded %s block", bad, f.name)
+			}
+		})
+	}
+}
+
+// TestT1EncodeOpenJPEGBands is the same four blocks from the other side: the
+// encoder, given each block's coefficients, has to write OpenJPEG's bytes.
+// Between them they hold the encoder's zero-coding contexts to all four
+// columns of Table D.1, as the test above holds the decoder's.
+//
+// The expected bytes are OpenJPEG's (the fixtures above, with their command).
+func TestT1EncodeOpenJPEGBands(t *testing.T) {
+	for _, f := range openJPEGBandFixtures {
+		t.Run(f.name, func(t *testing.T) {
+			want, err := hex.DecodeString(f.dataHex)
+			if err != nil {
+				t.Fatalf("bad fixture: %v", err)
+			}
+			t1 := NewT1(8, 8)
+			t1.SetData(f.want)
+			got := t1.Encode(f.bandType)
+			if t1.numBPS != f.numBPS {
+				t.Errorf("the encoder found %d bit-planes, and OpenJPEG coded %d", t1.numBPS, f.numBPS)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("the encoder wrote %d bytes\n  %x\nand OpenJPEG wrote %d for the same coefficients\n  %x", len(got), got, len(want), want)
 			}
 		})
 	}

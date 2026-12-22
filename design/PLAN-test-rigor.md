@@ -504,7 +504,7 @@ ends with the output either right or refused.
   decode path reads).
 
   Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
-  `deadcode` finds, in six build configurations, with a list that has to be
+  `deadcode` finds, in three build configurations, with a list that has to be
   exact, and `scripts/release-check.sh` refuses to pass while anything on that
   list is marked for deletion.
 
@@ -513,8 +513,9 @@ ends with the output either right or refused.
   `internal/bio`, two thirds of `internal/tcd` (its packet coder, tag tree and
   tile encoder), the tile-part header readers in `internal/codestream`, and
   smaller pieces elsewhere. The tile-part header readers have a caller since
-  (see below), and the gate's list stands at 125 entries over its six
-  configurations: 5 held and 120 marked for deletion. About
+  (see below), six subband helpers joined with the lossy tiled fix, and one
+  entry went with the `purego` tag, so the gate's list stands at 130 entries
+  over its three configurations: 5 held and 125 marked for deletion. About
   220 tests exist only to cover them. "Live code only" above is what each
   package would report without them. This waits for the fix branches that
   touch the same files to land. Raising the floor above 90% is not proposed:
@@ -546,7 +547,7 @@ with and without `purego`).
 | `internal/tcd` tag tree, tile encoder, `DecodeCodeBlock`, accessors                           | 12                        | never                               | the root encoder and `decodeStandardTileData`                      | delete                                                       |
 | Single-level wavelet entry points                                                             | 6                         | until c3a484f, 2026-08-18           | the multi-level transforms                                         | delete                                                       |
 | `internal/dwt` `Quantize`, `Dequantize`, `CalculateSubbands`, "fast" stubs and their assembly | 3, and 5 per architecture | never                               | `quant.go` and the shared subband geometry                         | delete                                                       |
-| Plain T1 encoder passes and their helpers                                                     | 12                        | never                               | the inlined passes and `EncodeFast5`, two later generations        | delete                                                       |
+| Plain T1 encoder passes and their helpers                                                     | 12                        | never                               | `EncodeFast5`; the inlined passes between went with `purego`       | delete                                                       |
 | `internal/mct` clamps, converters, `CustomMCT`                                                | 13                        | one, until be914d6                  | nothing; `CustomMCT` is a Part 2 feature                           | delete                                                       |
 | Accessors in `internal/codestream` and `internal/box`                                         | 7                         | never                               | nothing needs them                                                 | delete                                                       |
 | Root package helpers, and `reconstructionBound`                                               | 6                         | three, briefly                      | later geometry work; `reconstructionBound` is used by tests        | delete five, move one to a test file                         |
@@ -589,6 +590,11 @@ Three things the trace showed besides:
   production path has ever called.
 - The library builds with `-tags purego`, but the tests of `internal/entropy`
   do not, and CI does not run it. Either it gets a CI job or the tag goes.
+  It went, on `refactor/one-block-encoder`: the tag chose a second block
+  encoder, `EncodeSafe`, which measured 9% to 14% slower than `EncodeFast5`
+  on amd64 and 35% to 39% slower on arm64, and `EncodeFast5` no longer uses
+  the `unsafe` package the tag was there to avoid. `EncodeSafe` and the
+  eleven functions only it called are deleted.
 
 ### C. Conformance to 23 of 23
 

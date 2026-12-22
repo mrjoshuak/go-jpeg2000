@@ -2727,6 +2727,45 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "t1-encode-run-length-ignores-north",
+      "codec": "T1",
+      "description": "The block encoder takes a column in run-length mode without looking at the coefficient above its top row",
+      "spec": "ISO/IEC 15444-1 D.3.4: the cleanup pass codes a column of four in run-length mode only if all four coefficients have insignificant neighbors, and the neighbor above the top one is in the stripe before, which the same cleanup pass may just have made significant. The edit is in the encoder alone, so the decoder disagrees with it wherever the case arises; it does not arise in the blocks the round-trip tests named here encode, and they pass. It does in the HH block OpenJPEG coded, and the encoder then writes bytes that are not OpenJPEG's.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1_fast5.go",
+          "count": 1,
+          "old": "\t\t\t\t\t\tif (fW|fE|fN|fS|fNW|fNE|fSW|fSE)&T1Sig != 0 {\n\t\t\t\t\t\t\tcanRL = false",
+          "new": "\t\t\t\t\t\tif (fW|fE|fN&0|fS|fNW|fNE|fSW|fSE)&T1Sig != 0 {\n\t\t\t\t\t\t\tcanRL = false"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1_Encode_Decode_Roundtrip"
+        },
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1_Encode_LargerBlock"
+        },
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1_Encode"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1EncodeOpenJPEGBands"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

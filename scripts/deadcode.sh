@@ -46,9 +46,11 @@ if [ -z "${DEADCODE:-}" ]; then
 	fi
 fi
 MODULE=github.com/mrjoshuak/go-jpeg2000
-# GOARCH and build tags. riscv64 stands for every architecture without its own
-# assembly; purego switches the block coder to its portable form.
-CONFIGS=${DEADCODE_CONFIGS:-"amd64: arm64: riscv64: amd64:purego arm64:purego riscv64:purego"}
+# GOARCH and build tags, as arch:tags. riscv64 stands for every architecture
+# that has no files of its own. No tag is tried: the one that changed what the
+# library is built from, purego, which swapped the block encoder for a second
+# one that nothing tested, went in December 2026.
+CONFIGS=${DEADCODE_CONFIGS:-"amd64: arm64: riscv64:"}
 
 MODE=${1:-check}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

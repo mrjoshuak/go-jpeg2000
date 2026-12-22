@@ -1,6 +1,7 @@
 package entropy
 
 import (
+	"bytes"
 	"encoding/hex"
 	"testing"
 )
@@ -68,5 +69,30 @@ func TestT1DecodeOpenJPEGBlock(t *testing.T) {
 	}
 	if bad != 0 {
 		t.Fatalf("%d/%d coefficients differ from the OpenJPEG-encoded block", bad, len(want))
+	}
+}
+
+// TestT1EncodeOpenJPEGBlock holds the encoder to the same block from the
+// other side: given the coefficients, it has to write the 53 bytes
+// opj_compress wrote. The context formation, the pass schedule and the MQ
+// coder leave an encoder no choice, and both encoders end the codeword with
+// the standard's flush, so the bytes are equal and not merely decodable. A
+// round trip through this package's decoder would say only that the two
+// halves of this package agree with each other.
+//
+// The expected bytes are OpenJPEG's (the fixture above, with its command).
+func TestT1EncodeOpenJPEGBlock(t *testing.T) {
+	want, err := hex.DecodeString(openjpegMQBlockHex)
+	if err != nil {
+		t.Fatalf("bad fixture: %v", err)
+	}
+	t1 := NewT1(8, 8)
+	t1.SetData(tinyPGMCoefficients())
+	got := t1.Encode(BandLL)
+	if t1.numBPS != openjpegMQBlockNumBPS {
+		t.Errorf("the encoder found %d bit-planes, and OpenJPEG coded %d", t1.numBPS, openjpegMQBlockNumBPS)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("the encoder wrote %d bytes\n  %x\nand OpenJPEG wrote %d for the same coefficients\n  %x", len(got), got, len(want), want)
 	}
 }

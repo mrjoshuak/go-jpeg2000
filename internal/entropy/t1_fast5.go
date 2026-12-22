@@ -1,5 +1,3 @@
-//go:build !purego
-
 package entropy
 
 // mqEstimate is what the MQ coder's output buffer allowed a code-block until

@@ -82,7 +82,6 @@ delete internal/entropy/mq_inline.go: getSignContrib
 delete internal/entropy/mq_inline.go: mqByteOutCommon
 delete internal/entropy/mq_inline.go: mqByteOutRare
 delete internal/entropy/mq_inline.go: mqNeedsSlowPath
-delete internal/entropy/t1_fast_purego.go: mqByteOutLocal
 delete internal/entropy/t1_luts.go: getSCContextFast
 delete internal/entropy/t1_luts.go: getZCContextFast
 delete internal/entropy/t1.go: T1.encodeCleanupPass

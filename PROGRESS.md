@@ -20,6 +20,13 @@ either.
       never replaces the buffer; `EncodeFast5` checks before each bit-plane
       for the most one can write (`mqPlaneRoom`, proved) and grows it.
       Mutation `t1-mq-buffer-never-grows`.
+- [x] The `purego` build tag is gone, and with it `EncodeSafe`, the second
+      block encoder it chose, the eleven functions only that called, and the
+      seven tests that existed to execute them. `scripts/deadcode.sh` analyses
+      three configurations where it had six. The one encoder left is held to
+      OpenJPEG's bytes in `go test` (`TestT1EncodeOpenJPEGBlock`,
+      `TestT1EncodeOpenJPEGBands`; mutation
+      `t1-encode-run-length-ignores-north`).
 
 ## Capability inventory, 2026-12-19
 

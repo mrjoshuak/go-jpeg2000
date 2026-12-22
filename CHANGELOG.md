@@ -81,6 +81,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **No `unsafe`, and one Part 1 block encoder.** The block encoder read and
+  wrote its flag and coefficient arrays through `unsafe.Pointer`, the only use
+  of the package in the module. It indexes them now. Measured in CI on an AMD
+  EPYC 9V74 and an Arm Neoverse-N2, the encoder with Go's bounds checks is
+  within -0.2% to +2.4% of the one without them on amd64 and 0.8% to 3.6%
+  faster on arm64. An image codec is where an attacker looks first, and a
+  bounds check that cannot be skipped is worth more than that.
+  **The `purego` build tag is gone.** It chose a second encoder, `EncodeSafe`,
+  which kept the coder's state in struct fields and measured 9% to 14% slower
+  on amd64 and 35% to 39% slower on arm64. The library built with the tag,
+  the tests of `internal/entropy` did not, and CI never ran it. `-tags purego`
+  still builds, and now builds what every other build does. `EncodeSafe` and
+  the eleven functions only it called are deleted with the seven tests that
+  existed to execute them; the two things those tests asserted are asserted
+  of the live code (`TestMQByteOutFollowsFigureC3`, `TestT1_Encode_AllZeros`).
+  `scripts/deadcode.sh` analyses three build configurations where it had six.
+  With the second encoder gone, nothing in `go test` compared the first with
+  anything but this package's own decoder, so it is now held to OpenJPEG's
+  bytes: `TestT1EncodeOpenJPEGBlock` and `TestT1EncodeOpenJPEGBands` give it
+  the coefficients of five code-blocks `opj_compress` coded, the four
+  subbands of a one-level decomposition and one with no wavelet, and require
+  the bytes `opj_compress` wrote. The mutation
+  `t1-encode-run-length-ignores-north` is a defect in the encoder alone that
+  three round-trip tests pass and these do not.
 - **Refused by name where it used to decode wrongly.** Each of these returns
   an error wrapping `ErrUnsupportedFeature`:
   - selective arithmetic coding bypass and termination on each coding pass
@@ -614,8 +638,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `design/PLAN-test-rigor.md`.
 - **Unreachable code fails the gate.** `scripts/deadcode.sh` runs
   `golang.org/x/tools/cmd/deadcode` with the public API as its roots, for
-  amd64, arm64 and a generic architecture, each with and without `purego`, and
-  compares the result with `scripts/deadcode-known.txt`. The list has to be
+  amd64, arm64 and a generic architecture, and compares the result with
+  `scripts/deadcode-known.txt`. The list has to be
   exact both ways. It starts at 132 entries: 12 held, with a reason each, and
   120 marked for deletion, which the gate tolerates so a removal can be staged
   and a release does not. Each group was traced through the history first

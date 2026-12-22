@@ -68,47 +68,6 @@ func TestT1_Resize(t *testing.T) {
 	}
 }
 
-// Test EncodeSafe
-func TestT1_EncodeSafe(t *testing.T) {
-	data := make([]int32, 16*16)
-	for i := range data {
-		data[i] = int32(i % 128)
-		if i%5 == 0 {
-			data[i] = -data[i]
-		}
-	}
-
-	t1 := NewT1(16, 16)
-	t1.SetData(data)
-	encoded := t1.EncodeSafe(BandLL)
-
-	if len(encoded) == 0 {
-		t.Error("EncodeSafe returned empty result")
-	}
-
-	// Decode and verify
-	t1Dec := NewT1(16, 16)
-	decoded := t1Dec.Decode(encoded, t1.numBPS, BandLL)
-
-	for i := range data {
-		if decoded[i] != data[i] {
-			t.Errorf("position %d: got %d, want %d", i, decoded[i], data[i])
-		}
-	}
-}
-
-// Test EncodeSafe with all zeros
-func TestT1_EncodeSafe_AllZeros(t *testing.T) {
-	data := make([]int32, 16*16)
-	t1 := NewT1(16, 16)
-	t1.SetData(data)
-	encoded := t1.EncodeSafe(BandLL)
-
-	if encoded != nil {
-		t.Error("EncodeSafe should return nil for all zeros")
-	}
-}
-
 // Test MQEncoder.Bytes
 func TestMQEncoder_Bytes(t *testing.T) {
 	enc := NewMQEncoder()
@@ -921,28 +880,6 @@ func TestClearFlagsFast(t *testing.T) {
 	}
 }
 
-// Test resetMQInlined indirectly through EncodeSafe
-func TestT1_ResetMQInlined(t *testing.T) {
-	t1 := NewT1(8, 8)
-
-	// First encode
-	data := []int32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-		17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-		33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
-		49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64}
-	t1.SetData(data)
-	encoded1 := t1.EncodeSafe(BandLL)
-
-	// Reset and encode same data should produce same output
-	t1.Reset()
-	t1.SetData(data)
-	encoded2 := t1.EncodeSafe(BandLL)
-
-	if len(encoded1) != len(encoded2) {
-		t.Errorf("encoded lengths differ: %d vs %d", len(encoded1), len(encoded2))
-	}
-}
-
 // Test negative data handling
 func TestT1_NegativeData(t *testing.T) {
 	data := make([]int32, 16*16)
@@ -1334,70 +1271,6 @@ func TestRawDecoder_AllBranches(t *testing.T) {
 	}
 }
 
-// Test mqByteOutInlined branch coverage
-func TestT1_MqByteOutInlined_Coverage(t *testing.T) {
-	// Create T1 with specific state to trigger branches
-	t1 := NewT1(4, 4)
-
-	// Test with 0xFF case
-	t1.mqBuf = []byte{0xFF, 0x00, 0x00, 0x00}
-	t1.mqBp = 0
-	t1.mqC = 0x100000
-	t1.mqByteOutInlined()
-	if t1.mqCT != 7 {
-		t.Errorf("CT should be 7 after 0xFF, got %d", t1.mqCT)
-	}
-
-	// Test with carry bit set but no 0xFF
-	t1.mqBuf = []byte{0x00, 0x00, 0x00, 0x00}
-	t1.mqBp = 0
-	t1.mqC = 0x8000000
-	t1.mqByteOutInlined()
-
-	// Test carry causing 0xFF
-	t1.mqBuf = []byte{0x00, 0xFE, 0x00, 0x00, 0x00}
-	t1.mqBp = 1
-	t1.mqC = 0x8000000
-	t1.mqByteOutInlined()
-}
-
-// Test canUseRunLengthInlined edge cases
-func TestT1_CanUseRunLengthInlined_Coverage(t *testing.T) {
-	t1 := NewT1(8, 8)
-	stride := t1.width + 2
-
-	// Test with left neighbor significant
-	for i := range t1.flags {
-		t1.flags[i] = 0
-	}
-	idx := (0+1)*stride + 1 + 1 // x=1, y=0
-	t1.flags[idx-1] |= T1Sig    // left neighbor
-	result := t1.canUseRunLengthInlined(1, 0, 0, stride, t1.flags)
-	if result {
-		t.Error("should return false with left neighbor significant")
-	}
-
-	// Test with right neighbor significant
-	for i := range t1.flags {
-		t1.flags[i] = 0
-	}
-	t1.flags[idx+1] |= T1Sig // right neighbor
-	result = t1.canUseRunLengthInlined(1, 0, 0, stride, t1.flags)
-	if result {
-		t.Error("should return false with right neighbor significant")
-	}
-
-	// Test with north neighbors significant
-	for i := range t1.flags {
-		t1.flags[i] = 0
-	}
-	t1.flags[idx-stride-1] |= T1Sig // NW neighbor
-	result = t1.canUseRunLengthInlined(1, 0, 0, stride, t1.flags)
-	if result {
-		t.Error("should return false with north neighbor significant")
-	}
-}
-
 // Test clearFlagsFast with small array
 func TestClearFlagsFast_Small(t *testing.T) {
 	// Small array (less than typical SIMD width)
@@ -1413,33 +1286,6 @@ func TestClearFlagsFast_Small(t *testing.T) {
 			t.Errorf("flags[%d] = %d, expected 0", i, f)
 		}
 	}
-}
-
-// Test encodeRunLengthInlined edge cases
-func TestT1_EncodeRunLengthInlined_Coverage(t *testing.T) {
-	t1 := NewT1(8, 8)
-	stride := t1.width + 2
-	bandOffset := BandLL * 256
-
-	// Set up data
-	for i := range t1.data {
-		t1.data[i] = 0
-	}
-	// First significant at position 2
-	t1.data[2*t1.width+0] = 128
-
-	t1.resetMQInlined()
-
-	// Call encodeRunLengthInlined
-	t1.encodeRunLengthInlined(0, 0, 7, 128, stride, t1.flags, t1.data, bandOffset)
-
-	// Test at edge (height-1)
-	for i := range t1.flags {
-		t1.flags[i] = 0
-	}
-	t1.resetMQInlined()
-	t1.data[5*t1.width+0] = 128
-	t1.encodeRunLengthInlined(0, 4, 7, 128, stride, t1.flags, t1.data, bandOffset)
 }
 
 // Test Flush edge case
@@ -1461,26 +1307,6 @@ func TestMQEncoder_Flush_EdgeCase(t *testing.T) {
 		if b == 0xFF && len(result) > 0 && result[len(result)-1] == 0xFF {
 			// This is fine, just checking we don't crash
 		}
-	}
-}
-
-// Test resetMQInlined buffer reuse vs allocation
-func TestT1_ResetMQInlined_BufferPaths(t *testing.T) {
-	t1 := NewT1(4, 4)
-
-	// Test with existing buffer capacity
-	t1.mqBuf = make([]byte, 10, 100)
-	t1.mqBuf[0] = 0xFF
-	t1.resetMQInlined()
-	if t1.mqBuf[0] != 0 {
-		t.Error("mqBuf[0] should be reset to 0")
-	}
-
-	// Test with no buffer capacity
-	t1.mqBuf = nil
-	t1.resetMQInlined()
-	if t1.mqBuf == nil {
-		t.Error("mqBuf should be allocated")
 	}
 }
 

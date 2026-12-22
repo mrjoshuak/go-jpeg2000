@@ -1,5 +1,3 @@
-//go:build !purego
-
 package entropy
 
 // This file contains simpler versions of MQ functions designed to be inlined.
