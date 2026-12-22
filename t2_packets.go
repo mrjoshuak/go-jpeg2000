@@ -265,64 +265,53 @@ type bandGeometry struct {
 	// The inclusion and zero-bit-plane tag trees (B.10.2).
 	incl, imsb tagTree
 	// states holds the state of each code-block a packet header has
-	// included, in the order they were first included, in runs that are
-	// never moved, so that a pointer to one stays good. included is the same
-	// states in the order of the grid, made when it is asked for.
-	states   [][]cbState
-	count    int
-	included []*cbState
-}
-
-// stateRun is how many states a band's runs hold: 64, or all the band has
-// where that is fewer.
-func (bg *bandGeometry) stateRun() int {
-	return min(64, bg.cbX*bg.cbY)
-}
-
-// state returns the state of the i-th code-block to have been included.
-func (bg *bandGeometry) state(i int) *cbState {
-	run := bg.stateRun()
-	return &bg.states[i/run][i%run]
+	// included, in the order they were first included. One is referred to
+	// by its index, and a pointer to one is not kept past the next
+	// inclusion, which may move them all.
+	states []cbState
 }
 
 // include gives code-block (x, y) its state, on the packet that first
-// includes it, and notes it in the block's leaf of the inclusion tree.
-func (bg *bandGeometry) include(x, y int) *cbState {
-	run := bg.stateRun()
-	if bg.count == len(bg.states)*run {
-		bg.states = append(bg.states, make([]cbState, run))
+// includes it, notes it in the block's leaf of the inclusion tree, and
+// returns which of the band's states it is.
+func (bg *bandGeometry) include(x, y int) int32 {
+	if len(bg.states) == cap(bg.states) {
+		// Room for four, and then for twice as many each time, and never
+		// for more than the band has code-blocks: what is set aside follows
+		// what has been included, and a band whose code-blocks are all
+		// included holds exactly their states.
+		grown := make([]cbState, len(bg.states), min(bg.cbX*bg.cbY, max(4, 2*len(bg.states))))
+		copy(grown, bg.states)
+		bg.states = grown
 	}
-	cb := bg.state(bg.count)
-	*cb = cbState{at: y*bg.cbX + x, lblock: 3}
-	bg.count++
-	bg.included = nil
+	bg.states = append(bg.states, cbState{at: y*bg.cbX + x, lblock: 3})
 
 	at := int32(tagRoot)
 	for lvl := tagLevels(bg.cbX, bg.cbY) - 1; lvl > 0; lvl-- {
 		at = bg.incl.child(at, (x>>uint(lvl-1))&1, (y>>uint(lvl-1))&1)
 	}
-	bg.incl.node(at).kids = int32(bg.count)
-	return cb
+	bg.incl.node(at).kids = int32(len(bg.states))
+	return int32(len(bg.states) - 1)
 }
 
 // blocks returns the states of the band's included code-blocks in the order
-// of the grid, row by row. A packet header comes to them in that order, so
-// they are in it already unless a later layer included one that lies before
-// another's.
+// of the grid, row by row, which is the order they are decoded in. A packet
+// header comes to them in that order, so they are in it already unless a
+// later layer included one that lies before another's. The pointers are
+// good until a packet header includes another code-block.
 func (bg *bandGeometry) blocks() []*cbState {
-	if bg.included != nil || bg.count == 0 {
-		return bg.included
+	if len(bg.states) == 0 {
+		return nil
 	}
-	out := make([]*cbState, bg.count)
+	out := make([]*cbState, len(bg.states))
 	sorted := true
 	for i := range out {
-		out[i] = bg.state(i)
+		out[i] = &bg.states[i]
 		sorted = sorted && (i == 0 || out[i-1].at < out[i].at)
 	}
 	if !sorted {
 		slices.SortFunc(out, func(a, b *cbState) int { return a.at - b.at })
 	}
-	bg.included = out
 	return out
 }
 
@@ -1555,11 +1544,11 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		return eagerPacketBody(r, bands, layer, keep)
 	}
 	h := headerRead{r: r, threshold: layer + 1, keep: keep}
-	for _, bg := range bands {
+	for b, bg := range bands {
 		if bg.cbX == 0 || bg.cbY == 0 {
 			continue
 		}
-		h.bg = bg
+		h.bg, h.band = bg, int32(b)
 		h.levels = tagLevels(bg.cbX, bg.cbY)
 		for y := 0; y < bg.cbY; {
 			y = h.row(tagRoot, h.levels-1, 0, 0, y, 0)
@@ -1582,7 +1571,8 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 			return nil
 		}
 		if keep {
-			ct.cb.data = append(ct.cb.data, r.data[r.pos:r.pos+ct.length]...)
+			cb := &bands[ct.band].states[ct.state]
+			cb.data = append(cb.data, r.data[r.pos:r.pos+ct.length]...)
 		}
 		r.pos += ct.length
 	}
@@ -1616,8 +1606,9 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 type headerRead struct {
 	r         *pktReader
 	bg        *bandGeometry
-	levels    int // of the band's tag trees
-	threshold int // the layer and one: what an inclusion value is read against
+	band      int32 // which of the precinct's bands bg is
+	levels    int   // of the band's tag trees
+	threshold int   // the layer and one: what an inclusion value is read against
 	keep      bool
 	parts     []packetPart
 	// done says the packet's reading has ended early, with err or without.
@@ -1626,10 +1617,11 @@ type headerRead struct {
 }
 
 // packetPart is one code-block's contribution to a packet: so many bytes of
-// the packet's body, in the order the header named them.
+// the packet's body, in the order the header named them. The code-block is
+// one of the states of one of the precinct's bands.
 type packetPart struct {
-	cb     *cbState
-	length int
+	band, state int32
+	length      int
 }
 
 // row reads what the header says of the code-blocks of row y of the band
@@ -1644,7 +1636,7 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 	if level == 0 && n.kids != 0 {
 		// A code-block an earlier packet included: one bit.
 		if r.readBit() == 1 {
-			h.part(bg.state(int(n.kids) - 1))
+			h.part(n.kids - 1)
 		}
 		return none
 	}
@@ -1685,9 +1677,9 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 				break
 			}
 		}
-		cb := bg.include(nx, ny)
-		cb.zeroPlanes = v
-		h.part(cb)
+		state := bg.include(nx, ny)
+		bg.states[state].zeroPlanes = v
+		h.part(state)
 		return none
 	}
 
@@ -1715,9 +1707,10 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 }
 
 // part reads the rest of what the header says of a code-block the packet
-// includes: its coding passes and the length of its bytes.
-func (h *headerRead) part(cb *cbState) {
-	r := h.r
+// includes, which is one of the band's states: its coding passes and the
+// length of its bytes.
+func (h *headerRead) part(state int32) {
+	r, cb := h.r, &h.bg.states[state]
 	// The pass count sizes the length field that follows it, and it is how
 	// far the block decoder may go: a rate-controlled encoder leaves most
 	// blocks with fewer passes than their bit-planes allow, and a pass that
@@ -1751,7 +1744,7 @@ func (h *headerRead) part(cb *cbState) {
 	}
 	nbits := uint(cb.lblock) + uint(log2Floor(passes))
 	length := int(r.readBits(nbits))
-	h.parts = append(h.parts, packetPart{cb: cb, length: length})
+	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length})
 	if r.overrun {
 		h.done = true
 	}

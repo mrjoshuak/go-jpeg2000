@@ -91,9 +91,11 @@ type gridBlock struct {
 	data       []byte
 	numPasses  int
 	passesSeen int
-	// state is the block's state in the band a reader was given, once this
-	// reading has included it and it has been carried there.
-	state *cbState
+	// state is which of the states of the band a reader was given is this
+	// block's, once this reading has included it and it has been carried
+	// there.
+	state   int32
+	carried bool
 }
 
 // gridBand is a band as it was built: every code-block's state and both tag
@@ -536,11 +538,12 @@ func gridPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 			if !b.included {
 				continue
 			}
-			if b.state == nil {
-				b.state = bg.include(at%bg.cbX, at/bg.cbX)
+			if !b.carried {
+				b.state, b.carried = bg.include(at%bg.cbX, at/bg.cbX), true
 			}
-			b.state.zeroPlanes, b.state.lblock, b.state.data = b.zeroPlanes, b.lblock, b.data
-			b.state.numPasses, b.state.passesSeen = b.numPasses, b.passesSeen
+			s := &bg.states[b.state]
+			s.zeroPlanes, s.lblock, s.data = b.zeroPlanes, b.lblock, b.data
+			s.numPasses, s.passesSeen = b.numPasses, b.passesSeen
 		}
 	}
 	return err
