@@ -57,6 +57,37 @@ write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 ProgressionO
 write: verified
 write-note: OpenJPEG decodes it exactly
 
+id: tileparts.order
+what: A tile's tile-parts out of the order of their TPsot
+source: T.800 A.4.2 (the tile-parts of a tile shall appear in the order of TPsot); j2k.c
+    opj_j2k_read_sot ("Invalid tile part index"); ojph_expand ("wrong tile part index")
+basis: tool
+read-probe: opj gray8 -TP R -n 3 ; derive tporder ; expect tileparts=3 ; names tile-parts must
+    appear in order
+read: refused by name
+read-note: decoding tile 0: decoding tile data: jpeg2000: tile 0: tile-part 1 follows 0 tile-part(s)
+    of that tile; tile-parts must appear in order
+write: -
+evidence: TestDecodeRefusesTilePartsOutOfOrder
+remark: Not a codestream to be read: the probe writes the first two tile-parts of OpenJPEG's file in
+    the other order, and both references refuse the result. So does this decoder, since 2026-12-19;
+    before that it decoded the tile-parts that happened to be in sequence.
+
+id: tileparts.order.index
+what: The same through the packet index
+source: T.800 A.4.2
+basis: library
+read-probe: opj gray8 -TP R -n 3 ; derive tporder ; decode api=index ; expect tileparts=3 ; names
+    tile-parts must appear in order
+read: refused by name
+read-note: BuildPacketIndex: jpeg2000: tile 0: tile-part 1 follows 0 tile-part(s) of that tile;
+    tile-parts must appear in order
+write: -
+evidence: TestPacketIndexRefusesTilePartsOutOfOrder
+remark: The index refuses the file in the decoder's words. Until defect 23 was fixed it did not look
+    at TPsot: it indexed this file with no error, its packets under the addresses of the order they
+    came in.
+
 id: tileparts.limit
 what: Up to 255 tile-parts in a tile
 source: T.800 A.4.2 (TPsot is 8 bits)

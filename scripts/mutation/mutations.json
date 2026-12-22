@@ -4320,6 +4320,37 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "index-takes-tile-parts-as-they-come",
+      "codec": "decode",
+      "description": "The packet index does not look at TPsot, as it did not, and indexes a tile's tile-parts in whatever order the file has them",
+      "spec": "ISO/IEC 15444-1 A.4.2: \"The tile-parts of a given tile shall appear in order (see TPsot) in the codestream\", and of TPsot, \"this index denotes the order from 0 ... The tile-parts of this tile shall appear in the codestream in this order\". A file with tile-part 1 of a tile before tile-part 0 is refused by opj_decompress 2.5.4 (\"Invalid tile part index for tile number 0. Got 1, expected 0\") and by ojph_expand 0.33.0 (\"wrong tile part index\"), and by this library's decoder since 2026-12-19. The index took it with no error, the packets of each tile-part numbered on from those before it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tif tpsot := int(cs[pos+10]); tpsot != w.parts {\n",
+          "new": "\t\tif tpsot := int(cs[pos+10]); tpsot != w.parts && tpsot < 0 {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeRefusesTilePartsOutOfOrder"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexRefusesTilePartsOutOfOrder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

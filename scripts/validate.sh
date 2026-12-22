@@ -2396,6 +2396,18 @@ PYEOF
 		fail "PLT segments: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi
 
+	# The order of a tile's tile-parts. They "shall appear in order (see
+	# TPsot)" (A.4.2); the decoder refuses a file where they do not, and so do
+	# OpenJPEG and OpenJPH. The packet index did not look: it indexed such a
+	# file with no error, and a file that repeated one tile-part thousands of
+	# times cost it seconds. It refuses in the decoder's words now. The
+	# inventory makes the same file from OpenJPEG's on the spot.
+	if named_tests TestPacketIndexRefusesTilePartsOutOfOrder TestDecodeRefusesTilePartsOutOfOrder; then
+		pass "tile-part order: the packet index refuses tile-parts out of TPsot order as the decoder does, and takes them in order, whole or as a prefix"
+	else
+		fail "tile-part order: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# Explicit precinct partitions, written by us and read by OpenJPEG.
 	#
 	# The read direction is checked further down; this is the other half. A

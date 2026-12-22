@@ -257,6 +257,16 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			walks[tileIndex] = w
 			walkOrder = append(walkOrder, tileIndex)
 		}
+		// A tile's tile-parts appear in the order of their TPsot (A.4.2), and
+		// a file where one does not is refused as the decoder refuses it.
+		// The index used to take them as they came: a tile-part out of its
+		// place had its packets numbered on from the ones before it, and a
+		// file could repeat one tile-part without end, each making the walk
+		// step over every packet already found.
+		if tpsot := int(cs[pos+10]); tpsot != w.parts {
+			return nil, tilePartOrderError(int(tileIndex), tpsot, w.parts)
+		}
+		w.parts++
 		// What this tile-part's header declares is added to what the tile's
 		// earlier ones did: a POC in each lists the tile's progressions in
 		// order (A.6.6), and the packets already indexed were walked by the
@@ -309,6 +319,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 type tileWalk struct {
 	grids    map[crKey][][]*bandGeometry
 	done     int
+	parts    int  // how many of the tile's tile-parts have been seen
 	finished bool // this tile-part is the tile's last
 	tph      codestream.TilePartHeader
 	header   *codestream.Header

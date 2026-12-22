@@ -1792,6 +1792,14 @@ def measure_read(tools, probe, stem):
     if opts.get("api") == "meta":
         return check_meta(tools, path, probe)
     if opts.get("api") == "index":
+        if full is None:
+            # A derived file its own writer refuses (see oracle_file). There
+            # is nothing to hold an index of it to, and the only thing the
+            # index can rightly do is refuse it too.
+            res = capprobe(tools, "index", path)
+            if res.get("ok"):
+                return "wrong", "indexed, with no error, a file the oracle refuses"
+            return refusal(res, probe)
         return check_index(tools, path, facts, probe)
     try:
         ref = full if full is None or not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
@@ -2382,6 +2390,25 @@ def derive_interleave(data, args, ctx=None):
     return parts.build()
 
 
+def derive_tporder(data, args, ctx=None):
+    """The first two tile-parts of the first tile, written in the other order.
+
+    A tile's tile-parts "shall appear in the codestream in this order", the
+    order of TPsot from zero (A.4.2), so the result is not a codestream a
+    decoder has to read. The file's writer says what it is (see oracle_file):
+    both references refuse it."""
+    if ctx is not None:
+        ctx["judge"] = "writer"
+    parts = Parts(data)
+    tile = parts.tileparts[0]["isot"]
+    mine = [i for i, tp in enumerate(parts.tileparts) if tp["isot"] == tile]
+    if len(mine) < 2:
+        raise Broken("derive tporder needs a tile of two tile-parts or more")
+    a, b = mine[0], mine[1]
+    parts.tileparts[a], parts.tileparts[b] = parts.tileparts[b], parts.tileparts[a]
+    return parts.build()
+
+
 def derive_psot0(data, args, ctx=None):
     """Psot = 0 in the last tile-part, meaning it runs to the EOC marker (A.4.2)."""
     parts = Parts(data)
@@ -2743,6 +2770,7 @@ def derive_pocmain(data, args, ctx=None):
 DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
+          "tporder": derive_tporder,
           "nlt": derive_nlt, "qcdexp": derive_qcdexp}
 
 

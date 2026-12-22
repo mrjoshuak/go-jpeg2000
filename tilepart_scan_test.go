@@ -272,6 +272,68 @@ func TestDecodeRefusesTilePartsOutOfOrder(t *testing.T) {
 	})
 }
 
+// TestPacketIndexRefusesTilePartsOutOfOrder: the packet index refuses the
+// files the decoder refuses for the order of their tile-parts, and in the
+// decoder's words. "The tile-parts of this tile shall appear in the
+// codestream in this order", the order of TPsot from zero (ISO/IEC 15444-1
+// A.4.2). opj_decompress 2.5.4 refuses a file with tile-part 1 before
+// tile-part 0 ("Invalid tile part index for tile number 0. Got 1, expected
+// 0"), and so does ojph_expand 0.33.0 ("wrong tile part index").
+//
+// The index never looked at TPsot. It took the tile-parts as they came and
+// numbered the packets of each on from those before it, so an index of a
+// file the decoder refused held packets under the wrong addresses; and a file
+// could repeat a tile-part without end, each one making the walk step over
+// every packet already found: 2.9 s for a file of 131,068 bytes.
+func TestPacketIndexRefusesTilePartsOutOfOrder(t *testing.T) {
+	src := tpImage(96, 80)
+	mainHeader, parts := tpSplit(t, tpEncode(t, src, true, 4, 0))
+	if len(parts) != 4 {
+		t.Fatalf("%d tile-parts, want 4", len(parts))
+	}
+	pick := func(order ...int) []tpPart {
+		var out []tpPart
+		for _, i := range order {
+			out = append(out, parts[i])
+		}
+		return out
+	}
+	entries := map[string]func([]byte) error{
+		"BuildPacketIndex": func(cs []byte) error { _, err := BuildPacketIndex(cs); return err },
+		"ExtractPackets":   func(cs []byte) error { _, err := ExtractPackets(cs); return err },
+	}
+	for name, order := range map[string][]int{
+		"swapped":      {0, 2, 1, 3},
+		"one missing":  {0, 2, 3},
+		"repeated":     {0, 1, 1, 2, 3},
+		"first absent": {1, 2, 3},
+	} {
+		cs := tpJoin(mainHeader, pick(order...))
+		_, decodeErr := tpWrong(t, cs, src)
+		if decodeErr == nil {
+			t.Fatalf("%s: the decoder accepts the file, so it is not the case this test is about", name)
+		}
+		for entry, run := range entries {
+			err := run(cs)
+			switch {
+			case err == nil:
+				t.Errorf("%s, tile-parts %v: %s returned no error; the decoder says: %v", name, order, entry, decodeErr)
+			case !strings.HasSuffix(decodeErr.Error(), err.Error()):
+				t.Errorf("%s, tile-parts %v: %s says %q, and the decoder %q", name, order, entry, err, decodeErr)
+			}
+		}
+	}
+	// In order, whole or stopping early, there is nothing to refuse.
+	for name, order := range map[string][]int{"whole": {0, 1, 2, 3}, "a prefix": {0, 1}} {
+		cs := tpJoin(mainHeader, pick(order...))
+		for entry, run := range entries {
+			if err := run(cs); err != nil {
+				t.Errorf("%s: %s refused tile-parts in order: %v", name, entry, err)
+			}
+		}
+	}
+}
+
 // TestDecodeSurvivesAnOverstatedPsot checks that a tile-part claiming more
 // bytes than it has does not hide the tile-part after it, and does not take
 // that tile-part's bytes as its own data.

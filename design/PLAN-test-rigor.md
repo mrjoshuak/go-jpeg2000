@@ -120,7 +120,7 @@ are the contributor's.
 | 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize`                                                                                                                                                                                                                                                                                                                                                                                                                      | read by no production code (grep, confirmed twice)                                                                                                                         | open, needs a decision                                                                                                                                                                        |
 | 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                                                                                                                                                                                                                                                                                                                                                                                                                                           | MAE 0.33 (audit)                                                                                                                                                           | fixed above one resolution; see below                                                                                                                                                         |
 | 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count: `Options.Precision` scales a sample back down by a truncating division, where what `Decode` scaled up, as OpenJPEG scales it, comes back only by a shift or by rounding                                                                                                                                                                                                                                                                 | 698 to 958 of 960 samples, each by one, through OpenJPEG at both ends; none at 1, 2, 4, 8, 16                                                                              | fixed: scaled down by the shift OpenJPEG makes                                                                                                                                                |
-| 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                                                                                                                                                                                                                                                                                                                                                                                         | 131 KB takes 10 s (review of #5)                                                                                                                                           | open                                                                                                                                                                                          |
+| 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                                                                                                                                                                                                                                                                                                                                                                                         | tile-part 1 before 0: indexed with no error; 131,068 bytes of repeated tile-parts: 2.9 s, now refused in 0.4; in order: 0.7 s                                              | fixed: the index refuses tile-parts out of TPsot order in the decoder's words; what is left is the precinct budget of rows 56 and 57                                                          |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 3,355,137 lengths of five bytes: 256 segments written, the last length left off, no error; no encode here reaches the count                                                | fixed: an error past what a tile-part header can list, as in OpenJPEG's writer                                                                                                                |
 | 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                                                                                                                                                                                                                               | lengths six bytes short a packet; index of a v1.5.12 file: 4 of 17 packets in place; ProgressiveDecoder 1,912 of 1,920 samples wrong                                       | fixed in the writer, which counts the SOP as OpenJPEG does; files of v1.5.9 to v1.5.12 are still indexed as they were                                                                         |
 | 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full                                                                                                                                                                                                                                                                                                                                                                                                                           | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ                                                                                                                     | fixed                                                                                                                                                                                         |
@@ -1070,6 +1070,42 @@ ends, on one component and three, with OpenJPEG's own pair as the control
 and `Decode`'s scaling up held to `opj_decompress -p 8S` and `-p 16S`.
 The two round-trip rows fail on 6800631 and on 9405cc8 at the eleven depths
 above; the two for the scaling up pass there.
+
+Defect 23 had two halves, and the first was the cause of the second. The
+packet index never looked at TPsot. A.4.2: "The tile-parts of a given tile
+shall appear in order (see TPsot) in the codestream." A file with tile-part
+1 of a tile before tile-part 0 is refused by `opj_decompress` 2.5.4
+("Invalid tile part index for tile number 0. Got 1, expected 0"), by
+`ojph_expand` 0.33.0 ("wrong tile part index") and by this decoder since
+2026-12-19, and `BuildPacketIndex` indexed it with no error, numbering each
+tile-part's packets on from those before it. A tile-part repeated with the
+same TPsot it took as well; OpenJPEG decodes that file and OpenJPH refuses
+it, as this decoder does.
+
+*Slow, measured again on this base.* The row's "131 KB takes 10 s" came
+from a review and its input is not recorded. The slow input found here is
+the one the missing check allowed: one tile declaring 350,208 packets,
+60,000 empty packets in its first tile-part, and 5,069 more tile-parts of
+the same tile with nothing in them, 131,068 bytes. Each tile-part resumes
+the tile's walk by stepping over every packet already found, so the index
+took 2.9 s. TPsot is one byte and goes to 254, so no file in order has more
+than 255 tile-parts to a tile, and that file is refused at its 257th: 0.4
+s, which is the first 256. The worst file in order that 131,072 bytes can
+hold, as far as was found (one tile of 520,182 packets, 127,414 of them
+empty in the first of 255 tile-parts), takes 0.7 s before and after. What
+that file still costs is not time: the index allocates 1,012 MB for it,
+the state of the 2^19 precincts a file that cannot be complete may declare,
+which is the budget of defects 56 and 57 and waits on the change that sets
+a precinct up when its first packet arrives.
+
+*Now.* The index refuses a tile-part that is not where its TPsot says, with
+the decoder's error (`tilePartOrderError`, one function for both), before
+it reads the tile-part. Held by `TestPacketIndexRefusesTilePartsOutOfOrder`
+on four disorders the decoder's own test uses, each refused in the same
+words, with the file in order and a prefix of it accepted; mutation
+`index-takes-tile-parts-as-they-come`; a gate row; and inventory records
+`tileparts.order` and `tileparts.order.index`, the second of which
+measures "indexed, with no error, a file the oracle refuses" before.
 
 Defect 24 is the TLM fault of 2026-12-19 in the PLT writer. A tile-part
 header holds 256 PLT segments: Zplt is one byte, "relative to all other PLT

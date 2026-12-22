@@ -478,11 +478,12 @@ read-probe: opj rgb8@128x128 -PLT -t 64,64 -n 3 -r 4,2,1 -c [32,32],[32,32],[32,
 read: exact
 read-note: 216 packets, each the length the file's PLT segments give
 write: -
-defect: 23
 evidence: TestPacketRangesAreTheRealBytes
 remark: Packets only: the index has every packet's address and byte range, held here to the lengths
     in OpenJPEG's own PLT segments. It does not list marker segments or tile-part boundaries, which
-    OpenJPEG's does.
+    OpenJPEG's does. It refuses a tile whose tile-parts are out of order as the decoder does
+    (record tileparts.order.index; defect 23). What a header can still make it build is in the
+    changelog's known limitations.
 
 id: decode.jp2-metadata
 what: The JP2 file's metadata and index as structures

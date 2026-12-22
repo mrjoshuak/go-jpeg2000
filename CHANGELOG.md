@@ -363,6 +363,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **The packet index refuses tile-parts out of order.** A tile's tile-parts
+  "shall appear in order (see TPsot) in the codestream" (A.4.2). The decoder
+  has refused a file where they do not since 2026-12-19, as OpenJPEG and
+  OpenJPH do; `BuildPacketIndex` and `ExtractPackets` did not look at TPsot,
+  and indexed such a file with no error, each tile-part's packets numbered
+  on from those before it. They refuse it now with the decoder's error. That
+  also ends the one slow input found for the index on this base: 131,068
+  bytes that repeat an empty tile-part of one tile 5,069 times took 2.9 s,
+  each tile-part stepping over the packets already found, and are refused
+  at the 257th. A file in order has at most 255 tile-parts to a tile, and
+  the worst found at that size takes 0.7 s. Held by
+  `TestPacketIndexRefusesTilePartsOutOfOrder`, mutation
+  `index-takes-tile-parts-as-they-come`, a gate row and two inventory
+  records (defect 23). What a header can make the index allocate is
+  unchanged and is under Known limitations.
 - **A tile-part with more packets than its PLT can list is an error.** A
   tile-part header holds 256 PLT segments, numbered by the one byte of Zplt
   (A.7.3), which is 16,776,192 packets where every packet is under 128

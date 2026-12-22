@@ -22,6 +22,13 @@ the index as `refactor/lazy-precincts` leaves it.
       `Encode`. Held where the segments are written, at 256 full segments
       and one length more; one gate row (603 checks) and a mutation. No
       encode here builds a tile-part that large.
+- [x] Defect 23: the packet index never looked at TPsot. It refuses
+      tile-parts out of order with the decoder's error. "Slow" measured
+      again: the slow input was a repeated tile-part, 2.9 s for 131,068
+      bytes, refused now; the worst file in order found at that size takes
+      0.7 s, and allocates a gigabyte, which is the precinct budget of
+      defects 56 and 57 and not this branch's. One gate row (604 checks), a
+      mutation, two inventory records and a derive that swaps tile-parts.
 
 ## Reduced-resolution geometry and an empty code-block, 2026-12-22
 

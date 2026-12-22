@@ -942,9 +942,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 				d.tilePartErr = map[int]error{}
 			}
 			if d.tilePartErr[isot] == nil {
-				d.tilePartErr[isot] = fmt.Errorf(
-					"jpeg2000: tile %d: tile-part %d follows %d tile-part(s) of that tile; tile-parts must appear in order",
-					isot, tpsot, len(out[isot]))
+				d.tilePartErr[isot] = tilePartOrderError(isot, tpsot, len(out[isot]))
 			}
 			lastTile = -1
 		} else {
@@ -974,6 +972,18 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		i = next - 1
 	}
 	return out
+}
+
+// tilePartOrderError is the error for a tile-part that is not where its TPsot
+// says: tile-part tpsot of the tile came where the tile had seen others
+// before it, and TPsot counts from zero in the order the tile-parts appear
+// ("The tile-parts of this tile shall appear in the codestream in this
+// order", ISO/IEC 15444-1 A.4.2). The decoder and the packet index refuse the
+// same file with it, in the same words.
+func tilePartOrderError(tile, tpsot, seen int) error {
+	return fmt.Errorf(
+		"jpeg2000: tile %d: tile-part %d follows %d tile-part(s) of that tile; tile-parts must appear in order",
+		tile, tpsot, seen)
 }
 
 // firstSOT returns the offset of the first SOT marker, found by walking the
