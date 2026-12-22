@@ -87,10 +87,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the file differs, and the image is the same. A reader that adds the
   lengths up finds the packets of a new file where they are; of an old one
   it finds each six bytes early for every SOP before it, unless it knows the
-  old form. This library's packet index does not know it yet: it reads a
-  file of those four releases as it always has, with the packets in the
-  wrong places. OpenJPEG and OpenJPH do not use the lengths and decode
-  both. The reason is under Fixed.
+  old form. This library knows it: `BuildPacketIndex`, `ExtractPackets` and
+  what is built on them read files of those four releases as they read new
+  ones, telling them apart by their bytes. A file of the old form has the
+  second packet's SOP six bytes past where the first length ends, where a
+  file written to the standard cannot have one, and a tile-part of one
+  packet has six bytes more than its length. Nothing written to the
+  standard is read as the old form, whole or cut short. A file of those
+  releases that is cut short fewer than twelve bytes after the first packet
+  of a tile-part is read as written there, since the bytes that would say
+  are missing. OpenJPEG and OpenJPH do not use the lengths and decode both.
+  The reason is under Fixed.
 - **`Options.Precision` writes other samples at a depth below the image's.**
   It scales a sample down by a shift now, v >> (n - p), where it divided, v
   * (2^p - 1) / (2^n - 1) truncated. A file written from the same image with
@@ -403,12 +410,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   v1.5.12 wrote with both options it had 4 of 17 packets in place, and
   `ProgressiveDecoder`, fed the packets it handed out, returned 1,912 of
   1,920 samples other than the full decode's, or, for an HT file, an error
-  about something else. The writer counts the segment now, and the index of
-  a file it writes is the packets' own boundaries; a file of the old form
-  is still read as it was (see Changed). Held by
+  about something else. The writer counts the segment now, and the index
+  reads the old form as well as the new (see Changed). Held by
   `TestPLTLengthsLeadFromSOPToSOP` on OpenJPEG's file and eight layouts of
-  this library's, `TestPacketIndexOfSOPAndPLTFilesIsThePackets`, a
-  mutation, a gate row and inventory record `marker.plt.sop` (defect 25).
+  this library's, `TestPacketIndexOfSOPAndPLTFilesIsThePackets`,
+  `TestPLTOfReleases159To1512IsRead` on two files of v1.5.12,
+  `TestPLTOnTheData`, `TestPLTFormIsToldAtEveryCut` on every prefix of
+  files of both forms, four mutations, a gate row and inventory record
+  `marker.plt.sop` (defect 25).
 - **Decode, then Encode at the file's depth, returns the file's samples.**
   `Decode` returns an 8-bit image, or a 16-bit one, whatever depth a file
   has, each sample scaled up as OpenJPEG scales it. `Options.Precision`

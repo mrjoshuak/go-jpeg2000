@@ -3,7 +3,10 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -277,4 +280,320 @@ func TestPacketIndexOfSOPAndPLTFilesIsThePackets(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPLTOfReleases159To1512IsRead reads two files release v1.5.12 of this
+// library wrote with SOP and PLT (testdata/README), whose lengths leave the
+// SOP segments out: 36 bytes short of the data for the six packets of the
+// first one's first tile. They are told from a file written to the standard
+// by their own bytes and read as what they are. Before, the index of the
+// first covered 1,444 of its 1,546 bytes of packets with 4 of its 17 packets
+// where they are, and the progressive decoder returned 1,912 of 1,920
+// samples other than the full decode's.
+func TestPLTOfReleases159To1512IsRead(t *testing.T) {
+	src, w, h := readOraclePGM(t, "mixed48x40.pgm")
+	for _, name := range []string{"v1.5.12-sop-plt.j2k", "v1.5.12-sop-plt-ht.j2c"} {
+		cs := readFixture(t, "releases", name)
+		short := 0
+		for _, part := range pltParts(t, cs) {
+			sum := 0
+			for _, n := range part.lens {
+				sum += n
+			}
+			if want := part.end - part.start - 6*len(part.lens); sum != want {
+				t.Fatalf("%s: a tile-part's lengths add up to %d; in the form this test is about they are six short a packet, %d", name, sum, want)
+			}
+			short += 6 * len(part.lens)
+		}
+		if short == 0 {
+			t.Fatalf("%s lists no packet", name)
+		}
+		full := requireIndexIsThePackets(t, name, cs)
+		if full.Width != w || full.Height != h {
+			t.Fatalf("%s: decoded as %dx%d", name, full.Width, full.Height)
+		}
+		for i, v := range full.Components[0] {
+			if v != float32(src[i]) {
+				t.Fatalf("%s: sample %d is %v, the source has %d", name, i, v, src[i])
+			}
+		}
+	}
+}
+
+// TestPLTOnTheData works the judgement on lengths and bytes made up for it:
+// three packets of 10, 20 and 30 bytes of body, each behind an SOP segment,
+// in a tile whose earlier tile-parts held five packets; and the same three
+// with a segment in front of the first only, which a file written to the
+// standard may have (A.8.1: "each packet in any given tile-part may or may
+// not be appended with an SOP marker segment").
+//
+// A file cut short is judged on the bytes it still has, and the cases say
+// where that goes. Two of them were got wrong while the sum of the lengths
+// was asked before the bytes: a file of the old form cut where its lengths
+// as written add up to what is left was read as written, every packet after
+// the first six bytes early for each SOP; and a file to the standard with a
+// segment in front of the first packet only, cut in the six bytes after
+// where a second segment would be in the old form, was read as the old form,
+// its first packet six bytes too long.
+func TestPLTOnTheData(t *testing.T) {
+	const first = 5
+	body := []int{10, 20, 30}
+	var data, firstOnly []byte
+	for k, n := range body {
+		sop := []byte{0xFF, 0x91, 0x00, 0x04, 0x00, byte(first + k)}
+		data = append(data, sop...)
+		data = append(data, bytes.Repeat([]byte{byte(0x40 + k)}, n)...)
+		if k == 0 {
+			firstOnly = append(firstOnly, sop...)
+		}
+		firstOnly = append(firstOnly, bytes.Repeat([]byte{byte(0x40 + k)}, n)...)
+	}
+	standard := []int{16, 26, 36}
+	some := []int{16, 20, 30} // the lengths of firstOnly, to the standard
+	same := func(a, b []int) bool { return fmt.Sprint(a) == fmt.Sprint(b) }
+
+	for _, c := range []struct {
+		name  string
+		lens  []int
+		data  []byte
+		first int
+		sop   bool
+		want  []int
+	}{
+		{"to the standard", standard, data, first, true, standard},
+		{"the SOP left out", body, data, first, true, standard},
+		{"the SOP left out, the file cut inside the last packet", body, data[:len(data)-12], first, true, standard},
+		{"the SOP left out, the file cut where the lengths as written add up to what is left", body, data[:60], first, true, standard},
+		{"the SOP left out, the file cut inside the second packet", body, data[:30], first, true, standard},
+		{"the SOP left out, the file cut after the second packet's SOP", body, data[:22], first, true, standard},
+		{"to the standard, the file cut inside the second packet", standard, data[:30], first, true, standard},
+		{"to the standard, the file cut inside the first packet", standard, data[:9], first, true, standard},
+		{"the SOP left out, and SOP not in use", body, data, first, false, body},
+		{"six short of the data, and the segments not numbered from the tile's count", body, data, 0, true, body},
+		{"one packet, the SOP left out", body[:1], data[:16], first, true, standard[:1]},
+		{"one packet, to the standard", standard[:1], data[:16], first, true, standard[:1]},
+		{"a list of two for three packets, to the standard", standard[:2], data, first, true, standard[:2]},
+		{"a list of two for three packets, the SOP left out", body[:2], data, first, true, standard[:2]},
+		{"no lengths", nil, data, first, true, nil},
+		{"lengths and no data", body, nil, first, true, body},
+
+		{"to the standard, an SOP on the first packet only", some, firstOnly, first, true, some},
+		{"the same, cut where a second SOP would end in the old form", some, firstOnly[:28], first, true, some},
+		{"the same, cut one byte before that", some, firstOnly[:27], first, true, some},
+		{"the same, cut where a second SOP would begin in the old form", some, firstOnly[:22], first, true, some},
+
+		// What the bytes that are left do not say. The second packet's SOP is
+		// not all there, and the lengths are read as written.
+		{"the SOP left out, the file cut one byte short of the second packet's whole SOP", body, data[:21], first, true, body},
+		{"the SOP left out, nothing left but the first packet", body, data[:16], first, true, body},
+		{"the SOP left out, nothing left but the first SOP", body, data[:8], first, true, body},
+		{"one packet, the SOP left out, the file cut inside it", body[:1], data[:12], first, true, body[:1]},
+	} {
+		if got := pltOnTheData(c.lens, c.data, c.first, c.sop); !same(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// sopOnSome returns a codestream that says what cs says with an SOP segment
+// in front of only the packets keep picks, by tile-part and by the packet's
+// place in it. The standard allows it: "If SOP marker segments are allowed
+// (by signalling in the COD marker segment, see A.6.1), each packet in any
+// given tile-part may or may not be appended with an SOP marker segment.
+// However, whether or not the SOP marker segment is used, the count in the
+// Nsop is incremented for each packet" (ISO/IEC 15444-1 A.8.1). So the
+// segments that stay keep their numbers, the COD goes on saying SOP may be
+// used, and each PLT length counts a segment where there is one.
+//
+// cs has to be what OpenJPEG writes: no TLM, one PLT segment a tile-part
+// whose lengths add up to its data, every packet on an SOP.
+func sopOnSome(t *testing.T, cs []byte, keep func(part, packet int) bool) []byte {
+	t.Helper()
+	p := firstSOT(cs)
+	if !bytes.Equal(stripLengthMarkers(t, cs)[:p], cs[:p]) {
+		t.Fatal("the main header has a TLM, which would go stale")
+	}
+	out := append([]byte{}, cs[:p]...)
+	for part := 0; p+12 <= len(cs) && binary.BigEndian.Uint16(cs[p:]) == uint16(codestream.SOT); part++ {
+		psot := int(binary.BigEndian.Uint32(cs[p+6:]))
+		end := p + psot
+		if psot == 0 {
+			end = len(cs) - 2
+		}
+		tp := append([]byte{}, cs[p:p+12]...)
+		pltAt := -1
+		var lens []int
+		q := p + 12
+		for binary.BigEndian.Uint16(cs[q:]) != uint16(codestream.SOD) {
+			n := 2 + int(binary.BigEndian.Uint16(cs[q+2:]))
+			if binary.BigEndian.Uint16(cs[q:]) != uint16(codestream.PLT) {
+				tp = append(tp, cs[q:q+n]...)
+			} else if pltAt >= 0 {
+				t.Fatal("a tile-part with two PLT segments")
+			} else {
+				pltAt = len(tp)
+				for v, b := 0, cs[q+5:q+n]; len(b) > 0; b = b[1:] {
+					if v = v<<7 | int(b[0]&0x7F); b[0]&0x80 == 0 {
+						lens, v = append(lens, v), 0
+					}
+				}
+			}
+			q += n
+		}
+		data := cs[q+2 : end]
+		var body []byte
+		plt := []byte{0xFF, 0x58, 0, 0, 0}
+		for k, n := range lens {
+			if n < 6 || n > len(data) || !bytes.Equal(data[:4], []byte{0xFF, 0x91, 0x00, 0x04}) {
+				t.Fatalf("tile-part %d: packet %d does not begin on an SOP", part, k)
+			}
+			pkt := data[:n]
+			data = data[n:]
+			if !keep(part, k) {
+				pkt = pkt[6:]
+			}
+			body = append(body, pkt...)
+			// Iplt: seven bits a byte, the most significant first, the high
+			// bit set on every byte but the last (A.7.3, Table A.36).
+			for shift := 28; shift > 0; shift -= 7 {
+				if len(pkt)>>shift != 0 {
+					plt = append(plt, byte(len(pkt)>>shift)&0x7F|0x80)
+				}
+			}
+			plt = append(plt, byte(len(pkt))&0x7F)
+		}
+		if pltAt < 0 || len(data) != 0 {
+			t.Fatalf("tile-part %d: no PLT, or one that does not add up to its data", part)
+		}
+		binary.BigEndian.PutUint16(plt[2:], uint16(len(plt)-2))
+		tp = append(tp[:pltAt], append(plt, tp[pltAt:]...)...)
+		tp = append(append(tp, 0xFF, 0x93), body...)
+		if psot != 0 {
+			binary.BigEndian.PutUint32(tp[6:], uint32(len(tp)))
+		}
+		out = append(out, tp...)
+		p = end
+	}
+	return append(out, cs[p:]...)
+}
+
+// requireCutsAreThePackets indexes every prefix of cs from its first
+// tile-part on, each one a file cut short. The index may refuse one. Where it
+// lists packets, each has to be the start of the same packet of the whole
+// file, in the same place in the list: an index that took the lengths of a
+// cut file for the other form hands out other bytes.
+func requireCutsAreThePackets(t *testing.T, what string, cs []byte) {
+	t.Helper()
+	whole, err := ExtractPackets(cs)
+	if err != nil {
+		t.Fatalf("%s: ExtractPackets: %v", what, err)
+	}
+	listed := 0
+	for c := firstSOT(cs); c <= len(cs); c++ {
+		got, err := ExtractPackets(cs[:c])
+		if err != nil {
+			continue
+		}
+		listed++
+		if len(got) > len(whole) {
+			t.Fatalf("%s cut to %d bytes: %d packets, and the whole file has %d", what, c, len(got), len(whole))
+		}
+		for i, p := range got {
+			if p.Address != whole[i].Address || !bytes.HasPrefix(whole[i].Data, p.Data) {
+				t.Fatalf("%s cut to %d bytes: packet %d (%v) is %d bytes that are not the start of the whole file's %d",
+					what, c, i, p.Address, len(p.Data), len(whole[i].Data))
+			}
+		}
+	}
+	if listed < len(cs)/2 {
+		t.Fatalf("%s: only %d of its prefixes were indexed", what, listed)
+	}
+}
+
+// TestPLTFormIsToldAtEveryCut cuts files of both forms at every byte and
+// holds the index of each prefix to the index of the whole file. Which form
+// a tile-part's lengths are in is judged from its bytes (pltOnTheData), and
+// a cut takes bytes away, so this is where a judgement goes wrong.
+//
+// To the standard: OpenJPEG's file; that file with an SOP segment in front
+// of some packets only, three ways, which A.8.1 allows and which
+// opj_decompress 2.5.4 decodes to the source, warning "Expected SOP marker";
+// and this library's own files. Of the old form: the two files release
+// v1.5.12 wrote.
+//
+// The whole of each file with SOP on some packets is held first to what does
+// not come from its PLT: the index built by reading the packets with the
+// length markers taken out, and the source image, through the progressive
+// decoder. The full decoder is not asked, because it gets the file with an
+// SOP on every other packet wrong (defect 73).
+func TestPLTFormIsToldAtEveryCut(t *testing.T) {
+	src, w, h := readOraclePGM(t, "mixed48x40.pgm")
+	opj := readOracle(t, "sop-plt.j2k")
+	files := map[string][]byte{"OpenJPEG's file": opj}
+	for name, keep := range map[string]func(part, packet int) bool{
+		"an SOP on the first packet of a tile-part only": func(_, k int) bool { return k == 0 },
+		"an SOP on every other packet":                   func(_, k int) bool { return k%2 == 0 },
+		"no SOP in every other tile-part":                func(part, _ int) bool { return part%2 == 0 },
+	} {
+		cs := sopOnSome(t, opj, keep)
+		files["OpenJPEG's file with "+name] = cs
+
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		walked, err := BuildPacketIndex(stripLengthMarkers(t, cs))
+		if err != nil {
+			t.Fatalf("%s, the length markers taken out: %v", name, err)
+		}
+		_, _, fromPLT := idx.IndexCost()
+		_, _, walkedFromPLT := walked.IndexCost()
+		if !fromPLT || walkedFromPLT || idx.Len() != 34 || walked.Len() != 34 {
+			t.Fatalf("%s: %d packets from PLT (%v) and %d by reading them (%v); OpenJPEG wrote 34",
+				name, idx.Len(), fromPLT, walked.Len(), walkedFromPLT)
+		}
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for i, a := range idx.AllAddresses() {
+			got, _ := idx.GetPacket(a)
+			want, err := walked.GetPacket(a)
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("%s: packet %d (%v): PLT gives %d bytes and reading the packet gives %d, or other bytes (%v)",
+					name, i, a, len(got), len(want), err)
+			}
+			if err := pd.FeedPacket(Packet{Address: a, Data: got}); err != nil {
+				t.Fatalf("%s: FeedPacket: %v", name, err)
+			}
+		}
+		prog, err := pd.Reconstruct()
+		if err != nil || prog.Width != w || prog.Height != h {
+			t.Fatalf("%s: Reconstruct: %v", name, err)
+		}
+		for i, v := range prog.Components[0] {
+			if v != float32(src[i]) {
+				t.Fatalf("%s: sample %d is %v, the source has %d", name, i, v, src[i])
+			}
+		}
+	}
+	for name, cs := range sopPLTEncodes(t) {
+		files["this library's, "+name] = cs
+	}
+	for _, name := range []string{"v1.5.12-sop-plt.j2k", "v1.5.12-sop-plt-ht.j2c"} {
+		files[name] = readFixture(t, "releases", name)
+	}
+	for name, cs := range files {
+		requireCutsAreThePackets(t, name, cs)
+	}
+}
+
+// readFixture reads a file of one of testdata's directories.
+func readFixture(t *testing.T, dir, name string) []byte {
+	t.Helper()
+	d, err := os.ReadFile(filepath.Join("testdata", dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

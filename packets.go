@@ -285,6 +285,11 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 		tpIdx, tpCount := int(cs[pos+10]), int(cs[pos+11])
 		w.finished = tpCount != 0 && tpIdx == tpCount-1
+		// The lengths PLT lists have to add up to where the packets are, and
+		// in files of four releases of this library they do not: see
+		// pltOnTheData.
+		useSOP, _ := packetMarkers(w.header.CodingStyle.CodingStyle)
+		pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
 		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
 			return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
 		}

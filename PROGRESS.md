@@ -11,10 +11,10 @@ the index as `refactor/lazy-precincts` leaves it.
 
 - [x] Defect 25: PLT lengths left out the SOP segment in front of each
       packet, so they did not add up to where the packets are. The writer
-      counts it, as OpenJPEG does. Files of v1.5.9 to v1.5.12 are read as
-      they were, wrongly; reading them is a commit of its own. Two tests,
-      on a reference file and eight layouts of this library's; a mutation;
-      one gate row (602 checks); an
+      counts it, as OpenJPEG does. Files of v1.5.9 to v1.5.12 are told apart
+      by their bytes and still read, and nothing to the standard is taken
+      for one of them at any cut. Five tests, three of them on reference
+      and release files; four mutations; one gate row (602 checks); an
       inventory record with two new facts about a file's PLT. The two audit
       tests that stepped around the SOP and PLT case are back on it.
 - [x] Defect 24: the PLT writer stopped at the 256th segment and left off

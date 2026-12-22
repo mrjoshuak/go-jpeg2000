@@ -223,3 +223,93 @@ func generateTLM(tileIdx []int, lengths []uint32) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// sopSegmentLen is how many bytes an SOP marker segment takes: the marker,
+// Lsop and Nsop (A.8.1).
+const sopSegmentLen = 6
+
+// pltOnTheData returns the packet lengths a tile-part's PLT lists as lengths
+// that add up to where each packet is in the tile-part's data.
+//
+// In a file written to the standard they do already, and they are returned as
+// they are. Releases v1.5.9 to v1.5.12 of this library wrote each length
+// without the six bytes of the SOP segment in front of the packet, so in a
+// file of theirs that has both markers a reader that adds the lengths up
+// finds every packet after the first six bytes early for each SOP before it.
+// No other writer is known to do that: OpenJPEG counts the segment, and
+// OpenJPH writes neither marker.
+//
+// Such a file is told apart by its own bytes, and by one thing: six bytes
+// past where the first length says the second packet is, there is the SOP
+// segment that carries the second packet's number. That writer put a segment
+// in front of every packet, numbered from the start of the tile (first is how
+// many of the tile's packets came before this tile-part). A file written to
+// the standard has no segment there. A marker code does not occur inside a
+// packet, so a segment six bytes past the start of the second packet would
+// be in front of a later one, and would carry a later number: "whether or
+// not the SOP marker segment is used, the count in the Nsop is incremented
+// for each packet" (A.8.1). Every later segment that is wholly in the data
+// has to be where the lengths put it as well.
+//
+// What the lengths add up to is not asked. A file cut short can make the sum
+// say either thing, and one of the old form cut where its lengths happen to
+// add up to what is left was read as written when the sum was asked first.
+//
+// A tile-part that lists one packet has no second segment to look for. It is
+// of the old form when it begins with its SOP and its data is the listed
+// length and six bytes more, which is the whole of it as that writer left it.
+//
+// What cannot be told is a file of those releases cut so that the second
+// packet's SOP is not all there, fewer than twelve bytes after the first
+// length. It is read as written: the first packet comes back without its
+// last six bytes, and a later packet short enough to fit in what is left
+// comes back as bytes that are not its own. Reading it as the old form there
+// would misread a file to the standard cut at the same place, and that one
+// is kept right.
+func pltOnTheData(lens []int, data []byte, first int, sop bool) []int {
+	if !sop || len(lens) == 0 {
+		return lens
+	}
+	if len(lens) == 1 {
+		if !sopAt(data, 0, first) || lens[0] < 0 || lens[0] != len(data)-sopSegmentLen {
+			return lens
+		}
+	} else if !pltLeadsToSOPs(lens, data, first) {
+		return lens
+	}
+	out := make([]int, len(lens))
+	for i, n := range lens {
+		out[i] = n + sopSegmentLen
+	}
+	return out
+}
+
+// pltLeadsToSOPs reports whether the lengths, each with the six bytes of an
+// SOP segment added, lead from the segment of the first packet to that of the
+// second, and on to that of every later packet whose segment is wholly in the
+// data, each carrying the number of its packet.
+func pltLeadsToSOPs(lens []int, data []byte, first int) bool {
+	pos, found := 0, 0
+	for k, n := range lens {
+		if pos > len(data)-sopSegmentLen {
+			break
+		}
+		if !sopAt(data, pos, first+k) {
+			return false
+		}
+		found++
+		if n < 0 || n > len(data)-pos-sopSegmentLen {
+			break
+		}
+		pos += n + sopSegmentLen
+	}
+	return found >= 2
+}
+
+// sopAt reports whether the SOP segment numbered n, as Nsop counts, begins at
+// pos and is wholly in the data.
+func sopAt(data []byte, pos, n int) bool {
+	return pos >= 0 && pos <= len(data)-sopSegmentLen &&
+		data[pos] == 0xFF && data[pos+1] == 0x91 && data[pos+2] == 0 && data[pos+3] == 4 &&
+		binary.BigEndian.Uint16(data[pos+4:]) == uint16(n)
+}

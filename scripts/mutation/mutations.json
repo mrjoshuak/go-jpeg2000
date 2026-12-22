@@ -4351,6 +4351,115 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "plt-of-the-old-form-read-as-written",
+      "codec": "decode",
+      "description": "The packet index adds up the PLT lengths of a file of v1.5.9 to v1.5.12 as they stand, six bytes short for each SOP, as it did",
+      "spec": "The files are this library's own: testdata/releases/v1.5.12-sop-plt.j2k and v1.5.12-sop-plt-ht.j2c were written by release v1.5.12 with EnableSOP and WritePacketLengths, and their PLT lengths leave the SOP segment out of every packet. What the index has to find in them is fixed by the files and not by their PLT: every packet begins on the SOP segment that carries its number (ISO/IEC 15444-1 A.8.1), and the same packets found by parsing their headers, with the length markers taken out, are the same bytes. Read as written, the index of the first covered 1,444 of its 1,546 bytes of packets, with 4 of 17 packets where they are, and the progressive decoder returned 1,912 of 1,920 samples other than the full decode's.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "lengthmarkers.go",
+          "count": 1,
+          "old": "\tif !sop || len(lens) == 0 {\n\t\treturn lens\n\t}\n\tif len(lens) == 1 {\n",
+          "new": "\tif !sop || len(lens) == 0 || len(data) >= 0 {\n\t\treturn lens\n\t}\n\tif len(lens) == 1 {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTOfReleases159To1512IsRead"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTOnTheData"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "plt-form-judged-by-what-the-lengths-add-up-to",
+      "codec": "decode",
+      "description": "A tile-part whose PLT lengths add up to the data it has is taken as written before its bytes are looked at, so a file of v1.5.9 to v1.5.12 cut where its lengths happen to add up to what is left has every packet after the first six bytes early for each SOP",
+      "spec": "The file is testdata/releases/v1.5.12-sop-plt.j2k, written by release v1.5.12, cut short. A prefix of a file holds the same packets as the file as far as it goes: every packet begins on the SOP segment that carries its number (ISO/IEC 15444-1 A.8.1), wherever the file ends. The first tile's six lengths add up to 873 bytes and its packets take 909, so the prefix that keeps 873 bytes of that tile's data is one whose lengths add up to what is there; the index of it returned the second packet as 176 bytes beginning six bytes before the packet's SOP. The same at one length in each of the file's four tiles, and at one in v1.5.12-sop-plt-ht.j2c.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "lengthmarkers.go",
+          "count": 1,
+          "old": "\t} else if !pltLeadsToSOPs(lens, data, first) {\n",
+          "new": "\t} else if func() bool {\n\t\tsum := 0\n\t\tfor _, n := range lens {\n\t\t\tsum += n\n\t\t}\n\t\treturn sum == len(data)\n\t}() || !pltLeadsToSOPs(lens, data, first) {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTOfReleases159To1512IsRead"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTFormIsToldAtEveryCut"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTOnTheData"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "plt-form-judged-on-the-first-sop-alone",
+      "codec": "decode",
+      "description": "A tile-part that begins with an SOP is taken for the old form without the second packet's SOP having been found six bytes past where the first length ends, so a file written to the standard and cut short is read with six added to each length",
+      "spec": "ISO/IEC 15444-1 A.8.1: \"each packet in any given tile-part may or may not be appended with an SOP marker segment. However, whether or not the SOP marker segment is used, the count in the Nsop is incremented for each packet.\" The file is testdata/oracle/sop-plt.j2k, which opj_compress 2.5.4 wrote with -SOP -EPH -PLT, each PLT length counting the SOP segment of its packet, and the same file with a segment in front of some packets only, which opj_decompress decodes to the source. A prefix of either holds the same packets as far as it goes. One SOP at the start of a tile-part says nothing about the form, since both forms begin with it; the old form is known by a second segment, carrying the second packet's number, six bytes past where the first length ends, where a file to the standard cannot have one.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "lengthmarkers.go",
+          "count": 1,
+          "old": "\treturn found >= 2\n",
+          "new": "\treturn found >= 1\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTOfReleases159To1512IsRead"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTFormIsToldAtEveryCut"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTOnTheData"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

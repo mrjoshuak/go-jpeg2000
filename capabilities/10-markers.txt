@@ -301,8 +301,9 @@ remark: The standard does not say in so many words that a length counts the SOP 
     writes PLT, counts it: in its file the lengths add up to each tile-part's data and every packet
     they lead to begins on an SOP, which is what the two expectations say. This library left the
     segment out in v1.5.9 to v1.5.12 (defect 25), six bytes short for every packet, and its index of
-    its own files had the packets in the wrong places. It writes OpenJPEG's form now. A file of
-    those releases is still indexed as it was. Neither reference's decoder uses the lengths.
+    its own files had the packets in the wrong places. It writes OpenJPEG's form now, and reads
+    both: a file of those releases is told apart by its own bytes
+    (TestPLTOfReleases159To1512IsRead). Neither reference's decoder uses the lengths.
 
 id: marker.ppm
 what: PPM: packet headers packed into the main header

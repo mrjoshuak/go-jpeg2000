@@ -1,4 +1,5 @@
-Test fixtures that this library did not write.
+Test fixtures that this library did not write, and under releases/ ones
+that past releases of it did.
 
 oracle/
   Codestreams written by OpenJPEG 2.5.4 (opj_compress), for features this
@@ -324,6 +325,25 @@ oracle/
       tile, which is what a length that counts the segment looks like.
       Read by TestPLTLengthsLeadFromSOPToSOP and
       TestPacketIndexOfSOPAndPLTFilesIsThePackets.
+
+releases/
+  Files written by past releases of this library, in forms of the format
+  they wrote and this one does not, kept so that they go on being read.
+
+  v1.5.12-sop-plt.j2k                   mixed48x40.pgm, lossless, by release
+  v1.5.12-sop-plt-ht.j2c                v1.5.12 with SOP, EPH and PLT
+      A program built against the v1.5.12 tag encoded oracle/mixed48x40.pgm
+      with Options{Format: FormatJ2K, Lossless: true, NumResolutions: 3,
+      EnableSOP: true, EnableEPH: true, WritePacketLengths: true,
+      PrecinctSizes: three of {4, 4}}, and for the first TileSize: 32x32,
+      for the second HighThroughput: true.
+      Releases v1.5.9 to v1.5.12 wrote each PLT length without the six
+      bytes of the SOP segment in front of the packet. In these the lengths
+      of each tile-part are six bytes a packet short of its data: 17 packets
+      in four tiles in the first, 14 in one tile in the second.
+      opj_decompress returns the source from the first and ojph_expand from
+      the second; neither uses the lengths.
+      Read by TestPLTOfReleases159To1512IsRead.
 
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH

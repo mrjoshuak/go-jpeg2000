@@ -2376,9 +2376,14 @@ PYEOF
 	# the lengths lead from one SOP to the next and add up to the data. The
 	# second holds the index to the SOP segments and to the packets as found
 	# by parsing them, and the progressive decoder to the full decode. The
-	# inventory measures the same two properties on files written on the spot.
-	if named_tests TestPLTLengthsLeadFromSOPToSOP TestPacketIndexOfSOPAndPLTFilesIsThePackets; then
-		pass "PLT with SOP: the lengths count the SOP segment as OpenJPEG's do, and the index is the packets' own boundaries"
+	# third reads two files v1.5.12 wrote in the old form, which are told apart
+	# by their bytes; the fourth works that judgement case by case, and the
+	# fifth cuts files of both forms at every byte, OpenJPEG's with an SOP in
+	# front of some packets only among them, and holds the index of each
+	# prefix to the index of the whole. The inventory measures the first two
+	# properties on files written on the spot.
+	if named_tests TestPLTLengthsLeadFromSOPToSOP TestPacketIndexOfSOPAndPLTFilesIsThePackets TestPLTOfReleases159To1512IsRead TestPLTOnTheData TestPLTFormIsToldAtEveryCut; then
+		pass "PLT with SOP: the lengths count the SOP segment as OpenJPEG's do, the index is the packets' own boundaries, and files of v1.5.9 to v1.5.12 are still read"
 	else
 		fail "PLT with SOP: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi

@@ -640,7 +640,8 @@ func (e *encoder) buildStandardTileData(layout *tileLayout, jobs []codeBlockJob,
 		// of lengths is a pointer into the codestream (A.7) only if the
 		// lengths add up to where each packet is. OpenJPEG writes it so. This
 		// left the segment out, and every packet after the first was found
-		// six bytes early for each SOP before it.
+		// six bytes early for each SOP before it; see pltOnTheData for
+		// reading the files that were written that way.
 		pktLens = append(pktLens, len(out)-from)
 		return true
 	})

@@ -122,7 +122,7 @@ are the contributor's.
 | 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count: `Options.Precision` scales a sample back down by a truncating division, where what `Decode` scaled up, as OpenJPEG scales it, comes back only by a shift or by rounding                                                                                                                                                                                                                                                                 | 698 to 958 of 960 samples, each by one, through OpenJPEG at both ends; none at 1, 2, 4, 8, 16                                                                              | fixed: scaled down by the shift OpenJPEG makes                                                                                                                                                |
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                                                                                                                                                                                                                                                                                                                                                                                         | tile-part 1 before 0: indexed with no error; 131,068 bytes of repeated tile-parts: 2.9 s, now refused in 0.4; in order: 0.7 s                                              | fixed: the index refuses tile-parts out of TPsot order in the decoder's words; what is left is the precinct budget of rows 56 and 57                                                          |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 3,355,137 lengths of five bytes: 256 segments written, the last length left off, no error; no encode here reaches the count                                                | fixed: an error past what a tile-part header can list, as in OpenJPEG's writer                                                                                                                |
-| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                                                                                                                                                                                                                               | lengths six bytes short a packet; index of a v1.5.12 file: 4 of 17 packets in place; ProgressiveDecoder 1,912 of 1,920 samples wrong                                       | fixed in the writer, which counts the SOP as OpenJPEG does; files of v1.5.9 to v1.5.12 are still indexed as they were                                                                         |
+| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                                                                                                                                                                                                                               | lengths six bytes short a packet; index of a v1.5.12 file: 4 of 17 packets in place; ProgressiveDecoder 1,912 of 1,920 samples wrong                                       | fixed: the writer counts the SOP as OpenJPEG does; files of v1.5.9 to v1.5.12 are told apart and still read                                                                                   |
 | 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full                                                                                                                                                                                                                                                                                                                                                                                                                           | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ                                                                                                                     | fixed                                                                                                                                                                                         |
 | 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt                                                                                                                                                                                                                                                                                                                                                                                                                            | 181 of 256 samples wrong; HT file refused by both                                                                                                                          | fixed                                                                                                                                                                                         |
 | 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                                                                                                                                                                                                                                                                                                                                                                                                                                         | a later `Encode` writes 3145 bytes instead of 5893                                                                                                                         | fixed                                                                                                                                                                                         |
@@ -1201,26 +1201,64 @@ progressive decoder equal to the full decode) and wrong on this library's
 own (4,083 of 4,096 samples for a Part 1 file, and the HT one refused for
 the wrong reason).
 
-*Now.* The writer counts the SOP segment, and the index of a file it writes
-is the packets' own boundaries. Files of the old form are read as they
-were. Releases v1.5.9 to v1.5.12 wrote it (before v1.5.9 the SOP bit was
-set and no segment written, so the lengths were right). That writer put an
-SOP in front of every packet, so with six added to each length the lengths
-lead from one numbered SOP to the next and add up to the data, and as they
-stand they do neither: such a file can be told apart by its bytes, and
-reading it is a change of its own. On a file v1.5.12 itself wrote, the
-index covers 1,444 of 1,546 bytes of packets with 4 of 17 packets in
-place, and the progressive decoder returns 1,912 of 1,920 samples other
-than the full decode's. What changes for a caller is the bytes of a file
-written with both options, which is in the changelog under Changed.
+*Now.* The writer counts the SOP segment. Files of the old form can be told
+apart, so both are read. Releases v1.5.9 to v1.5.12 wrote it (before v1.5.9
+the SOP bit was set and no segment written, so the lengths were right), each
+tile in one tile-part and an SOP in front of every packet, as read from the
+four tags. So in a file of theirs the second packet's SOP, carrying its
+number, is six bytes past where the first length ends, and that is the one
+thing asked (`pltOnTheData`), with every later segment that is wholly there
+having to be where the lengths put it. A file to the standard cannot have a
+segment there: a marker code does not occur inside a packet, and a segment
+in front of a later packet carries a later number (A.8.1). A tile-part of
+one packet is of the old form when its data is the listed length and six
+bytes more. On two files v1.5.12 itself wrote (`testdata/releases`): before,
+the index of the first covered 1,444 of 1,546 bytes of packets with 4 of 17
+packets in place, and the progressive decoder returned 1,912 of 1,920
+samples other than the full decode's; now all 17 and all 14 are in place and
+both reconstruct to the source. What changes for a caller is the bytes of a
+file written with both options, which is in the changelog under Changed.
+
+*What could be misread.* The judgement was first made on what the lengths
+add up to, with the bytes asked second, and cutting files at every byte
+found two ways for that to go wrong. A file of the old form cut where its
+lengths as written add up to what is left was read as written: at one
+length in each tile of the release files, every packet after the first six
+bytes early for each SOP. And a file to the standard with an SOP in front
+of the first packet of a tile-part and none in front of the second, which
+A.8.1 allows ("each packet in any given tile-part may or may not be
+appended with an SOP marker segment"), cut in the six bytes after where the
+old form would have its second segment, was read as the old form, the first
+packet six bytes too long: 24 of the 1,660 prefixes of OpenJPEG's file made
+over that way. The sum is not asked now. Measured with a scratch tool over
+every prefix of OpenJPEG's file, of that file with an SOP on the first
+packet of a tile-part only, on every other packet and in every other
+tile-part, of six layouts of this library's files and of the two release
+files, 41,084 prefixes in all: none lists a packet that is not the start of
+the whole file's packet. What is left is a file of those releases cut so
+that the second packet's SOP is not all there, fewer than twelve bytes after
+the first length. It is read as written: the first packet comes back
+without its last six bytes, and a later packet short enough to fit in what
+is left comes back as bytes that are not its own. The release files have no
+packet that short, so the count above does not show it; `TestPLTOnTheData`
+holds the judgement there. Reading such a file as the old form instead
+would misread the file to the standard cut at the same place, and that one
+is kept right.
 
 Held by `TestPLTLengthsLeadFromSOPToSOP` (the bytes of OpenJPEG's file and
 of eight layouts of this library's), `TestPacketIndexOfSOPAndPLTFilesIsThePackets`
 (the index against the SOP segments and against the packets found by
 parsing them with the length markers taken out, and the progressive decoder
-against the full decode), mutation `plt-length-leaves-out-the-sop`, a gate
-row, and inventory record `marker.plt.sop`, whose write probe measures 72
-bytes short on the tree before the fix.
+against the full decode), `TestPLTOfReleases159To1512IsRead`,
+`TestPLTOnTheData`, `TestPLTFormIsToldAtEveryCut` (every prefix of files of
+both forms against the whole file), mutations
+`plt-length-leaves-out-the-sop`, `plt-of-the-old-form-read-as-written`,
+`plt-form-judged-by-what-the-lengths-add-up-to` and
+`plt-form-judged-on-the-first-sop-alone`, a gate row, and inventory record
+`marker.plt.sop`, whose write probe measures 72 bytes short on the tree
+before the fix. With the old writer put back only the first test fails:
+the index and the progressive decoder read the old form, so the bytes are
+what has to be looked at.
 
 The audit's tests left out two more kinds of case for defects that have
 since been fixed, and named, in their comments, three tests that do not
