@@ -1,5 +1,20 @@
 # go-jpeg2000 Progress
 
+## A gate row that failed on a passing test, and SECURITY.md, 2026-12-22
+
+Branch `docs/security-no-timeline` opened from `main` at 2895168 in
+`.worktrees/security-doc`, by the lead.
+
+- [x] `SECURITY.md` no longer promises response times or lists "0.x" as the
+      supported version. The owner makes no public promise about response
+      times.
+- [x] The gate's `named_tests` piped a test run's output into `grep -q` under
+      pipefail. Once the header sweep's verbose output outgrew a pipe, the
+      writer was cut off at the first match and the row failed with the test
+      passing: on `main` at 2895168 and on this branch's first commit, amd64
+      runner both times. The six such pipelines read to the end now (`has`),
+      and one gate row plants a long output to hold it (613 checks).
+
 ## The order of PLT segments and a packet with no SOP, 2026-12-22
 
 Branch `fix/plt-order-and-sop` opened from the head of
@@ -7,6 +22,8 @@ Branch `fix/plt-order-and-sop` opened from the head of
 `.worktrees/plt-order-sop`, and rebased onto 87e3006 as `ci/race-timeout`
 and `fix/position-walk-time` landed there. Not merged by the session that
 wrote it. One commit for each item.
+
+Merged 2895168 by the lead on 2026-12-22, closed.
 
 - [x] Defect 72: the packet index joins a header's PLT segments in the
       order of their Zplt, where it joined them as they came. Held to the

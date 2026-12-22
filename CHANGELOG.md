@@ -1172,6 +1172,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A gate row no longer fails on a passing test.** The helper that looks for
+  a test's pass line stopped reading at the first match, which broke the pipe
+  on a long output and failed the row. It reads to the end; one row holds it.
 - **The test job's race run has the gate's timeout, twenty minutes.** It ran
   under go test's default of ten, the suite takes about seven there under the
   detector, and a slow runner took it past ten on a commit both gate jobs

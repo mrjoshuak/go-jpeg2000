@@ -59,6 +59,14 @@ gap() {
 # failure, so STRICT=1 passed a gate that had measured nothing there.
 skip() { gap "$@"; }
 
+# has PATTERN: does standard input hold a line that matches? It reads to the
+# end, where `grep -q` stops at the first match. Whatever is still writing a
+# long output into the pipe is then cut off, and under pipefail the pipeline
+# has failed though the line was there. In December 2026 that failed the row
+# for the header sweep on one CI runner, on `main` and on a change to a
+# document, once the sweep's verbose output had outgrown a pipe.
+has() { grep "$@" >/dev/null; }
+
 echo "go-jpeg2000 validation gate"
 echo "repo: $REPO"
 echo "go:   $(go version)"
@@ -151,7 +159,7 @@ named_tests() {
 		echo "$*"
 	))" 2>&1) || return 1
 	for prefix in "$@"; do
-		if ! printf '%s\n' "$out" | grep -q "^--- PASS: $prefix"; then
+		if ! printf '%s\n' "$out" | has "^--- PASS: $prefix"; then
 			missing="$missing $prefix"
 		fi
 	done
@@ -160,6 +168,19 @@ named_tests() {
 		return 1
 	fi
 }
+
+echo
+echo "=== the gate's own helpers ==="
+long=$(
+	printf -- '--- PASS: TestPlanted\n'
+	head -c 400000 /dev/zero | tr '\0' 'x'
+)
+if printf '%s\n' "$long" | has '^--- PASS: TestPlanted'; then
+	pass "a line at the head of an output longer than a pipe holds is found"
+else
+	fail "a line at the head of a long output was not found: a reader that stops early breaks the pipe"
+fi
+unset long
 
 echo
 echo "=== test suite ==="
@@ -206,7 +227,7 @@ echo "=== unreachable code ==="
 # cannot be done the check is a gap, not a pass.
 if out=$(bash scripts/deadcode.sh 2>&1); then
 	pass "$(echo "$out" | tail -1)"
-elif echo "$out" | grep -q 'could not build'; then
+elif echo "$out" | has 'could not build'; then
 	gap "unreachable code: the analyser could not be built ($(echo "$out" | sed -n 2p | cut -c1-70))"
 else
 	fail "unreachable code"
@@ -1606,7 +1627,7 @@ GOEOF
 		fail "reduced resolution overflow: the full decode of the extreme fixture is no longer exact"
 	elif out=$(go run ./scripts/floatpfm dec "$ovf" "$ovf.r1.pfm" 1 2>&1); then
 		fail "reduced resolution overflow: a non-representable reduced decode returned samples instead of reporting"
-	elif ! printf '%s\\n' "$out" | grep -q "outside the range"; then
+	elif ! printf '%s\\n' "$out" | has "outside the range"; then
 		fail "reduced resolution overflow: it failed without naming the cause: $(printf '%s\\n' "$out" | head -1 | cut -c1-90)"
 	else
 		pass "reduced resolution overflow: a coefficient with no sample to map to is reported, not wrapped, and the full decode of the same fixture stays exact"
@@ -4146,7 +4167,7 @@ PYEOF
 		# shellcheck disable=SC2086
 		out=$(go test ./ -count=1 -v -run "^($(echo $feature_tests | tr ' ' '|'))\$" 2>&1)
 		feature_ran=$(echo "$out" | grep -c '^--- PASS: ')
-		if echo "$out" | grep -q '^ok' && [ "$feature_ran" = "$feature_want" ]; then
+		if echo "$out" | has '^ok' && [ "$feature_ran" = "$feature_want" ]; then
 			pass "codestream features: every unimplemented one is refused by name at every entry point, and every implemented neighbor decodes to the unedited samples ($feature_ran tests)"
 		else
 			fail "codestream features: $feature_ran of the $feature_want refusal and neighbor tests ran and passed"
@@ -4741,9 +4762,9 @@ PYEOF
 				# unsigned would apply the DC shift and get every sample wrong
 				# by 32768, which the sample comparison would catch, but the
 				# dump says why.
-				if have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | grep -q 'sgnd=1'; then
+				if have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | has 'sgnd=1'; then
 					fail "signed $depth-bit $name: OpenJPEG does not read the component as signed"
-				elif have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | grep -q "prec=$depth\$"; then
+				elif have opj_dump && ! opj_dump -i "$stream" 2>/dev/null | has "prec=$depth\$"; then
 					fail "signed $depth-bit $name: OpenJPEG does not read the component as $depth-bit"
 				elif ! opj_decompress -i "$stream" -o "$I16/$name.opj.rawl" >/dev/null 2>&1; then
 					fail "signed $depth-bit $name: OpenJPEG refused our codestream"
