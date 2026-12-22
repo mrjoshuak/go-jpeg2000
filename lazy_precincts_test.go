@@ -235,6 +235,13 @@ func answersBothWays(t *testing.T, name string, data []byte) []string {
 		eager = everyAnswer(data)
 	})
 	for i := range lazy {
+		// The index counts the packets a codestream does not reach by
+		// arithmetic and lists them by walking, and everyAnswer makes an
+		// error of the two disagreeing. Both readings would make the same
+		// one, so it is looked for by name.
+		if strings.Contains(lazy[i], "AllAddresses lists") {
+			t.Errorf("%s: %s", name, lazy[i])
+		}
 		if lazy[i] != eager[i] {
 			t.Errorf("%s: built on the first packet and built from the header differ\n  first packet: %s\n  from header:  %s",
 				name, lazy[i], eager[i])
@@ -786,5 +793,60 @@ func TestTheIndexAnswersForThePacketsACodestreamDoesNotReach(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTheIndexCountsWhatAProgressionOrderChangeReaches holds the index of a
+// header with a POC marker segment to the packets its one progression
+// reaches, and to no others. The header declares three layers and six
+// resolutions; the progression is LRCP over the first four resolutions as
+// far as the second layer (RSpoc 0, REpoc 4, LYEpoc 2, A.6.6), so the tile's
+// packets are eight, a layer at a time over resolutions 0 to 3, and the
+// packets of the last layer and of the two highest resolutions are in no
+// progression and are not packets of the codestream.
+//
+// There is no data behind the header, so all eight are packets the
+// codestream does not reach: counted from the header, listed by the walk.
+func TestTheIndexCountsWhatAProgressionOrderChangeReaches(t *testing.T) {
+	s := baseHeader(512, 512)
+	s.layers = 3
+	cs := s.codestream()
+	sot := bytes.Index(cs, []byte{0xFF, 0x90})
+	if sot < 0 {
+		t.Fatal("the header writer wrote no SOT")
+	}
+	// POC: Lpoc of 9, then RSpoc, CSpoc, LYEpoc, REpoc, CEpoc and Ppoc.
+	poc := []byte{0xFF, 0x5F, 0, 9, 0, 0, 0, 2, 4, 1, 0}
+	cs = append(append(append([]byte{}, cs[:sot]...), poc...), cs[sot:]...)
+
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex: %v", err)
+	}
+	var want []PacketAddress
+	for l := 0; l < 2; l++ {
+		for r := 0; r < 4; r++ {
+			want = append(want, PacketAddress{Resolution: uint8(r), Layer: uint16(l)})
+		}
+	}
+	if idx.Len() != len(want) {
+		t.Errorf("Len is %d; the progression reaches %d packets", idx.Len(), len(want))
+	}
+	got := idx.AllAddresses()
+	if len(got) != len(want) {
+		t.Fatalf("AllAddresses lists %d packets; the progression reaches %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("packet %d is %+v, not %+v", i, got[i], want[i])
+		}
+		if data, err := idx.GetPacket(want[i]); err != nil || len(data) != 0 {
+			t.Errorf("GetPacket of %+v, which the progression reaches and the codestream does not hold, returned %d bytes and %v", want[i], len(data), err)
+		}
+	}
+	for _, a := range []PacketAddress{{Resolution: 0, Layer: 2}, {Resolution: 4, Layer: 0}, {Resolution: 5, Layer: 1}} {
+		if _, err := idx.GetPacket(a); err == nil {
+			t.Errorf("GetPacket returned a packet for %+v, which no progression reaches", a)
+		}
 	}
 }
