@@ -466,7 +466,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declares; one with fewer is held to 2^19 precincts and 2^22 packet
   records, by the rule and the function the decoders use for defect 57.
   `ExtractPackets` goes through the same index. No file or prefix that was
-  indexed before is refused: the whole index of every prefix of 96
+  indexed before is refused: the whole index of every prefix of 98
   codestreams is unchanged. What a hostile header can still cost is the
   budget, about 1 GiB of precincts (996 MiB measured for 516,096 of them)
   and 2.3 GiB of packet records; the planned change to build a precinct when
@@ -1390,8 +1390,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   follows it is taken to begin where the cut packet's header ended: the
   packet index lists those packets at places the file's are not, and a
   decode reads the leftover bytes as packet headers. For an HT codestream
-  that usually ends in a refusal for refinement passes the file does not
-  have: 42 of 84 cuts, to eighths, of 12 OpenJPH files. A codestream cut
+  that often ends in a refusal for something the file does not have,
+  refinement passes or a cleanup pass that ends above the lowest bit-plane:
+  43 and 13 of the 140 cuts, to eighths, of 20 HT files. A codestream cut
   between packets is not affected.
 
 ## [1.5.12] - 2026-08-22
