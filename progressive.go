@@ -301,15 +301,15 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		bestRes := numRes - 1 - reduce
 		type precinctKey struct{ comp, res, prec int }
 		seen := map[precinctKey]bool{}
-		// The precincts of each component and resolution of this tile that
-		// has a packet, set up once and the first time one of them is
-		// decoded. A precinct's state is its own, so the precincts of a
-		// resolution can share the table they were built in. Each used to be
-		// decoded in a table of the whole resolution built for it alone,
-		// which is the square of the work: a valid 128x128 image under the
-		// smallest precincts, 5,632 packets, took 21 seconds to reconstruct
-		// where a whole decode takes a hundredth of one.
-		tables := map[[2]int][][]*bandGeometry{}
+		// The partition of each component and resolution of this tile that
+		// has a packet, worked out once and the first time one of its
+		// precincts is decoded. A precinct is built when a packet of its own
+		// that is not empty is read. Each used to be decoded in a table of
+		// the whole resolution built for it alone, which is the square of
+		// the work: a valid 128x128 image under the smallest precincts, 5,632
+		// packets, took 21 seconds to reconstruct where a whole decode takes
+		// a hundredth of one.
+		tables := map[[2]int]*precinctSet{}
 		for _, addr := range d.ReceivedPackets() {
 			if addr.Tile != uint16(tileIdx) {
 				continue
@@ -335,12 +335,12 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 				layers = append(layers, pktData)
 			}
 			if comp < len(tile.Components) && tile.Components[comp] != nil {
-				precincts, built := tables[[2]int{comp, res}]
+				set, built := tables[[2]int{comp, res}]
 				if !built {
-					precincts = precinctTable(h, tile.Components[comp], res)
-					tables[[2]int{comp, res}] = precincts
+					set = precinctSetOf(h, tile.Components[comp], res)
+					tables[[2]int{comp, res}] = set
 				}
-				if err := decodePacketsIntoTile(h, tile.Components[comp], comp, res, int(addr.Precinct), layers, precincts); err != nil {
+				if err := decodePacketsIntoTile(h, tile.Components[comp], comp, res, int(addr.Precinct), layers, set); err != nil {
 					return nil, fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err)
 				}
 			}
@@ -396,17 +396,21 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	return d.buildFloatImage(componentData, width, height, numComp, precision, signed)
 }
 
-// precinctTable builds the precincts of one resolution of a tile component:
-// what precinctsFor gives for the header in force. It is nil where the
-// resolution has none.
-func precinctTable(h *codestream.Header, tc *tcd.TileComponent, res int) [][]*bandGeometry {
+// precinctSetOf works out the precinct partition of one resolution of a tile
+// component, for the header in force. It is nil where the resolution has no
+// precincts.
+func precinctSetOf(h *codestream.Header, tc *tcd.TileComponent, res int) *precinctSet {
 	numRes := int(h.CodingStyle.NumDecompositions) + 1
 	cbWidth, cbHeight := h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight()
 	if cbWidth <= 0 || cbHeight <= 0 || res < 0 || res >= numRes {
 		return nil
 	}
 	ppx, ppy := precinctExps(h.CodingStyle, res)
-	return precinctsFor(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1, numRes, res, cbWidth, cbHeight, ppx, ppy)
+	set := newPrecinctSet(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1, numRes, res, cbWidth, cbHeight, ppx, ppy)
+	if eagerPrecincts {
+		set.buildAll()
+	}
+	return set
 }
 
 // checkPrecincts refuses a reconstruction that would set up more precincts
@@ -521,9 +525,10 @@ func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
 // absolute coordinates are what the subband geometry is derived from, and its
 // reduced bounds are those of the array being written into.
 //
-// precincts is the table of the resolution's precincts, from precinctTable.
-// The caller builds it once for a resolution and hands it to every precinct
-// of that resolution.
+// set is the resolution's precinct partition, from precinctSetOf. The caller
+// works it out once for a resolution and hands it to every precinct of that
+// resolution; the precinct itself is built here, by the first of its packets
+// that is not empty.
 //
 // The only error is a precinct that holds something this decoder does not
 // implement. A packet that cannot be parsed ends the precinct where it is.
@@ -532,7 +537,7 @@ func decodePacketsIntoTile(
 	tc *tcd.TileComponent,
 	comp, res, prec int,
 	layers [][]byte,
-	precincts [][]*bandGeometry,
+	set *precinctSet,
 ) error {
 	if len(layers) == 0 {
 		return nil
@@ -550,10 +555,9 @@ func decodePacketsIntoTile(
 		return nil
 	}
 
-	if prec < 0 || prec >= len(precincts) {
+	if prec < 0 || prec >= set.count() {
 		return nil
 	}
-	bands := precincts[prec]
 	ht := h.CodingStyle.UsesHT()
 	roiShift := 0
 	if comp >= 0 && comp < len(h.ROIShift) {
@@ -561,7 +565,12 @@ func decodePacketsIntoTile(
 	}
 	for layer, pktData := range layers {
 		r := newPktReader(pktData, h)
-		err := readPacket(r, bands, layer, true)
+		// The precinct is built by its first packet that is not empty; see
+		// readPacketInto.
+		var err error
+		if readPacketStart(r) {
+			err = readPacketBody(r, set.at(prec), layer, true)
+		}
 		if errors.Is(err, ErrUnsupportedFeature) {
 			return err
 		}
@@ -572,7 +581,13 @@ func decodePacketsIntoTile(
 		}
 	}
 
-	for b, bg := range bands {
+	// A precinct whose packets were all empty was not built, and has no
+	// code-block to decode.
+	reached := set.reached()
+	if prec >= len(reached) {
+		return nil
+	}
+	for b, bg := range reached[prec] {
 		sb := bg.sb
 		for cby := 0; cby < bg.cbY; cby++ {
 			by0 := max(sb.y0, (bg.firstY+cby)*bg.cbH)
