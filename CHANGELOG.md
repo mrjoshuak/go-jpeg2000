@@ -705,6 +705,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   boundary. A header whose first packet runs past the data ends the walk as
   an overrun, which is why defect 57 was first measured as not depending on
   the layers.
+- **`Decode` turned away a component count it cannot return only after
+  decoding the image** (defect 64). An `image.Image` here is one, three or
+  four channels, and any other count was refused by the last statement of
+  the decode, with the planes allocated, every tile decoded and the
+  transforms run. A 141-byte header declaring 16 components of 512x512 cost
+  `Decode` 33 MiB before "unsupported number of components: 16", and a
+  12,381-byte header for 4,096 components of 256x256 cost 2.2 GiB. The count
+  is refused from the header now, with the same words, after the sample
+  limit and before anything is allocated. A file that is refused for its
+  component count and is also damaged now gets this refusal and not the
+  damage's. `DecodeFloat`, `DecodeInt16` and `DecodeHalf` return any
+  number of components and are as they were.
 - **RPCL, PCRL and CPRL over subsampled components were written in an order
   no other decoder reads** (defect 50). The three orders walk positions on
   the reference grid, where a component's precincts are spaced by its
@@ -1170,6 +1182,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test, `TestTheHeapGuardStopsARunaway`, which runs the test binary again as
   a child that allocates without end and requires the guard to have ended
   it.
+- **A component count refused before the work.** The header-only row also
+  runs `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork`: 2, 5
+  and 16 components through `Decode` and `DecodeConfig` are each refused
+  within a megabyte, the counts an image holds decode, and `DecodeFloat`
+  returns the 16. One mutation puts the late refusal back.
 - **A decode area where the grids differ: 2 rows.** Five rectangles of a
   128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
   with an image offset of (97,61), each held to the source after OpenJPEG has

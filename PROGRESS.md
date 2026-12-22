@@ -1,5 +1,19 @@
 # go-jpeg2000 Progress
 
+## Precincts as their packets arrive, 2026-12-22
+
+Branch `refactor/lazy-precincts` opened from the head of
+`fix/position-walk-32bit` (9405cc8), in the worktree
+`.worktrees/lazy-precincts`. Not merged by the session that wrote it.
+
+- [x] Defect 64: `Decode` refused a component count an `image.Image` cannot
+      hold only after it had decoded the image, 2.2 GiB for one header of
+      the sweep. Refused from the header now; a test, a mutation, and the
+      header-only gate row runs the test.
+- [ ] Set a precinct up when its first packet that is not empty is read,
+      and not from the header (`design/PLAN-test-rigor.md`, defects 57 and
+      59), with a test that decodes every fixture both ways.
+
 ## PLT lengths and the packet index, 2026-12-22
 
 Branch `fix/plt-and-index` opened from the head of `fix/reduced-geometry`
