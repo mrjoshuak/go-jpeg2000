@@ -3,10 +3,12 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -891,4 +893,61 @@ func TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays(t *testing.T)
 	if !underRaceDetector && (files != 256 || lostThenFound < 64) {
 		t.Errorf("%d codestreams, %d with a packet lost and a later one found; made for 256 and for half of them", files, lostThenFound)
 	}
+}
+
+// TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed holds
+// the order a band's included code-blocks are decoded in to the order of
+// the grid, row by row, by the one thing that shows it: which of two that
+// cannot be decoded the error names.
+//
+// A code-block has a state from the packet that first includes it, and the
+// states are kept as they come, so a band's are in the order of the grid
+// only while no later layer includes a code-block that lies before one an
+// earlier layer did. Here the second code-block of a band of two comes in
+// the first layer and the first in the second, both HT and both placed
+// below the lowest bit-plane, which is refused (ht_placement_test.go): the
+// first by three bit-planes and the second by five. The decode that looked
+// at every code-block of a band in turn refused the first: main at 87e3006,
+// the last to do so, refuses this file by three.
+//
+// The packets are this package's writer's; where each code-block is placed
+// is its count of missing bit-planes, Mb less one and the distance below
+// (unsupported.go, checkHTPlacement), with Mb the guard bits and the
+// exponent less one (E-2).
+func TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed(t *testing.T) {
+	s := baseHeader(8, 4)
+	s.levels, s.layers = 0, 2
+	s.xcb, s.ycb = 2, 2
+	s.style = 0x40
+	s.guard, s.exponent = 2, 8
+	const mb = 2 + 8 - 1
+	band := &t2Band{cbX: 2, cbY: 1, incl: newTagTreeEnc(2, 1), imsb: newTagTreeEnc(2, 1)}
+	for _, c := range []struct{ layer, below int }{{1, 3}, {0, 5}} {
+		cb := &t2Block{zeroPlanes: mb - 1 + c.below, layers: make([]t2Contribution, 2), lblock: 3}
+		cb.layers[c.layer] = t2Contribution{data: []byte{0x12, 0x34}, passes: 1}
+		band.blocks = append(band.blocks, cb)
+	}
+	band.setTagTreeLeaves(2)
+	for l := 0; l < 2; l++ {
+		s.data = append(s.data, encodePacket([]*t2Band{band}, l, false)...)
+	}
+	cs := s.codestream()
+
+	// Both code-blocks are in the file, each in its layer: the index finds
+	// two packets that are not empty.
+	if packets := packetsOf(t, cs); len(packets) != 2 || !packets[0].notEmpty || !packets[1].notEmpty {
+		t.Fatalf("the file's packets are %+v; it was written as two that are not empty", packets)
+	}
+	const want = "an HT code-block whose cleanup pass is placed below the lowest bit-plane (by 3)"
+	refusal := func() string {
+		_, err := Decode(bytes.NewReader(cs))
+		if err == nil || !errors.Is(err, ErrUnsupportedFeature) {
+			t.Fatalf("Decode: %v; both code-blocks are placed below the lowest bit-plane", err)
+		}
+		return err.Error()
+	}
+	if got := refusal(); !strings.Contains(got, want) {
+		t.Errorf("Decode refused with %q; the first code-block of the grid is %q", got, want)
+	}
+	answersBothWays(t, "two HT code-blocks placed below the lowest bit-plane", cs)
 }
