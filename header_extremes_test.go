@@ -1,0 +1,435 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A header is a few dozen bytes of the file's choosing, and every field in it
+// sizes something a reader builds. Two of the products went unbounded for
+// months because each was found by thinking of that one product: the packets
+// an index records (defect 56) and the precincts a decode sets up (defect
+// 57). This file is the same question asked of every field: a header with
+// nothing behind it, each field pushed to the largest value the header checks
+// admit, alone and in the pairs that multiply, through every entry point.
+//
+// What is held is the cost, not the answer. An entry point may refuse a
+// header or decode it to an image of nothing; it may not panic, and it may
+// not allocate or take more than what the header declares accounts for. The
+// allowance is what a decode needs by right: a fixed amount, so many bytes
+// for each sample of the planes it returns where those are within the sample
+// limit, and so many for each precinct within the precinct budget. Those two
+// limits, maxDecodedSamples and maxDecodedPrecincts, are what make the
+// allowance finite, and a header that costs more than it has found a third
+// thing that needs one.
+
+// An extreme is one header.
+type extreme struct {
+	name string
+	spec headerSpec
+	// heavy marks a header that costs gigabytes by right, because it
+	// declares as much as the limits allow. It runs only when
+	// J2K_HEADER_EXTREMES is "all".
+	heavy bool
+	// only, where it is set, names the entry points the header is run
+	// through.
+	only []string
+	// known names the defect that makes this header cost more than its
+	// allowance at the entry points listed in only. It is measured and
+	// reported, not failed, and it fails the day it stops costing more: a
+	// mark that outlives its defect hides the next one.
+	known string
+	// reduce, where it is not 0, is the reduction the reduced decode of this
+	// header is made at, in place of the entry point's own.
+	reduce int
+}
+
+// The allowance. A plain 1024x1024 header costs Decode about 9 bytes a
+// sample, DecodeFloat 20 and the progressive decoder 12; 64 leaves room for
+// the 64-bit planes of a deep component and for 4x4 code-blocks, which add
+// about 12. A precinct is about 1.9 KB.
+const (
+	extremeFixed       = 16 << 20
+	extremePerSample   = 64
+	extremePerPrecinct = 2560
+	extremeTime        = 20 * time.Second
+)
+
+// declares returns what a header declares, by its own arithmetic and not this
+// package's: the samples of the planes a decode at the given reduction
+// returns, and the precincts of the tiles it opens. A decode returns every
+// component on the reference grid, so a plane is the image's size whatever
+// the component's subsampling (A.5.1), and it is those planes the sample
+// limit counts. Samples are 0 where they pass the limit, since such a header
+// is refused. The precincts are those of a tile at the origin (B.6), and an
+// upper bound for one that is not: a grid that does not begin on a precinct
+// boundary has at most one more precinct each way.
+func (s headerSpec) declares(reduce int) (samples, precincts uint64) {
+	cdiv := func(a, b uint64) uint64 { return (a + b - 1) / b }
+	if s.xosiz >= s.xsiz || s.yosiz >= s.ysiz || s.xsiz >= 1<<31 || s.ysiz >= 1<<31 {
+		return 0, 0
+	}
+	w, h := uint64(s.xsiz-s.xosiz), uint64(s.ysiz-s.yosiz)
+	if n := cdiv(w, 1<<reduce) * cdiv(h, 1<<reduce) * uint64(s.comps); n <= maxDecodedSamples {
+		samples = n
+	}
+	tw, th := min(uint64(s.xtsiz), w), min(uint64(s.ytsiz), h)
+	more := uint64(0)
+	if s.xosiz != 0 || s.yosiz != 0 || s.tiles > 1 {
+		more = 1
+	}
+	for c := 0; c < s.comps; c++ {
+		rx, ry := uint64(1), uint64(1)
+		if s.sub != nil {
+			x, y := s.sub(c)
+			rx, ry = uint64(x), uint64(y)
+		}
+		for r := 0; r <= s.levels; r++ {
+			px, py := uint64(15), uint64(15)
+			if r < len(s.precincts) {
+				px, py = uint64(s.precincts[r]&15), uint64(s.precincts[r]>>4)
+			}
+			down := uint64(1) << (s.levels - r)
+			rw, rh := cdiv(cdiv(tw, rx), down), cdiv(cdiv(th, ry), down)
+			precincts += (cdiv(rw, 1<<px) + more) * (cdiv(rh, 1<<py) + more) * uint64(s.tiles)
+		}
+	}
+	return samples, precincts
+}
+
+// extremes returns the headers. Each starts from baseHeader at 512x512, with
+// a tile-part that runs to the end of the codestream and so holds data, and
+// says what it pushes.
+func extremes() []extreme {
+	const top = 1<<31 - 1 // the largest coordinate SIZ is allowed here
+	var out []extreme
+	add := func(name string, heavy bool, change func(s *headerSpec)) {
+		s := baseHeader(512, 512)
+		s.psot = 0
+		change(&s)
+		out = append(out, extreme{name: name, spec: s, heavy: heavy})
+	}
+	size := func(s *headerSpec, w, h uint32) { s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = w, h, w, h }
+
+	// ---- one field at a time ----------------------------------------------
+	add("plain", false, func(s *headerSpec) {})
+	add("the largest image", false, func(s *headerSpec) { size(s, top, top) })
+	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
+	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
+	add("one row", false, func(s *headerSpec) { size(s, 1<<20, 1) })
+	add("one column", false, func(s *headerSpec) { size(s, 1, 1<<20) })
+	add("an image at the top of the grid", false, func(s *headerSpec) {
+		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top
+		s.xosiz, s.yosiz, s.xtosiz, s.ytosiz = top-512, top-512, top-512, top-512
+	})
+	add("an image offset past the image", false, func(s *headerSpec) { s.xosiz, s.yosiz = 1<<32-1, 1<<32-1 })
+	add("a size of 2^32-1", false, func(s *headerSpec) { size(s, 1<<32-1, 1<<32-1) })
+	add("a tile size of 2^32-1", false, func(s *headerSpec) { s.xtsiz, s.ytsiz = 1<<32-1, 1<<32-1 })
+	add("a tile offset of 2^32-1", false, func(s *headerSpec) { s.xtosiz, s.ytosiz = 1<<32-1, 1<<32-1 })
+	add("tiles of one sample", false, func(s *headerSpec) { s.xtsiz, s.ytsiz = 1, 1 })
+	add("65,025 tiles declared and one present", false, func(s *headerSpec) { size(s, 255, 255); s.xtsiz, s.ytsiz = 1, 1 })
+	// Each component costs about 12 KB whatever it holds, so these two are
+	// 200 MiB a decode, and are run through the entry points that differ.
+	add("16,384 components", false, func(s *headerSpec) { size(s, 1, 1); s.comps = 16384 })
+	out[len(out)-1].only = []string{"Decode", "DecodeFloat", "DecodeMetadata", "BuildPacketIndex", "ProgressiveDecoder"}
+	add("38 bits", false, func(s *headerSpec) { s.depth = 38 })
+	add("signed 16 bits", false, func(s *headerSpec) { s.depth, s.signed = 16, true })
+	add("two of three components subsampled by 255", false, func(s *headerSpec) {
+		s.comps = 3
+		s.sub = func(c int) (uint8, uint8) {
+			if c == 0 {
+				return 1, 1
+			}
+			return 255, 255
+		}
+	})
+	add("33 resolutions", false, func(s *headerSpec) { s.levels = 32 })
+	add("65,535 layers", false, func(s *headerSpec) { s.layers = 65535 })
+	add("4x4 code-blocks", false, func(s *headerSpec) { s.xcb, s.ycb = 2, 2 })
+	add("1024x4 code-blocks", false, func(s *headerSpec) { s.xcb, s.ycb = 10, 2 })
+	add("every code-block style", false, func(s *headerSpec) { s.style = 0x3F })
+	add("the HT block coder", false, func(s *headerSpec) { s.style = 0x40 })
+	add("7 guard bits and exponents of 31", false, func(s *headerSpec) { s.guard, s.exponent = 7, 31 })
+	add("the 9-7 with exponents of 31", false, func(s *headerSpec) { s.lossy, s.guard, s.exponent = true, 7, 31 })
+	add("the component transform on one component", false, func(s *headerSpec) { s.mct = 1 })
+	add("CPRL", false, func(s *headerSpec) { s.order = 4 })
+	add("the smallest precincts", false, func(s *headerSpec) {
+		size(s, 256, 256)
+		s.precincts = smallestPrecincts(5)
+	})
+
+	// ---- the pairs that multiply ------------------------------------------
+	// Dimensions with each.
+	add("1280x1280 under the smallest precincts", false, func(s *headerSpec) {
+		size(s, 1280, 1280)
+		s.precincts = smallestPrecincts(5)
+	})
+	add("the sample limit under the smallest precincts", false, func(s *headerSpec) {
+		size(s, 16384, 16384)
+		s.precincts = smallestPrecincts(5)
+	})
+	add("the precinct budget, nearly", true, func(s *headerSpec) { size(s, 1024, 1024); s.precincts = smallestPrecincts(5) })
+	add("the sample limit in 4x4 code-blocks", true, func(s *headerSpec) {
+		size(s, 16384, 16384)
+		s.xcb, s.ycb = 2, 2
+	})
+	// Through the entry points whose planes the sample limit counts in full.
+	// The other two are defect 59, below.
+	out[len(out)-1].only = []string{"Decode", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
+	// Defect 59. A code-block has its state set up with its precinct, about
+	// 70 bytes each where a pointer is 64 bits, and 4x4 samples is the
+	// smallest there is. At full resolution the sample limit bounds them
+	// with the samples. It does not where the decode is of a reduced
+	// resolution, whose planes at a reduction of four are a 256th of the
+	// image while the code-blocks set up are the whole image's; nor in the
+	// packet index, which has no sample limit, because a large image is
+	// what an index is for.
+	open59 := func(name string, heavy bool, side uint32) {
+		add(name, heavy, func(s *headerSpec) { size(s, side, side); s.xcb, s.ycb = 2, 2 })
+		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
+		out[len(out)-1].known = "defect 59"
+		out[len(out)-1].reduce = 4
+	}
+	open59("4096x4096 in 4x4 code-blocks, reduced and indexed", false, 4096)
+	open59("the sample limit in 4x4 code-blocks, reduced and indexed", true, 16384)
+	open59("four times the sample limit in 4x4 code-blocks, reduced and indexed", true, 32768)
+	add("one row in 33 resolutions", false, func(s *headerSpec) { size(s, 1<<20, 1); s.levels = 32 })
+	add("65,535 layers under the smallest precincts", false, func(s *headerSpec) {
+		size(s, 256, 256)
+		s.layers, s.precincts = 65535, smallestPrecincts(5)
+	})
+	add("65,535 layers in 33 resolutions of 4x4 code-blocks", false, func(s *headerSpec) {
+		s.layers, s.levels, s.xcb, s.ycb = 65535, 32, 2, 2
+	})
+	// The same two with a tile-part that holds one empty packet and ends
+	// there, so that a reader is at a packet boundary with nothing left and
+	// 1.4 thousand million packets still described (defect 60).
+	add("65,535 layers under the smallest precincts, after one empty packet", false, func(s *headerSpec) {
+		size(s, 256, 256)
+		s.layers, s.precincts = 65535, smallestPrecincts(5)
+		s.psot, s.data = psotExact, []byte{0}
+	})
+	add("65,535 layers in 33 resolutions of 4x4 code-blocks, after one empty packet", false, func(s *headerSpec) {
+		s.layers, s.levels, s.xcb, s.ycb = 65535, 32, 2, 2
+		s.psot, s.data = psotExact, []byte{0}
+	})
+	// Component count with each.
+	add("16,384 components in 33 resolutions", false, func(s *headerSpec) {
+		size(s, 1, 1)
+		s.comps, s.levels = 16384, 32
+	})
+	add("16,384 components and 65,535 layers", false, func(s *headerSpec) {
+		size(s, 1, 1)
+		s.comps, s.layers = 16384, 65535
+	})
+	out[len(out)-1].only = []string{"DecodeFloat", "BuildPacketIndex", "ProgressiveDecoder"}
+	add("16 components under the smallest precincts", false, func(s *headerSpec) {
+		size(s, 64, 64)
+		s.comps, s.precincts = 16, smallestPrecincts(5)
+	})
+	add("256 components in 4x4 code-blocks", false, func(s *headerSpec) {
+		size(s, 32, 32)
+		s.comps, s.xcb, s.ycb = 256, 2, 2
+	})
+	add("4,096 components of 256x256, the sample limit", true, func(s *headerSpec) {
+		size(s, 256, 256)
+		s.comps = 4096
+	})
+	// Tile count with each. A tile-part is 14 bytes, so sixteen tiles is what
+	// a header of a few hundred bytes can open.
+	sixteen := func(s *headerSpec) {
+		size(s, 256, 256)
+		s.xtsiz, s.ytsiz, s.tiles = 64, 64, 16
+		s.psot, s.data = psotExact, []byte{0}
+	}
+	add("16 tiles", false, sixteen)
+	add("16 tiles under the smallest precincts", false, func(s *headerSpec) {
+		sixteen(s)
+		s.precincts = smallestPrecincts(5)
+	})
+	add("16 tiles in 33 resolutions and 65,535 layers", false, func(s *headerSpec) {
+		sixteen(s)
+		s.levels, s.layers = 32, 65535
+	})
+	add("16 tiles of 4 components in 4x4 code-blocks", false, func(s *headerSpec) {
+		sixteen(s)
+		s.comps, s.xcb, s.ycb = 4, 2, 2
+	})
+	// Subsampling with each: a reference grid 255 times the component.
+	sub255 := func(s *headerSpec) { s.sub = func(int) (uint8, uint8) { return 255, 255 } }
+	add("a grid 255 times its component", false, func(s *headerSpec) { size(s, 255*4, 255*4); sub255(s) })
+	add("a grid 255 times its component under the smallest precincts", false, func(s *headerSpec) {
+		size(s, 255*4, 255*4)
+		sub255(s)
+		s.precincts = smallestPrecincts(5)
+	})
+	add("a grid 255 times a 256x256 component", true, func(s *headerSpec) { size(s, 255*256, 255*256); sub255(s) })
+	add("a grid of 2^31-1 under a component subsampled by 255", false, func(s *headerSpec) { size(s, top, top); sub255(s) })
+	// The top of the grid with each.
+	atTop := func(s *headerSpec, n uint32) {
+		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top
+		s.xosiz, s.yosiz, s.xtosiz, s.ytosiz = top-n, top-n, top-n, top-n
+	}
+	add("the top of the grid in 33 resolutions under the smallest precincts", false, func(s *headerSpec) {
+		atTop(s, 256)
+		s.levels, s.precincts = 32, smallestPrecincts(32)
+	})
+	add("the top of the grid in 4x4 code-blocks and 65,535 layers", false, func(s *headerSpec) {
+		atTop(s, 256)
+		s.xcb, s.ycb, s.layers = 2, 2, 65535
+	})
+	return out
+}
+
+// extremeEntries are the entry points, each as a function of the codestream
+// and the header it was written from, with the reduction it decodes at.
+var extremeEntries = []struct {
+	name string
+	// reduce is the reduction the entry point decodes at, and -1 for one
+	// that returns no planes and so is allowed nothing for samples.
+	reduce int
+	run    func(cs []byte, s headerSpec, reduce int) error
+}{
+	{"Decode", 0, func(cs []byte, _ headerSpec, _ int) error { _, err := Decode(bytes.NewReader(cs)); return err }},
+	{"DecodeConfig-reduced", 2, func(cs []byte, _ headerSpec, reduce int) error {
+		_, err := DecodeConfig(bytes.NewReader(cs), &Config{ReduceResolution: reduce})
+		return err
+	}},
+	{"DecodeConfig-area", 0, func(cs []byte, _ headerSpec, _ int) error {
+		area := image.Rect(8, 8, 24, 24)
+		_, err := DecodeConfig(bytes.NewReader(cs), &Config{DecodeArea: &area})
+		return err
+	}},
+	{"DecodeFloat", 0, func(cs []byte, _ headerSpec, _ int) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+	{"DecodeInt16", 0, func(cs []byte, _ headerSpec, _ int) error { _, err := DecodeInt16(bytes.NewReader(cs)); return err }},
+	{"DecodeMetadata", -1, func(cs []byte, _ headerSpec, _ int) error {
+		_, err := DecodeMetadata(bytes.NewReader(cs))
+		return err
+	}},
+	{"BuildPacketIndex", -1, func(cs []byte, _ headerSpec, _ int) error { _, err := BuildPacketIndex(cs); return err }},
+	{"ProgressiveDecoder", 0, func(cs []byte, s headerSpec, _ int) error {
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err != nil {
+			return err
+		}
+		// An empty packet for the first precinct of every resolution of
+		// every component of every tile that was opened: what the decoder
+		// wants before it reconstructs at full size. Not for a header with
+		// thousands of components, where that is half a million packets.
+		if s.comps*(s.levels+1)*s.tiles <= 4096 {
+			for t := 0; t < s.tiles; t++ {
+				for c := 0; c < s.comps; c++ {
+					for r := 0; r <= s.levels; r++ {
+						addr := PacketAddress{Tile: uint16(t), Component: uint8(c), Resolution: uint8(r)}
+						if err := pd.FeedPacket(Packet{Address: addr, Data: []byte{0}}); err != nil {
+							return err
+						}
+					}
+				}
+			}
+		}
+		_, err = pd.Reconstruct()
+		return err
+	}},
+}
+
+// TestHeaderExtremesCostNoMoreThanTheyDeclare runs every extreme through
+// every entry point and holds each to its allowance and to a time.
+//
+// J2K_HEADER_EXTREMES=all runs the headers marked heavy as well; run that
+// under a memory cap. J2K_HEADER_EXTREMES_TABLE names a file to write every
+// measurement to.
+func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
+	all := os.Getenv("J2K_HEADER_EXTREMES") == "all"
+	var table []string
+	for _, e := range extremes() {
+		if e.heavy && !all {
+			continue
+		}
+		// DecodeInt16 reads signed components of 16 bits or fewer and
+		// refuses the rest at the door, so it is given the header as such
+		// where the header's depth allows.
+		signed := e.spec
+		if signed.depth <= 16 {
+			signed.signed = true
+		}
+		plain, asSigned := e.spec.codestream(), signed.codestream()
+		for _, entry := range extremeEntries {
+			if e.only != nil && !strings.Contains(" "+strings.Join(e.only, " ")+" ", " "+entry.name+" ") {
+				continue
+			}
+			cs, spec := plain, e.spec
+			if entry.name == "DecodeInt16" {
+				cs, spec = asSigned, signed
+			}
+			reduce := entry.reduce
+			if reduce > 0 && e.reduce != 0 {
+				reduce = e.reduce
+			}
+			samples, precincts := spec.declares(max(reduce, 0))
+			if reduce < 0 {
+				samples = 0
+			}
+			// The race detector makes a decode allocate several times as
+			// much, so the ceiling is scaled for it as the other allocation
+			// tests are. Whether a known defect still shows is asked of the
+			// allowance as it is written.
+			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerPrecinct*min(precincts, maxDecodedPrecincts))
+			allowed := unscaled * allocBudgetScale
+			if testing.Verbose() {
+				// Said before the call, so that a run killed for its memory
+				// has named the header that did it.
+				t.Logf("%s, %s", e.name, entry.name)
+			}
+			var err error
+			var panicked any
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			func() {
+				defer func() { panicked = recover() }()
+				err = entry.run(cs, spec, reduce)
+			}()
+			took := time.Since(start)
+			runtime.ReadMemStats(&after)
+			grew := after.TotalAlloc - before.TotalAlloc
+
+			outcome, why := "decoded", ""
+			if err != nil {
+				outcome, why = "refused", err.Error()
+			}
+			if panicked != nil {
+				outcome, why = "PANIC", fmt.Sprint(panicked)
+				t.Errorf("%s, %s: panic: %v", e.name, entry.name, panicked)
+			}
+			switch {
+			case e.known != "" && grew > unscaled:
+				t.Logf("%s, %s: a %d-byte codestream cost %d MiB where what it declares allows %d: %s, open",
+					e.name, entry.name, len(cs), grew>>20, unscaled>>20, e.known)
+				outcome += " (" + e.known + ")"
+			case e.known != "":
+				t.Errorf("%s, %s: cost %d MiB, within the %d it is allowed; it is marked as %s and no longer shows it",
+					e.name, entry.name, grew>>20, unscaled>>20, e.known)
+			case grew > allowed:
+				t.Errorf("%s, %s: a %d-byte codestream cost %d MiB; the %d samples and %d precincts it declares allow %d (%s %s)",
+					e.name, entry.name, len(cs), grew>>20, samples, precincts, allowed>>20, outcome, why)
+			}
+			if took > extremeTime*allocBudgetScale {
+				t.Errorf("%s, %s: a %d-byte codestream took %v (%s %s)", e.name, entry.name, len(cs), took, outcome, why)
+			}
+			table = append(table, fmt.Sprintf("%s\t%s\t%d\t%s\t%d\t%.3f\t%d\t%d\t%d\t%s",
+				e.name, entry.name, len(cs), outcome, grew, took.Seconds(), samples, precincts, allowed, why))
+		}
+	}
+	if path := os.Getenv("J2K_HEADER_EXTREMES_TABLE"); path != "" {
+		if err := os.WriteFile(path, []byte(strings.Join(table, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
