@@ -4460,6 +4460,45 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "component-count-refused-after-the-work",
+      "codec": "decoder",
+      "description": "Decode turns away a component count an image.Image cannot hold only once it has decoded the image",
+      "spec": "ISO/IEC 15444-1 A.5.1: Csiz is 1 to 16,384. This package returns an image.Image for one, three or four components and refuses the rest, which is its own contract and not the standard's; the planar decodes return any number. The refusal was the last statement of createImage, after the planes had been allocated, every tile set up and decoded, and the transforms run. A 141-byte header declaring 16 components of 512x512 cost Decode 33 MiB before it was refused, and the header sweep's 12,381-byte header for 4,096 components of 256x256 cost 2.2 GiB. The count is in the header, so it is refused before a plane is allocated. The tests that survive are the header sweep, which holds a header to what it declares and so allows a decode its planes, and the sample-limit test, whose images are refused earlier.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif err := imageComponentCount(numComp); err != nil {\n\t\treturn nil, err\n\t}\n\t// A region decode allocates the region, not the image.",
+          "new": "\t// A region decode allocates the region, not the image."
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHeaderExtremesCostNoMoreThanTheyDeclare"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeRejectsOversizedImage"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork/16/Decode"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork/2/DecodeConfig-reduced"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
