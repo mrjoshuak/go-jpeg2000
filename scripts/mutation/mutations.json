@@ -3570,10 +3570,10 @@
       "symmetric": false,
       "edits": [
         {
-          "file": "packets.go",
+          "file": "subband.go",
           "count": 1,
-          "old": "\t\t\t\tprecincts = addSat(precincts, uint64(pw)*uint64(ph))",
-          "new": "\t\t\t\tprecincts = addSat(precincts, min(uint64(pw)*uint64(ph), 1))"
+          "old": "\treturn uint64(pw) * uint64(ph)\n}",
+          "new": "\treturn min(uint64(pw)*uint64(ph), 1)\n}"
         }
       ],
       "existing_tests": [
@@ -3749,6 +3749,162 @@
           "pkg": "./",
           "run": "TestPLTLengthPastTheDataEndsTheWalk",
           "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decode-precinct-budget-not-applied",
+      "codec": "decoder",
+      "description": "The decode entry points set up every precinct a header describes, whatever the codestream holds",
+      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. A packet is at least one byte (B.10.3), so a codestream with fewer bytes than its tiles have packets cannot be complete, and one that is not complete is held to 2^19 precincts. The tests that survive bound what a damaged copy of a small real file allocates, and no such file declares precincts this small under an image this large.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif err := d.checkPrecincts(); err != nil {\n\t\treturn 0, 0, 0, err\n\t}",
+          "new": "\tif err := error(nil); err != nil {\n\t\treturn 0, 0, 0, err\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeCorruptedHalfBoundedAllocation"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeRejectsOversizedImage"
+        },
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/Decode/psot0"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/DecodeInt16/one-byte"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decode-precinct-budget-holds-complete-codestreams",
+      "codec": "decoder",
+      "description": "The decode entry points refuse any codestream past the precinct budget, complete or not",
+      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. The budget is for a codestream that cannot be complete. One that holds a byte or more for each packet is a file some encoder wrote whole, and B.6 lets it be partitioned as finely as this; refusing it by a count would refuse valid files. The test that survives decodes a header with nothing behind it, which is refused either way.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif precincts <= precinctBudget || packets <= uint64(len(d.codestream)) {",
+          "new": "\tif precincts <= precinctBudget {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/Decode/psot0"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-precinct-budget-not-applied",
+      "codec": "progressive",
+      "description": "The progressive decoder sets up every precinct of each resolution it has a packet for",
+      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. The progressive decoder is fed packets and does not hold the codestream, so it cannot tell a complete one, and the budget stands alone for it: six one-byte packets and a 102-byte header were enough for 2.6 GiB at 2048x2048. The tests that survive reconstruct real images, which are within the budget.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tif err := d.checkPrecincts(reduce); err != nil {\n\t\treturn nil, err\n\t}",
+          "new": "\tif err := error(nil); err != nil {\n\t\treturn nil, err\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesThroughProgressiveDecoder"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/ProgressiveDecoder/psot0"
+        },
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-rebuilds-a-resolutions-precincts",
+      "codec": "progressive",
+      "description": "The progressive decoder builds a whole resolution's precincts again for each precinct it decodes",
+      "spec": "ISO/IEC 15444-1 B.6: a resolution is partitioned into precincts once, and each precinct's packets are decoded against its own code-blocks. Building the table of all of them for each one is the square of the work and changes no sample: OpenJPEG's 2,136-byte file of a 64x64 image under the smallest precincts took 2,079 MiB to reconstruct, and a valid 128x128 image 21 seconds, where a whole decode takes a hundredth of one. The tests that survive check the samples, which were always right.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\t\t\t\tif !built {",
+          "new": "\t\t\t\tif !built || len(precincts) > 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesThroughProgressiveDecoder"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderPlacesClippedCodeBlocks"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
         }
       ],
       "expect": {
