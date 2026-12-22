@@ -2,9 +2,7 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.x     | :white_check_mark: |
+Security fixes are made to the latest release.
 
 ## Reporting a Vulnerability
 
@@ -28,12 +26,6 @@ When reporting a vulnerability, please include:
 - Steps to reproduce the issue
 - Potential impact of the vulnerability
 - Any suggested fixes (if you have them)
-
-### Response Timeline
-
-- We will acknowledge receipt of your report within 48 hours
-- We will provide an initial assessment within 7 days
-- We will work with you to understand and resolve the issue
 
 ### Disclosure Policy
 
