@@ -2636,16 +2636,19 @@ GOEOF
 		fi
 
 		# The index has a record for every packet a file's headers describe,
-		# present or not, so the headers must not describe more than the file
-		# can hold, which is a packet a byte (B.10.3). The count was taken
+		# present or not, and sets up every precinct. The count was taken
 		# with one precinct to a resolution and for each tile by itself
 		# (defect 56): OpenJPH's 3,901-byte file, its SIZ rewritten to declare
 		# 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB,
-		# and declaring 2^31-1 square it stopped the program. The test holds
-		# the count to B.6 from both sides, the largest header the file's
-		# length admits and the first it does not.
-		if named_tests TestPacketIndexIsHeldToTheCodestreamsLength; then
-			pass "packet index: a codestream whose headers describe more packets than it has bytes is refused, by precincts and over all tiles"
+		# and declaring 2^31-1 square it stopped the program. A codestream
+		# with a byte or more for each packet may be complete and is indexed
+		# whatever it declares; one with fewer is held to the precinct
+		# budget and to a ceiling on packet records. A prefix of a real file
+		# is within both: every prefix of the oracles' files under the
+		# smallest precincts is indexed, with the packets it holds where the
+		# whole file's index has them.
+		if named_tests TestPacketIndexIsHeldToItsBudgets TestAPrefixIndexesWhatItHolds; then
+			pass "packet index: a codestream that cannot be complete is held to the precinct budget and a ceiling on packet records, and every prefix of the smallest-precinct files is indexed"
 		else
 			fail "packet index: $(printf '%s\n' "$out" | grep -E '^\s+packets_bound_test|^panic:' | head -1 | cut -c1-140)"
 		fi
