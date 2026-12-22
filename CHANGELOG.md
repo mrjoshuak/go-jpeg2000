@@ -386,6 +386,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **PCRL and CPRL are read in the time of their packets.** The walk of the
+  two orders that put position outside resolution stepped a lattice fine
+  enough for the precincts of every resolution of every component at once,
+  and tested each of them at every point of it. A file is free to make the
+  precincts of one resolution narrow and tall and of another wide and
+  flat, and then almost no point of that lattice is a precinct: an 87-byte
+  file kept `ExtractPackets` and `AllAddresses` 4.3 s, one of 90 bytes with
+  two subsampled components was not listed in two minutes, and 131 KB of
+  empty packets kept `BuildPacketIndex` 8.7 s (71 s with two subsampled
+  components) and a decode at a reduction of five 11.7 s, where the same
+  files in RPCL took 20 ms. Every release from v1.5.1, the first to walk
+  positions, has it; a full decode is bounded by its sample limit and lost
+  up to 4 s of 14. The walk now goes from one precinct's start to the
+  next, and visits what it visited, in the same order. Held by
+  `TestThePositionWalkVisitsWhatTheStandardsLoopsVisit`, which writes the
+  loops of B.12.1.3 to B.12.1.5 out over every position of 607 tiles, by
+  two tests that hold PCRL and CPRL to the time RPCL takes for the same
+  packets, by two headers in the sweep, three mutations and a gate row
+  (defect 67).
 - **The packet index refuses tile-parts out of order.** A tile's tile-parts
   "shall appear in order (see TPsot) in the codestream" (A.4.2). The decoder
   has refused a file where they do not since 2026-12-19, as OpenJPEG and
@@ -1208,16 +1227,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and one the wavelet's pool overwriting what it is given back in an
   ordinary build.
 - **Every entry point is held to what a header declares.**
-  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 59 headers field by
+  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 61 headers field by
   field, with a tile-part that holds a few bytes or nothing, each field at
   the most the header checks admit, alone and in the pairs that multiply
   (dimensions, components, tiles, subsampling and the top of the reference
   grid, each with the precinct exponents, the code-block size, the
-  resolutions and the layers). Each goes through eight entry points, which
+  resolutions and the layers). Each goes through nine entry points, which
   may refuse it or decode it and may not panic, nor allocate more than a
   fixed 16 MiB, 64 bytes for each sample of the planes they return within
   the sample limit, and 320 bytes for each resolution of a component of a
-  tile they open. The allowance had a term for each precinct while every
+  tile they open; `ExtractPackets`, the ninth, is allowed 32 bytes more for
+  each packet it returns. The allowance had a term for each precinct while every
   reader built them all; a header is held to its samples and its tiles'
   resolutions now. Each measurement starts from empty pools, after two
   collections, so that a header is not timed or charged for the scratch
@@ -1227,9 +1247,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime` makes that
   sequence in an ordinary build, with no collection between, and holds the
   components to the time they take from empty pools: 81 ms, and 82 to 98
-  after the row. The term for resolutions goes when defect 65 is closed. 52 run
+  after the row. The term for resolutions goes when defect 65 is closed. 54 run
   in the suite and so on every platform CI has; seven declare as much as the
-  limits allow and run on request. It found defects 59, 60, 64 and 66, and with
+  limits allow and run on request. It found defects 59, 60, 64 and 66, holds
+  two headers to their time for defect 67, and with
   the precinct budget gone it found what the budget had been bounding
   besides: the tile itself, which is the budget that remains. 59 is open at
   one precinct where it was at all of them: a code-block's state is set up

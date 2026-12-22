@@ -1,5 +1,23 @@
 # go-jpeg2000 Progress
 
+## Code-blocks as a packet reaches them, 2026-12-22
+
+Branch `refactor/lazy-code-blocks` opened from `main` at d9b1daf, in the
+worktree `.worktrees/lazy-code-blocks`. Not merged by the session that
+wrote it.
+
+- [x] Defect 67, measured before anything was written: in PCRL and CPRL
+      the walk stepped a lattice that a file can leave almost empty, and
+      its time followed the lattice. 87 bytes kept `ExtractPackets` 4.3 s,
+      131 KB the index 8.7 s and a reduced decode 11.7, in every release
+      from v1.5.1. The walk goes from one precinct's start to the next;
+      held to the standard's loops written out and to RPCL's time, with
+      two headers in the sweep, which now runs `ExtractPackets` as well,
+      three mutations and a gate row (607 checks).
+- [ ] Defect 59: a code-block's state when a packet header first includes
+      it, tag-tree nodes as a decode comes down to them, a header read
+      that passes over what a tag tree has ruled out.
+
 ## The test job's race timeout, 2026-12-22
 
 Branch `ci/race-timeout` opened from the head of `fix/ht-cleanup-placement`
