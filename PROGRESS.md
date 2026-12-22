@@ -370,10 +370,19 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       requires each test it names to have run and reads a mutant that does
       not build as an error; nothing on `main` had been passing for want of
       either. LRCP and RLCP with a precinct partition over subsampled
-      components have gate rows. Found and not fixed (57 in the plan): a
-      decode sets up every precinct a header describes, so a 210-byte file
-      declaring 4096x4096 under the smallest precincts costs 10.5 GiB in
-      every decode entry point. Branch `fix/position-walk-32bit`,
+      components have gate rows. Four more came from what a header alone
+      can make a reader build (57 to 60 in the plan). A decode sets up every
+      precinct a header describes, so a 210-byte file declaring 4096x4096
+      under the smallest precincts cost every decode entry point 10.5 GiB;
+      a codestream that cannot be complete is now held to 2^19 precincts,
+      and building precincts as packets arrive is still to do. The
+      progressive decoder built a resolution's precincts again for each
+      precinct (20.9 s for a valid 128x128 image, now 0.01). The tile
+      decoder walked every packet a header describes after the data ended.
+      Open: nothing bounds the code-blocks set up by a reduced decode or by
+      the packet index (59). A test writes 55 headers field by field and
+      holds every entry point to what each declares. Branch
+      `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
       it onto f84ec57 the same day, open.
 - [x] Delete the functions no production path reaches, and the tests that

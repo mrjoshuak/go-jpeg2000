@@ -154,7 +154,10 @@ are the contributor's.
 | 54  | Coordinates and their products were formed in an `int`, 32 bits on 386 and arm: the position walk's precinct spacing (XRsiz*2^(PPx+NL-r), up to 255*2^47), 2^(NL-r) with NL up to 32, and ceilings that add to a coordinate that may be 2^31-1. No test had run on 32 bits; the gate vetted for it  | linux/386, OpenJPH's RPCL files: 17 resolutions exact, 18 a divide by zero in the walk        | fixed                                           |
 | 55  | `Config.DecodeArea` is on the reference grid, from the image's corner. To skip code-blocks that cannot reach it the decoder compared it with each block's place on its component's grid, in the codestream's coordinates: wrong samples, no error, with subsampled components or an image offset    | 4:2:0 corner 28x28: 772, 784 of 784 chroma differ; `-d 97,61`: 1,592 of 1,600                 | fixed                                           |
 | 56  | `BuildPacketIndex` held a tile's packets to the codestream's length, a byte a packet, but counted one precinct to a resolution and each tile by itself. It makes a record for every packet the headers describe, so a small file had it allocate without limit, or stop the program in `make`       | 3,901 bytes declaring 16384x16384: 2,064,384 packets, 4.7 GiB; 2^31-1 square: a panic         | fixed                                           |
-| 57  | A decode builds every precinct a tile's header describes before it reads a packet, about 2 KB each, and the sample limit bounds the samples only. Under precinct exponents of 0 and 1 a header with no packets costs 72 times what its samples do, in every decode entry point                      | 210 bytes declaring 4096x4096: 10.5 GiB and 7 s in `Decode`; 8192x8192 killed at 16 GiB       | open: measured, not fixed                       |
+| 57  | A decode builds every precinct a tile's header describes before it reads a packet, about 2 KB each, and the sample limit bounds the samples only. Under precinct exponents of 0 and 1 a header with no packets costs 72 times what its samples do, in every decode entry point                      | 210 bytes declaring 4096x4096: 10.5 GiB and 7 s in `Decode`; 8192x8192 killed at 16 GiB       | held to 2^19 precincts; lasting fix to come     |
+| 58  | `ProgressiveDecoder.Reconstruct` built the table of a whole resolution's precincts again for each precinct it decoded: the square of the work, on valid files, with the samples right                                                                                                               | a valid 128x128 image under the smallest precincts: 20.9 s, where `DecodeFloat` takes 0.01    | fixed                                           |
+| 59  | A code-block's state is set up with its precinct, about 70 bytes each, and nothing bounds the count where the sample limit does not reach: a decode at a reduced resolution, and `BuildPacketIndex`, which has no sample limit                                                                      | 96 bytes, 4x4 code-blocks: the index 6,144 MiB at 32768x32768; reduced decode 6,201           | open                                            |
+| 60  | The tile decoder's packet walk went on after the data ended, visiting every layer of every precinct the header describes; it showed when the data stopped exactly on a packet boundary                                                                                                              | 103 bytes, 65,535 layers, 128x128 under the smallest precincts: 5.8 s in `Decode`             | fixed                                           |
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode        | fixed: each is refused by name                  |
 | 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Those files are refused now   | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise       | refused by name; needs a third decoder to fix   |
 
@@ -355,13 +358,19 @@ prefix that ends within 131 bytes of the first SOT and none longer than 239
 bytes: the headers, and fewer bytes of packet data than the first tile has
 packets. Tiles are counted as they are opened, and every tile before the
 last one opened has brought at least a byte a packet with it, so a longer
-prefix cannot be refused. `BuildPacketIndex` is the only thing that builds
+prefix cannot be refused. Those 94 all have large packets. Where the packets
+are small the same rule reaches most of a file: OpenJPEG's 2,136-byte file
+of a 64x64 image under the smallest precincts has 1,408 packets, and 1,277
+of its 2,005 indexable prefixes are refused, the longest 1,407 bytes, two
+thirds of the file. OpenJPH's with 2x2 precincts throughout, 340 packets in
+6,608 bytes, loses 213 prefixes, none past 339 bytes. `BuildPacketIndex` is the only thing that builds
 an index (`ExtractPackets` calls it, and `PacketsForRegion`, `Range` and
 `GetPacket` read one), so the bound is in one place. In the suite the
 refusal is met by the test that plants it and by 17 damaged inputs in the
 three never-panic tests, and in the inventory's 400 measured grades by none.
 
-Defect 57 is what the sample limit does not bound, and it is open. A decode
+Defect 57 is what the sample limit does not bound. It is held by a budget
+now, and the lasting fix is still to come. A decode
 sets up every precinct a tile's header describes before it reads a packet:
 the band geometry, the code-block states and two tag trees for each, about
 2 KB a precinct. The sample limit holds the samples to 2^28 and says nothing
@@ -385,9 +394,9 @@ doubling is four times the memory, and the sample limit admits 16384 by
 16384, which at that rate is about 168 GiB; that last figure is the rate
 carried on, not a run. The same header with one precinct to a resolution
 costs 145 MiB at 4096 and 2,317 MiB at 16384, which is what the sample limit
-means to allow. The number of layers and of resolutions does not change it:
-65,535 layers cost the same at 1024, because the walk stops when the data
-does, and six resolutions the same in a 102-byte file. The progressive
+means to allow. The number of layers and of resolutions does not change the
+memory: 65,535 layers cost the same at 1024, and six resolutions the same in
+a 102-byte file. The progressive
 decoder was given 33 empty packets, the first precinct of each resolution,
 which is what it needs before it reconstructs at full size. `main` measures
 the same, and the code came in with 1ae0464, so every release from v1.5.1
@@ -396,23 +405,90 @@ has it. OpenJPEG 2.5.4 does as much with these files (541 MiB at 1024 and
 that builds its precincts first behaves, and not a slip peculiar to this
 one.
 
-The same place has a fault that needs no hostile file.
-`ProgressiveDecoder.Reconstruct` builds every precinct of a resolution again
-for each precinct it decodes. A valid 128x128 image under the smallest
-precincts, 43,189 bytes in 5,632 packets with every packet fed, takes 20.9
-seconds to reconstruct where `DecodeFloat` takes 0.01; 64x64 takes 1.87 and
-32x32 0.13, sixteen times for each doubling.
-
 Input length cannot bound a decode as it bounds the index, because a decode
-has to go on reading a file that was cut short. Two ways forward have been
-proposed and neither is started. One is to set up a precinct
-when the walk first reads a packet for it, taking the counts the walk needs
-from arithmetic: a decode's precinct memory then follows the packets the
-input holds, a truncated file decodes as it does now, and the progressive
-decoder's rebuild goes with it. The other is smaller and is a policy: count
-a tile's precincts from the header, as the index now does, and refuse a
-decode past a fixed budget in the manner of the sample limit, which would
-also refuse a valid image coded that way.
+has to go on reading a file that was cut short. What it can do is tell
+which files to hold to a number. A packet is at least one byte, so a
+codestream with fewer bytes than its tiles have packets cannot be complete,
+and only such a codestream is held to the budget: `maxDecodedPrecincts`,
+2^19, which at 1.9 KB a precinct is about the gigabyte the sample limit
+allows the coefficients. The count is the header's, over the tiles that hold
+data, taken in 64 bits before a plane is allocated. A complete file is
+decoded whatever its partition; a truncated one is refused only if it is
+also past the budget; a header with nothing behind it is held to the budget.
+The refusal names the precinct partition, the count and the budget, and
+allocates nothing: under a megabyte in each entry point for the 1280x1280
+header of the test, which cost each of them about a gigabyte before. The
+progressive decoder is fed packets and holds no codestream to measure, so
+for it the budget stands alone, and its documentation says so. The sample
+limit is a constant with no public setting, and the budget is another beside
+it; neither refusal wraps a sentinel error.
+
+That is a stopgap, and what it leaves is that a header may still cost a
+gigabyte that it has not earned. The lasting fix is to set up a precinct
+when the walk first reads a packet for it, with the counts the walk needs
+taken from arithmetic, so that a decode's precinct memory follows the
+packets the input holds. That is its own branch.
+
+Defect 58 needed no hostile file. `ProgressiveDecoder.Reconstruct` built
+the table of a whole resolution's precincts again for each precinct it
+decoded. A valid 128x128 image under the smallest precincts, 43,189 bytes in
+5,632 packets with every packet fed, took 20.9 seconds to reconstruct where
+`DecodeFloat` takes 0.01; 64x64 took 1.87 and 32x32 0.13, sixteen times for
+each doubling. The table is now built once for each component and
+resolution of a tile: 0.01 seconds for the 128x128 image, and 3 MiB where it
+was 2,079 to reconstruct OpenJPEG's 2,136-byte file of a 64x64 image. That
+file and OpenJPH's are the fixtures (`smallest-precincts.j2k`, `.j2c`), and
+making them found an oracle hazard: `opj_compress` does not write an image
+that codes badly under this partition, it stops with "only 0 bytes remaining
+in output buffer", and `ojph_compress` will not write a precinct of one
+sample.
+
+Defects 59 and 60 came from asking the same question of every field. A
+header is built field by field in the test (`headerspec_test.go`), 55 of
+them, each field at the most the header checks admit, alone and in the pairs
+that multiply: dimensions with the precinct exponents, with the code-block
+size, with the resolutions and with the layers; the component count with
+each; the tile count with each; subsampling by 255 with each; and the top of
+the reference grid with each. Each goes through eight entry points and is
+held to what it declares: a fixed 16 MiB, 64 bytes for each sample of the
+planes it returns within the sample limit, and 2,560 for each precinct
+within the budget. 48 of the 55 run in the suite
+(`TestHeaderExtremesCostNoMoreThanTheyDeclare`), and so on linux/386; the
+other seven declare as much as the limits allow, cost gigabytes by right,
+and run on request under a memory cap. None panics. All 412 measurements are
+within their allowance but six, which are defect 59.
+
+Defect 60 was time. The tile decoder's walk visited every packet the header
+describes after the data had run out. Reading an absent packet does nothing,
+but the number of them is the layers times the precincts, both the file's to
+choose: a 103-byte file declaring 65,535 layers over the 5,472 precincts of
+a 128x128 image, with one empty packet of data, kept a decode walking for
+5.8 seconds, 16 nanoseconds a packet, and the precinct budget admits a
+hundred times the precincts. It only showed when the data ended exactly on a
+packet boundary; a header whose first packet already runs past the data
+stops the walk as an overrun, which is why the first measurements of 57 saw
+no effect of the layers. The walk now ends where the data does
+(`TestTheTileWalkEndsWhereTheDataDoes`), and a corpus of 27,552 results is
+unchanged by it.
+
+Defect 59 is open. A code-block's state is set up with its precinct, about
+70 bytes each, and the smallest code-block is 4x4 samples. At full
+resolution that is at most about 11 bytes a sample and the sample limit
+bounds it with the samples. Two paths are outside that. A decode at a reduced resolution is
+held to the samples of the planes it returns and sets up the code-blocks of
+every resolution; and the packet index has no sample limit at all, because
+indexing an image too large to decode is what it is for. One precinct to a
+resolution, 4x4 code-blocks, a 96-byte file: `BuildPacketIndex` allocates
+96 MiB at 4096x4096, 1,536 at 16384x16384 and 6,144 at 32768x32768, and
+`DecodeConfig` at a reduction of four 97, 1,550 and 6,201, four times for
+each doubling and nothing in the way of the next. The byte count cannot
+tell these files apart as it does for precincts, because a code-block that
+contributes nothing costs a file nothing. Building a precinct's code-blocks
+when its first packet is read, the fix planned for 57, covers this too; a
+budget in the meantime would be a count of code-blocks with no test of
+completeness to soften it, and would refuse valid images, so none was
+added. The suite carries one such header marked as this defect, which fails
+when it stops costing more than its allowance.
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived

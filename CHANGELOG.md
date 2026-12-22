@@ -81,6 +81,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **`BuildPacketIndex` and `ExtractPackets` refuse an input with fewer bytes
+  than its headers describe packets.** The exact condition: the tiles are
+  counted as their first tile-parts are met, each adding its layers times its
+  precincts (B.6) over every component and resolution, and the input is
+  refused when that running count passes its length in bytes, or 4,194,304.
+  The error gives the count and the length. A packet is at least one byte,
+  so no complete codestream is refused. A prefix of one is, where it is
+  shorter than a byte for each packet of the tiles it opens, and that used
+  to be indexed with the missing packets recorded as absent. Measured over
+  the prefixes of 94 codestreams, every length up to 8,192 bytes and every
+  997th after: 318 prefixes of three conformance files
+  (`d1_colr.j2c`, `e1_colr.j2c`, `e2_colr.j2c`) are now refused, none
+  longer than 239 bytes. Those files have large packets. A file with very
+  small ones loses far more: of the 2,005 indexable prefixes of OpenJPEG's
+  2,136-byte file of a 64x64 image under the smallest precincts, 1,408
+  packets, 1,277 are refused, the longest 1,407 bytes. A caller that
+  indexes short prefixes of such files should decode them instead, which is
+  not affected. The reason is defect 56, under Fixed.
 - **No `unsafe`, and one Part 1 block encoder.** The block encoder read and
   wrote its flag and coefficient arrays through `unsafe.Pointer`, the only use
   of the package in the module. It indexes them now. Measured in CI on an AMD
@@ -469,10 +487,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that refuses 318, in three conformance files, none longer than 239 bytes:
   the headers and a few bytes of the first tile. `ExtractPackets` goes
   through the same index and the same bound. `Decode` of these particular
-  files was refused already by its sample limit, though a decode has an
-  unbounded cost of its own under small precincts, which is defect 57 in
-  `design/PLAN-test-rigor.md` and is open. The precinct count dates from
-  v1.5.1.
+  files was refused already by its sample limit. The precinct count dates
+  from v1.5.1.
+- **A header with nothing behind it could make any decode allocate
+  gigabytes** (defect 57). A decode sets up every precinct a tile's header
+  describes before it reads a packet, about 1.9 KB each, and a header may
+  declare a precinct for every 2x2 samples. The sample limit bounds the
+  samples and not this. A 210-byte file declaring 4096x4096, a sixteenth of
+  the sample limit, cost `Decode`, `DecodeFloat`, `DecodeInt16` and
+  `ProgressiveDecoder` 10.5 GiB each, 72 times what the same header costs
+  with one precinct to a resolution, and four times that for each doubling;
+  OpenJPEG does as much with the same files. A codestream with fewer bytes
+  than its tiles have packets cannot be complete, and one that is not
+  complete is now held to 2^19 precincts, about a gigabyte, counted from the
+  header before anything is allocated: the refusal names the precinct
+  partition, the count and the budget. A complete codestream is decoded
+  whatever its partition, and one cut short is refused only past the
+  budget. The progressive decoder is fed packets and holds no codestream to
+  measure, so it applies the budget to every reconstruction. This bounds the
+  cost and does not remove it; setting a precinct up when its first packet
+  is read is the lasting fix and is not in this release. In every release
+  from v1.5.1.
+- **`ProgressiveDecoder.Reconstruct` took the square of the time a
+  resolution's precincts should** (defect 58). It built the table of every
+  precinct of a resolution again for each precinct it decoded. The samples
+  were right. A valid 128x128 image under the smallest precincts, 5,632
+  packets, took 20.9 seconds to reconstruct, and OpenJPEG's 2,136-byte file
+  of a 64x64 image 2,079 MiB; they take 0.01 seconds and 3 MiB.
+- **A decode went on walking packets after the data ended** (defect 60). The
+  tile decoder visited every layer of every precinct the header describes,
+  whether or not any data was left, and the layers are 16 bits of the
+  file's choosing. A 103-byte file declaring 65,535 layers over a 128x128
+  image under the smallest precincts, with one empty packet of data, took
+  `Decode` 5.8 seconds. The walk ends where the data does. No decoded
+  sample changes: a packet past the end of the data was already read as
+  absent.
 - **RPCL, PCRL and CPRL over subsampled components were written in an order
   no other decoder reads** (defect 50). The three orders walk positions on
   the reference grid, where a component's precincts are spaced by its
@@ -893,11 +942,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist and whose subtest matches nothing, the last three of which have to
   come out as errors. Run that way, no entry was passing for any of those
   reasons, on this branch or on `main`.
-- **Sixteen mutations.** Twelve put defect 54 back a piece at a time and are
-  pinned to `GOARCH=386`, where the amd64 runner kills each of them; on a
-  64-bit host the same tests survive them, which the manifest also records.
-  Two put back defect 55, one for the subsampling and one for the offset, and
-  two defect 56, one for the precincts and one for the tiles.
+- **Twenty-one mutations.** Twelve put defect 54 back a piece at a time and
+  are pinned to `GOARCH=386`, where the amd64 runner kills each of them; on
+  a 64-bit host the same tests survive them, which the manifest also
+  records. Two put back defect 55, one for the subsampling and one for the
+  offset; two defect 56, one for the precincts and one for the tiles; three
+  defect 57, the budget not applied in the decoder, applied to complete
+  codestreams as well, and not applied in the progressive decoder; and one
+  each defects 58 and 60.
+- **Every entry point is held to what a header declares.**
+  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 55 headers field by
+  field, with a tile-part that holds a byte or nothing, each field at the
+  most the header checks admit, alone and in the pairs that multiply
+  (dimensions, components, tiles, subsampling and the top of the reference
+  grid, each with the precinct exponents, the code-block size, the
+  resolutions and the layers). Each goes through eight entry points, which
+  may refuse it or decode it and may not panic, nor allocate more than a
+  fixed 16 MiB, 64 bytes for each sample of the planes they return within
+  the sample limit and 2,560 for each precinct within the budget. 48 run in
+  the suite and so on every platform CI has; seven declare as much as the
+  limits allow and run on request. It found defects 59 and 60. 59 is open: a
+  code-block's state is set up with its precinct and nothing bounds the
+  count in a reduced decode or in the packet index (6 GiB each from a
+  96-byte header for 32768x32768 in 4x4 code-blocks). One header in the
+  suite is marked as that defect and fails when it stops showing it.
 - **A decode area where the grids differ: 2 rows.** Five rectangles of a
   128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
   with an image offset of (97,61), each held to the source after OpenJPEG has

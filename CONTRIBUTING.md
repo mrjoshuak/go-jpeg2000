@@ -184,7 +184,19 @@ each from something that happened here:
   claims.** Writing was checked at 16 bits long before reading was.
 - **A fix adds an entry to `scripts/mutation/mutations.json`** that puts the
   defect back, with the existing test that survives it and the new one that
-  does not.
+  does not. A test that needs a 32-bit `int` to fail is listed with
+  `"goarch": "386"`. The harness counts a test that ran and failed as a
+  kill and one that ran and passed as a survival; a mutant that does not
+  build, or a test or subtest that did not run, is an error.
+- **Arithmetic on a coordinate or a length from the file must not wrap a
+  32-bit `int`.** CI runs the suite for linux/386. Round with
+  `codestream.CeilShift` and `codestream.CeilDiv`, which do not add first;
+  hold a length against what is left (`n > len(b)-pos`), not the sum against
+  the end.
+- **A header field that sizes something a reader builds gets a case in
+  `header_extremes_test.go`**, at the most the header checks admit and in the
+  pairs it multiplies with. A header is a few dozen bytes of the file's
+  choosing; what it costs has to follow from what it declares.
 - **A change removes what it supersedes, in the same change.** The gate runs
   `scripts/deadcode.sh`, which fails on any function the public API cannot
   reach, and on any function or method no file of the library refers to. A
