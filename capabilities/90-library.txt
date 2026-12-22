@@ -153,6 +153,13 @@ basis: library
 covers: DecodeHalf, DecodeHalfConfig, HalfImage.Cost
 read: untested: no installed tool writes binary16 samples
 write: -
+remark: OpenJPH writes sixteen-bit float files of another kind: ojph_compress -bit_depth 16 keeps
+    the high sixteen bits of each binary32 pattern, and ojph_expand gives them back as binary32
+    with the low half zero. DecodeHalf returns those sixteen bits exactly, 384 of 384 on a 24x16
+    file (TestNLTTypesOtherThanThreeAreRefused holds it). DecodeFloat takes a sixteen-bit NLT
+    component for IEEE binary16 and widens each value, so on the same file 380 of its 384
+    samples differ from ojph_expand's. Nothing in the codestream says which was meant; someone
+    coming from OpenJPH's tools will see other numbers from DecodeFloat.
 
 id: api.decode.float
 what: Decode 32-bit float samples, bit for bit, three components

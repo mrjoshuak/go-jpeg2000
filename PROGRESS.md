@@ -34,6 +34,10 @@ Branch `fix/nlt-and-leftovers` opened from the head of
       the list with reasons (twelve parser fields, two test counters, one
       aliased slice). On the tree before the field deletions it reports the
       64 it should and nothing else; a planted field fails it.
+- [x] The concurrency audit's tests no longer leave out precinct cases or
+      16-bit cases, whose defects (32, 1) were fixed, and no longer name
+      tests that do not exist. Row 25 of the plan has the measurement that
+      the SOP and PLT case gives.
 - [ ] `ProgressiveDecoder` on an HT file this library wrote with SOP and
       PLT together: refused since defect 62's check, where it reconstructed
       garbage. The cause is defect 25, which is open.

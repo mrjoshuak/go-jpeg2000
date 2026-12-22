@@ -38,13 +38,9 @@ type auditVariant struct {
 type auditCase struct {
 	name     string
 	lossless bool
-	// sixteenBit marks an integer case with 16-bit samples, which Decode does
-	// not return exactly; see TestAuditLosslessReferenceMatchesSource.
-	sixteenBit bool
-	// precincts and sopAndPLT mark the two configurations the progressive
-	// decoder does not reconstruct correctly even alone; see
+	// sopAndPLT marks the configuration the progressive decoder does not
+	// reconstruct correctly even alone; see
 	// TestAuditProgressiveMatchesFullDecode.
-	precincts bool
 	sopAndPLT bool
 	source    []byte // canonical bytes of the source, when a lossless decode must equal it
 	encode    func() ([]byte, error)
@@ -465,12 +461,10 @@ func auditIntegerCases() []*auditCase {
 					len(o.PrecinctSizes) > 0, o.EnableSOP, o.EnableEPH, o.WritePacketLengths)
 				opts := *o
 				c := &auditCase{
-					name:       name,
-					lossless:   cd.lossless,
-					sixteenBit: k.name == "gray16" || k.name == "rgba16",
-					precincts:  len(o.PrecinctSizes) > 0,
-					sopAndPLT:  o.EnableSOP && o.WritePacketLengths,
-					source:     src,
+					name:      name,
+					lossless:  cd.lossless,
+					sopAndPLT: o.EnableSOP && o.WritePacketLengths,
+					source:    src,
 					encode: func() ([]byte, error) {
 						oo := opts
 						oo.PrecinctSizes = append([]PrecinctSize(nil), opts.PrecinctSizes...)
@@ -786,7 +780,6 @@ func TestAuditCorpusShape(t *testing.T) {
 // source. Without it the concurrent tests would only show agreement with
 // whatever the sequential path does.
 func TestAuditLosslessReferenceMatchesSource(t *testing.T) {
-	known16 := 0
 	for _, c := range auditCorpus(t) {
 		if !c.lossless || c.source == nil {
 			continue
@@ -804,17 +797,7 @@ func TestAuditLosslessReferenceMatchesSource(t *testing.T) {
 		if bytes.Equal(got[gi+1:], want[wi+1:]) {
 			continue
 		}
-		if c.sixteenBit {
-			// Not a concurrency defect and not this audit's to fix: Decode
-			// returns every 16-bit sample above 32768 one count low. See
-			// TestOutOfScope16BitDecodeIsOffByOne in audit_out_of_scope_test.go.
-			known16++
-			continue
-		}
 		t.Errorf("%s: lossless decode differs from the source: %s", c.name, auditDiff(got[gi+1:], want[wi+1:]))
-	}
-	if known16 > 0 {
-		t.Logf("%d lossless 16-bit cases differ from their source, by the known off-by-one in createImage", known16)
 	}
 }
 
@@ -927,8 +910,7 @@ func TestAuditConcurrentEncodeAndDecode(t *testing.T) {
 func TestAuditSharedProgressiveHeader(t *testing.T) {
 	var c *auditCase
 	for _, k := range auditCorpus(t) {
-		if bytes.Contains([]byte(k.name), []byte("gray16/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) &&
-			!k.sopAndPLT && !k.precincts {
+		if bytes.Contains([]byte(k.name), []byte("gray16/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) && !k.sopAndPLT {
 			c = k
 			break
 		}
@@ -1269,13 +1251,20 @@ func TestAuditProgressiveMatchesFullDecode(t *testing.T) {
 		if prog == nil || full == nil || bytes.HasPrefix(prog, []byte(auditErrPrefix)) || bytes.HasPrefix(full, []byte(auditErrPrefix)) {
 			continue
 		}
-		if c.precincts || c.sopAndPLT {
-			// Not concurrency defects and not this audit's to fix: the
-			// progressive decoder misplaces code-blocks under an explicit
-			// precinct partition, and the packet index mislocates packets when
-			// SOP and PLT are both written. Both fail alone; see
-			// TestOutOfScopeProgressiveWithPrecincts and
-			// TestOutOfScopePacketIndexWithSOPAndPLT.
+		if c.sopAndPLT {
+			// Not a concurrency defect and not this audit's to fix: the packet
+			// index is six bytes early for each SOP when SOP and PLT are both
+			// written (defect 25 in design/PLAN-test-rigor.md, open). It fails
+			// alone, and no test holds it: measured on the two such cases of
+			// this corpus, the reconstruction differs from the full decode in
+			// 4,084 of 4,096 samples and in 7,679, and the HT one of the two is
+			// refused since a code-block cut that way is (checkHTPlacement).
+			//
+			// An explicit precinct partition used to be left out here as well.
+			// The progressive decoder misplaced code-blocks under one (defect
+			// 32), which is fixed and held by
+			// TestProgressiveDecoderPlacesClippedCodeBlocks, and those cases are
+			// compared now.
 			known++
 			continue
 		}
@@ -1295,7 +1284,7 @@ func TestAuditProgressiveMatchesFullDecode(t *testing.T) {
 			t.Errorf("%s: progressive reconstruction differs from DecodeFloat: %s", c.name, auditDiff(pp, fp))
 		}
 	}
-	t.Logf("%d cases compared, %d of them HT; %d left out for the two known progressive defects", compared, ht, known)
+	t.Logf("%d cases compared, %d of them HT; %d left out for the known defect in the packet index", compared, ht, known)
 	if compared < 10 || ht < 5 {
 		t.Errorf("only %d cases (%d HT) were comparable; the progressive reference is not anchored", compared, ht)
 	}

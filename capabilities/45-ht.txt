@@ -3,6 +3,9 @@
 #about: the cleanup pass, and OpenJPEG does not write HT at all, so everything past a single cleanup
 #about: pass has no fixture: no installed tool writes a refinement pass, a second HT set, quality layers
 #about: in HT, or a mix of HT and Part 1 blocks. Those rows are untested, which is not the same as working.
+#about: OpenJPH also codes every block down to its lowest bit-plane, so the rows graded exact or within a
+#about: bound were measured on such blocks only. A block that stops above it, as an HT encoder working to a
+#about: rate leaves it, is refused by name (ht.placement).
 
 id: ht.signaling
 what: Rsiz bit 14 and the CAP segment that announce an HT codestream
@@ -29,6 +32,9 @@ write-probe: go ycbcr444 Lossless=true HighThroughput=true ; via both ; expect c
     cod.xform=1
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+remark: Every block of the probe's file, and of every file OpenJPH writes, is coded down to its
+    lowest bit-plane. The grade says nothing of a block that stops above it, which is refused
+    (ht.placement).
 
 id: ht.cleanup.irreversible
 what: HT cleanup pass, irreversible wavelet
@@ -40,6 +46,9 @@ read-note: all 2623 samples equal the oracle's decode
 write-probe: go gray8 Quality=90 HighThroughput=true ; via both ; expect cod.sty=0x40 cod.xform=0
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+remark: OpenJPH makes a file lossy by its step sizes and still codes every block down to its lowest
+    bit-plane. An encoder that meets a rate by stopping a block's cleanup pass above it writes
+    what this grade was not measured on, and those blocks are refused (ht.placement).
 
 id: ht.16bit
 what: HT cleanup pass on 16-bit samples, both wavelets
@@ -76,12 +85,14 @@ read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose
 write: not offered
 defect: 62
 evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsRefused
-remark: No installed encoder leaves bit-planes out of an HT block: every block ojph_compress writes,
-    and every block this library writes, is coded to the lowest. The probe raises each QCD exponent
-    in OpenJPH's file by one, which leaves every block one bit-plane short and changes nothing else.
-    OpenJPH decodes the result to other samples, and OpenJPEG to others again. Until the bit-plane
-    count was read this library returned the unedited image (defect 62). Placing such a block, which
-    is what would read it, is not built.
+remark: This is how a rate-controlled HT file from another encoder is read: refused. An HT encoder
+    that meets a rate by ending a block's cleanup pass above bit-plane zero writes such blocks.
+    No installed encoder does: every block ojph_compress writes, and every block this library
+    writes, is coded to the lowest. The probe raises each QCD exponent in OpenJPH's file by one,
+    which leaves every block one bit-plane short and changes nothing else. OpenJPH decodes the
+    result to other samples, and OpenJPEG to others again. Until the bit-plane count was read this
+    library returned the unedited image (defect 62). Placing such a block is not built, and needs
+    a third implementation as oracle, since the two here disagree.
 
 id: ht.layers
 what: Quality layers in an HT codestream

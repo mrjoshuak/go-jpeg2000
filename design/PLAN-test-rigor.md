@@ -122,7 +122,7 @@ are the contributor's.
 | 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count                                                                                                                                                                                                                                   | 731 to 958 of 960 samples (audit)                                                             | open                                            |
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                                                                                                                                                                                  | 131 KB takes 10 s (review of #5)                                                              | open                                            |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                                                                                                                                                                           | read from source, not measured                                                                | open                                            |
-| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                        | the packet index is six bytes early per SOP (audit)                                           | open                                            |
+| 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                        | index six bytes early per SOP; ProgressiveDecoder on one such file: 4,084 of 4,096 wrong      | open; its HT case is refused since 62           |
 | 26  | A code-block carrying fewer coding passes than its bit-planes is decoded in full                                                                                                                                                                                                                    | `opj_compress -I -r 10`: 5,660 of 6,144 samples differ                                        | fixed                                           |
 | 27  | Lossless encode under-declares bit-planes in QCD; full-range 16-bit can corrupt                                                                                                                                                                                                                     | 181 of 256 samples wrong; HT file refused by both                                             | fixed                                           |
 | 28  | `EncodeFloat` writes `Lossless = true` into the caller's `Options`                                                                                                                                                                                                                                  | a later `Encode` writes 3145 bytes instead of 5893                                            | fixed                                           |
@@ -152,7 +152,7 @@ are the contributor's.
 | 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
 | 53  | The Part 1 block encoder wrote past the end of the MQ coder's output buffer: it held two bytes a coefficient, 16,384 at least, and never grew, and a code-block can code to more. The encode panicked. Reachability through the public API was not established; see below the table                 | block coder called directly, 64x64 noise in 30 bit-planes: `index out of range [16384]`       | fixed                                           |
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode        | fixed: each is refused by name                  |
-| 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder was handed the number of bit-planes the packet header leaves the block and did not read it. Every block OpenJPH writes, and every block this library writes, ends there     | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise       | refused by name; placing the block is open      |
+| 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Those files are refused now   | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise       | refused by name; needs a third decoder to fix   |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -512,8 +512,15 @@ down to its lowest bit-plane, and n is one that stops n - 1 above it, whose
 decoded values have to be moved up to their place and, where the
 coefficient is quantized, set to the middle of what was left out. That is
 what OpenJPH's answer looks like, and the standard's own words (ISO/IEC
-15444-15 clause 7) were not to hand to check it against. Which encoders
-write such blocks was not measured. None installed does.
+15444-15 clause 7) were not to hand to check it against.
+
+What this refuses, then, is not a curiosity. An HT encoder that meets a rate
+by ending a block's cleanup pass above bit-plane zero writes such blocks, so
+the files refused are rate-controlled HT files from other encoders. OpenJPH's
+encoder never ends one there: it makes a file lossy by its step sizes, which
+is why all 1,980,794 blocks here have 1. That no installed encoder writes one
+was measured; that others do is said from how the coder is defined, and no
+such file was to hand.
 
 *Now.* An HT block left more than one bit-plane is refused by name, at
 every entry point that returns samples, before it is decoded
@@ -525,15 +532,15 @@ block coders, and is not this row.
 
 *Proposed, not done.* Placing the block: shift what the cleanup pass
 decodes up by n - 1 and set the half-step below it, as the reference does,
-and hold it to OpenJPH on files derived as above. Two things come first.
-The two references disagree on the derived file, so it has to be known
-whether the edit leaves the file consistent for OpenJPEG (the CAP
-segment's Ccap15 declares a magnitude bound that the edit does not touch)
-or whether one of them is wrong. And a real file is wanted, from an
-encoder that leaves bit-planes out of an HT block on purpose, which needs
-Kakadu or an encoder change here. HT refinement passes (defect 39) refine
-the bit-plane below the one the cleanup pass ends at, so they need the
-same number.
+and hold it to a reference. That needs a third implementation as oracle,
+and two things settled first. The two references here disagree on the
+derived file, so it has to be known whether the edit leaves the file
+consistent for OpenJPEG (the CAP segment's Ccap15 declares a magnitude
+bound that the edit does not touch) or whether one of them is wrong. And a
+real file is wanted, from an encoder that leaves bit-planes out of an HT
+block on purpose, which needs Kakadu or an encoder change here. HT
+refinement passes (defect 39) refine the bit-plane below the one the cleanup
+pass ends at, so they need the same number.
 
 The refusal had one side effect worth recording. `ProgressiveDecoder`
 given this library's own HT file written with both SOP and PLT used to
@@ -543,7 +550,18 @@ way has seven bit-planes left, so the file is now refused, for the wrong
 reason and with the right effect. A concurrency test had been using that
 file (`TestAuditSharedProgressiveHeader`) and was moved to one the
 progressive decoder reads correctly. Its reconstruction of the old one
-differed from the full decode in 4,084 of 4,096 samples.
+differed from the full decode in 4,084 of 4,096 samples, and that of the
+other such case in the audit's corpus, a Part 1 file, in 7,679. Whoever
+fixes 25 has two things to check on the HT file: that this refusal goes
+away, and that the samples then equal the full decode's. No test holds
+either yet; the audit leaves the case out
+(`TestAuditProgressiveMatchesFullDecode`).
+
+The audit's tests left out two more kinds of case for defects that have
+since been fixed, and named, in their comments, three tests that do not
+exist. An explicit precinct partition in the progressive comparison (defect
+32) and 16-bit samples in the lossless one (defect 1) are compared now, and
+pass; the comments name what exists.
 
 Two claims in this repository's own documents were false and passed review:
 
@@ -894,9 +912,11 @@ ends with the output either right or refused.
   `internal/box` 97.4%, `internal/codestream` 95.4%, `internal/tcd` 96.9%,
   `internal/dwt` 98.0%, `internal/entropy` 93.6%, `internal/mct` 100%. No
   test was added to hold a number. Raising the floor above 90% is not
-  proposed: every defect in this document sat on a covered line. (Two of
-  those moved when the unread tree and the unread fields went, described
-  below: `internal/tcd` measures 97.1% and `internal/codestream` 95.3%.)
+  proposed: every defect in this document sat on a covered line. (Three of
+  those have moved since: `internal/tcd` measures 97.1% and
+  `internal/codestream` 95.3% with the unread tree and the unread fields
+  gone, described below, and the root package 92.9% with the refusals of
+  defects 61 and 62 and their tests.)
 
   *What the gate could not see.* "Unreachable code fails the gate" was not
   true as written. `deadcode` follows calls, and to be sound it assumes

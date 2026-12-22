@@ -383,14 +383,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name, with `ErrUnsupportedFeature`
   (`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
   `ht-cleanup-placement-not-checked`, inventory record `ht.placement`).
-  Placing the block is not built: the two reference decoders disagree about
-  the derived file, and no installed encoder writes such a block (defect 62
-  in the plan, with what is proposed). The parameter is gone from the block
-  decoder's four signatures. One consequence: `ProgressiveDecoder` now
-  refuses this library's own HT files written with SOP and PLT together. It
-  used to reconstruct them as garbage, without an error, because the packet
-  index is misplaced for such a file (defect 25, still open); 4,084 of 4,096
-  samples of one differed from the full decode.
+  What this refuses is a rate-controlled HT file from another encoder: one
+  that meets a rate by ending a cleanup pass above bit-plane zero writes
+  such blocks, and OpenJPH's, which no file here could show otherwise,
+  never does. Placing the block is not built. The two reference decoders
+  disagree about the derived file, so it needs a third implementation as
+  oracle (defect 62 in the plan, with what is proposed). The parameter is
+  gone from the block decoder's four signatures. One consequence:
+  `ProgressiveDecoder` now refuses this library's own HT files written with
+  SOP and PLT together. It used to reconstruct them as garbage, without an
+  error, because the packet index is misplaced for such a file (defect 25,
+  still open); 4,084 of 4,096 samples of one differed from the full decode.
+- **The concurrency audit compares what it used to leave out.** Its tests
+  skipped cases with an explicit precinct partition and cases with 16-bit
+  samples, for two defects that have since been fixed (32 and 1), and their
+  comments named three tests that do not exist. Both kinds are compared now
+  and pass. The one kind still left out is a file written with SOP and PLT
+  together (defect 25), and `TestAuditSharedProgressiveHeader`, which had
+  been sharing a header over exactly such a file and agreeing with itself
+  about garbage, uses one the progressive decoder reads correctly.
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
   coder two bytes a coefficient, 16384 at least, and never more, so a
   code-block that coded to more wrote past the end of the buffer and the
