@@ -155,6 +155,10 @@ func (d *decoder) getColorSpace() ColorSpace {
 	case box.CSSRGB:
 		return ColorSpaceSRGB
 	case box.CSYCbCr1, box.CSsYCC:
+		// 18 is sYCC (ISO/IEC 15444-1 I.5.3.3). 1 is YCbCr(1) of ISO/IEC
+		// 15444-2, which this package has no constant for; it is reported as
+		// sYCC because that is the number this package wrote for sYCC until
+		// it wrote 18, and those files are still read as they were.
 		return ColorSpaceSYCC
 	case box.CSYCbCr2:
 		return ColorSpaceYCbCr2

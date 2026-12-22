@@ -97,6 +97,20 @@ oracle/
       first command writes. Read by the capability inventory, record
       jp2.jpip-index.
 
+  sycc.jp2                              a JP2 file OpenJPEG labels sYCC:
+                                        colr method 1, EnumCS 18
+      python3 -c "import sys; w, h = 16, 12; sys.stdout.buffer.write(bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)) + bytes((x*5 + y*3 + (x ^ y) * 29) % 256 for y in range(h) for x in range(w)) + bytes((x*11 + y*23 + (x*x + y) % 7 * 31) % 256 for y in range(h) for x in range(w)))" > ycc.raw
+      opj_compress -i ycc.raw -o oracle/sycc.jp2 -F 16,12,3,8,u -mct 0 -n 2
+      opj_compress takes raw input of three components coded without the
+      component transform for YCbCr and writes the colorspace as sYCC; with
+      the transform (no -mct 0) the same command writes EnumCS 16. Its
+      opj_decompress returns each of the three planes exactly when asked for
+      one at a time (-c 0, -c 1, -c 2), and converts them to RGB when asked
+      for the image: 190 of the 192 samples of the first plane then differ.
+      Read by TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt, which holds the
+      colr box this library writes for ColorSpaceSYCC to this file's, and
+      DecodeMetadata of this file to ColorSpaceSYCC.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

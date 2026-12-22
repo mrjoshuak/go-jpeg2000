@@ -77,13 +77,102 @@ func TestJP2ColourspaceEnumerationIsCorrect(t *testing.T) {
 	}
 }
 
-// colrEnumeration finds the colr box and returns its EnumCS.
+// TestColorSpaceOptionWritesTheStandardsEnumeration checks the number the colr
+// box holds for each ColorSpace that ISO/IEC 15444-1 gives a number to in a
+// JP2 file, and that the file is read back as the constant that wrote it.
+//
+// I.5.3.3 defines three: EnumCS is 16 for sRGB, 17 for grayscale and 18 for
+// sYCC. ColorSpaceSYCC used to write 1. That is YCbCr(1) of ISO/IEC 15444-2,
+// a different colorspace and not one a JP2 file can name. This library reads 1
+// back as ColorSpaceSYCC, so its own round trip showed nothing, while OpenJPEG
+// took the file for one of unknown colorspace and returned the Y, Cb and Cr
+// samples as stored, where it converts an sYCC file to RGB.
+func TestColorSpaceOptionWritesTheStandardsEnumeration(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 12))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(20 + i*7%200)
+	}
+	for _, c := range []struct {
+		name string
+		cs   ColorSpace
+		want uint32 // ISO/IEC 15444-1 I.5.3.3
+	}{
+		{"sRGB", ColorSpaceSRGB, 16},
+		{"grayscale", ColorSpaceGray, 17},
+		{"sYCC", ColorSpaceSYCC, 18},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := Encode(&buf, img, &Options{Format: FormatJP2, Lossless: true, ColorSpace: c.cs}); err != nil {
+				t.Fatalf("Encode: %v", err)
+			}
+			got, ok := colrEnumeration(buf.Bytes())
+			if !ok {
+				t.Fatal("no colr box with an enumerated colorspace in the JP2 file this library wrote")
+			}
+			if got != c.want {
+				t.Errorf("the colr box holds EnumCS %d for %s; ISO/IEC 15444-1 I.5.3.3 gives it %d", got, c.name, c.want)
+			}
+			m, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
+			if err != nil {
+				t.Fatalf("DecodeMetadata: %v", err)
+			}
+			if m.ColorSpace != c.cs {
+				t.Errorf("written as ColorSpace %d and read back as %d", c.cs, m.ColorSpace)
+			}
+		})
+	}
+}
+
+// TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt holds both directions to a JP2
+// file opj_compress wrote for sYCC (testdata/README has the command).
+//
+// Writing: the colr box this library writes for ColorSpaceSYCC has to be the
+// box in OpenJPEG's file, byte for byte: enumerated method, no precedence, no
+// approximation, EnumCS 18. Reading: DecodeMetadata has to report OpenJPEG's
+// file as ColorSpaceSYCC.
+func TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt(t *testing.T) {
+	ref := readOracle(t, "sycc.jp2")
+	want, ok := colrBody(ref)
+	if !ok {
+		t.Fatal("OpenJPEG's file has no colr box")
+	}
+	if enum, ok := colrEnumeration(ref); !ok || enum != 18 {
+		t.Fatalf("OpenJPEG's file holds EnumCS %d (enumerated: %v); the fixture is meant to be its sYCC file, 18", enum, ok)
+	}
+
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 12))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(20 + i*7%200)
+	}
+	var buf bytes.Buffer
+	if err := Encode(&buf, img, &Options{Format: FormatJP2, Lossless: true, ColorSpace: ColorSpaceSYCC}); err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	got, ok := colrBody(buf.Bytes())
+	if !ok {
+		t.Fatal("no colr box in the JP2 file this library wrote")
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("the colr box written for ColorSpaceSYCC holds % x; OpenJPEG's sYCC file holds % x", got, want)
+	}
+
+	m, err := DecodeMetadata(bytes.NewReader(ref))
+	if err != nil {
+		t.Fatalf("DecodeMetadata of OpenJPEG's file: %v", err)
+	}
+	if m.ColorSpace != ColorSpaceSYCC {
+		t.Errorf("OpenJPEG's sYCC file is reported as ColorSpace %d, expected ColorSpaceSYCC (%d)", m.ColorSpace, ColorSpaceSYCC)
+	}
+}
+
+// colrBody finds the first colr box of a JP2 file and returns its contents.
 //
 // It walks the box structure rather than searching for the four bytes "colr",
 // which can occur inside a codestream by chance.
-func colrEnumeration(d []byte) (uint32, bool) {
-	var walk func(b []byte) (uint32, bool)
-	walk = func(b []byte) (uint32, bool) {
+func colrBody(d []byte) ([]byte, bool) {
+	var walk func(b []byte) ([]byte, bool)
+	walk = func(b []byte) ([]byte, bool) {
 		for len(b) >= 8 {
 			size := int(binary.BigEndian.Uint32(b[0:4]))
 			typ := string(b[4:8])
@@ -91,16 +180,12 @@ func colrEnumeration(d []byte) (uint32, bool) {
 				size = len(b)
 			}
 			if size < 8 || size > len(b) {
-				return 0, false
+				return nil, false
 			}
 			body := b[8:size]
 			switch typ {
 			case "colr":
-				// Method(1) Precedence(1) Approximation(1) then EnumCS(4)
-				// when the method is enumerated.
-				if len(body) >= 7 && body[0] == 1 {
-					return binary.BigEndian.Uint32(body[3:7]), true
-				}
+				return body, true
 			case "jp2h":
 				if v, ok := walk(body); ok {
 					return v, true
@@ -108,7 +193,18 @@ func colrEnumeration(d []byte) (uint32, bool) {
 			}
 			b = b[size:]
 		}
-		return 0, false
+		return nil, false
 	}
 	return walk(d)
+}
+
+// colrEnumeration returns the EnumCS of the first colr box, if its method is
+// the enumerated one: Method(1) Precedence(1) Approximation(1), then EnumCS(4)
+// (I.5.3.3).
+func colrEnumeration(d []byte) (uint32, bool) {
+	body, ok := colrBody(d)
+	if !ok || len(body) < 7 || body[0] != 1 {
+		return 0, false
+	}
+	return binary.BigEndian.Uint32(body[3:7]), true
 }

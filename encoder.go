@@ -1861,7 +1861,11 @@ func (e *encoder) writeJP2(codestream []byte) error {
 	case ColorSpaceSRGB:
 		colorspace = box.CSSRGB
 	case ColorSpaceSYCC:
-		colorspace = box.CSYCbCr1
+		// 18, the value ISO/IEC 15444-1 I.5.3.3 gives sYCC and the one
+		// OpenJPEG writes. This wrote 1, which is YCbCr(1) of ISO/IEC 15444-2:
+		// another colorspace, and none a JP2 file can name. OpenJPEG read such
+		// a file as of unknown colorspace and returned its samples unconverted.
+		colorspace = box.CSsYCC
 	case ColorSpaceYCbCr2:
 		colorspace = box.CSYCbCr2
 	case ColorSpaceYCbCr3:

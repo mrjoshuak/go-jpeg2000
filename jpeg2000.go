@@ -121,6 +121,16 @@ func (p ProgressionOrder) String() string {
 // ColorSpace represents the color space of an image.
 // Values 0-5 match the OpenJPEG OPJ_COLOR_SPACE enum for compatibility.
 // Additional colorspaces from ISO/IEC 15444-1 are assigned values 6+.
+//
+// These are this package's numbers and not the ones a file holds. A JP2 file
+// names its colorspace in the EnumCS field of the color specification box, and
+// the comment on each constant gives the number written for it. ISO/IEC
+// 15444-1 I.5.3.3 defines three for a JP2 file: 16 for sRGB, 17 for grayscale
+// and 18 for sYCC. Every other constant writes a number outside those three,
+// into a file that still calls itself JP2. OpenJPEG 2.5.4 also takes 12 for
+// CMYK and 24 for e-sYCC, converts 14 as CIELab where it was built with a
+// color management library, and reads a file with any other number as of
+// unknown colorspace: it returns the samples as they are stored.
 type ColorSpace int
 
 const (
@@ -138,8 +148,15 @@ const (
 	// ColorSpaceGray is grayscale (enumcs 17).
 	ColorSpaceGray // 2 matches OPJ_CLRSPC_GRAY
 
-	// ColorSpaceSYCC is sRGB-based YCbCr (enumcs 1, 18).
-	// Uses ITU-R BT.709-5 matrix with sRGB primaries.
+	// ColorSpaceSYCC is sYCC, the YCbCr form of sRGB (enumcs 18).
+	//
+	// A file that holds 1 is read as ColorSpaceSYCC as well. That number is
+	// YCbCr(1) of ISO/IEC 15444-2, and it is what this package wrote for sYCC
+	// before it wrote 18.
+	//
+	// Decode converts a file of this colorspace to RGB with the ITU-R BT.709
+	// matrix. OpenJPEG converts sYCC with the BT.601 one, so the two do not
+	// decode one file to the same samples.
 	ColorSpaceSYCC // 3 matches OPJ_CLRSPC_SYCC
 
 	// ColorSpaceEYCC is extended sYCC (enumcs 24).
