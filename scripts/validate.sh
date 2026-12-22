@@ -3625,6 +3625,238 @@ else
 		fi
 	fi
 
+	# ---- the colorspace a JP2 file names -----------------------------------
+	#
+	# Options.ColorSpace chooses the EnumCS of the color specification box.
+	# ISO/IEC 15444-1 I.5.3.3 gives a JP2 file three: 16 for sRGB, 17 for
+	# grayscale and 18 for sYCC. ColorSpaceSYCC wrote 1, which is YCbCr(1) of
+	# ISO/IEC 15444-2 and nothing a JP2 file can name (defect 46). This library
+	# read 1 back as sYCC, so its round trip passed. OpenJPEG read the file as
+	# of unknown colorspace and returned Y, Cb and Cr as they were stored,
+	# where it converts an sYCC file to RGB.
+	#
+	# opj_dump prints nothing about a file's colorspace, and the library's
+	# answer (opj_image_t.color_space) reaches no tool's output. What shows
+	# which colorspace OpenJPEG took a file to be in is what opj_decompress
+	# does with the samples: it converts sYCC, e-sYCC and CMYK to RGB
+	# (opj_decompress.c, color.c) and returns everything else as stored. So a
+	# file this library labels is held to a file OpenJPEG coded from the same
+	# planes and labeled itself: opj_decompress has to return the same samples
+	# from both, and they have to differ from the stored ones, or two files it
+	# did not understand would agree as well.
+	#
+	# opj_compress labels a file sYCC when it is given raw planes and no
+	# component transform, so the sYCC reference is entirely OpenJPEG's. It
+	# writes e-sYCC and CMYK only from TIFF input, which not every build
+	# reads, so those two references are the sYCC one with the four bytes of
+	# EnumCS replaced: 24 and 12, the numbers jp2.c reads as OPJ_CLRSPC_EYCC
+	# and OPJ_CLRSPC_CMYK.
+	#
+	# Controls: OpenJPEG returns each plane of its own file when asked for one
+	# component at a time, which converts nothing, and so do the files this
+	# library wrote. Without the first, nothing is concluded.
+	#
+	# The other constants write numbers OpenJPEG does not know. That is a
+	# statement about the file and not a failure of either: the last write
+	# row holds what OpenJPEG does with each, so a change to any shows.
+	# ColorSpaceCIELab is left out of it: OpenJPEG converts 14 only where it
+	# was built with lcms2 (opj_decompress.c), which the pinned build links
+	# on a machine that has its headers and not on one that has not
+	# (scripts/build-oracles.sh). Homebrew's converts it.
+	CLR="$WORK/colr"
+	CLRN=$((32 * 24))
+	mkdir -p "$CLR"
+
+	# colr_enum FILE: the EnumCS of the first colr box in a JP2 file's header,
+	# or "none" if the box is missing or its method is not the enumerated one.
+	colr_enum() {
+		python3 - "$1" <<'CLREOF'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+
+def boxes(b):
+    p = 0
+    while p + 8 <= len(b):
+        n, kind = struct.unpack('>I4s', b[p:p + 8])
+        if n == 0:
+            n = len(b) - p
+        if n < 8:
+            return
+        yield kind, b[p + 8:p + n]
+        p += n
+
+for kind, body in boxes(d):
+    if kind == b'jp2h':
+        for sub, inner in boxes(body):
+            if sub == b'colr':
+                print(struct.unpack('>I', inner[3:7])[0] if inner[0] == 1 and len(inner) >= 7 else 'none')
+                sys.exit(0)
+print('none')
+CLREOF
+	}
+
+	# colr_relabel IN OUT N: IN with the EnumCS of its colr box set to N and
+	# nothing else changed. The box is found by its length, type and
+	# enumerated method, which occur together once in a file this small.
+	colr_relabel() {
+		python3 - "$1" "$2" "$3" <<'CLREOF'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+head = struct.pack('>I4s', 15, b'colr') + b'\x01'
+if d.count(head) != 1:
+    sys.exit(1)
+p = d.index(head) + len(head) + 2
+open(sys.argv[2], 'wb').write(d[:p] + struct.pack('>I', int(sys.argv[3])) + d[p + 4:])
+CLREOF
+	}
+
+	# colr_decode FILE STEM [opj_decompress options]: decode to PGX and leave
+	# the samples of every plane OpenJPEG wrote, in order, in STEM.all. It
+	# fails if OpenJPEG refuses the file or warns about it.
+	colr_decode() {
+		local f=$1 stem=$2 k=0 log
+		shift 2
+		log=$(opj_decompress -i "$f" -o "$stem.pgx" "$@" 2>&1) || return 1
+		if grep -qE 'WARNING|ERROR' <<<"$log"; then
+			return 1
+		fi
+		: >"$stem.all"
+		while [ -f "${stem}_$k.pgx" ]; do
+			tail -c "$CLRN" "${stem}_$k.pgx" >>"$stem.all"
+			k=$((k + 1))
+		done
+		[ "$k" -gt 0 ]
+	}
+
+	# colr_stored FILE STEM COMPONENTS: the planes a file stores, in
+	# STEM.stored: each component decoded alone, which opj_decompress does
+	# not convert whatever the colorspace.
+	colr_stored() {
+		local c
+		: >"$2.stored"
+		for c in $(seq 0 $(($3 - 1))); do
+			colr_decode "$1" "$2.c$c" -c "$c" || return 1
+			cat "$2.c$c.all" >>"$2.stored"
+		done
+	}
+
+	if ! have opj_compress || ! have opj_decompress; then
+		gap "JP2 colorspace: OpenJPEG is not installed"
+	elif ! go run ./scripts/colrgen "$CLR" >"$CLR/files.tsv" 2>"$CLR/err"; then
+		fail "JP2 colorspace: the generator failed: $(head -1 "$CLR/err")"
+	elif ! opj_compress -i "$CLR/planes3.raw" -o "$CLR/ref3.jp2" -F 32,24,3,8,u -n 3 -mct 0 >/dev/null 2>&1 ||
+		! opj_compress -i "$CLR/planes4.raw" -o "$CLR/ref4.jp2" -F 32,24,4,8,u -n 3 -mct 0 >/dev/null 2>&1 ||
+		[ "$(colr_enum "$CLR/ref3.jp2")" != 18 ] || [ "$(colr_enum "$CLR/ref4.jp2")" != 18 ] ||
+		! colr_stored "$CLR/ref3.jp2" "$CLR/ref3" 3 || ! cmp -s "$CLR/ref3.stored" "$CLR/planes3.raw" ||
+		! colr_stored "$CLR/ref4.jp2" "$CLR/ref4" 4 || ! cmp -s "$CLR/ref4.stored" "$CLR/planes4.raw"; then
+		gap "JP2 colorspace: OpenJPEG does not write raw planes as an sYCC file and return them a component at a time, so nothing is concluded"
+	else
+		# Writing, where OpenJPEG knows the colorspace:
+		# constant | components | EnumCS | where the number is from | reference
+		while IFS='|' read -r name comps want source ref; do
+			ours="$CLR/${name}_$comps.jp2"
+			if [ "$want" != 18 ] && ! colr_relabel "$CLR/ref$comps.jp2" "$CLR/$ref.jp2" "$want"; then
+				gap "JP2 colorspace $name: OpenJPEG's file could not be relabeled $want"
+			elif ! colr_decode "$CLR/$ref.jp2" "$CLR/$ref.whole" ||
+				cmp -s "$CLR/$ref.whole.all" "$CLR/planes$comps.raw"; then
+				gap "JP2 colorspace $name: OpenJPEG does not convert its own file with EnumCS $want, so nothing shows what it takes this library's for"
+			elif ! colr_relabel "$ours" "$CLR/ours_$name.srgb.jp2" 16 ||
+				! colr_decode "$CLR/ours_$name.srgb.jp2" "$CLR/ours_$name.srgb" ||
+				! cmp -s "$CLR/ours_$name.srgb.all" "$CLR/planes$comps.raw"; then
+				# This library codes with the component transform, so its
+				# components cannot be had one at a time. The same file with
+				# its EnumCS set to 16 is one OpenJPEG has nothing to convert
+				# in, and it has to return the planes.
+				fail "write JP2 colorspace $name: the file does not hold the planes it was coded from: OpenJPEG does not return them when the file is relabeled sRGB"
+			elif ! colr_decode "$ours" "$CLR/ours_$name.whole"; then
+				fail "write JP2 colorspace $name: OpenJPEG refuses the file or warns about it"
+			elif ! cmp -s "$CLR/ours_$name.whole.all" "$CLR/$ref.whole.all"; then
+				fail "write JP2 colorspace $name: the colr box holds EnumCS $(colr_enum "$ours"), and OpenJPEG does not convert the file as it converts its own with EnumCS $want: $(cmp -l "$CLR/ours_$name.whole.all" "$CLR/$ref.whole.all" 2>/dev/null | wc -l | tr -d ' ') of $(wc -c <"$CLR/$ref.whole.all" | tr -d ' ') samples differ"
+			elif [ "$(colr_enum "$ours")" != "$want" ]; then
+				fail "write JP2 colorspace $name: the colr box holds EnumCS $(colr_enum "$ours"), and $source is $want"
+			else
+				pass "write JP2 colorspace $name: EnumCS $want, and OpenJPEG converts the file to RGB exactly as it converts its own"
+			fi
+		done <<'CLREOF'
+ColorSpaceSYCC|3|18|sYCC in ISO/IEC 15444-1 I.5.3.3|ref3
+ColorSpaceEYCC|3|24|what OpenJPEG reads as e-sYCC|ref3_24
+ColorSpaceCMYK|4|12|what OpenJPEG reads as CMYK|ref4_12
+CLREOF
+
+		# Writing, where there is nothing for OpenJPEG to convert: the number
+		# in the box, and the stored samples back. For sRGB and grayscale the
+		# number is the standard's. For the rest it is recorded as it is.
+		plain="" bad=""
+		while IFS='|' read -r name want; do
+			ours="$CLR/${name}_3.jp2"
+			got=$(colr_enum "$ours")
+			if [ "$got" != "$want" ]; then
+				bad="$bad $name holds EnumCS $got, expected $want;"
+			elif ! colr_decode "$ours" "$CLR/ours_$name.whole"; then
+				bad="$bad $name: OpenJPEG refuses the file or warns about it;"
+			elif ! cmp -s "$CLR/ours_$name.whole.all" "$CLR/planes3.raw"; then
+				bad="$bad $name: OpenJPEG does not return the stored samples;"
+			else
+				plain="${plain:+$plain, }${name#ColorSpace} $want"
+			fi
+		done <<'CLREOF'
+ColorSpaceSRGB|16
+ColorSpaceGray|17
+ColorSpaceUnspecified|16
+ColorSpaceUnknown|16
+ColorSpaceBilevel|0
+ColorSpaceYCbCr2|3
+ColorSpaceYCbCr3|4
+ColorSpacePhotoYCC|9
+ColorSpaceCMY|11
+ColorSpaceYCCK|13
+ColorSpaceCIEJab|19
+ColorSpaceESRGB|20
+ColorSpaceROMMRGB|21
+ColorSpaceYPbPr60|22
+ColorSpaceYPbPr50|23
+CLREOF
+		if [ -n "$bad" ]; then
+			fail "write JP2 colorspace, nothing to convert:$bad"
+		else
+			pass "write JP2 colorspace: sRGB is EnumCS 16 and grayscale 17 (I.5.3.3), and OpenJPEG returns the stored samples of those and of every number it does not know ($plain)"
+		fi
+
+		# Reading: what DecodeMetadata reports for OpenJPEG's files.
+		rd="" seen=""
+		if ! opj_compress -i "$CLR/planes3.raw" -o "$CLR/ref_srgb.jp2" -F 32,24,3,8,u -n 3 >/dev/null 2>&1 ||
+			[ "$(colr_enum "$CLR/ref_srgb.jp2")" != 16 ] ||
+			! head -c "$CLRN" "$CLR/planes3.raw" >"$CLR/plane1.raw" ||
+			! opj_compress -i "$CLR/plane1.raw" -o "$CLR/ref_gray.jp2" -F 32,24,1,8,u -n 3 >/dev/null 2>&1 ||
+			[ "$(colr_enum "$CLR/ref_gray.jp2")" != 17 ]; then
+			gap "read JP2 colorspace: OpenJPEG does not write an sRGB file with EnumCS 16 and a grayscale one with 17"
+		else
+			while IFS='|' read -r file want; do
+				if [ ! -f "$CLR/$file.jp2" ]; then
+					rd="$rd $file was not made;"
+					continue
+				fi
+				got=$(go run ./scripts/colrgen -read "$CLR/$file.jp2" 2>&1 | head -1)
+				if [ "$got" != "$want" ]; then
+					rd="$rd EnumCS $(colr_enum "$CLR/$file.jp2") is reported as ${got:-nothing}, expected $want;"
+				else
+					seen="${seen:+$seen, }$(colr_enum "$CLR/$file.jp2") as ${want#ColorSpace}"
+				fi
+			done <<'CLREOF'
+ref_srgb|ColorSpaceSRGB
+ref_gray|ColorSpaceGray
+ref3|ColorSpaceSYCC
+ref3_24|ColorSpaceEYCC
+ref4_12|ColorSpaceCMYK
+CLREOF
+			if [ -n "$rd" ]; then
+				fail "read JP2 colorspace:$rd"
+			else
+				pass "read JP2 colorspace: DecodeMetadata reports OpenJPEG's files by the colorspace they name ($seen); 24 and 12 are its sYCC file relabeled"
+			fi
+		fi
+	fi
+
 	# ---- a non-zero image offset, written by the reference ----------------
 	#
 	# XOsiz and YOsiz shift the image origin on the reference grid, and every
