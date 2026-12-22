@@ -245,6 +245,33 @@ else
 	echo "$out" | head -20
 fi
 
+# The defect register: one record a defect under defects/, and DEFECTS.md
+# generated from them. A record that is fixed, refused or held names the test
+# that holds it and the commit that did it, and both have to exist: the test
+# in the tree, the commit behind HEAD. See scripts/defects.py. The history is
+# what a shallow clone does not have, so there that half is a gap; CI's gate
+# job fetches all of it.
+out=$(STRICT=0 python3 scripts/defects.py --check 2>&1)
+defrc=$?
+if echo "$out" | has '^gap: '; then
+	gap "defect register: $(echo "$out" | sed -n 's/^gap: //p')"
+fi
+if [ "$defrc" -eq 0 ]; then
+	pass "$(echo "$out" | tail -1)"
+else
+	fail "defect register: a record does not hold together, or DEFECTS.md is not what the records generate"
+	echo "$out" | grep '^FAIL: ' | head -20
+fi
+# The same check on a register made for it, with one fault planted at a time:
+# a test that does not exist, a stale DEFECTS.md, a fix rebased away. A check
+# that passes those is not a check.
+if out=$(python3 scripts/defects.py --self-test 2>&1); then
+	pass "$(echo "$out" | tail -1)"
+else
+	fail "defect register: its check does not fail on a planted fault"
+	echo "$out" | head -20
+fi
+
 echo
 echo "=== external oracles ==="
 

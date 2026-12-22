@@ -137,8 +137,14 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
+      # The whole history and the tags, not the one commit a checkout fetches
+      # by default: the gate holds each record of the defect register to the
+      # commit it names and to the release tags (scripts/defects.py), and
+      # under STRICT a clone too shallow to ask is a failure.
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v5
