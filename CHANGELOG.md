@@ -310,6 +310,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left, because each is a line of one of the standard's tables: fourteen box
   types, four code-block style bits, a comment type, a progression order,
   twelve context labels and a subband.
+- **A column of the MQ state table nothing read.** Each of its 94 rows gave
+  the most probable symbol of its state, and nothing read the field: the
+  coder takes the symbol from whether the state's index is odd, which is
+  what all 94 rows said. Every codestream written and every file read
+  hashes as it did.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

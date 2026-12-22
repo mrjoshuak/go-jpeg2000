@@ -27,6 +27,8 @@ item is a commit of its own and can be dropped alone.
   - two transform constants in `internal/dwt` nothing used, whose values
     were the reverse of Table A.20's. The 33 other unused constants mirror
     the standard's tables and stay;
+  - the column of the MQ state table that repeated whether a row's index
+    is odd.
 
 ## Delete what nothing reaches, 2026-12-22
 
