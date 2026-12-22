@@ -2,8 +2,11 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -517,6 +520,10 @@ func TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid(t *testing.T) {
 // built: every code-block's state and both tag trees whole.
 var gridBands map[*bandGeometry]*gridBand
 
+// gridPacketsRead counts the packets gridPacketBody has read, so that a
+// test can say the reading along the grid is what it compared with.
+var gridPacketsRead int
+
 // gridPacketBody reads the rest of a packet as it was read before the
 // reading went down the tree, against a band built whole, and carries what
 // it finds into the band the reader was given: a state for each code-block
@@ -533,6 +540,7 @@ func gridPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		refs[i] = gridBands[bg]
 	}
 	err := gridReadPacketBody(r, refs, layer, keep)
+	gridPacketsRead++
 	for i, bg := range bands {
 		for at, b := range refs[i].blocks {
 			if !b.included {
@@ -708,5 +716,179 @@ func TestAPacketThatIncludesNothingIsReadInNoTime(t *testing.T) {
 	}
 	if grew > 64<<10 {
 		t.Errorf("%d packets that include nothing allocated %d KiB for 8192x8192 code-blocks", packets, grew>>10)
+	}
+}
+
+// TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays takes the bytes
+// off the end of a tile-part that has another after it, and holds every
+// entry point to the same answer with packet headers read down the tree and
+// along the grid.
+//
+// It is the one place where what a reading leaves in a precinct's tag trees
+// after its bytes have run out is read again. A decode joins a tile's
+// tile-parts and reads them as one, and stops where they end. The packet
+// index reads each tile-part with a reader of its own and keeps the tile's
+// precincts from one to the next: a packet whose header runs past the end
+// of its tile-part is lost, the next tile-part is read on from the packet
+// after it, and a later packet of the same precinct is read against trees
+// the lost one left half read. The files are OpenJPEG's, four layers in a
+// tile-part each and three resolutions in a tile-part each
+// (testdata/README), so a precinct's later packets are in the tile-parts
+// that follow; every tile-part but the last is shortened by each of its
+// first 48 bytes from the end and by 48 lengths more.
+//
+// What is asked is that the two readings agree, not that either is right:
+// nothing says what a packet read from the middle of another means.
+func TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays(t *testing.T) {
+	shortened, lostThenFound := 0, 0
+	for _, name := range []string{"layers-tpl.j2k", "layers-tpr-RPCL.j2k"} {
+		cs, err := os.ReadFile(filepath.Join("testdata", "oracle", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, _ := walkCodestream(t, cs)
+		if len(parts) < 3 {
+			t.Fatalf("%s has %d tile-parts; it was written with three or four", name, len(parts))
+		}
+		for i, tp := range parts[:len(parts)-1] {
+			// Its data is what follows SOD (A.4.2).
+			p := tp.start + 12
+			for binary.BigEndian.Uint16(cs[p:]) != 0xFF93 {
+				p += 2 + int(binary.BigEndian.Uint16(cs[p+2:]))
+			}
+			end := tp.start + tp.length
+			data := end - (p + 2)
+			stride := max(1, (data-48)/48)
+			for k := 1; k <= data; k++ {
+				if k > 48 && k%stride != 0 {
+					continue
+				}
+				// Under the race detector, every eighth.
+				if underRaceDetector && k%8 != 1 {
+					continue
+				}
+				cut := append(append([]byte(nil), cs[:end-k]...), cs[end:]...)
+				binary.BigEndian.PutUint32(cut[tp.start+6:], uint32(tp.length-k))
+				answersBothWays(t, fmt.Sprintf("%s with %d bytes off the end of tile-part %d", name, k, i), cut)
+				shortened++
+
+				// That a packet was lost and one after it found is what
+				// makes this the case the test is for.
+				idx, err := BuildPacketIndex(cut)
+				if err != nil {
+					continue
+				}
+				lost := false
+				for _, a := range idx.AllAddresses() {
+					rg, ok := idx.Range(a)
+					found := ok && rg.Length > 0
+					if lost && found {
+						lostThenFound++
+						break
+					}
+					lost = lost || !found
+				}
+			}
+		}
+	}
+	t.Logf("%d shortened tile-parts read both ways, %d of them with a packet lost and a later one found", shortened, lostThenFound)
+	// A cut inside a packet's body loses no packet, since the header is
+	// whole, and one near the end of the last packets of a tile-part leaves
+	// nothing after it to find: 79 of the 388 are the case, as measured.
+	if !underRaceDetector && (shortened < 300 || lostThenFound < 50) {
+		t.Errorf("%d shortened tile-parts, %d with a packet lost and a later one found; the files have five tile-parts to shorten, 388 cuts between them and 79 of the kind",
+			shortened, lostThenFound)
+	}
+}
+
+// twoTileParts returns a codestream of one tile in two tile-parts, the first
+// holding first and the second second, under the header s describes.
+func twoTileParts(s headerSpec, first, second []byte) []byte {
+	s.tiles, s.data, s.psot = 1, first, psotExact
+	cs := s.codestream()
+	sot := len(cs) - 2 - len(first) - 14
+	cs[sot+11] = 2 // TNsot: two tile-parts (A.4.2)
+	cs = cs[:len(cs)-2]
+	cs = append(cs, 0xFF, 0x90, 0, 10, 0, 0)
+	cs = binary.BigEndian.AppendUint32(cs, uint32(14+len(second)))
+	cs = append(cs, 1, 2, 0xFF, 0x93)
+	cs = append(cs, second...)
+	return append(cs, 0xFF, 0xD9)
+}
+
+// TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays reads, both
+// ways, codestreams in which a packet header runs past the end of its
+// tile-part and the precinct is read again in the next: one precinct of
+// 8x8 code-blocks in twelve layers, and two tile-parts of bytes that mean
+// nothing, the first from one byte long to forty; and the same after three,
+// six and nine empty packets, where the packet that runs out is the first
+// to come to the trees and finds every node as far below the layer's
+// threshold as it can be.
+//
+// The files of the test before this one do not reach what this does. Their
+// bands are 2x2 code-blocks, a tag tree of a root and four leaves, and a
+// header that runs out in one leaves every node it had not come to where
+// one more bit would have left it. In a tree of four levels a node can be
+// left further behind than that: the reading along the grid went on to
+// look at every code-block under it and each added one, up to the layer's
+// threshold, and the reading down the tree gives the node the same in one
+// step and leaves what is under it alone. Whether it gives the same is
+// what a later packet of the precinct shows, by reading a different number
+// of bits where it does not, and only the index reads one.
+func TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays(t *testing.T) {
+	s := baseHeader(32, 32)
+	s.levels, s.layers = 0, 12
+	s.xcb, s.ycb = 2, 2
+	rng := rand.New(rand.NewSource(63))
+	type lengths struct{ empty, drawn int }
+	var firsts []lengths
+	for n := 1; n <= 40; n++ {
+		firsts = append(firsts, lengths{0, n})
+	}
+	for _, empty := range []int{3, 6, 9} {
+		for n := 1; n <= 8; n++ {
+			firsts = append(firsts, lengths{empty, n})
+		}
+	}
+	files, lostThenFound, alongGrid := 0, 0, gridPacketsRead
+	for _, weight := range []float64{0.5, 0.3, 0.1, 0.7} {
+		for i, l := range firsts {
+			// Under the race detector, every fifth.
+			if underRaceDetector && i%5 != 0 {
+				continue
+			}
+			// An empty packet is a byte of zero (B.10.3). The one after
+			// them is not empty, so that its header is read.
+			first := append(make([]byte, l.empty), drawnStream(rng, "", nil, 0, l.drawn, weight).data...)
+			first[l.empty] |= 0x80
+			second := drawnStream(rng, "", nil, 0, 64, weight).data
+			cs := twoTileParts(s, first, second)
+			answersBothWays(t, fmt.Sprintf("two tile-parts, %d empty packets and %d bytes and then %d, drawn at %.1f", l.empty, l.drawn, len(second), weight), cs)
+			files++
+
+			idx, err := BuildPacketIndex(cs)
+			if err != nil {
+				t.Fatalf("BuildPacketIndex: %v", err)
+			}
+			lost := false
+			for _, a := range idx.AllAddresses() {
+				_, found := idx.Range(a)
+				if lost && found {
+					lostThenFound++
+					break
+				}
+				lost = lost || !found
+			}
+		}
+	}
+	alongGrid = gridPacketsRead - alongGrid
+	t.Logf("%d codestreams read both ways, %d of them with a packet lost in the first tile-part and one found in the second; %d packets read along the grid",
+		files, lostThenFound, alongGrid)
+	// A comparison of the reading down the tree with itself would pass too.
+	if alongGrid < files {
+		t.Errorf("%d packets were read along the grid for %d codestreams: the two readings compared are not two", alongGrid, files)
+	}
+	if !underRaceDetector && (files != 256 || lostThenFound < 64) {
+		t.Errorf("%d codestreams, %d with a packet lost and a later one found; made for 256 and for half of them", files, lostThenFound)
 	}
 }
