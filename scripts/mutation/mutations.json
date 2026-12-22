@@ -4977,6 +4977,115 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "position-walk-looks-at-rows-where-nothing-starts",
+      "codec": "T2",
+      "description": "The walk of the positional orders goes down the tile a row of the reference grid at a time, and along each by the columns of every grid, whether or not that grid has a precinct on the row",
+      "spec": "ISO/IEC 15444-1 B.12.1.3 to B.12.1.5 write the positional orders as loops over every position of a tile with a test at each of whether a precinct starts there. What is visited is the standard's; how many positions are looked at to find it is this library's cost, and the figure it is held to is its own, measured in the same test: the time RPCL takes for as many packets of the same tile. Where the precincts of one resolution are two samples across and the full height and those of another the full width and two samples down, a lattice fine enough for both has thousands of points to a row and one precinct on most rows. The walk stepped that lattice from v1.5.1 on (defect 67): an 87-byte file kept ExtractPackets 4.3 s listing 49,152 packets, 131 KB of empty packets kept the index 8.7 s and a decode at a reduction of five 11.7, and a 90-byte file of two subsampled components was not listed in two minutes. This mutation puts back the rows without a precinct and leaves what is visited as it is, which the comparison with the standard's loops confirms by passing.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\tif next := (y/grids[i].sy + 1) * grids[i].sy; next < int64(pi.ty1) {",
+          "new": "\t\t\tif next := y + 1; next < int64(pi.ty1) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPositionalOrderIsReadInTheTimeOfItsPackets"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "position-walk-takes-a-positions-precincts-as-its-grids-come",
+      "codec": "T2",
+      "description": "Where precincts of more than one grid start at a position, the walk visits them grid by grid and not component by component with the resolutions of each in order",
+      "spec": "ISO/IEC 15444-1 B.12.1.4 (PCRL): for each position, for each component, for each resolution level. B.12.1.3 has the components in order at a position of one resolution and B.12.1.5 the resolutions in order at a position of one component. The walk keeps the resolutions of components that share a precinct grid together and merges the grids that start at one position; without the merge a position where two grids start yields the first grid's precincts and then the second's. The test writes the standard's three loop nests out, over every position of 607 tiles, and requires the same packets in the same order.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\tif from > 1 {\n\t\t\t\t// Each grid's are in order; two grids' are not.",
+          "new": "\t\t\tif false {\n\t\t\t\t// Each grid's are in order; two grids' are not."
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketWalkOrdersB12"
+        },
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "position-walk-misses-the-start-at-a-tiles-corner",
+      "codec": "T2",
+      "description": "The walk begins a grid's rows and columns at the first multiple of its spacing, and not at the tile's corner where the resolution does not begin on its precinct grid",
+      "spec": "ISO/IEC 15444-1 B.12.1.3: a precinct starts at a position when the coordinate is divisible by the precinct's span on the reference grid, OR it is the tile's first coordinate and the resolution's own first coordinate is not on its precinct grid ((y = ty0) AND (try0*2^(NL-r) NOT divisible by 2^(PPy+NL-r)), and the same in x). The second half is the first precinct of every tile that does not begin on a precinct boundary. The test writes that condition out as the standard has it, with the precinct taken as the next of its resolution and component and not worked from the position, over tiles that begin off the grid among others.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif corner || int64(v0)%step == 0 {",
+          "new": "\tif int64(v0)%step == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketWalkOrdersB12"
+        },
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
