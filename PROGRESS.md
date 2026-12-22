@@ -385,7 +385,8 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       field and holds every entry point to what each declares. Branch
       `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
-      it onto f84ec57, and again onto 5a406ff, the same day, open.
+      it onto f84ec57, then onto 5a406ff and onto 6800631, the same day,
+      open.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
