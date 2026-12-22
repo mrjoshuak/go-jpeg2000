@@ -326,6 +326,50 @@ oracle/
       Read by TestPLTLengthsLeadFromSOPToSOP and
       TestPacketIndexOfSOPAndPLTFilesIsThePackets.
 
+  layers-prec16.j2k                     four quality layers under 16x16
+  layers-prec16-sop-eph.j2k             precincts and code-blocks, 64x64; the
+                                        second with SOP and EPH (OpenJPEG)
+      python3 -c "import sys; w, h = 64, 64; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((100 + (x*3 + y*5) % 4) if x < 32 else (x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)))" > late.pgm
+      opj_compress -i late.pgm -o oracle/layers-prec16.j2k -n 3 -b 16,16 -c "[16,16],[16,16],[16,16]" -r 80,20,5,1 -p LRCP
+      opj_compress -i late.pgm -o oracle/layers-prec16-sop-eph.j2k -n 3 -b 16,16 -c "[16,16],[16,16],[16,16]" -r 80,20,5,1 -p LRCP -SOP -EPH
+      The source is nearly flat on its left half, four values, and the usual
+      pattern on its right. opj_decompress returns its samples from each
+      file; it writes a comment line in the PGM header, so the samples are
+      compared and not the files (tail -c 4096). 84 packets of 21 precincts
+      each.
+
+  layers-tpl.j2k                        the same image in four layers and
+  layers-tpr-RPCL.j2k                   four tile-parts, one a layer; and in
+                                        RPCL, three tile-parts, one a
+                                        resolution, with SOP and EPH
+      opj_compress -i late.pgm -o oracle/layers-tpl.j2k -n 3 -b 16,16 -r 80,20,5,1 -p LRCP -TP L
+      opj_compress -i late.pgm -o oracle/layers-tpr-RPCL.j2k -n 3 -b 16,16 -r 80,20,5,1 -p RPCL -TP R -SOP -EPH
+      One precinct to a resolution: opj_compress -TP fails ("failed to
+      encode image: opj_encode") whenever -c gives a precinct partition. In
+      the first file a precinct's four packets are in four tile-parts.
+      opj_decompress returns the source's samples from each.
+
+  layers-c420-RPCL.j2k                  the three planes of c420-*-plt.j2k in
+  layers-c420-PCRL.j2k                  three layers, 8x8 precincts
+  layers-c420-CPRL.j2k
+      for po in RPCL PCRL CPRL; do opj_compress -i c420.raw -o oracle/layers-c420-$po.j2k -F 32,48,3,8,u@1x1:2x2:2x2 -n 3 -mct 0 -p $po -c "[8,8],[8,8],[8,8]" -r 30,8,1; done
+      c420.raw is the file made for c420-*-plt.j2k above, and the control is
+      the same: opj_decompress -c returns each plane of each file. Without
+      SOP and EPH: with them, this partition and more than one layer,
+      opj_compress fails the same way. 150 packets of 50 precincts each.
+
+      All seven are read by lazy_precincts_test.go, which reads each both
+      with its precincts built as their packets arrive and with all of them
+      built from the header, whole and cut after and inside every packet,
+      and holds the two to the same answer. None of the seven has a precinct
+      whose first packet is empty and a later one not, which is the case
+      that reading turns on: OpenJPEG never writes an empty packet (every
+      packet of these files has its first bit set), and this package's
+      encoder puts something of every code-block in the first layer. The
+      test builds a codestream that has ten such precincts of 16
+      (lateLayerCodestream), and the gate has OpenJPEG decode it to its
+      source. Of the conformance codestreams, p0_16.j2k has four.
+
 releases/
   Files written by past releases of this library, in forms of the format
   they wrote and this one does not, kept so that they go on being read.

@@ -1,0 +1,679 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
+	"image"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
+	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
+)
+
+// A reader builds a precinct when it first reads a packet for it that is not
+// empty, and no longer builds every precinct a header describes. That this
+// changes nothing a reader returns is an argument (readPacketInto has it),
+// and the tests in this file are what holds the argument to the code: every
+// codestream here is read both ways, lazily and with every precinct built
+// from the header as before, and the two have to give the same samples, the
+// same errors and the same packet index at every entry point.
+//
+// If the two ever differ, the difference is the finding. The eager side is
+// the reference and is not to be adjusted to agree.
+
+// underRaceDetector is true in a build with the race detector, where the
+// allocation tests' budget is scaled for it.
+const underRaceDetector = allocBudgetScale > 1
+
+// everyAnswer returns what each entry point of the package says of a
+// codestream, a line each: a digest of the samples or of the index, or the
+// error in full.
+func everyAnswer(data []byte) []string {
+	var lines []string
+	add := func(name string, f func() (string, error)) {
+		v, err := func() (v string, err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					v, err = "", fmt.Errorf("PANIC: %v", r)
+				}
+			}()
+			return f()
+		}()
+		if err != nil {
+			v = "error: " + err.Error()
+		}
+		lines = append(lines, name+"\t"+v)
+	}
+	sum := func(b []byte) string { h := sha256.Sum256(b); return fmt.Sprintf("%x", h[:12]) }
+	floats := func(img *FloatImage) string {
+		var b bytes.Buffer
+		fmt.Fprintf(&b, "%dx%dx%d:", img.Width, img.Height, len(img.Components))
+		buf := make([]byte, 4)
+		for _, c := range img.Components {
+			for _, v := range c {
+				binary.LittleEndian.PutUint32(buf, math.Float32bits(v))
+				b.Write(buf)
+			}
+		}
+		return sum(b.Bytes())
+	}
+	pixels := func(img image.Image) string {
+		head := fmt.Sprintf("%T %v:", img, img.Bounds())
+		switch m := img.(type) {
+		case *image.Gray:
+			return head + sum(m.Pix)
+		case *image.Gray16:
+			return head + sum(m.Pix)
+		case *image.RGBA:
+			return head + sum(m.Pix)
+		case *image.RGBA64:
+			return head + sum(m.Pix)
+		}
+		var b bytes.Buffer
+		r := img.Bounds()
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				cr, cg, cb, ca := img.At(x, y).RGBA()
+				b.Write([]byte{byte(cr >> 8), byte(cr), byte(cg >> 8), byte(cg), byte(cb >> 8), byte(cb), byte(ca >> 8), byte(ca)})
+			}
+		}
+		return head + sum(b.Bytes())
+	}
+	decode := func(cfg *Config) func() (string, error) {
+		return func() (string, error) {
+			var img image.Image
+			var err error
+			if cfg == nil {
+				img, err = Decode(bytes.NewReader(data))
+			} else {
+				img, err = DecodeConfig(bytes.NewReader(data), cfg)
+			}
+			if err != nil {
+				return "", err
+			}
+			return pixels(img), nil
+		}
+	}
+	area := image.Rect(3, 2, 19, 13)
+	add("Decode", decode(nil))
+	add("DecodeConfig reduced", decode(&Config{ReduceResolution: 1}))
+	add("DecodeConfig area", decode(&Config{DecodeArea: &area}))
+	add("DecodeConfig one layer", decode(&Config{QualityLayers: 1}))
+	add("DecodeFloat", func() (string, error) {
+		img, err := DecodeFloat(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		return floats(img), nil
+	})
+	add("DecodeInt16", func() (string, error) {
+		img, err := DecodeInt16(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		var b bytes.Buffer
+		fmt.Fprintf(&b, "%dx%dx%d/%d:", img.Width, img.Height, len(img.Components), img.BitDepth)
+		for _, c := range img.Components {
+			binary.Write(&b, binary.LittleEndian, c)
+		}
+		return sum(b.Bytes()), nil
+	})
+
+	// The index and the progressive decoder take a codestream, so a file
+	// format's boxes are stepped over to its SOC and SIZ.
+	cs := data
+	if i := bytes.Index(data, []byte{0xFF, 0x4F, 0xFF, 0x51}); i > 0 {
+		cs = data[i:]
+	}
+	add("BuildPacketIndex", func() (string, error) {
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			return "", err
+		}
+		var b bytes.Buffer
+		addrs := idx.AllAddresses()
+		for _, a := range addrs {
+			rg, ok := idx.Range(a)
+			fmt.Fprintf(&b, "%+v %v %v;", a, rg, ok)
+		}
+		// A region's packets, and one packet's bytes, are answered from the
+		// same index.
+		for _, a := range idx.PacketsForRegion(3, 2, 19, 13, 1) {
+			fmt.Fprintf(&b, "region %+v;", a)
+		}
+		if len(addrs) > 0 {
+			d, err := idx.GetPacket(addrs[len(addrs)/2])
+			fmt.Fprintf(&b, "packet %s %v;", sum(d), err)
+		}
+		return fmt.Sprintf("%d of %d %s", len(addrs), idx.Len(), sum(b.Bytes())), nil
+	})
+	var packets []Packet
+	add("ExtractPackets", func() (string, error) {
+		var err error
+		packets, err = ExtractPackets(cs)
+		if err != nil {
+			return "", err
+		}
+		var b bytes.Buffer
+		for _, p := range packets {
+			fmt.Fprintf(&b, "%+v %s;", p.Address, sum(p.Data))
+		}
+		return fmt.Sprintf("%d %s", len(packets), sum(b.Bytes())), nil
+	})
+	add("ProgressiveDecoder", func() (string, error) {
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err != nil {
+			return "", err
+		}
+		for _, p := range packets {
+			if err := pd.FeedPacket(p); err != nil {
+				return "", fmt.Errorf("feeding %+v: %w", p.Address, err)
+			}
+		}
+		img, err := pd.Reconstruct()
+		if err != nil {
+			return "", err
+		}
+		return floats(img), nil
+	})
+	// Half of the packets, every other one: a reconstruction from what has
+	// arrived so far, where a precinct may have its later layers and not its
+	// first.
+	add("ProgressiveDecoder, every other packet", func() (string, error) {
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err != nil {
+			return "", err
+		}
+		for i, p := range packets {
+			if i%2 == 1 {
+				continue
+			}
+			if err := pd.FeedPacket(p); err != nil {
+				return "", fmt.Errorf("feeding %+v: %w", p.Address, err)
+			}
+		}
+		img, err := pd.Reconstruct()
+		if err != nil {
+			return "", err
+		}
+		return floats(img), nil
+	})
+	return lines
+}
+
+// answersBothWays reads a codestream with precincts built on their first
+// packet and again with every precinct built from the header, and fails the
+// test for each entry point that does not say the same both times. It
+// returns what the lazy reading said.
+func answersBothWays(t *testing.T, name string, data []byte) []string {
+	t.Helper()
+	var lazy, eager []string
+	// Under a cap of its own: see heapguard_test.go. The eager side is the
+	// one that builds what a header describes.
+	underHeapGuard(name, 512<<20, func() {
+		lazy = everyAnswer(data)
+		eagerPrecincts = true
+		defer func() { eagerPrecincts = false }()
+		eager = everyAnswer(data)
+	})
+	for i := range lazy {
+		if lazy[i] != eager[i] {
+			t.Errorf("%s: built on the first packet and built from the header differ\n  first packet: %s\n  from header:  %s",
+				name, lazy[i], eager[i])
+		}
+	}
+	return lazy
+}
+
+// codestreamFiles returns the codestreams and files under a directory,
+// sorted, as paths relative to it.
+func codestreamFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".j2k", ".j2c", ".jp2", ".jph", ".jhc":
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader reads
+// every codestream in testdata both ways, whole and cut to each eighth of
+// its length, and every header of the sweep that an eager build can afford.
+//
+// J2K_DIFFERENTIAL=all adds the conformance codestreams, whole and cut, where
+// they have been fetched.
+func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader(t *testing.T) {
+	files := 0
+	dirs := []string{"testdata"}
+	if os.Getenv("J2K_DIFFERENTIAL") == "all" {
+		root, err := isoConformanceRoot()
+		if err != nil {
+			t.Fatalf("J2K_DIFFERENTIAL=all: %v", err)
+		}
+		dirs = append(dirs, filepath.Join(root, "input"))
+	}
+	answers, errors := 0, 0
+	count := func(lines []string) {
+		for _, l := range lines {
+			answers++
+			if strings.Contains(l, "\terror: ") {
+				errors++
+			}
+		}
+	}
+	for _, dir := range dirs {
+		for _, rel := range codestreamFiles(t, dir) {
+			data, err := os.ReadFile(filepath.Join(dir, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files++
+			count(answersBothWays(t, rel, data))
+			for k := 1; k < 8; k++ {
+				// Under the race detector this test is thirty times slower,
+				// and the files are read whole only.
+				if underRaceDetector {
+					break
+				}
+				count(answersBothWays(t, fmt.Sprintf("%s cut to %d/8", rel, k), data[:len(data)*k/8]))
+			}
+		}
+	}
+	if files < 60 {
+		t.Fatalf("%d codestreams found under testdata; there are more than 60", files)
+	}
+
+	// The headers of the sweep. An eager build costs what the header
+	// describes, which is what the sweep is made of, so only the headers
+	// whose precincts and code-blocks an eager build can afford are read
+	// both ways: 2 KB a precinct and 100 bytes a code-block, 64 MiB in all.
+	// And only those that return no more than four million samples, whole
+	// or reduced: each is decoded two dozen times here.
+	headers, left := 0, []string{}
+	for i, e := range extremes() {
+		// Under the race detector, every fourth header.
+		if underRaceDetector && i%4 != 0 {
+			continue
+		}
+		samples, precincts := e.spec.declares(0)
+		reduced, _ := e.spec.declares(1)
+		if samples > 1<<22 || reduced > 1<<22 {
+			left = append(left, e.name)
+			continue
+		}
+		across := (uint64(e.spec.xsiz-e.spec.xosiz) + 1<<uint(e.spec.xcb) - 1) >> uint(e.spec.xcb)
+		down := (uint64(e.spec.ysiz-e.spec.yosiz) + 1<<uint(e.spec.ycb) - 1) >> uint(e.spec.ycb)
+		blocks := 3*precincts + 2*uint64(e.spec.comps)*across*down
+		if e.heavy || across > 1<<20 || down > 1<<20 || precincts*2048+blocks*100 > 64<<20 {
+			left = append(left, e.name)
+			continue
+		}
+		headers++
+		count(answersBothWays(t, "header: "+e.name, e.spec.codestream()))
+	}
+	if headers < 30 && !underRaceDetector {
+		t.Errorf("only %d headers of the sweep were read both ways; left out: %s", headers, strings.Join(left, "; "))
+	}
+	t.Logf("%d codestreams whole and cut to eighths and %d headers, %d answers each way, %d of them errors; headers an eager build cannot afford: %s",
+		files, headers, answers, errors, strings.Join(left, "; "))
+	if errors == 0 || errors == answers {
+		t.Errorf("%d of %d answers are errors; both a decode and a refusal have to be among them", errors, answers)
+	}
+}
+
+// layeredFixture is a codestream OpenJPEG wrote in several quality layers.
+// testdata/README has the commands and the controls.
+type layeredFixture struct {
+	name   string
+	order  codestream.ProgressionOrder
+	planes []layeredPlane
+	// sop says every packet is preceded by an SOP segment.
+	sop bool
+	// tileParts is how many tile-parts the one tile is in.
+	tileParts int
+}
+
+// layeredPlane is one component: its size and the sample at (x, y).
+type layeredPlane struct {
+	w, h int
+	at   func(x, y int) int
+}
+
+// layersSource is the 64x64 image the single-component fixtures were coded
+// from: a left half of four values and a right half of the pattern the other
+// fixtures use.
+func layersSource(x, y int) int {
+	if x < 32 {
+		return 100 + (x*3+y*5)%4
+	}
+	return (x*7 + y*13 + (x*y)%11*17) % 256
+}
+
+func layeredFixtures() []layeredFixture {
+	gray := []layeredPlane{{64, 64, layersSource}}
+	chroma := func(c int) layeredPlane {
+		w, h := 32, 48
+		if c > 0 {
+			w, h = 16, 24
+		}
+		return layeredPlane{w, h, func(x, y int) int { return posFixture{}.plane(c, x, y) }}
+	}
+	c420 := []layeredPlane{chroma(0), chroma(1), chroma(2)}
+	return []layeredFixture{
+		{"layers-prec16.j2k", codestream.LRCP, gray, false, 1},
+		{"layers-prec16-sop-eph.j2k", codestream.LRCP, gray, true, 1},
+		{"layers-tpl.j2k", codestream.LRCP, gray, false, 4},
+		{"layers-tpr-RPCL.j2k", codestream.RPCL, gray, true, 3},
+		{"layers-c420-RPCL.j2k", codestream.RPCL, c420, false, 1},
+		{"layers-c420-PCRL.j2k", codestream.PCRL, c420, false, 1},
+		{"layers-c420-CPRL.j2k", codestream.CPRL, c420, false, 1},
+	}
+}
+
+// packetsOf lists a codestream's packets from its index: each one's address
+// and its bytes, and whether it is empty. A packet is empty when the first
+// bit of its header is 0 (B.10.3); the header follows an SOP segment of six
+// bytes where there is one (A.8.1).
+type indexedPacket struct {
+	addr          PacketAddress
+	offset, n     int
+	sop, notEmpty bool
+}
+
+func packetsOf(t *testing.T, cs []byte) []indexedPacket {
+	t.Helper()
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex: %v", err)
+	}
+	var out []indexedPacket
+	for _, a := range idx.AllAddresses() {
+		rg, ok := idx.Range(a)
+		if !ok || rg.Length < 1 || rg.Offset+rg.Length > len(cs) {
+			t.Fatalf("packet %+v has no bytes in the index (%+v)", a, rg)
+		}
+		p := indexedPacket{addr: a, offset: rg.Offset, n: rg.Length}
+		body := cs[rg.Offset : rg.Offset+rg.Length]
+		if bytes.HasPrefix(body, []byte{0xFF, 0x91}) {
+			p.sop = true
+			body = body[6:]
+		}
+		p.notEmpty = len(body) > 0 && body[0]&0x80 != 0
+		out = append(out, p)
+	}
+	return out
+}
+
+// latePrecincts counts the precincts whose packet in layer 0 is empty and
+// which have a later packet that is not: late of them, the last of those
+// first packets in layer latest.
+func latePrecincts(packets []indexedPacket) (precincts, late, latest int) {
+	type key struct{ tile, res, comp, prec int }
+	first, seen := map[key]int{}, map[key]bool{}
+	for _, p := range packets {
+		k := key{int(p.addr.Tile), int(p.addr.Resolution), int(p.addr.Component), int(p.addr.Precinct)}
+		seen[k] = true
+		if _, ok := first[k]; !ok && p.notEmpty {
+			first[k] = int(p.addr.Layer)
+		}
+	}
+	for _, l := range first {
+		if l > 0 {
+			late++
+			latest = max(latest, l)
+		}
+	}
+	return len(seen), late, latest
+}
+
+// TestTheLayeredFixturesAreWhatTheyAreKeptFor is the control for the
+// OpenJPEG files the two-way reading leans on: each decodes to the image it
+// was coded from, each is in the order, the layers and the tile-parts it is
+// named for, and SOP is before every packet where the name says so.
+func TestTheLayeredFixturesAreWhatTheyAreKeptFor(t *testing.T) {
+	for _, fx := range layeredFixtures() {
+		t.Run(fx.name, func(t *testing.T) {
+			cs, err := os.ReadFile(filepath.Join("testdata", "oracle", fx.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, _, err := parseMainHeader(cs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := codestream.ProgressionOrder(h.CodingStyle.ProgressionOrder); got != fx.order {
+				t.Errorf("progression order %v, not %v", got, fx.order)
+			}
+			if h.CodingStyle.NumLayers < 3 {
+				t.Errorf("%d layers; the file is kept for having several", h.CodingStyle.NumLayers)
+			}
+
+			img, err := DecodeFloat(bytes.NewReader(cs))
+			if err != nil {
+				t.Fatalf("DecodeFloat: %v", err)
+			}
+			if len(img.Components) != len(fx.planes) {
+				t.Fatalf("%d components, not %d", len(img.Components), len(fx.planes))
+			}
+			for c, pl := range fx.planes {
+				// The planes come back on the reference grid; a subsampled
+				// component is read at its own samples.
+				dx, dy := img.Width/pl.w, img.Height/pl.h
+				wrong := 0
+				for y := 0; y < pl.h; y++ {
+					for x := 0; x < pl.w; x++ {
+						if got := img.Components[c][y*dy*img.Width+x*dx]; got != float32(pl.at(x, y)) {
+							wrong++
+						}
+					}
+				}
+				if wrong > 0 {
+					t.Errorf("component %d: %d of %d samples are not the source's", c, wrong, pl.w*pl.h)
+				}
+			}
+
+			packets := packetsOf(t, cs)
+			sops, sots, lastEnd := 0, 0, 0
+			for _, p := range packets {
+				if p.sop {
+					sops++
+				}
+				// A tile-part header between two packets begins with SOT.
+				if lastEnd > 0 && p.offset > lastEnd && bytes.HasPrefix(cs[lastEnd:p.offset], []byte{0xFF, 0x90}) {
+					sots++
+				}
+				lastEnd = p.offset + p.n
+			}
+			if fx.sop && sops != len(packets) {
+				t.Errorf("%d of %d packets begin with SOP; the file is kept for having it before each", sops, len(packets))
+			} else if !fx.sop && sops != 0 {
+				t.Errorf("%d packets begin with SOP in a file written without it", sops)
+			}
+			if sots != fx.tileParts-1 {
+				t.Errorf("%d tile-part headers between packets, so %d tile-parts; the file is kept for %d", sots, sots+1, fx.tileParts)
+			}
+		})
+	}
+}
+
+// lateLayerCodestream builds a codestream in which most precincts have
+// nothing in the first layer: the case a precinct built on its first packet
+// has to get right, and one no encoder here writes. OpenJPEG never writes an
+// empty packet, this package's encoder puts something of every code-block in
+// the first layer, and OpenJPH writes one layer.
+//
+// The image is 32x32, one unsigned 8-bit component, with no wavelet
+// decomposition, so its one subband is the samples less 128 (G.1.2) and the
+// expected decode is the source. It is in 16 precincts of 8x8 (PPx and PPy
+// of 3 at the only resolution, B.6) of four 4x4 code-blocks each, in three
+// layers, LRCP. Precinct p has its first packet that is not empty in layer
+// p mod 3, and within a precinct the code-blocks begin in different layers
+// where there is a later one to begin in. A code-block's bit-planes are
+// split between the layer it begins in and the last.
+//
+// The packet headers are written by this package's packet writer, which is
+// the writer the gate holds to OpenJPEG; the gate also has OpenJPEG decode
+// this very codestream to the source. It returns the codestream and the
+// sample at (x, y).
+func lateLayerCodestream(t *testing.T) ([]byte, func(x, y int) int) {
+	t.Helper()
+	const side, layers = 32, 3
+	source := func(x, y int) int { return (x*7 + y*13 + (x*y)%11*17) % 256 }
+	s := baseHeader(side, side)
+	s.levels, s.layers = 0, layers
+	s.xcb, s.ycb = 2, 2
+	s.precincts = []byte{0x33}
+	s.guard, s.exponent = 2, 8
+	const mb = 2 + 8 - 1 // Mb = G + epsilon - 1 (E-2)
+
+	var precincts []*t2Band
+	for py := 0; py < side/8; py++ {
+		for px := 0; px < side/8; px++ {
+			p := py*(side/8) + px
+			bg := &t2Band{cbX: 2, cbY: 2, incl: newTagTreeEnc(2, 2), imsb: newTagTreeEnc(2, 2)}
+			for b := 0; b < 4; b++ {
+				x0, y0 := px*8+b%2*4, py*8+b/2*4
+				coeffs := make([]int32, 16)
+				for i := range coeffs {
+					coeffs[i] = int32(source(x0+i%4, y0+i/4) - 128)
+				}
+				t1 := entropy.NewT1(4, 4)
+				t1.SetData(coeffs)
+				coded := append([]byte(nil), t1.Encode(entropy.BandLL)...)
+				planes := append([]int(nil), t1.TruncationPoints()...)
+				if len(coded) == 0 || len(planes) == 0 {
+					t.Fatalf("precinct %d block %d coded to nothing; the pattern has no flat 4x4 block", p, b)
+				}
+				// The block begins in the precinct's layer, or one later
+				// where there is one; its first planes go there and the rest
+				// to the last layer.
+				first := min(p%layers+b%2, layers-1)
+				cb := &t2Block{zeroPlanes: mb - len(planes), layers: make([]t2Contribution, layers), lblock: 3}
+				cut := (len(planes) + 1) / 2
+				if first == layers-1 || planes[cut-1] == 0 || planes[cut-1] == len(coded) {
+					cut = len(planes)
+				}
+				cb.layers[first] = t2Contribution{data: coded[:planes[cut-1]], passes: 3*cut - 2}
+				if cut < len(planes) {
+					cb.layers[layers-1] = t2Contribution{data: coded[planes[cut-1]:], passes: 3 * (len(planes) - cut)}
+				} else {
+					cb.layers[first].data = coded
+				}
+				bg.blocks = append(bg.blocks, cb)
+			}
+			bg.setTagTreeLeaves(layers)
+			precincts = append(precincts, bg)
+		}
+	}
+	for l := 0; l < layers; l++ {
+		for _, bg := range precincts {
+			s.data = append(s.data, encodePacket([]*t2Band{bg}, l, false)...)
+		}
+	}
+	return s.codestream(), source
+}
+
+// TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource decodes the
+// codestream lateLayerCodestream builds and holds it to the source, which is
+// what the standard's reading of an empty packet followed by one that is not
+// comes to: the inclusion tag tree of the later packet is read from its
+// first state, at that packet's layer (B.10.2, B.10.4).
+//
+// Ten of the 16 precincts are late, five with their first packet in layer 1
+// and five in layer 2, counted from the index and not from the builder.
+// J2K_WRITE_LATE_LAYER names a file to write the codestream to, which is how
+// the gate gives it to OpenJPEG.
+func TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource(t *testing.T) {
+	cs, source := lateLayerCodestream(t)
+	if path := os.Getenv("J2K_WRITE_LATE_LAYER"); path != "" {
+		if err := os.WriteFile(path, cs, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	packets := packetsOf(t, cs)
+	precincts, late, latest := latePrecincts(packets)
+	if len(packets) != 48 || precincts != 16 || late != 10 || latest != 2 {
+		t.Fatalf("%d packets of %d precincts, %d of them late and the latest in layer %d; built for 48 of 16, 10 late, the latest in layer 2",
+			len(packets), precincts, late, latest)
+	}
+	for _, mode := range []struct {
+		name  string
+		eager bool
+	}{{"built on its first packet", false}, {"built from the header", true}} {
+		t.Run(mode.name, func(t *testing.T) {
+			eagerPrecincts = mode.eager
+			defer func() { eagerPrecincts = false }()
+			img, err := DecodeFloat(bytes.NewReader(cs))
+			if err != nil {
+				t.Fatalf("DecodeFloat: %v", err)
+			}
+			wrong := 0
+			for y := 0; y < img.Height; y++ {
+				for x := 0; x < img.Width; x++ {
+					if img.Components[0][y*img.Width+x] != float32(source(x, y)) {
+						wrong++
+					}
+				}
+			}
+			if img.Width != 32 || img.Height != 32 || wrong > 0 {
+				t.Errorf("%dx%d, %d of %d samples are not the source's", img.Width, img.Height, wrong, img.Width*img.Height)
+			}
+		})
+	}
+}
+
+// TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut
+// reads the codestreams made to stress the claim both ways at every cut that
+// matters to it: after each packet and in the middle of each.
+func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(t *testing.T) {
+	late, _ := lateLayerCodestream(t)
+	inputs := map[string][]byte{"the late-layer codestream": late}
+	for _, fx := range layeredFixtures() {
+		cs, err := os.ReadFile(filepath.Join("testdata", "oracle", fx.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs[fx.name] = cs
+	}
+	names := make([]string, 0, len(inputs))
+	for name := range inputs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	cuts := 0
+	for _, name := range names {
+		cs := inputs[name]
+		answersBothWays(t, name, cs)
+		for i, p := range packetsOf(t, cs) {
+			// Under the race detector, every fifth packet.
+			if underRaceDetector && i%5 != 0 {
+				continue
+			}
+			answersBothWays(t, fmt.Sprintf("%s cut after the packet at %d", name, p.offset), cs[:p.offset+p.n])
+			answersBothWays(t, fmt.Sprintf("%s cut inside the packet at %d", name, p.offset), cs[:p.offset+(p.n+1)/2])
+			cuts += 2
+		}
+	}
+	if want := 1000; cuts < want && !underRaceDetector {
+		t.Errorf("%d cuts; the eight codestreams have more than 500 packets", cuts)
+	}
+}
