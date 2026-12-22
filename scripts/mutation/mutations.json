@@ -3683,6 +3683,78 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "packet-length-added-to-the-position",
+      "codec": "T2",
+      "description": "The packet reader checks a code-block's length by adding it to its position",
+      "spec": "ISO/IEC 15444-1 B.10.7: a packet header gives each contribution's length in Lblock plus floor(log2(passes)) bits, and Lblock is raised a bit at a time, so the length is up to 32 bits of the file's choosing. One that runs past the data is a codestream that ends early. An int is 32 bits on 386 and arm, and there the sum of the position and a length near 2^31 wrapped, passed the check, and the slice after it stopped the program: nine bytes of tile data did it, in the decoder and in the packet index. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tif ct.length < 0 || ct.length > len(r.data)-r.pos {",
+          "new": "\t\tif ct.length < 0 || r.pos+ct.length > len(r.data) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthPastTheDataEndsTheWalk"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTLengthPastTheDataEndsTheWalk"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthPastTheDataEndsTheWalk",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "plt-length-added-to-the-position",
+      "codec": "T2",
+      "description": "The packet index checks a PLT length by adding it to its position in the tile-part",
+      "spec": "ISO/IEC 15444-1 A.7.3: a PLT segment spells each packet's length seven bits to a byte, and this package takes one up to 2^31-1. One that runs past the tile-part's data is a codestream that ends early. An int is 32 bits on 386 and arm, and there the sum of the position and such a length wrapped, passed the check, and the slice after it stopped the program: OpenJPEG's file with two lengths of its PLT segment rewritten did it. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\t\t\tif want >= 0 && want <= len(tileData)-pltPos {",
+          "new": "\t\t\t\tif want >= 0 && pltPos+want <= len(tileData) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTLengthPastTheDataEndsTheWalk"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTLengthPastTheDataEndsTheWalk",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
