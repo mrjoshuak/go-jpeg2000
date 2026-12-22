@@ -142,9 +142,9 @@ const (
 // shift (G.1.2: 128 for an unsigned 8-bit component), and to have allocated
 // no more than its planes account for.
 func TestAHeaderWithNoPacketsSetsUpNoPrecinct(t *testing.T) {
-	// The two ways a tile-part with nothing in it still has data: Psot of 0,
-	// which gives it the rest of the codestream, here the EOC marker, and a
-	// Psot that counts one byte after SOD, which is one empty packet.
+	// A tile-part with nothing in it, two ways: a Psot of 0, which gives it
+	// all the data until the EOC marker (A.4.2), here none, and a Psot that
+	// counts one byte after SOD, which is one empty packet.
 	forms := []struct {
 		name string
 		psot int64

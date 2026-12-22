@@ -224,9 +224,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// "to the end of the codestream" (ISO/IEC 15444-1 A.4.2); taking it
 		// literally would leave pos unchanged and loop forever.
 		tpStart := pos
-		tpEnd := len(cs)
+		// To the EOC marker and not through it: see tileDataEnd.
+		tpEnd := tileDataEnd(cs)
 		if tilePartLength > 0 {
-			if uint64(tpStart)+uint64(tilePartLength) < uint64(len(cs)) {
+			if uint64(tpStart)+uint64(tilePartLength) < uint64(tpEnd) {
 				tpEnd = tpStart + int(tilePartLength)
 			}
 			if tpEnd <= tpStart {

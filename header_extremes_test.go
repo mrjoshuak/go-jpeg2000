@@ -119,14 +119,15 @@ func (s headerSpec) declares(reduce int) (samples, precincts uint64) {
 }
 
 // extremes returns the headers. Each starts from baseHeader at 512x512, with
-// a tile-part that runs to the end of the codestream and so holds data, and
-// says what it pushes.
+// a tile-part that holds one byte, an empty packet, so that a reader sets
+// the tile up and begins its walk, and says what it pushes. A tile-part with
+// no byte at all is not opened by a decode.
 func extremes() []extreme {
 	const top = 1<<31 - 1 // the largest coordinate SIZ is allowed here
 	var out []extreme
 	add := func(name string, heavy bool, change func(s *headerSpec)) {
 		s := baseHeader(512, 512)
-		s.psot = 0
+		s.psot, s.data = psotExact, []byte{0}
 		change(&s)
 		out = append(out, extreme{name: name, spec: s, heavy: heavy})
 	}
@@ -135,11 +136,15 @@ func extremes() []extreme {
 	// ---- one field at a time ----------------------------------------------
 	add("plain", false, func(s *headerSpec) {})
 	add("the largest image", false, func(s *headerSpec) { size(s, top, top) })
-	// Every decode refuses it for its samples. The index has no sample
-	// limit, and the tile-part runs to the end of the codestream, so its
-	// data is the two bytes of EOC, which read as a packet that is not
-	// empty: the one precinct of the lowest resolution is built, 512x512
-	// code-blocks of it, 24 MiB for two bytes. That is defect 59.
+	// The same with one byte that says its packet is not empty and holds
+	// nothing. Every decode refuses it for its samples. The index has no
+	// sample limit and builds the precinct the byte names, the one precinct
+	// of the lowest resolution, 512x512 code-blocks of it: 24 MiB for a
+	// byte. That is defect 59.
+	add("the largest image, one byte that names a precinct", false, func(s *headerSpec) {
+		size(s, top, top)
+		s.data = []byte{0x80}
+	})
 	out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
 	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
 	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
@@ -318,10 +323,7 @@ func extremes() []extreme {
 	// for its samples, in 88,889 precincts of 32768x32768 that hold 17
 	// thousand million code-blocks between them. The index has no sample
 	// limit, and set all of them up: it was this header that took 36 GB of
-	// the machine. It sets up one now, the precinct the two bytes of EOC
-	// name when they are read as a packet, and its 262,144 code-blocks are
-	// 24 MiB: defect 59, at one precinct where it was at all of them.
-	out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
+	// the machine. It sets up none now.
 	// The top of the grid with each.
 	atTop := func(s *headerSpec, n uint32) {
 		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top

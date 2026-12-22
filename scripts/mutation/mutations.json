@@ -4876,6 +4876,41 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "tile-part-data-runs-through-the-eoc-marker",
+      "codec": "codestream",
+      "description": "A tile-part that runs to the end of the codestream is given the EOC marker as its last two bytes of data",
+      "spec": "ISO/IEC 15444-1 A.4.2: a tile-part with a Psot of 0 contains all the data until the EOC marker. The marker is 0xFFD9, and its two bytes handed to the packet reader are a packet that is not empty: 0xFF begins with a 1. For a codestream that holds every packet its headers describe the walk has ended before it reaches them, so no whole file shows it. For a header with nothing after SOD they name the first precinct of the lowest resolution, which is then built: 24 MiB of code-blocks in the packet index of the largest image SIZ holds here.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif n := len(cs); n >= 2 && cs[n-2] == 0xFF && cs[n-1] == 0xD9 {\n\t\treturn n - 2\n\t}\n\treturn len(cs)",
+          "new": "\treturn len(cs)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTheLayeredFixturesAreWhatTheyAreKeptFor"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

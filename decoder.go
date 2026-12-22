@@ -885,7 +885,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		// passed over as a false SOT, so the tile decoded to nothing with no
 		// error.
 		psot := binary.BigEndian.Uint32(cs[i+6 : i+10])
-		tpEnd := len(cs)
+		tpEnd := tileDataEnd(cs)
 		if psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {
 			tpEnd = i + int(psot)
 		}
@@ -988,6 +988,24 @@ func tilePartOrderError(tile, tpsot, seen int) error {
 	return fmt.Errorf(
 		"jpeg2000: tile %d: tile-part %d follows %d tile-part(s) of that tile; tile-parts must appear in order",
 		tile, tpsot, seen)
+}
+
+// tileDataEnd returns where the last tile-part of a codestream can end: the
+// EOC marker where the codestream ends with one, and its length where it
+// does not. A tile-part with a Psot of 0 holds all the data until the EOC
+// marker (A.4.2), and one whose Psot runs past the end holds what there is.
+// Neither holds the marker. Its two bytes used to be handed to the packet
+// reader with the rest, and 0xFF begins a packet that is not empty: for a
+// header with nothing after SOD that was the first precinct of the lowest
+// resolution named and built, 24 MiB of code-blocks in the index of the
+// largest image. No byte pair inside a packet can be 0xFFD9, since a byte
+// after 0xFF is below 0x90 in a packet header and in a code-block's bytes
+// alike, so the last two bytes are the marker whenever they read as it.
+func tileDataEnd(cs []byte) int {
+	if n := len(cs); n >= 2 && cs[n-2] == 0xFF && cs[n-1] == 0xD9 {
+		return n - 2
+	}
+	return len(cs)
 }
 
 // firstSOT returns the offset of the first SOT marker, found by walking the

@@ -103,6 +103,10 @@ func packetIndexCountsAndCosts(t *testing.T) {
 		// wide: 32x32, 16x16 and 8x8, 1,344. That is 8,064 packets, more
 		// than the file's bytes.
 		//
+		// Luma 16384 wide: 1024x1024, 512x512 and 256x256, 1,376,256. Each
+		// chroma, 8192 wide: 512x512, 256x256 and 128x128, 344,064. That is
+		// 2,064,384, which was given 4.7 GiB.
+		//
 		// The largest image SIZ holds here: luma is 2^27, 2^26 and 2^25
 		// precincts each way at the three resolutions, and each chroma 2^26,
 		// 2^25 and 2^24, 2^54 + 3*2^52 + 3*2^50 + 2^49 in all. This one
@@ -111,7 +115,7 @@ func packetIndexCountsAndCosts(t *testing.T) {
 		for _, c := range []struct {
 			side    int
 			packets uint64
-		}{{128, 84 + 2*21}, {1024, 5376 + 2*1344}, {1<<31 - 1, most}} {
+		}{{128, 84 + 2*21}, {1024, 5376 + 2*1344}, {16384, 1376256 + 2*344064}, {1<<31 - 1, most}} {
 			cs := declared(t, c.side, c.side, c.side, c.side, 1)
 			var idx *PacketIndex
 			var err error
@@ -122,6 +126,7 @@ func packetIndexCountsAndCosts(t *testing.T) {
 			if idx.Len() != held(c.packets) {
 				t.Errorf("declaring %dx%d, Len is %d; the precincts number %d (B.6)", c.side, c.side, idx.Len(), c.packets)
 			}
+			t.Logf("declaring %dx%d: %d packets by the header, indexed for %d KiB", c.side, c.side, c.packets, grew>>10)
 			if grew > ceiling {
 				t.Errorf("declaring %dx%d, indexing %d bytes allocated %d KiB", c.side, c.side, len(cs), grew>>10)
 			}
@@ -180,6 +185,7 @@ func packetIndexCountsAndCosts(t *testing.T) {
 				t.Errorf("%d empty tiles under %d layers: Len is %d; the precincts number %d a layer (B.6)",
 					c.tiles, c.layers, idx.Len(), c.perLayer)
 			}
+			t.Logf("%d empty tiles under %d layers: %d packets by the header, indexed for %d KiB", c.tiles, c.layers, want, grew>>10)
 			if grew > ceiling {
 				t.Errorf("%d empty tiles under %d layers: indexing %d bytes allocated %d KiB", c.tiles, c.layers, len(cs), grew>>10)
 			}

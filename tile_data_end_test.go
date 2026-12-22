@@ -1,0 +1,106 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"encoding/binary"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker holds the two readers
+// that find tile-parts to A.4.2: a tile-part with a Psot of 0 contains all
+// the data until the EOC marker, which is not the marker. Its two bytes,
+// 0xFFD9, used to be handed to the packet reader with the rest, and 0xFF
+// begins a packet that is not empty.
+//
+// The header is the largest image SIZ holds here, 2^31-1 square in six
+// resolutions, with nothing after SOD. A precinct is at most 32768x32768
+// samples (Table A.21), so the first of its lowest resolution is that, in
+// 512x512 code-blocks, and a reader that takes the marker for a packet
+// builds it: 24 MiB in the packet index, which has no sample limit to refuse
+// the image first. With no packet there is nothing to build, and the index
+// costs what reading 96 bytes costs.
+//
+// The control is that nothing a codestream holds is lost by it. A file
+// OpenJPEG wrote is given a Psot of 0, with its EOC and without, and each
+// has to read exactly as the file does: every packet at its place, and the
+// samples.
+func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
+	t.Run("a header with nothing after SOD", func(t *testing.T) {
+		s := baseHeader(1<<31-1, 1<<31-1)
+		s.psot = 0
+		cs := s.codestream()
+		if !bytes.HasSuffix(cs, []byte{0xFF, 0x93, 0xFF, 0xD9}) {
+			t.Fatalf("the codestream does not end with SOD and EOC: % x", cs[len(cs)-4:])
+		}
+		var idx *PacketIndex
+		var err error
+		var grew uint64
+		underHeapGuard(t.Name(), 256<<20, func() { grew = allocatedBy(func() { idx, err = BuildPacketIndex(cs) }) })
+		if err != nil {
+			t.Fatalf("BuildPacketIndex: %v", err)
+		}
+		// The resolutions are 2^31, 2^30, 2^29, 2^28, 2^27 and 2^26 samples
+		// a side, in precincts of 2^15: 2^32, 2^30, 2^28, 2^26, 2^24 and
+		// 2^22 of them (B.6), one packet each, and none in the codestream.
+		const packets = 1<<32 + 1<<30 + 1<<28 + 1<<26 + 1<<24 + 1<<22
+		if want := int(min(uint64(packets), uint64(math.MaxInt))); idx.Len() != want {
+			t.Errorf("the index counts %d packets; the header describes %d", idx.Len(), uint64(packets))
+		}
+		if held := idx.PacketsForRegion(0, 0, 1<<31-1, 1<<31-1, -1); len(held) != 0 {
+			t.Errorf("the index holds %d packets of a codestream with no byte after SOD: %+v", len(held), held)
+		}
+		if limit := uint64(1<<20) * allocBudgetScale; grew > limit {
+			t.Errorf("indexing a %d-byte codestream with no byte after SOD allocated %d KiB; the EOC marker is not a packet", len(cs), grew>>10)
+		}
+	})
+
+	t.Run("a file given a Psot of 0", func(t *testing.T) {
+		whole, err := os.ReadFile(filepath.Join("testdata", "oracle", "layers-prec16.j2k"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sot := bytes.Index(whole, []byte{0xFF, 0x90, 0x00, 0x0A})
+		if sot < 0 || !bytes.HasSuffix(whole, []byte{0xFF, 0xD9}) ||
+			int(binary.BigEndian.Uint32(whole[sot+6:])) != len(whole)-2-sot {
+			t.Fatalf("the fixture is not one tile-part that ends at EOC")
+		}
+		want, err := BuildPacketIndex(whole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantImg, err := DecodeFloat(bytes.NewReader(whole))
+		if err != nil {
+			t.Fatal(err)
+		}
+		toEnd := append([]byte{}, whole...)
+		binary.BigEndian.PutUint32(toEnd[sot+6:], 0)
+		for name, cs := range map[string][]byte{"with its EOC": toEnd, "without": toEnd[:len(toEnd)-2]} {
+			idx, err := BuildPacketIndex(cs)
+			if err != nil {
+				t.Errorf("%s: BuildPacketIndex: %v", name, err)
+				continue
+			}
+			for _, a := range want.AllAddresses() {
+				w, _ := want.Range(a)
+				if got, ok := idx.Range(a); !ok || got != w {
+					t.Errorf("%s: packet %+v is at %+v (%v); in the file it is at %+v", name, a, got, ok, w)
+					break
+				}
+			}
+			img, err := DecodeFloat(bytes.NewReader(cs))
+			if err != nil {
+				t.Errorf("%s: DecodeFloat: %v", name, err)
+				continue
+			}
+			for i, v := range img.Components[0] {
+				if v != wantImg.Components[0][i] {
+					t.Errorf("%s: sample %d is %v; the file's is %v", name, i, v, wantImg.Components[0][i])
+					break
+				}
+			}
+		}
+	})
+}
