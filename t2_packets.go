@@ -1647,7 +1647,10 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 	// known and was below the threshold, up to the threshold. Every
 	// code-block under such a node adds to that node and to nothing below
 	// it, so the node is given, when it is first come to, what all of them
-	// would have added, and is not touched again in a later row.
+	// would have added, and is not touched again in a later row. What is
+	// left is read again where a reader goes on with the precinct: the
+	// packet index at the end of a tile-part that has another after it, and
+	// a decode's walk where it goes back to an SOP segment (sopWalk.recover).
 	first := y == ny<<uint(level)
 	known := n.known
 	if !r.overrun || first {
