@@ -514,7 +514,7 @@ unchanged by it.
 
 Defect 59 is open. A code-block's state is set up with its precinct, about
 70 bytes each, and the smallest code-block is 4x4 samples. At full
-resolution that is at most about 11 bytes a sample and the sample limit
+resolution that is about 6 bytes a sample and the sample limit
 bounds it with the samples. Two paths are outside that. A decode at a reduced resolution is
 held to the samples of the planes it returns and sets up the code-blocks of
 every resolution; and the packet index has no sample limit at all, because

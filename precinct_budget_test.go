@@ -95,7 +95,7 @@ func TestAnIncompleteCodestreamIsHeldToThePrecinctBudget(t *testing.T) {
 				cs := spec.codestream()
 
 				// Under a cap of its own: without the budget this is 850
-				// MiB, and the guard ends the run at a quarter of that.
+				// MiB, and the guard ends the run at under a third of that.
 				var err error
 				var grew uint64
 				underHeapGuard(t.Name(), 256<<20, func() { grew = allocatedBy(func() { err = e.run(cs) }) })
