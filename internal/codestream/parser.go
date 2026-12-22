@@ -12,6 +12,10 @@ type Parser struct {
 	r      io.Reader
 	buf    []byte
 	header *Header
+	// tlm holds the entries of each TLM segment read so far under its Ztlm,
+	// for joining in that order (see readTLM). A segment that is there is
+	// not nil, whatever it holds.
+	tlm [][]TileLength
 }
 
 // NewParser creates a new codestream parser.
@@ -615,15 +619,34 @@ func (p *Parser) readPOC() error {
 }
 
 // readTLM reads the TLM (tile-part lengths) marker segment.
+//
+// A main header may hold several, and they are one list: "The sequence of
+// (Ttlm_i, Ptlm_i) pairs from this marker segment is concatenated, in order
+// of increasing Ztlm, with the sequences of pairs from other marker
+// segments. The j-th entry in the resulting list contains the tile index and
+// tile-part length pair for the j-th tile-part appearing in the codestream"
+// (A.7.1). The order of the list is therefore the order of Ztlm, which need
+// not be the order the segments are written in. They used to be joined as
+// they came. Nothing in this library reads the list yet, so nothing came of
+// it; opj_decompress 2.5.4, which seeks by it to decode one tile, joins the
+// segments as they come and fails on a file with Ztlm 1 written before Ztlm
+// 0 ("Did not get expected SOT marker"). Two segments with one index say
+// nothing about which comes first, and are an error.
 func (p *Parser) readTLM() error {
 	length, err := p.readUint16()
 	if err != nil {
 		return err
 	}
 
-	// Skip Ztlm (index)
-	if _, err := p.readByte(); err != nil {
+	ztlm, err := p.readByte()
+	if err != nil {
 		return err
+	}
+	for len(p.tlm) <= int(ztlm) {
+		p.tlm = append(p.tlm, nil)
+	}
+	if p.tlm[ztlm] != nil {
+		return fmt.Errorf("two TLM segments with Ztlm %d in the main header", ztlm)
 	}
 
 	stlm, err := p.readByte()
@@ -655,6 +678,7 @@ func (p *Parser) readTLM() error {
 	entrySize := tileIndexSize + lengthSize
 	numEntries := (int(length) - 4) / entrySize
 
+	entries := make([]TileLength, 0, numEntries)
 	for i := 0; i < numEntries; i++ {
 		tl := TileLength{}
 
@@ -689,8 +713,14 @@ func (p *Parser) readTLM() error {
 			}
 		}
 
-		p.header.TileLengths = append(p.header.TileLengths, tl)
+		entries = append(entries, tl)
 	}
+	p.tlm[ztlm] = entries
+	var joined []TileLength
+	for _, seg := range p.tlm {
+		joined = append(joined, seg...)
+	}
+	p.header.TileLengths = joined
 
 	return nil
 }

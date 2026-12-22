@@ -3635,3 +3635,70 @@ func TestHeader_HasNLT_Empty(t *testing.T) {
 		t.Error("HasNLT(0) should be false with no NLT markers")
 	}
 }
+
+// TestParser_TLMSegmentsAreJoinedByZtlm holds the list of tile-part lengths
+// to the order the standard gives it: "The sequence of (Ttlm_i, Ptlm_i) pairs
+// from this marker segment is concatenated, in order of increasing Ztlm, with
+// the sequences of pairs from other marker segments. The j-th entry in the
+// resulting list contains the tile index and tile-part length pair for the
+// j-th tile-part appearing in the codestream" (ISO/IEC 15444-1 A.7.1).
+//
+// The segments used to be joined in the order they were written in. No
+// reference is a witness here: opj_decompress 2.5.4, the one that uses the
+// list, joins them as they come as well, and its decode of a single tile
+// fails on OpenJPEG's own file with its TLM cut in two and the second half
+// written first.
+func TestParser_TLMSegmentsAreJoinedByZtlm(t *testing.T) {
+	// Stlm 0x50: a one-byte tile index and a four-byte length (Table A.34).
+	tlm := func(buf *bytes.Buffer, ztlm byte, pairs ...[2]uint32) {
+		binary.Write(buf, binary.BigEndian, uint16(TLM))
+		binary.Write(buf, binary.BigEndian, uint16(4+5*len(pairs)))
+		buf.WriteByte(ztlm)
+		buf.WriteByte(0x50)
+		for _, p := range pairs {
+			buf.WriteByte(byte(p[0]))
+			binary.Write(buf, binary.BigEndian, p[1])
+		}
+	}
+	header := func(write func(*bytes.Buffer)) (*Header, error) {
+		buf := createBaseCodestream(1)
+		addCOD(buf, false)
+		addQCD(buf, QuantizationNone)
+		write(buf)
+		binary.Write(buf, binary.BigEndian, uint16(SOT))
+		return NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
+	}
+	want := [][2]uint32{{0, 100}, {1, 200}, {2, 300}, {3, 400}, {4, 500}}
+	for name, order := range map[string][]int{
+		"in order":             {0, 1, 2},
+		"the last first":       {2, 0, 1},
+		"the other way round":  {2, 1, 0},
+		"the first in between": {1, 0, 2},
+	} {
+		segs := [][][2]uint32{{want[0], want[1]}, {want[2]}, {want[3], want[4]}}
+		h, err := header(func(buf *bytes.Buffer) {
+			for _, z := range order {
+				tlm(buf, byte(z), segs[z]...)
+			}
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(h.TileLengths) != len(want) {
+			t.Fatalf("%s: %d entries, want %d", name, len(h.TileLengths), len(want))
+		}
+		for j, e := range h.TileLengths {
+			if uint32(e.TileIndex) != want[j][0] || e.Length != want[j][1] {
+				t.Errorf("%s: entry %d is tile %d, %d bytes; the list in the order of Ztlm has tile %d, %d bytes",
+					name, j, e.TileIndex, e.Length, want[j][0], want[j][1])
+			}
+		}
+	}
+	// Two segments of one index say nothing about which comes first.
+	if _, err := header(func(buf *bytes.Buffer) {
+		tlm(buf, 0, want[0])
+		tlm(buf, 0, want[1])
+	}); err == nil {
+		t.Error("two TLM segments with Ztlm 0 were read with no error")
+	}
+}

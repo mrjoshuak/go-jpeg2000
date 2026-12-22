@@ -5158,6 +5158,37 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "tlm-segments-joined-as-they-come",
+      "codec": "decode",
+      "description": "The parser joins the TLM segments of a main header in the order they are written, as it did, whatever their Ztlm",
+      "spec": "ISO/IEC 15444-1 A.7.1, Ztlm: \"Index of this marker segment relative to all other TLM marker segments present in the current header. The sequence of (Ttlm_i, Ptlm_i) pairs from this marker segment is concatenated, in order of increasing Ztlm, with the sequences of pairs from other marker segments. The j-th entry in the resulting list contains the tile index and tile-part length pair for the j-th tile-part appearing in the codestream.\" No reference is a witness: opj_decompress 2.5.4 joins the segments as they come, and its decode of one tile (-t 0, -t 3), which seeks by the list, fails with \"Did not get expected SOT marker\" on its own file with the TLM cut into two segments and Ztlm 1 written before Ztlm 0, where it succeeds with them in order.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/parser.go",
+          "count": 1,
+          "old": "\tfor len(p.tlm) <= int(ztlm) {\n",
+          "new": "\tztlm = byte(len(p.tlm))\n\tfor len(p.tlm) <= int(ztlm) {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/codestream",
+          "run": "TestParser_ReadTLM"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/codestream",
+          "run": "TestParser_TLMSegmentsAreJoinedByZtlm"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

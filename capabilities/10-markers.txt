@@ -258,7 +258,8 @@ read-note: 2623 samples
 write: not offered
 defect: 37
 remark: Nothing reads the marker: the samples are exact because it is skipped. The parser's reading
-    of its fields is wrong (defect 37), which matters the day something uses them. OpenJPEG skips it
+    of its fields is wrong (defect 37), which matters the day something uses them, and it joins
+    several PLM segments as they come where the list is in the order of Zplm. OpenJPEG skips it
     too, so the control does not vouch for the derived segment's contents.
 
 id: marker.plt

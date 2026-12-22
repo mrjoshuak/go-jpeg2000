@@ -14,6 +14,10 @@ wrote it. One commit for each item.
       the lengths. One test, one mutation, one gate row (610 checks), one
       inventory record; the inventory's index check now compares each
       packet's place, where it compared lengths as a set.
+- [x] The other segments joined by an index: TLM is joined by Ztlm in the
+      parser (one test, one mutation; nothing reads the list); PLM is
+      noted under defect 37; PPM and PPT are refused. OpenJPEG joins TLM
+      as it comes and fails its own single-tile decode on a swapped pair.
 
 ## The time of the positional walk, 2026-12-22
 

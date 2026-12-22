@@ -405,6 +405,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two tests that hold the three positional orders to the time LRCP takes
   for as many packets, by two headers in the sweep, four mutations and a
   gate row (defect 67).
+- **TLM segments are joined in the order of their Ztlm.** The parser joined
+  the TLM segments of a main header as they came, where the list of
+  tile-part lengths is "concatenated, in order of increasing Ztlm" (A.7.1).
+  Nothing in this library reads the list yet, so no result changes; two TLM
+  segments with one index are now an error. OpenJPEG is no reference for
+  the order: its decode of one tile, which seeks by the list, fails on its
+  own file with the TLM cut in two and the second half written first
+  (`TestParser_TLMSegmentsAreJoinedByZtlm`, mutation
+  `tlm-segments-joined-as-they-come`). PLM is still joined as it comes and
+  is read wrongly besides (defect 37, nothing reads it); PPM and PPT are
+  refused.
 - **PLT segments are joined in the order of their Zplt.** The PLT segments
   of a tile-part header are one list of lengths, "concatenated, in the
   order of increasing Zplt" (A.7.3), which need not be the order they are
