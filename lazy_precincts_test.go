@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
@@ -848,5 +849,36 @@ func TestTheIndexCountsWhatAProgressionOrderChangeReaches(t *testing.T) {
 		if _, err := idx.GetPacket(a); err == nil {
 			t.Errorf("GetPacket returned a packet for %+v, which no progression reaches", a)
 		}
+	}
+}
+
+// TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce indexes a
+// header that declares 2^31-1 square under the smallest precincts, 2^60 of
+// them at the highest resolution, with a POC marker segment. A walk under
+// POC looks at the precincts of the resolutions each progression names
+// before it walks them, to learn what the progression adds, and it is held
+// to a number of precincts its data could hold. The count used to be asked
+// after the precincts had been looked at, which for this header is never.
+func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) {
+	s := baseHeader(1<<31-1, 1<<31-1)
+	s.precincts, s.psot = smallestPrecincts(5), 0
+	cs := s.codestream()
+	sot := bytes.Index(cs, []byte{0xFF, 0x90})
+	// POC: one progression, LRCP, over every resolution and layer.
+	poc := []byte{0xFF, 0x5F, 0, 9, 0, 0, 0, 1, 6, 1, 0}
+	cs = append(append(append([]byte{}, cs[:sot]...), poc...), cs[sot:]...)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := BuildPacketIndex(cs)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "POC progressions") {
+			t.Errorf("BuildPacketIndex returned %v; the progression names more precincts than %d bytes could hold packets for", err, len(cs))
+		}
+	case <-time.After(10 * time.Second * allocBudgetScale):
+		t.Fatal("BuildPacketIndex has not returned after ten seconds: it is looking at the header's 2^60 precincts one at a time")
 	}
 }

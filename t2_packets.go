@@ -1015,8 +1015,16 @@ func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(r
 		// one that adds something is walked no further than its last packet.
 		left := 0
 		for c := rg.compStart; c < rg.compEnd; c++ {
-			for r := rg.resStart; r < rg.resEnd; r++ {
+			for r := rg.resStart; r < rg.resEnd && skipped <= budget; r++ {
 				n := numPrec(r, c)
+				// The count is the header's and may be any number, so the
+				// budget is asked before the precincts are looked at, not
+				// after: a resolution with more of them than the budget has
+				// left is as far as this goes.
+				if n >= budget-skipped {
+					skipped = budget + 1
+					break
+				}
 				skipped += n + 1
 				for p := 0; p < n; p++ {
 					left += max(rg.layEnd-done[precKey{c, r, p}], 0)
