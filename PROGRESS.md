@@ -22,6 +22,8 @@ session that wrote it.
 Branch `ci/race-timeout` opened from the head of `fix/ht-cleanup-placement`
 (38c2ccd), in the worktree `.worktrees/race-timeout`.
 
+Merged 53fd23c by the lead on 2026-12-22, closed.
+
 - [x] `Test (Go 1.24, ubuntu-latest)` ran `go test -race` under the default
       ten-minute timeout, where the gate's race row has had twenty since
       2026-12-19. The suite takes about seven minutes there; a slow runner took
@@ -35,6 +37,8 @@ Branch `fix/ht-cleanup-placement` opened from `main` (c8872d6), in the
 worktree `.worktrees/ht-placement`, and rebased onto d9b1daf as
 `refactor/lazy-precincts` landed there. Not merged by the session that
 wrote it.
+
+Merged 38c2ccd by the lead on 2026-12-22, closed.
 
 - [x] Defect 62: an HT code-block whose cleanup pass ends above its lowest
       bit-plane is decoded in its place, where it was refused. The decode
@@ -55,6 +59,8 @@ Branch `refactor/lazy-precincts` opened from the head of
 `.worktrees/lazy-precincts`, and rebased onto 7b499f4 and then c8872d6 as
 `fix/reduced-geometry` and `fix/plt-and-index` landed there. Not merged by
 the session that wrote it.
+
+Merged d9b1daf by the lead on 2026-12-22, closed.
 
 - [x] Defect 64: `Decode` refused a component count an `image.Image` cannot
       hold only after it had decoded the image, 2.2 GiB for one header of
@@ -94,6 +100,8 @@ that wrote it. One commit for each defect, and two for defect 25: the
 writer first, and last the reading of files of the old form, which goes
 through the packet index and is kept apart so that it can be made again on
 the index as `refactor/lazy-precincts` leaves it.
+
+Merged c8872d6 by the lead on 2026-12-22, closed.
 
 - [x] Defect 25: PLT lengths left out the SOP segment in front of each
       packet, so they did not add up to where the packets are. The writer
@@ -136,6 +144,8 @@ check counts below are on that base. The reduced decode's tool takes a
 reduction, a rectangle or both; the inventory reads a subsampled component
 out of an area and out of a reduced decode; and the progressive decoder's
 resolution choice calls that branch's tile bounds and precinct count.
+
+Merged 7b499f4 by the lead on 2026-12-22, closed.
 
 - [x] Defect 19: a reduced decode of an image with an offset was a column
       or a row too large. Both corners of the image area reduce now, each to
@@ -202,6 +212,8 @@ Branch `fix/nlt-and-leftovers` opened from the head of
 `refactor/decoder-leftovers` (5a406ff), in the worktree
 `.worktrees/nlt-leftovers`. Not merged by the session that wrote it.
 
+Merged 6800631 by the lead on 2026-12-22, closed.
+
 - [x] Defect 61: the decoder applied the type 3 transform to a component with
       an NLT segment of any type, at BDnlt's width whatever Ssiz said.
       Measured on OpenJPH's float files with one field changed, at every
@@ -246,6 +258,8 @@ Branch `refactor/decoder-leftovers` opened from the head of
 `fix/written-wrong` had landed. Not merged by the session that wrote it. Each
 item is a commit of its own and can be dropped alone.
 
+Merged 5a406ff by the lead on 2026-12-22, closed.
+
 - [x] The tree of resolutions, bands and code-blocks `InitTile` built for
       every tile, which nothing on the decode path read, is deleted. The part
       of defect 9 that was left was in it. 146 fewer allocations for a
@@ -287,6 +301,8 @@ item is a commit of its own and can be dropped alone.
 Branch `refactor/delete-unreachable` opened from the head of
 `refactor/one-block-encoder` (d1370da), in the worktree
 `.worktrees/delete-unreachable`. Not merged by the session that wrote it.
+
+Merged f84ec57 by the lead on 2026-12-22, closed.
 
 - [x] Every function `scripts/deadcode-known.txt` marked for deletion is
       deleted: 125 entries, in the groups of `design/PLAN-test-rigor.md`.
@@ -338,6 +354,8 @@ Branch `refactor/one-block-encoder` opened from `main` (b22e0e6), in the
 worktree `.worktrees/one-encoder`, and rebased onto f8872c4 on 2026-12-22 by
 the session that took it over from the one that opened it. Not merged by
 either.
+
+Merged d1370da by the lead on 2026-12-22, closed.
 
 - [x] A byte-identity corpus taken from `main` before any change: 4394 cases
       through the public API (4351 encodes, 43 refusals), each with the
@@ -552,7 +570,8 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       in all) and a mutation; the inventory records the three writing grades
       as verified and has rows that reach CPRL and the tile corner. Branch
       `fix/written-wrong`, opened 2026-12-19 from f8872c4 and rebased onto
-      f84ec57 on 2026-12-22, open.
+      f84ec57 on 2026-12-22, open. Merged 73c89d8 by the lead on
+      2026-12-22, closed.
 - [x] The suite runs for linux/386 in CI, and three defects found on the way
       to it are fixed (54, 55 and 56 in the plan). A codestream's geometry
       did not fit a 32-bit `int`: a positional-order codestream of 18
@@ -582,7 +601,8 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
       it onto f84ec57, then onto 5a406ff and onto 6800631, the same day,
-      open.
+      open. Merged 9405cc8 by the lead on
+      2026-12-22, closed.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
