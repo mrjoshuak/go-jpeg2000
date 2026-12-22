@@ -220,17 +220,29 @@ func everyAnswer(data []byte) []string {
 	return lines
 }
 
+// bothWaysRead counts the inputs answersBothWays has been given.
+var bothWaysRead int
+
 // answersBothWays reads a codestream with precincts built on their first
-// packet and again with every precinct built from the header, and fails the
-// test for each entry point that does not say the same both times. It
-// returns what the lazy reading said.
+// packet, again with every precinct built from the header, and again with
+// packet headers read along the grid, every code-block of a precinct looked
+// at, and fails the test for each entry point that does not say the same
+// each time. It returns what the first reading said.
 func answersBothWays(t *testing.T, name string, data []byte) []string {
 	t.Helper()
-	var lazy, eager []string
+	var lazy, eager, grid []string
 	// Under a cap of its own: see heapguard_test.go. The eager side is the
-	// one that builds what a header describes.
+	// one that builds what a header describes, and the reading along the
+	// grid the one that builds every code-block of a precinct a packet
+	// names.
+	bothWaysRead++
 	underHeapGuard(name, 512<<20, func() {
 		lazy = everyAnswer(data)
+		// Under the race detector, the reading along the grid for every
+		// third input.
+		if !underRaceDetector || bothWaysRead%3 == 0 {
+			alongTheGrid(func() { grid = everyAnswer(data) })
+		}
 		eagerPrecincts = true
 		defer func() { eagerPrecincts = false }()
 		eager = everyAnswer(data)
@@ -246,6 +258,10 @@ func answersBothWays(t *testing.T, name string, data []byte) []string {
 		if lazy[i] != eager[i] {
 			t.Errorf("%s: built on the first packet and built from the header differ\n  first packet: %s\n  from header:  %s",
 				name, lazy[i], eager[i])
+		}
+		if grid != nil && lazy[i] != grid[i] {
+			t.Errorf("%s: packet headers read down the tree and along the grid differ\n  down the tree:  %s\n  along the grid: %s",
+				name, lazy[i], grid[i])
 		}
 	}
 	return lazy
