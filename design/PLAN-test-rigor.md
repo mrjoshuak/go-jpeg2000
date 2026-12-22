@@ -418,8 +418,9 @@ has to go on reading a file that was cut short. What it can do is tell
 which files to hold to a number. A packet is at least one byte, so a
 codestream with fewer bytes than its tiles have packets cannot be complete,
 and only such a codestream is held to the budget: `maxDecodedPrecincts`,
-2^19, which at 1.9 KB a precinct is about the gigabyte the sample limit
-allows the coefficients. The count is the header's, over the tiles that hold
+2^19, which at the 1.9 KB a precinct cost when it was set is about the
+gigabyte the sample limit allows the coefficients, and at 1.6 KB about 800
+MiB. The count is the header's, over the tiles that hold
 data, taken in 64 bits before a plane is allocated. A complete file is
 decoded whatever its partition; a truncated one is refused only if it is
 also past the budget; a header with nothing behind it is held to the budget.
@@ -463,7 +464,8 @@ planes it returns within the sample limit, and 2,560 for each precinct
 within the budget. 48 of the 55 run in the suite
 (`TestHeaderExtremesCostNoMoreThanTheyDeclare`), and so on linux/386; the
 other seven declare as much as the limits allow, cost gigabytes by right,
-and run on request under a memory cap. None panics. All 411 measurements are
+and run on request under a memory cap (10.7 GiB at the most, of 18). None
+panics. All 411 measurements are
 within their allowance but six, which are defect 59. One header is kept out
 of the packet index altogether: a grid of 2^31-1 under a component
 subsampled by 255 is 88,889 precincts of 32768x32768, inside the precinct
