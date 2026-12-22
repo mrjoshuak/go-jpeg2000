@@ -169,7 +169,9 @@ So when you touch the codec:
   naming what was running, once the heap grows past a figure the test
   chooses; and run anything new of this kind in a container with a memory
   limit before it is ever run on a machine that matters. The same goes for a
-  measurement made by hand.
+  measurement made by hand. The guard is itself held to this by
+  `TestTheHeapGuardStopsARunaway`, which starts the test binary again as a
+  child that allocates without end and requires the guard to have ended it.
 - Prove a new test can fail. `scripts/mutation/` in the sibling go-openexr
   repository shows the pattern: break the subject deliberately and confirm the
   test dies. A test that cannot fail is not coverage.

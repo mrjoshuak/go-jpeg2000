@@ -958,7 +958,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header, once the heap has grown by a gigabyte, so a bound that
   stops holding fails the test in seconds and does not take the machine:
   with the precinct budget taken out under a 6 GiB container cap, it stopped
-  itself in 4 seconds with the container at 2.4 GiB.
+  itself in 4 seconds with the container at 2.4 GiB. The guard has its own
+  test, `TestTheHeapGuardStopsARunaway`, which runs the test binary again as
+  a child that allocates without end and requires the guard to have ended
+  it.
 - **A decode area where the grids differ: 2 rows.** Five rectangles of a
   128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
   with an image offset of (97,61), each held to the source after OpenJPEG has

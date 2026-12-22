@@ -487,7 +487,17 @@ the container had used 2,424 MiB. With the line that keeps the runaway
 header out of the index deleted, it stopped in 3 seconds at that header and
 `BuildPacketIndex`, the container at 959 MiB. The budget tests run under the
 same guard, and `CONTRIBUTING.md` makes it the rule for any test of a
-resource bound.
+resource bound. The guard has a test of its own, so that it is shown on
+every platform the suite runs on and not only where those two runs were
+made: `TestTheHeapGuardStopsARunaway` starts the test binary again as a
+child that keeps a megabyte more each millisecond under a guard of 32 MiB,
+and the child has to have been ended by the guard, with its exit status and
+its message, before the heap has grown by 128. With the guard's comparison
+taken out, the child reaches the 512 MiB it gives up at and the test fails.
+A header marked with an open defect is let have a little over what the
+defect is measured to cost: 8 bytes for each sample of the whole image,
+where defect 59 measures 6. Without that the run of every header on request
+stopped at the first of them.
 
 Defect 60 was time. The tile decoder's walk visited every packet the header
 describes after the data had run out. Reading an absent packet does nothing,
