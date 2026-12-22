@@ -405,6 +405,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two tests that hold the three positional orders to the time LRCP takes
   for as many packets, by two headers in the sweep, four mutations and a
   gate row (defect 67).
+- **PLT segments are joined in the order of their Zplt.** The PLT segments
+  of a tile-part header are one list of lengths, "concatenated, in the
+  order of increasing Zplt" (A.7.3), which need not be the order they are
+  written in. `BuildPacketIndex` and `ExtractPackets` joined them as they
+  came, so a header with segment 1 written before segment 0 gave every
+  packet the length of another, with no error: on a file of four packets,
+  one was where the file has it, and `ProgressiveDecoder`, fed what the
+  index handed out, returned 4,076 of 4,096 samples other than the full
+  decode's. They are joined by Zplt now, and two segments with one index in
+  a header are an error. Neither OpenJPEG nor OpenJPH writes segments out
+  of order or uses the lengths on reading, so this is held to the clause,
+  on OpenJPEG's own file with each list cut in two and written both ways
+  round (`TestPLTSegmentsAreJoinedByZplt`, mutation
+  `plt-segments-joined-as-they-come`, a gate row, inventory record
+  `marker.plt.zplt`; defect 72). A decode does not use the lengths and was
+  not affected.
 - **The packet index refuses tile-parts out of order.** A tile's tile-parts
   "shall appear in order (see TPsot) in the codestream" (A.4.2). The decoder
   has refused a file where they do not since 2026-12-19, as OpenJPEG and
@@ -1749,13 +1765,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that often ends in a refusal for something the file does not have,
   refinement passes: 47 of the 168 cuts, to eighths, of 24 HT files, where
   112 return samples. A codestream cut between packets is not affected.
-- **PLT segments written out of the order of their Zplt are indexed in the
-  order written** (defect 72). A tile-part header's PLT segments are one
-  list in the order of Zplt (A.7.3). `BuildPacketIndex` and `ExtractPackets`
-  join them as they come, so a header with segment 1 before segment 0 gives
-  packets at the wrong places, with no error. Neither OpenJPEG nor this
-  library writes them out of order. A decode does not use the lengths and
-  is not affected.
 - **A decode goes wrong on a file with SOP segments in front of some
   packets and not others** (defect 73). A.8.1 lets each packet have one or
   not. Once a tile has shown one, the decoder takes a packet without one

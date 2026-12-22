@@ -597,3 +597,101 @@ func readFixture(t *testing.T, dir, name string) []byte {
 	}
 	return d
 }
+
+// pltInTwo rewrites every tile-part's one PLT segment as two that list the
+// same lengths between them, Zplt 0 and Zplt 1, cut after a completed length
+// (A.7.3). With swapped set the segment of Zplt 1 is written first.
+func pltInTwo(t *testing.T, cs []byte, swapped bool) []byte {
+	t.Helper()
+	p := firstSOT(cs)
+	out := append([]byte{}, cs[:p]...)
+	rewritten := 0
+	for p+12 <= len(cs) && binary.BigEndian.Uint16(cs[p:]) == uint16(codestream.SOT) {
+		psot := int(binary.BigEndian.Uint32(cs[p+6:]))
+		end := p + psot
+		if psot == 0 {
+			end = len(cs) - 2
+		}
+		part := append([]byte{}, cs[p:p+12]...)
+		q := p + 12
+		for binary.BigEndian.Uint16(cs[q:]) != uint16(codestream.SOD) {
+			n := 2 + int(binary.BigEndian.Uint16(cs[q+2:]))
+			seg := cs[q : q+n]
+			q += n
+			if binary.BigEndian.Uint16(seg) != uint16(codestream.PLT) {
+				part = append(part, seg...)
+				continue
+			}
+			iplt := seg[5:]
+			var ends []int
+			for i, b := range iplt {
+				if b&0x80 == 0 {
+					ends = append(ends, i+1)
+				}
+			}
+			if len(ends) < 2 {
+				t.Fatalf("a PLT segment of %d lengths cannot be cut in two", len(ends))
+			}
+			cut := ends[len(ends)/2-1]
+			first := append([]byte{0xFF, 0x58, 0, 0, 0}, iplt[:cut]...)
+			second := append([]byte{0xFF, 0x58, 0, 0, 1}, iplt[cut:]...)
+			binary.BigEndian.PutUint16(first[2:], uint16(len(first)-2))
+			binary.BigEndian.PutUint16(second[2:], uint16(len(second)-2))
+			if swapped {
+				first, second = second, first
+			}
+			part = append(append(part, first...), second...)
+			if psot != 0 {
+				binary.BigEndian.PutUint32(part[6:], uint32(psot+5))
+			}
+			rewritten++
+		}
+		out = append(append(out, part...), cs[q:end]...)
+		p = end
+	}
+	if rewritten == 0 {
+		t.Fatal("no PLT segment to cut in two")
+	}
+	return append(out, cs[p:]...)
+}
+
+// TestPLTSegmentsAreJoinedByZplt: the PLT segments of a tile-part header are
+// one list of lengths, and the order of the list is the order of Zplt, not
+// the order the segments are written in: "The sequence of (Iplt) parameters
+// from this marker segment is concatenated, in the order of increasing Zplt,
+// with the sequences of parameters from other marker segments" (ISO/IEC
+// 15444-1 A.7.3). The lengths here are OpenJPEG's own, from the file it
+// wrote with -SOP -EPH -PLT, each tile-part's list cut into two segments;
+// what the index has to find is fixed by the SOP segments in that file.
+//
+// The index joined the segments as they came. With Zplt 1 written before
+// Zplt 0 it put the packets at the lengths of the wrong half, with no error.
+func TestPLTSegmentsAreJoinedByZplt(t *testing.T) {
+	cs := readOracle(t, "sop-plt.j2k")
+	whole := requireIndexIsThePackets(t, "one segment", cs)
+	for _, c := range []struct {
+		name    string
+		swapped bool
+	}{{"two segments, Zplt 0 then 1", false}, {"two segments, Zplt 1 then 0", true}} {
+		got := requireIndexIsThePackets(t, c.name, pltInTwo(t, cs, c.swapped))
+		for i, v := range got.Components[0] {
+			if v != whole.Components[0][i] {
+				t.Fatalf("%s: sample %d is %v, and %v with the list in one segment", c.name, i, v, whole.Components[0][i])
+			}
+		}
+	}
+	// Two segments of one index say nothing about which comes first.
+	twice := pltInTwo(t, cs, false)
+	p := firstSOT(twice) + 12
+	for binary.BigEndian.Uint16(twice[p:]) != uint16(codestream.PLT) {
+		p += 2 + int(binary.BigEndian.Uint16(twice[p+2:]))
+	}
+	p += 2 + int(binary.BigEndian.Uint16(twice[p+2:]))
+	if binary.BigEndian.Uint16(twice[p:]) != uint16(codestream.PLT) || twice[p+4] != 1 {
+		t.Fatal("the second PLT segment is not where this test put it")
+	}
+	twice[p+4] = 0
+	if _, err := BuildPacketIndex(twice); err == nil {
+		t.Error("two PLT segments with Zplt 0 in one tile-part header were indexed with no error")
+	}
+}

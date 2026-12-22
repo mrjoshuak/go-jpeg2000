@@ -247,7 +247,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// it can legitimately contain the two bytes 0xFF93, and a scan would
 		// stop inside it and take the rest of the header for pixel data.
 		sodPos := -1
-		var pltLens []int
+		// A header's PLT segments are one list of lengths, joined in the
+		// order of their Zplt (A.7.3), which need not be the order they are
+		// written in.
+		var pltSegs [][]int
 		for p := tpHeaderPos; p+1 < tpEnd; {
 			m := binary.BigEndian.Uint16(cs[p : p+2])
 			if m == uint16(codestream.SOD) {
@@ -270,13 +273,23 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				return nil, fmt.Errorf("marker segment at offset %d declares %d bytes", p, segLen)
 			}
 			if m == uint16(codestream.PLT) {
-				_, lens, err := parsePLT(cs[p+4 : p+2+segLen])
+				zplt, lens, err := parsePLT(cs[p+4 : p+2+segLen])
 				if err != nil {
 					return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
 				}
-				pltLens = append(pltLens, lens...)
+				for len(pltSegs) <= zplt {
+					pltSegs = append(pltSegs, nil)
+				}
+				if pltSegs[zplt] != nil {
+					return nil, fmt.Errorf("PLT at offset %d: a second segment with Zplt %d in one tile-part header", p, zplt)
+				}
+				pltSegs[zplt] = append([]int{}, lens...)
 			}
 			p += 2 + segLen
+		}
+		var pltLens []int
+		for _, lens := range pltSegs {
+			pltLens = append(pltLens, lens...)
 		}
 		if sodPos < 0 || sodPos > tpEnd {
 			return nil, fmt.Errorf("no SOD marker found in tile-part at offset %d", pos)

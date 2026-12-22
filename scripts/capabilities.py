@@ -769,9 +769,7 @@ def facts_of(data):
     short = offsop = 0
     for tp in c.tileparts:
         lens = []
-        for s in tp["header"]:
-            if s.name != "PLT":
-                continue
+        for s in sorted((s for s in tp["header"] if s.name == "PLT"), key=lambda s: s.body[0]):
             v = 0
             for b in s.body[1:]:
                 v = (v << 7) | (b & 0x7F)
@@ -1610,6 +1608,24 @@ def check_index(tools, path, facts, probe):
     if sorted(have) != sorted(want):
         n = sum(1 for a, b in zip(sorted(have), sorted(want)) if a != b)
         return "wrong", f"{n} of {len(want)} packet lengths differ from the file's PLT segments"
+    # Where each packet is, and not only how long. The lengths compared as a
+    # set are satisfied by an index that gives every packet a length from the
+    # list and the wrong one, which is what joining two PLT segments in the
+    # wrong order does. So the index's packets, in the order of their offsets,
+    # are held to the places the file's lengths add up to.
+    offsets = idx.get("offsets")
+    if offsets is not None:
+        got = sorted(zip(offsets, have))
+        exp = []
+        for at, tp in zip(cs.tileparts, Parts(cs.data).tileparts):
+            pos = at["sod"] + 2
+            for n in packet_lengths(tp):
+                exp.append((pos, n))
+                pos += n
+        shift = exp[0][0] - got[0][0]
+        n = sum(1 for (o, l), e in zip(got, exp) if (o + shift, l) != e)
+        if n:
+            return "wrong", f"{n} of {len(want)} packets are not where the file's PLT segments put them"
     return "exact", f"{len(want)} packets, each the length the file's PLT segments give"
 
 
@@ -2273,11 +2289,13 @@ def derive_reserved(data, args, ctx=None):
 
 
 def packet_lengths(tp):
-    """The packet lengths a tile-part's PLT segments list (A.7.3)."""
+    """The packet lengths a tile-part's PLT segments list (A.7.3).
+
+    The segments of a header are one list "concatenated, in the order of
+    increasing Zplt", which need not be the order they are written in."""
     out = []
-    for seg, name in zip(tp["header"], tp["names"]):
-        if name != "PLT":
-            continue
+    segs = [seg for seg, name in zip(tp["header"], tp["names"]) if name == "PLT"]
+    for seg in sorted(segs, key=lambda seg: seg[4]):
         v = 0
         for b in seg[5:]:
             v = (v << 7) | (b & 0x7F)
@@ -2406,6 +2424,32 @@ def derive_tporder(data, args, ctx=None):
         raise Broken("derive tporder needs a tile of two tile-parts or more")
     a, b = mine[0], mine[1]
     parts.tileparts[a], parts.tileparts[b] = parts.tileparts[b], parts.tileparts[a]
+    return parts.build()
+
+
+def derive_pltswap(data, args, ctx=None):
+    """Every tile-part's PLT cut into two segments, the second written first.
+
+    The segments of a header are one list, "concatenated, in the order of
+    increasing Zplt" (A.7.3), so the file says what it said: the segment with
+    Zplt 1, which has the later lengths, comes before the one with Zplt 0 in
+    the header and after it in the list. Each is cut after a completed
+    length, as the same clause requires."""
+    parts = Parts(data)
+    if "TLM" in parts.names:
+        raise Broken("derive pltswap: the tile-parts grow by a segment header, and a TLM would go stale")
+    for tp in parts.tileparts:
+        at = [i for i, name in enumerate(tp["names"]) if name == "PLT"]
+        if len(at) != 1:
+            raise Broken("derive pltswap needs one PLT segment in every tile-part header (opj_compress -PLT)")
+        body = tp["header"][at[0]][5:]
+        ends = [i + 1 for i, b in enumerate(body) if not b & 0x80]
+        if len(ends) < 2:
+            raise Broken("derive pltswap: a PLT segment of one length cannot be cut in two")
+        cut = ends[len(ends) // 2 - 1]
+        tp["header"][at[0]:at[0] + 1] = [marker_segment(0xFF58, b"\x01" + body[cut:]),
+                                         marker_segment(0xFF58, b"\x00" + body[:cut])]
+        tp["names"][at[0]:at[0] + 1] = ["PLT", "PLT"]
     return parts.build()
 
 
@@ -2770,7 +2814,7 @@ def derive_pocmain(data, args, ctx=None):
 DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
-          "tporder": derive_tporder,
+          "tporder": derive_tporder, "pltswap": derive_pltswap,
           "nlt": derive_nlt, "qcdexp": derive_qcdexp}
 
 

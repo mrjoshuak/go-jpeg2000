@@ -305,6 +305,26 @@ remark: The standard does not say in so many words that a length counts the SOP 
     both: a file of those releases is told apart by its own bytes
     (TestPLTOfReleases159To1512IsRead). Neither reference's decoder uses the lengths.
 
+id: marker.plt.zplt
+what: PLT segments written out of the order of their Zplt
+source: T.800 A.7.3 (the lengths of a header's PLT segments are "concatenated, in the order of
+    increasing Zplt")
+basis: source
+read-probe: opj gray8 -SOP -PLT -t 32,32 -n 3 ; derive pltswap ; decode api=index ; expect tph.PLT=8
+    n.SOP>=4 plt.short=0 plt.offsop=0
+read: exact
+read-note: 12 packets, each the length the file's PLT segments give
+write: -
+evidence: TestPLTSegmentsAreJoinedByZplt
+remark: The probe cuts each tile-part's PLT in OpenJPEG's file into two segments and writes the one
+    with Zplt 1 first. The list is in the order of Zplt, so the file says what it said. Neither
+    reference writes segments in that order and neither uses the lengths, so the order is held to
+    the standard's text; OpenJPEG decodes the file to its source, which is the control that the edit
+    left a codestream. The index joined the segments as they came until defect 72 was fixed, and on
+    this file had 12 of 12 packets where the lengths do not put them. The runner compared the
+    index's lengths with the file's as a set until then, which the wrong order satisfies; it holds
+    each packet to its place now.
+
 id: marker.ppm
 what: PPM: packet headers packed into the main header
 source: T.800 A.7.4; j2k.c opj_j2k_read_ppm

@@ -1,5 +1,20 @@
 # go-jpeg2000 Progress
 
+## The order of PLT segments and a packet with no SOP, 2026-12-22
+
+Branch `fix/plt-order-and-sop` opened from the head of
+`fix/ht-cleanup-placement` (38c2ccd), in the worktree
+`.worktrees/plt-order-sop`, and rebased onto 87e3006 as `ci/race-timeout`
+and `fix/position-walk-time` landed there. Not merged by the session that
+wrote it. One commit for each item.
+
+- [x] Defect 72: the packet index joins a header's PLT segments in the
+      order of their Zplt, where it joined them as they came. Held to the
+      clause (A.7.3), since no reference writes them out of order or reads
+      the lengths. One test, one mutation, one gate row (610 checks), one
+      inventory record; the inventory's index check now compares each
+      packet's place, where it compared lengths as a set.
+
 ## The time of the positional walk, 2026-12-22
 
 Branch `fix/position-walk-time` opened from `main` at d9b1daf, in the
@@ -31,7 +46,6 @@ Merged 53fd23c by the lead on 2026-12-22, closed.
       it past ten on 38c2ccd, in the middle of a test that was only running,
       while both gate jobs passed on the same commit. The step has the gate's
       timeout, and its comment no longer speaks of `unsafe.Pointer`.
-
 ## An HT cleanup pass above the lowest bit-plane, 2026-12-22
 
 Branch `fix/ht-cleanup-placement` opened from `main` (c8872d6), in the

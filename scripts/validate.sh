@@ -2401,6 +2401,21 @@ PYEOF
 		fail "PLT segments: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi
 
+	# The order of a header's PLT segments. They are one list, "concatenated,
+	# in the order of increasing Zplt" (A.7.3), which need not be the order
+	# they are written in. The packet index joined them as they came: with
+	# Zplt 1 written before Zplt 0 it gave every packet the length of another,
+	# with no error. Neither reference writes them so, and neither uses the
+	# lengths, so the test is held to the clause: OpenJPEG's own file, each
+	# tile-part's list cut in two, in order and the other way round, against
+	# the SOP segments in the file. The inventory makes the same file on the
+	# spot and has OpenJPEG decode it.
+	if named_tests TestPLTSegmentsAreJoinedByZplt; then
+		pass "PLT segments by Zplt: the packet index joins a header's segments in the order of their index, whichever is written first, and refuses two with one index"
+	else
+		fail "PLT segments by Zplt: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# The order of a tile's tile-parts. They "shall appear in order (see
 	# TPsot)" (A.4.2); the decoder refuses a file where they do not, and so do
 	# OpenJPEG and OpenJPH. The packet index did not look: it indexed such a

@@ -766,6 +766,7 @@ func index(in string, args []string) result {
 	// implementation's PLT markers say.
 	addrs := idx.AllAddresses()
 	lengths := make([]int, 0, len(addrs))
+	offsets := make([]int, 0, len(addrs))
 	covered := 0
 	for _, a := range addrs {
 		rng, found := idx.Range(a)
@@ -780,9 +781,11 @@ func index(in string, args []string) result {
 			return fail(fmt.Errorf("GetPacket and Range disagree for %+v", a))
 		}
 		lengths = append(lengths, rng.Length)
+		offsets = append(offsets, rng.Offset)
 		covered += rng.Length
 	}
 	out["lengths"] = lengths
+	out["offsets"] = offsets
 	out["covered"] = covered
 	packets, err := jp2.ExtractPackets(data)
 	if err != nil {
