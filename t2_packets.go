@@ -354,8 +354,7 @@ func newPrecinctSet(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy int
 	}
 	s := &precinctSet{numBands: 1, bppx: ppx, bppy: ppy}
 	s.prcX0, s.prcY0 = rx0>>uint(ppx), ry0>>uint(ppy)
-	s.npx = ceilShift(rx1, ppx) - s.prcX0
-	s.npy = ceilShift(ry1, ppy) - s.prcY0
+	s.npx, s.npy = precinctGridDims(x0, y0, x1, y1, numRes, res, ppx, ppy)
 	if s.npx <= 0 || s.npy <= 0 {
 		return nil
 	}
@@ -392,10 +391,94 @@ func (s *precinctSet) count() int {
 	if s == nil {
 		return 0
 	}
-	if s.npx > math.MaxInt/s.npy {
+	return precinctsOf(s.npx, s.npy)
+}
+
+// precinctsOf is the number of precincts in a grid of them npx across and npy
+// down, held at the largest int where the product passes it.
+func precinctsOf(npx, npy int) int {
+	if npx <= 0 || npy <= 0 {
+		return 0
+	}
+	if npx > math.MaxInt/npy {
 		return math.MaxInt
 	}
-	return s.npx * s.npy
+	return npx * npy
+}
+
+// precinctGrid is a tile's precincts: for each resolution of each component
+// how many there are, which is all a packet walk needs to know of a
+// resolution it has no packet for, and the partition itself for the
+// resolutions that have had a precinct built. A tile has a resolution for
+// every component times every decomposition level its header declares,
+// 16,384 times 33 at the most, so what is kept for each before then is two
+// words.
+type precinctGrid struct {
+	numRes int
+	counts []int
+	sets   []*precinctSet
+	// What a set is made from: each component's rectangle, the precinct
+	// exponents of each resolution, and the code-block's size.
+	rects             [][4]int
+	exps              func(res int) (int, int)
+	cbWidth, cbHeight int
+}
+
+// newPrecinctGrid works out the counts and builds nothing. rect gives the
+// corners of a component of the tile on the component's own grid, and false
+// for a component the tile does not have.
+func newPrecinctGrid(numComp, numRes, cbWidth, cbHeight int,
+	rect func(comp int) (x0, y0, x1, y1 int, ok bool), exps func(res int) (int, int)) *precinctGrid {
+	g := &precinctGrid{
+		numRes: numRes, exps: exps, cbWidth: cbWidth, cbHeight: cbHeight,
+		counts: make([]int, numComp*numRes),
+		sets:   make([]*precinctSet, numComp*numRes),
+		rects:  make([][4]int, numComp),
+	}
+	for c := 0; c < numComp; c++ {
+		x0, y0, x1, y1, ok := rect(c)
+		if !ok {
+			continue
+		}
+		g.rects[c] = [4]int{x0, y0, x1, y1}
+		for r := 0; r < numRes; r++ {
+			ppx, ppy := exps(r)
+			g.counts[c*numRes+r] = precinctsOf(precinctGridDims(x0, y0, x1, y1, numRes, r, ppx, ppy))
+		}
+	}
+	return g
+}
+
+// buildAll builds every precinct of the tile; see eagerPrecincts.
+func (g *precinctGrid) buildAll() {
+	for i, n := range g.counts {
+		if n > 0 {
+			g.set(i/g.numRes, i%g.numRes).buildAll()
+		}
+	}
+}
+
+// count is the number of precincts of one resolution of one component.
+func (g *precinctGrid) count(res, comp int) int {
+	return g.counts[comp*g.numRes+res]
+}
+
+// set returns the partition of one resolution of one component, working it
+// out the first time. It is nil where the resolution has no precincts.
+func (g *precinctGrid) set(comp, res int) *precinctSet {
+	i := comp*g.numRes + res
+	if g.sets[i] == nil && g.counts[i] > 0 {
+		rc := g.rects[comp]
+		ppx, ppy := g.exps(res)
+		g.sets[i] = newPrecinctSet(rc[0], rc[1], rc[2], rc[3], g.numRes, res, g.cbWidth, g.cbHeight, ppx, ppy)
+	}
+	return g.sets[i]
+}
+
+// reached returns the precincts of one resolution of one component that have
+// been built; see precinctSet.reached.
+func (g *precinctGrid) reached(comp, res int) [][]*bandGeometry {
+	return g.sets[comp*g.numRes+res].reached()
 }
 
 // at returns precinct p of the set, building it the first time.
@@ -1021,21 +1104,17 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// arithmetic. A precinct is built when a packet that is not empty is
 	// read for it (see readPacketInto), so what a tile costs follows what
 	// its data holds and not what its header describes.
-	grid := make([]*precinctSet, len(tile.Components)*numRes)
-	for c := 0; c < len(tile.Components); c++ {
-		tc := tile.Components[c]
-		if tc == nil {
-			continue
-		}
-		for r := 0; r < numRes; r++ {
-			ppx, ppy := precinctExps(h.CodingStyle, r)
-			set := newPrecinctSet(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
-				numRes, r, cbWidth, cbHeight, ppx, ppy)
-			if eagerPrecincts {
-				set.buildAll()
+	grid := newPrecinctGrid(len(tile.Components), numRes, cbWidth, cbHeight,
+		func(c int) (int, int, int, int, bool) {
+			tc := tile.Components[c]
+			if tc == nil {
+				return 0, 0, 0, 0, false
 			}
-			grid[c*numRes+r] = set
-		}
+			return tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1, true
+		},
+		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+	if eagerPrecincts {
+		grid.buildAll()
 	}
 
 	r := newPktReader(tileData, h)
@@ -1044,7 +1123,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// one precinct per resolution, which is the geometry this walk used to
 	// assume unconditionally — and why a codestream declaring a real partition
 	// was read against the wrong grid from its second packet onward.
-	numPrec := func(res, c int) int { return grid[c*numRes+res].count() }
+	numPrec := grid.count
 
 	pos := headerPosInfo(h, tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes)
 
@@ -1067,8 +1146,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		if r.pos >= len(tileData) {
 			return false
 		}
-		set := grid[c*numRes+res]
-		if prec >= set.count() {
+		if prec >= grid.count(res, c) {
 			return true
 		}
 		// A quality limit drops the contributions of the later layers, but
@@ -1097,7 +1175,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			sopSeen = true
 		}
 		keep := qualityLimit <= 0 || layer < qualityLimit
-		if err := readPacketInto(r, set, prec, layer, keep); err != nil {
+		if err := readPacketInto(r, grid, c, res, prec, layer, keep); err != nil {
 			// A packet this decoder cannot read is not a damaged one, and
 			// stepping over it would return the image without it.
 			if errors.Is(err, ErrUnsupportedFeature) {
@@ -1146,7 +1224,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		for res := 0; res < numRes; res++ {
 			// The precincts that were built, in their order. One that was
 			// not has no block a packet included, and contributes nothing.
-			for _, bands := range grid[c*numRes+res].reached() {
+			for _, bands := range grid.reached(c, res) {
 				for b, bg := range bands {
 					sb := bg.sb
 					for cby := 0; cby < bg.cbY; cby++ {
@@ -1291,8 +1369,9 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 	return readPacketBody(r, bands, layer, keep)
 }
 
-// readPacketInto reads one packet of precinct prec of a set, and builds the
-// precinct if this is the first packet for it that is not empty.
+// readPacketInto reads one packet of precinct prec of one resolution of one
+// component of a tile, and builds the precinct, and its resolution's
+// partition, if this is the first packet for it that is not empty.
 //
 // That is as late as a precinct can be built and it changes nothing a decode
 // returns. A precinct's tag trees and the state of its code-blocks are
@@ -1300,11 +1379,11 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 // an empty packet is one zero bit (B.10.3) and is read without looking at
 // either. So a precinct that has had only empty packets is exactly as it
 // would be built, at whatever layer the first other packet comes.
-func readPacketInto(r *pktReader, set *precinctSet, prec, layer int, keep bool) error {
+func readPacketInto(r *pktReader, g *precinctGrid, comp, res, prec, layer int, keep bool) error {
 	if !readPacketStart(r) {
 		return nil
 	}
-	return readPacketBody(r, set.at(prec), layer, keep)
+	return readPacketBody(r, g.set(comp, res).at(prec), layer, keep)
 }
 
 // readPacketStart reads a packet as far as the bit that says whether it is

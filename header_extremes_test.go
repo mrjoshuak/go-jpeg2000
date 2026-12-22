@@ -45,9 +45,6 @@ type extreme struct {
 	// reported, not failed, and it fails the day it stops costing more: a
 	// mark that outlives its defect hides the next one.
 	known string
-	// knownAt, where it is set, names the entry points of only that the
-	// defect still shows at. The others are held to the allowance.
-	knownAt []string
 	// reduce, where it is not 0, is the reduction the reduced decode of this
 	// header is made at, in place of the entry point's own.
 	reduce int
@@ -203,19 +200,35 @@ func extremes() []extreme {
 	// image while the code-blocks set up are the whole image's; nor in the
 	// packet index, which has no sample limit, because a large image is
 	// what an index is for.
-	open59 := func(name string, heavy bool, side uint32) {
-		add(name, heavy, func(s *headerSpec) { size(s, side, side); s.xcb, s.ycb = 2, 2 })
+	//
+	// A precinct is built when a packet names it, so these three, which have
+	// no packet, set up nothing and are held to their allowance like any
+	// other header.
+	small4x4 := func(name string, side uint32) {
+		add(name, false, func(s *headerSpec) { size(s, side, side); s.xcb, s.ycb = 2, 2 })
 		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
-		out[len(out)-1].known = "defect 59"
-		// A decode builds a precinct when a packet names it, and these
-		// headers have no packet, so the reduced decode sets up nothing
-		// and is held to its allowance. The index still builds them all.
-		out[len(out)-1].knownAt = []string{"BuildPacketIndex"}
 		out[len(out)-1].reduce = 4
 	}
-	open59("4096x4096 in 4x4 code-blocks, reduced and indexed", false, 4096)
-	open59("the sample limit in 4x4 code-blocks, reduced and indexed", true, 16384)
-	open59("four times the sample limit in 4x4 code-blocks, reduced and indexed", true, 32768)
+	small4x4("4096x4096 in 4x4 code-blocks, reduced and indexed", 4096)
+	small4x4("the sample limit in 4x4 code-blocks, reduced and indexed", 16384)
+	small4x4("four times the sample limit in 4x4 code-blocks, reduced and indexed", 32768)
+	// What is left of the defect takes six bytes: five empty packets, which
+	// are the one precinct of each resolution below the highest, and then a
+	// packet that is not empty and holds nothing. The reader builds the
+	// precinct that packet names, which is the whole of the highest
+	// resolution, with a state for every one of its code-blocks.
+	open59 := func(name string, heavy bool, side uint32) {
+		add(name, heavy, func(s *headerSpec) {
+			size(s, side, side)
+			s.xcb, s.ycb = 2, 2
+			s.data, s.psot = []byte{0, 0, 0, 0, 0, 0x80}, psotExact
+		})
+		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
+		out[len(out)-1].known = "defect 59"
+		out[len(out)-1].reduce = 4
+	}
+	open59("4096x4096 in 4x4 code-blocks, six bytes that reach the highest resolution", false, 4096)
+	open59("the sample limit in 4x4 code-blocks, six bytes that reach the highest resolution", true, 16384)
 	add("one row in 33 resolutions", false, func(s *headerSpec) { size(s, 1<<20, 1); s.levels = 32 })
 	add("65,535 layers under the smallest precincts", false, func(s *headerSpec) {
 		size(s, 256, 256)
@@ -413,9 +426,6 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				t.Logf("%s, %s", e.name, entry.name)
 			}
 			known := e.known
-			if e.knownAt != nil && !strings.Contains(" "+strings.Join(e.knownAt, " ")+" ", " "+entry.name+" ") {
-				known = ""
-			}
 			var err error
 			var panicked any
 			var before, after runtime.MemStats

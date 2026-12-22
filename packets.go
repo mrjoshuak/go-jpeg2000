@@ -67,6 +67,27 @@ type PacketIndex struct {
 	described uint64
 	tiles     int
 	precincts uint64
+
+	// tails are the packets the headers describe and the codestream does not
+	// reach, one run for each tile that has any. They are not stored: a
+	// header describes what it likes, and the packets it describes that are
+	// not there would be the whole cost of indexing a file that was cut
+	// short. Len counts them, AllAddresses and ExtractPackets list them, and
+	// GetPacket answers for them, each from the header's arithmetic.
+	tails []absentTail
+}
+
+// absentTail is the rest of one tile's packets from the point where the
+// codestream stops holding them: every packet of the tile's walk after the
+// first from. It goes into the order of the index before entry at.
+type absentTail struct {
+	at     int
+	tile   uint16
+	header *codestream.Header
+	from   int
+	// n is how many packets it is, held at the largest int where the true
+	// number passes it.
+	n int
 }
 
 // IndexCost reports how this index was built: how many bytes of the codestream
@@ -89,15 +110,14 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 		return nil, err
 	}
 
-	packets := make([]Packet, len(idx.entries))
-	for i, entry := range idx.entries {
-		data := make([]byte, len(entry.data))
-		copy(data, entry.data)
-		packets[i] = Packet{
-			Address: entry.addr,
-			Data:    data,
+	packets := make([]Packet, 0, idx.Len())
+	idx.each(func(addr PacketAddress, entry *packetEntry) {
+		var data []byte
+		if entry != nil {
+			data = entry.data
 		}
-	}
+		packets = append(packets, Packet{Address: addr, Data: append([]byte{}, data...)})
+	})
 	return packets, nil
 }
 
@@ -110,9 +130,13 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // the wrong bytes. A feature that only changes the decoded samples is not
 // refused here, so such a codestream can be indexed though not decoded.
 //
-// The index has an entry for every packet the headers describe, including
-// those a codestream that ends early does not reach, which it records with no
-// bytes. A packet is at least one byte, so an input with a byte or more for
+// The index answers for every packet the headers of its tiles describe,
+// including those a codestream that ends early does not reach: Len counts
+// them, AllAddresses and ExtractPackets list them, and GetPacket returns no
+// bytes for one. They are not stored, and a precinct is set up when a packet
+// names it, so the index is built from what the codestream holds.
+//
+// A packet is at least one byte, so an input with a byte or more for
 // each packet its headers describe may be complete, and is indexed whatever
 // it declares. One with fewer is a codestream cut short, or not one at all,
 // and is refused when its headers describe more than 2^19 precincts or 2^22
@@ -314,17 +338,20 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 }
 
 // tileWalk is one tile's packet walk, carried from each of its tile-parts into
-// the next. The tag trees in grids hold inclusion and zero-bit-plane state
-// that a later packet's header is coded against, so they cannot be rebuilt
-// per tile-part; done is how many packets of the progression have been
-// indexed.
+// the next. The tag trees of the precincts in grid hold inclusion and
+// zero-bit-plane state that a later packet's header is coded against, so they
+// cannot be rebuilt per tile-part; done is how many packets of the
+// progression have been indexed.
 //
 // tph is what the tile's tile-part headers have declared so far and header is
 // the header in force for the tile because of it.
 type tileWalk struct {
-	grids    map[crKey][][]*bandGeometry
-	done     int
-	parts    int  // how many of the tile's tile-parts have been seen
+	grid  *precinctGrid
+	done  int
+	parts int // how many of the tile's tile-parts have been seen
+	// ended says the tile's tail has been noted: nothing after it is a
+	// packet of this tile.
+	ended    bool
 	finished bool // this tile-part is the tile's last
 	tph      codestream.TilePartHeader
 	header   *codestream.Header
@@ -333,16 +360,15 @@ type tileWalk struct {
 	dataBytes int
 }
 
-// crKey names one component's resolution.
-type crKey struct {
-	comp int
-	res  int
-}
-
 // GetPacket returns the packet data for the given address.
 func (idx *PacketIndex) GetPacket(addr PacketAddress) ([]byte, error) {
 	i, ok := idx.addrMap[addr]
 	if !ok {
+		// A packet the headers describe and the codestream does not reach
+		// has no bytes, and is not an error.
+		if idx.describes(addr) {
+			return []byte{}, nil
+		}
 		return nil, fmt.Errorf("packet not found: tile=%d res=%d layer=%d comp=%d prec=%d",
 			addr.Tile, addr.Resolution, addr.Layer, addr.Component, addr.Precinct)
 	}
@@ -352,18 +378,140 @@ func (idx *PacketIndex) GetPacket(addr PacketAddress) ([]byte, error) {
 	return data, nil
 }
 
-// AllAddresses returns all packet addresses in codestream order.
+// AllAddresses returns all packet addresses in codestream order: every packet
+// the headers of the tiles in the codestream describe, whether or not the
+// codestream goes on to hold it.
+//
+// The slice is as long as Len says, and Len is the headers' to decide. For a
+// complete codestream that is no more than its bytes. For one that was cut
+// short it is the packets of the whole image, and for a header with nothing
+// behind it, it is whatever the header declares: 2^31-1 square under the
+// smallest precincts describes more packets than any machine holds addresses
+// for. BuildPacketIndex does not pay for those and this does, at eight bytes
+// an address. A caller that indexes input it did not write should look at Len
+// first, and use Range and PacketsForRegion, which cost only the packets the
+// codestream holds.
 func (idx *PacketIndex) AllAddresses() []PacketAddress {
-	addrs := make([]PacketAddress, len(idx.entries))
-	for i, entry := range idx.entries {
-		addrs[i] = entry.addr
-	}
+	addrs := make([]PacketAddress, 0, idx.Len())
+	idx.each(func(addr PacketAddress, _ *packetEntry) { addrs = append(addrs, addr) })
 	return addrs
 }
 
-// Len returns the number of packets in the index.
+// Len returns the number of packets in the index: those the codestream holds
+// and those its headers describe that it does not reach. It is held at the
+// largest int where a header describes more.
 func (idx *PacketIndex) Len() int {
-	return len(idx.entries)
+	n := len(idx.entries)
+	for _, t := range idx.tails {
+		if t.n > math.MaxInt-n {
+			return math.MaxInt
+		}
+		n += t.n
+	}
+	return n
+}
+
+// each visits every packet of the index in codestream order. entry is nil
+// for a packet of a tail, which the codestream does not hold.
+func (idx *PacketIndex) each(visit func(addr PacketAddress, entry *packetEntry)) {
+	next := 0
+	tailsAt := func(i int) {
+		for ; next < len(idx.tails) && idx.tails[next].at == i; next++ {
+			idx.tails[next].each(func(addr PacketAddress) { visit(addr, nil) })
+		}
+	}
+	for i := range idx.entries {
+		tailsAt(i)
+		visit(idx.entries[i].addr, &idx.entries[i])
+	}
+	tailsAt(len(idx.entries))
+}
+
+// headerGrid is the precinct grid of one tile by its header alone, with
+// nothing built: what indexTilePackets makes when it opens the tile.
+func headerGrid(h *codestream.Header, tile uint16) (g *precinctGrid, tx0, ty0, tx1, ty1 int) {
+	tx0, ty0, tx1, ty1 = h.TileBounds(int(tile)%int(h.NumTilesX), int(tile)/int(h.NumTilesX))
+	g = newPrecinctGrid(int(h.NumComponents), h.CodingStyle.NumResolutions(),
+		h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight(),
+		func(c int) (int, int, int, int, bool) {
+			ci := h.ComponentInfo[c]
+			return ceilDivInt(tx0, int(ci.SubsamplingX)), ceilDivInt(ty0, int(ci.SubsamplingY)),
+				ceilDivInt(tx1, int(ci.SubsamplingX)), ceilDivInt(ty1, int(ci.SubsamplingY)), true
+		},
+		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+	return g, tx0, ty0, tx1, ty1
+}
+
+// layersOf is how many layers of a precinct of one resolution of one
+// component a tile's walk visits: every layer, or with progression order
+// changes as many as the entries that name the resolution and component
+// reach (A.6.6).
+func layersOf(h *codestream.Header, numRes, numComp, res, comp int) int {
+	numLayers := h.CodingStyle.Layers()
+	if len(h.ProgressionOrderChanges) == 0 {
+		return numLayers
+	}
+	n := 0
+	for _, poc := range h.ProgressionOrderChanges {
+		compEnd := int(poc.ComponentEnd)
+		if compEnd == 0 || compEnd > numComp {
+			compEnd = numComp
+		}
+		if res >= int(poc.ResolutionStart) && res < min(int(poc.ResolutionEnd), numRes) &&
+			comp >= int(poc.ComponentStart) && comp < compEnd {
+			n = max(n, min(int(poc.LayerEnd), numLayers))
+		}
+	}
+	return n
+}
+
+// packetsDescribed is how many packets a tile's walk visits by its header:
+// for each precinct, the layers layersOf gives. It is held at the largest
+// int.
+func packetsDescribed(h *codestream.Header, numRes, numComp int, numPrec func(res, comp int) int) int {
+	total := uint64(0)
+	for c := 0; c < numComp; c++ {
+		for r := 0; r < numRes; r++ {
+			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))
+		}
+	}
+	return int(min(total, uint64(math.MaxInt)))
+}
+
+// each visits the tail's packets in the order of the tile's walk. It is the
+// walk indexTilePackets makes, started again from the header and let run
+// past the packets that were indexed, with no bound on the progressions: the
+// bound is for a walk that reads, and this one is asked for by a caller who
+// wants every address.
+func (t absentTail) each(visit func(addr PacketAddress)) {
+	g, tx0, ty0, tx1, ty1 := headerGrid(t.header, t.tile)
+	numComp := int(t.header.NumComponents)
+	pos := headerPosInfo(t.header, tx0, ty0, tx1, ty1, numComp, g.numRes)
+	seq := 0
+	forEachTilePacket(t.header, g.numRes, numComp, g.count, pos, math.MaxInt, func(l, r, c, p int) bool {
+		if seq++; seq > t.from {
+			visit(PacketAddress{Tile: t.tile, Resolution: uint8(r), Layer: uint16(l), Component: uint8(c), Precinct: uint16(p)})
+		}
+		return true
+	})
+}
+
+// describes reports whether an address that has no entry is one of a tail's
+// packets: a packet its tile's header describes. Every packet of the tile
+// that came before the tail has an entry, so what the header describes and
+// has none is in the tail.
+func (idx *PacketIndex) describes(addr PacketAddress) bool {
+	for _, t := range idx.tails {
+		if t.tile != addr.Tile {
+			continue
+		}
+		g, _, _, _, _ := headerGrid(t.header, t.tile)
+		numComp := int(t.header.NumComponents)
+		res, comp := int(addr.Resolution), int(addr.Component)
+		return res < g.numRes && comp < numComp && int(addr.Precinct) < g.count(res, comp) &&
+			int(addr.Layer) < layersOf(t.header, g.numRes, numComp, res, comp)
+	}
+	return false
 }
 
 // parseMainHeader parses the main header from a raw J2K codestream byte slice.
@@ -466,7 +614,7 @@ func (idx *PacketIndex) indexTilePackets(
 	// implementation produces, and returned empty packets for everything else.
 	// The tag trees are built on a tile's first tile-part and carried into
 	// the rest: see tileWalk.
-	if walk.grids == nil {
+	if walk.grid == nil {
 		// The subband partition is derived from the tile component's absolute
 		// coordinates, so subsampling is applied to the tile's corners rather
 		// than to its size. See tileBands in subband.go, which the encoder and
@@ -520,17 +668,17 @@ func (idx *PacketIndex) indexTilePackets(
 				"the codestream has %d bytes", idx.tiles, idx.described, packetRecordCeiling, len(cs))
 		}
 
-		walk.grids = make(map[crKey][][]*bandGeometry, numComp*numRes)
-		for c := 0; c < numComp; c++ {
-			cx0, cy0, cx1, cy1 := compRect(c)
-			for r := 0; r < numRes; r++ {
-				ppx, ppy := precinctExps(header.CodingStyle, r)
-				walk.grids[crKey{c, r}] = precinctsFor(cx0, cy0, cx1, cy1, numRes, r,
-					cbWidth, cbHeight, ppx, ppy)
-			}
+		walk.grid = newPrecinctGrid(numComp, numRes, cbWidth, cbHeight,
+			func(c int) (int, int, int, int, bool) {
+				cx0, cy0, cx1, cy1 := compRect(c)
+				return cx0, cy0, cx1, cy1, true
+			},
+			func(r int) (int, int) { return precinctExps(header.CodingStyle, r) })
+		if eagerPrecincts {
+			walk.grid.buildAll()
 		}
 	}
-	grids := walk.grids
+	grid := walk.grid
 
 	reader := newPktReader(tileData, header)
 
@@ -558,11 +706,6 @@ func (idx *PacketIndex) indexTilePackets(
 		}
 		var data []byte
 		var off int
-		precincts := grids[crKey{c, r}]
-		var bands []*bandGeometry
-		if p < len(precincts) {
-			bands = precincts[p]
-		}
 
 		if len(pltLens) > 0 {
 			// PLT listed this packet's length, so its position follows by
@@ -582,9 +725,9 @@ func (idx *PacketIndex) indexTilePackets(
 					reader.overrun = true
 				}
 			}
-		} else if bands != nil && !reader.overrun && reader.pos < len(tileData) {
+		} else if p < grid.count(r, c) && !reader.overrun && reader.pos < len(tileData) {
 			from := reader.pos
-			if err := readPacket(reader, bands, l, true); err == nil && !reader.overrun {
+			if err := readPacketInto(reader, grid, c, r, p, l, true); err == nil && !reader.overrun {
 				data = tileData[from:reader.pos]
 				off = dataStart + from
 			} else {
@@ -610,12 +753,16 @@ func (idx *PacketIndex) indexTilePackets(
 	// Precinct is a real coordinate now: with an explicit partition a
 	// resolution holds many packets, each covering one region of the image,
 	// which is what makes a byte range spatially addressable.
-	numPrec := func(r, c int) int { return len(grids[crKey{c, r}]) }
+	numPrec := grid.count
 
 	// Resume where this tile's previous tile-part stopped, and stop where this
 	// one's data does: no packet straddles a tile-part boundary, so the next
-	// packet is the next tile-part's first. In the tile's last tile-part the
-	// walk runs on and records whatever is missing as absent.
+	// packet is the next tile-part's first. Where the tile's last tile-part
+	// stops, whatever the header still describes is the tile's tail: it is
+	// noted, and counted, and not walked.
+	if walk.ended {
+		return nil
+	}
 	seq := 0
 	exhausted := func() bool {
 		if len(pltLens) > 0 {
@@ -628,7 +775,7 @@ func (idx *PacketIndex) indexTilePackets(
 			seq++
 			return true
 		}
-		if !walk.finished && exhausted() {
+		if exhausted() {
 			return false
 		}
 		addPacket(l, r, c, p)
@@ -639,7 +786,16 @@ func (idx *PacketIndex) indexTilePackets(
 	if packetErr != nil {
 		return packetErr
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if walk.finished {
+		walk.ended = true
+		if n := packetsDescribed(header, numRes, numComp, numPrec) - walk.done; n > 0 {
+			idx.tails = append(idx.tails, absentTail{at: len(idx.entries), tile: tileIndex, header: header, from: walk.done, n: n})
+		}
+	}
+	return nil
 }
 
 // addSat and mulSat are a+b and a*b, held at the largest uint64 where the

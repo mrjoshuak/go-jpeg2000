@@ -137,6 +137,11 @@ func everyAnswer(data []byte) []string {
 		if err != nil {
 			return "", err
 		}
+		// A header may describe more packets than there is memory to list
+		// (see AllAddresses); past a million only the count is compared.
+		if idx.Len() > 1<<20 {
+			return fmt.Sprintf("%d packets, not listed", idx.Len()), nil
+		}
 		var b bytes.Buffer
 		addrs := idx.AllAddresses()
 		for _, a := range addrs {
@@ -152,7 +157,13 @@ func everyAnswer(data []byte) []string {
 			d, err := idx.GetPacket(addrs[len(addrs)/2])
 			fmt.Fprintf(&b, "packet %s %v;", sum(d), err)
 		}
-		return fmt.Sprintf("%d of %d %s", len(addrs), idx.Len(), sum(b.Bytes())), nil
+		// Len counts the packets the codestream does not reach by
+		// arithmetic, and AllAddresses lists them by walking; they are the
+		// same packets.
+		if len(addrs) != idx.Len() {
+			return "", fmt.Errorf("AllAddresses lists %d packets and Len says %d", len(addrs), idx.Len())
+		}
+		return fmt.Sprintf("%d %s", len(addrs), sum(b.Bytes())), nil
 	})
 	var packets []Packet
 	add("ExtractPackets", func() (string, error) {
@@ -675,5 +686,105 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(
 	}
 	if want := 1000; cuts < want && !underRaceDetector {
 		t.Errorf("%d cuts; the eight codestreams have more than 500 packets", cuts)
+	}
+}
+
+// TestTheIndexAnswersForThePacketsACodestreamDoesNotReach cuts a codestream
+// short and holds its index to every packet the header describes: the count
+// B.10 gives, which is a packet for each layer of each precinct, and the
+// addresses of the whole file's index in the whole file's order. The packets
+// past the cut are not stored, so each way of asking for one is asked: Len
+// counts them, AllAddresses and ExtractPackets list them, GetPacket returns
+// no bytes for one and an error for a packet of a tile that is not there,
+// and Range and PacketsForRegion do not offer them.
+//
+// The counts are the header's arithmetic (B.6). layers-prec16.j2k is 64x64
+// in three resolutions under 16x16 precincts, 1, 4 and 16 of them, in four
+// layers. layers-tpl.j2k has one precinct to a resolution, and its packets
+// are in four tile-parts, so a cut leaves whole tile-parts unread.
+// layers-c420-PCRL.j2k has 2, 6 and 24 precincts of luma and 1, 2 and 6 of
+// each chroma component, in three layers. smallest-precincts.j2k is the
+// 1,408 of testdata/README.
+func TestTheIndexAnswersForThePacketsACodestreamDoesNotReach(t *testing.T) {
+	for _, fx := range []struct {
+		name    string
+		packets int
+	}{
+		{"layers-prec16.j2k", 4 * (1 + 4 + 16)},
+		{"layers-tpl.j2k", 4 * 3},
+		{"layers-c420-PCRL.j2k", 3 * ((2 + 6 + 24) + 2*(1+2+6))},
+		{"smallest-precincts.j2k", 1408},
+	} {
+		t.Run(fx.name, func(t *testing.T) {
+			cs, err := os.ReadFile(filepath.Join("testdata", "oracle", fx.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			whole, err := BuildPacketIndex(cs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := whole.AllAddresses()
+			if len(want) != fx.packets || whole.Len() != fx.packets {
+				t.Fatalf("the whole file's index lists %d packets and counts %d; its header describes %d", len(want), whole.Len(), fx.packets)
+			}
+			// Each cut is at the end of a packet: the first, and those a
+			// quarter, a half and three quarters of the way through. A cut
+			// inside a packet is defect 63, and is not what this test is of.
+			for _, k := range []int{0, len(want) / 4, len(want) / 2, len(want) * 3 / 4} {
+				at, _ := whole.Range(want[k])
+				cut := at.Offset + at.Length
+				idx, err := BuildPacketIndex(cs[:cut])
+				if err != nil {
+					t.Fatalf("cut to %d: %v", cut, err)
+				}
+				if idx.Len() != fx.packets {
+					t.Errorf("cut to %d: Len is %d; the header describes %d packets", cut, idx.Len(), fx.packets)
+				}
+				got := idx.AllAddresses()
+				if len(got) != len(want) {
+					t.Fatalf("cut to %d: AllAddresses lists %d packets; the header describes %d", cut, len(got), fx.packets)
+				}
+				held, past := 0, 0
+				for i, a := range got {
+					if a != want[i] {
+						t.Fatalf("cut to %d: packet %d is %+v; the whole file's is %+v", cut, i, a, want[i])
+					}
+					if _, ok := idx.Range(a); ok {
+						held++
+						continue
+					}
+					past++
+					if data, err := idx.GetPacket(a); err != nil || len(data) != 0 {
+						t.Fatalf("cut to %d: GetPacket of %+v, which the cut does not reach, returned %d bytes and %v", cut, a, len(data), err)
+					}
+				}
+				if held != k+1 || past != fx.packets-k-1 {
+					t.Errorf("cut to %d, the end of packet %d: %d packets held and %d past the cut", cut, k, held, past)
+				}
+				if _, err := idx.GetPacket(PacketAddress{Tile: 7}); err == nil {
+					t.Errorf("cut to %d: GetPacket returned a packet of tile 7, which the image does not have", cut)
+				}
+				if n := len(idx.PacketsForRegion(0, 0, 1<<20, 1<<20, -1)); n != held {
+					t.Errorf("cut to %d: PacketsForRegion offers %d packets over the whole image; the index holds %d", cut, n, held)
+				}
+				packets, err := ExtractPackets(cs[:cut])
+				if err != nil || len(packets) != fx.packets {
+					t.Fatalf("cut to %d: ExtractPackets returned %d packets and %v", cut, len(packets), err)
+				}
+				empty := 0
+				for i, p := range packets {
+					if p.Address != want[i] {
+						t.Fatalf("cut to %d: ExtractPackets has %+v at %d; the whole file's index has %+v", cut, p.Address, i, want[i])
+					}
+					if len(p.Data) == 0 {
+						empty++
+					}
+				}
+				if empty != past {
+					t.Errorf("cut to %d: ExtractPackets has %d packets with no bytes; %d are past the cut", cut, empty, past)
+				}
+			}
+		})
 	}
 }

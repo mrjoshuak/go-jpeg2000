@@ -911,8 +911,8 @@
         {
           "file": "progressive.go",
           "count": 1,
-          "old": "readPacket(r, bands, layer, true)",
-          "new": "readPacket(r, bands, layer*0, true)"
+          "old": "readPacketBody(r, set.at(prec), layer, true)",
+          "new": "readPacketBody(r, set.at(prec), layer*0, true)"
         }
       ],
       "existing_tests": [
@@ -3884,7 +3884,7 @@
           "file": "progressive.go",
           "count": 1,
           "old": "\t\t\t\tif !built {",
-          "new": "\t\t\t\tif !built || len(precincts) > 0 {"
+          "new": "\t\t\t\tif !built || set != nil {"
         }
       ],
       "existing_tests": [
@@ -3922,8 +3922,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\tif r.pos >= len(tileData) {\n\t\t\treturn false\n\t\t}\n\t\tset := grid[c*numRes+res]",
-          "new": "\t\tset := grid[c*numRes+res]"
+          "old": "\t\tif r.pos >= len(tileData) {\n\t\t\treturn false\n\t\t}\n\t\tif prec >= grid.count(res, c) {",
+          "new": "\t\tif prec >= grid.count(res, c) {"
         }
       ],
       "existing_tests": [
