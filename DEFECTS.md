@@ -24,12 +24,12 @@ security defect found from now on is listed without its details until the releas
 | [15](defects/015.txt) | wrong-data | Decode clamps the negative samples of a signed component to zero                              | 2026-12-19  | unscheduled |
 | [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601       | 2026-12-19  | unscheduled |
 | [18](defects/018.txt) | wrong-data | Straight alpha is written with no channel definition box, and decodes as premultiplied        | 2026-12-19  | unscheduled |
-| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                              | 2026-12-19  | unscheduled |
+| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                              | 2026-12-19  | v1.6.0      |
 | [45](defects/045.txt) | wrong-data | Integer samples deeper than 24 bits lose their low bits                                       | 2026-12-19  | unscheduled |
 | [47](defects/047.txt) | wrong-data | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                         | 2026-12-19  | unscheduled |
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                        | 2026-12-19  | unscheduled |
 | [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                              | 2026-12-19  | unscheduled |
-| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                           | 2026-12-22  | unscheduled |
+| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                           | 2026-12-22  | v1.6.0      |
 | [59](defects/059.txt) | security   | A few bytes naming one large precinct make the packet index or a reduced decode use gigabytes | 2026-12-22  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                      | 2026-12-19  | unscheduled |
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact             | 2026-12-19  | unscheduled |

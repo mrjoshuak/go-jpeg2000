@@ -3,6 +3,6 @@ title: A truncated codestream decodes to wrong samples with a nil error
 kind: wrong-data
 status: open
 found: 2026-12-19
-target: unscheduled
+target: v1.6.0
 note: 2,157 of 2,232 prefixes of a raw codestream return wrong samples and no error. Needs a decision:
     report truncation unless a Config field allows it, or return the image with an error to test for.

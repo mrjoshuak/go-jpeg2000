@@ -3,7 +3,7 @@ title: A codestream cut inside a packet is read on from inside that packet
 kind: wrong-data
 status: open
 found: 2026-12-22
-target: unscheduled
+target: v1.6.0
 note: The index lists what follows the cut where the packets are not, and a decode reads the leftover
     bytes as packet headers. Of 168 cuts of 24 HT files, 47 are refused for a feature they do not
     have and 112 return samples; OpenJPEG refused all 25 such cuts tried. Decided with defect 30.
