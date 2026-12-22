@@ -218,6 +218,20 @@ oracle/
       Both are read by progressive_precincts_test.go,
       precinct_budget_test.go and packets_bound_test.go, which cuts each at
       every length.
+  reduce-offset.j2k                     the image at (7, 5) on the reference
+  reduce-offset.r1.pgm                  grid, and OpenJPEG's decode of it one
+  reduce-offset.r2.pgm                  and two resolution levels down
+      python3 -c "d = open('oracle/mixed48x40.pgm','rb').read().split(b'\n', 3); open('crop.pgm','wb').write(b'P5\n45 35\n255\n' + b''.join(d[3][y*48:y*48+45] for y in range(35)))"
+      opj_compress -i crop.pgm -o oracle/reduce-offset.j2k -d 7,5 -n 4
+      opj_decompress -i oracle/reduce-offset.j2k -o oracle/reduce-offset.r1.pgm -r 1
+      opj_decompress -i oracle/reduce-offset.j2k -o oracle/reduce-offset.r2.pgm -r 2
+      The source is the 45 columns and 35 rows at the top left of
+      mixed48x40.pgm, which the tests cut out again: an odd size, so that a
+      ceiling and a length differ. opj_decompress returns it exactly from the
+      file, and the two reduced decodes are 22x17 and 11x8. The comment line
+      opj_decompress puts in a PGM header is taken out of both, and nothing
+      else is changed.
+      Read by TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG.
 
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH

@@ -1354,7 +1354,7 @@ def our_decode(tools, path, stem, opts):
     return res, [read_i32(f"{stem}.{c}.i32", n) for c in range(res["components"])]
 
 
-def own_samples(plane, w, h, facts, c, area=None):
+def own_samples(plane, w, h, facts, c, area=None, reduce=0):
     """Component c's own samples out of a plane on the reference grid.
 
     The decoder returns every component on the reference grid, each sample of a
@@ -1364,11 +1364,19 @@ def own_samples(plane, w, h, facts, c, area=None):
 
     area is the rectangle of the reference grid the plane covers when it is a
     decode area and not the image: the oracle then writes the component's
-    samples that lie in it."""
+    samples that lie in it.
+
+    At a reduced resolution every corner is its ceiling over 2^reduce (B-14):
+    the component's, taken from its own grid, and the plane's origin, taken
+    from the reference grid. The two do not always line up, and the decoder
+    puts sample (i, j) at ((cx0+i)*dx, (cy0+j)*dy) less that origin."""
     _, _, dx, dy = facts["_comps"][c]
+    scale = 1 << reduce
     x0, y0, x1, y1 = area or (facts["siz.x0"], facts["siz.y0"], facts["siz.x1"], facts["siz.y1"])
-    cx0, cy0 = ceildiv(x0, dx), ceildiv(y0, dy)
-    cw, ch = ceildiv(x1, dx) - cx0, ceildiv(y1, dy) - cy0
+    cx0, cy0 = ceildiv(ceildiv(x0, dx), scale), ceildiv(ceildiv(y0, dy), scale)
+    cw = ceildiv(ceildiv(x1, dx), scale) - cx0
+    ch = ceildiv(ceildiv(y1, dy), scale) - cy0
+    x0, y0 = ceildiv(x0, scale), ceildiv(y0, scale)
     out = []
     for j in range(ch):
         py = max((cy0 + j) * dy - y0, 0)
@@ -1431,9 +1439,8 @@ def compare(res, ours, ref, facts, opts, tol):
     total = differ = beyond = peak = 0
     for c, want in enumerate(ref):
         got, w, h = ours[c], gw, gh
-        if (w, h) != (want.w, want.h) and api != "image" and c < len(geometry) and geometry[c][2:] != (1, 1) \
-                and not opts.get("reduce"):
-            got, w, h = own_samples(got, gw, gh, facts, c, area_of(opts, facts))
+        if (w, h) != (want.w, want.h) and api != "image" and c < len(geometry) and geometry[c][2:] != (1, 1):
+            got, w, h = own_samples(got, gw, gh, facts, c, area_of(opts, facts), int(opts.get("reduce") or 0))
         if (w, h) != (want.w, want.h):
             return "wrong", f"component {c} decoded as {w}x{h}, the oracle's is {want.w}x{want.h}"
         ref_data = want.data

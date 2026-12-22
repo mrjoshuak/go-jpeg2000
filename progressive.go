@@ -224,8 +224,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 
 	reduce := d.bestReduction()
 
-	width := reducedDimension(int(h.ImageWidth-h.ImageXOffset), reduce)
-	height := reducedDimension(int(h.ImageHeight-h.ImageYOffset), reduce)
+	width := reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)
+	height := reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)
 	if width <= 0 || height <= 0 {
 		return nil, fmt.Errorf("jpeg2000: image reduces to %dx%d at reduction level %d",
 			width, height, reduce)

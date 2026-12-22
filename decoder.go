@@ -438,8 +438,8 @@ func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err e
 	if reduce < 0 {
 		reduce = 0
 	}
-	width = reducedDimension(int(h.ImageWidth-h.ImageXOffset), reduce)
-	height = reducedDimension(int(h.ImageHeight-h.ImageYOffset), reduce)
+	width = reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)
+	height = reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)
 	if width <= 0 || height <= 0 {
 		return 0, 0, 0, fmt.Errorf("jpeg2000: image reduces to %dx%d at reduction level %d",
 			width, height, reduce)
@@ -549,12 +549,33 @@ func (d *decoder) newTileDecoder(h *codestream.Header, reduce int) *tcd.TileDeco
 	return td
 }
 
-// reducedDimension computes the output dimension after reducing N resolution levels.
+// reducedDimension returns a coordinate of the reference grid at a
+// resolution reduce levels down, which is its ceiling over 2^reduce
+// (ISO/IEC 15444-1 Equation B-14).
+//
+// It is a coordinate that reduces this way and not a length. The image area
+// [x0, x1) reduces to [ceil(x0/2^r), ceil(x1/2^r)), and the number of samples
+// between those is not the ceiling of x1 - x0 unless x0 is a multiple of 2^r;
+// see reducedExtent.
+//
+// The ceiling is codestream.CeilShift, which does not add before it shifts.
+// Halving (x + 1) / 2, as this did, wraps a 32-bit int at x = 2^31 - 1,
+// which the far corner of an image may be.
 func reducedDimension(size, reduce int) int {
-	for i := 0; i < reduce; i++ {
-		size = (size + 1) / 2
-	}
-	return size
+	return codestream.CeilShift(size, reduce)
+}
+
+// reducedExtent returns how many samples the image area [x0, x1) of the
+// reference grid holds at a resolution reduce levels down.
+//
+// Both ends reduce, each to its own ceiling. Reducing the length instead, as
+// this decoder did, gives one sample too many whenever x0 falls short of a
+// multiple of 2^reduce by more than x1 does: an image at x = 7 to 67 has
+// ceil(68/2) - ceil(7/2) = 30 columns one level down, and ceil(61/2) is 31.
+// The tile-components were always placed by their own ceilings, so the extra
+// column or row was never written to.
+func reducedExtent(x0, x1, reduce int) int {
+	return reducedDimension(x1, reduce) - reducedDimension(x0, reduce)
 }
 
 // decodeTiles decodes all tiles and assembles the output image.

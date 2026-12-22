@@ -1,5 +1,18 @@
 # go-jpeg2000 Progress
 
+## Reduced-resolution geometry and an empty code-block, 2026-12-22
+
+Branch `fix/reduced-geometry` opened from the head of
+`fix/nlt-and-leftovers` (6800631), in the worktree
+`.worktrees/reduced-geometry`. Not merged by the session that wrote it. One
+commit for each defect.
+
+- [x] Defect 19: a reduced decode of an image with an offset was a column
+      or a row too large. Both corners of the image area reduce now, each to
+      its ceiling. Held to `opj_decompress -r` by a test on a file OpenJPEG
+      wrote, three gate rows (589 checks), a mutation, and the inventory,
+      which reads subsampled components out of a reduced decode as well.
+
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 
 Branch `fix/nlt-and-leftovers` opened from the head of

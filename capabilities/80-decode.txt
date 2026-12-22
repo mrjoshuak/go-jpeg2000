@@ -61,10 +61,26 @@ source: opj_decompress -r; T.800 B.5 (resolution coordinates are ceilings of the
     corners)
 basis: source
 read-probe: opj gray8 -d 7,5 ; decode reduce=1 ; expect siz.x0=7
-read: wrong
-read-note: component 0 decoded as 31x22, the oracle's is 30x21
+read: exact
+read-note: 630 samples
 write: -
-defect: 19
+evidence: TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG
+remark: Was defect 19: the planes were sized by reducing the image's width and height, 31x22 here
+    where both corners of the image area reduce, to 30x21. The samples were in the right places and
+    the last column and row were never written.
+
+id: decode.reduce.subsampled
+what: Reduced resolution of subsampled components, from a file with an image offset
+source: opj_decompress -r; T.800 B.5 (each component's corners are ceilings on its own grid)
+basis: source
+read-probe: opj c420@62x46 -n 3 -d 6,2 ; decode reduce=2 ; expect siz.sub=1x1,2x2,2x2 siz.x0=6
+read: exact
+read-note: 245 samples
+write: -
+remark: Was wrong with defect 19, 16x12 where the oracle's first component is 15x11. The library
+    returns every component on the reference grid, and at a reduced resolution a component's corner
+    and the plane's are separate ceilings: sample (i, j) of a component is at ((cx0+i)*XRsiz,
+    (cy0+j)*YRsiz) less the plane's origin, which is where the runner reads it.
 
 id: decode.reduce.ht
 what: Reduced resolution from an HT file

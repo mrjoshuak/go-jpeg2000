@@ -342,6 +342,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **A reduced decode of an image that does not start at the origin is the
+  right size.** `ReduceResolution` sized its planes by reducing the image's
+  width and height. A rectangle of the reference grid goes down a
+  resolution level corner by corner, each to its ceiling (B.5, Equation
+  B-14), and the number of samples between two ceilings is not the ceiling of
+  the length unless the image starts on a multiple of the reduction. An
+  image at (7, 5) of 45 by 35 came back 23 by 18 one level down where
+  `opj_decompress -r 1` returns 22 by 17, and 12 by 9 two levels down where
+  it returns 11 by 8, from every entry point that takes a reduction and from
+  `ProgressiveDecoder`. The samples were where they belong; the last column
+  and row were never written. Both corners reduce now. Held to OpenJPEG's
+  own reduced decodes of a file it wrote
+  (`TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG`, mutation
+  `reduced-plane-sized-from-its-length`), by three gate rows, and by the
+  inventory, which now also reads subsampled components out of a reduced
+  decode and holds them to the oracle, with an offset (defect 19).
 - **An NLT segment's type and depth are read.** A float codestream carries an
   NLT marker segment (ISO/IEC 15444-2 A.3.10) that names a non-linearity in
   Tnlt and the depth and sign it is defined over in BDnlt. The decoder stored

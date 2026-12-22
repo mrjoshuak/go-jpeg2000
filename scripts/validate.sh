@@ -1340,6 +1340,53 @@ GOEOF
 		fi
 	fi
 
+	# A reduced decode where the geometry does not start at the origin.
+	#
+	# A rectangle of the reference grid goes down n resolution levels corner by
+	# corner, each to its ceiling over 2^n (ISO/IEC 15444-1 Equation B-14). The
+	# rows above all start at (0, 0), where a ceiling and a length are the same
+	# thing, and so none of them could see what these do: the image area
+	# reduced as a length, which is a sample too many wherever the image
+	# starts off a multiple of 2^n.
+	#
+	# opj_decompress -r is the oracle, and its own unreduced decode returning
+	# the source is the control.
+	if ! have opj_compress || ! have opj_decompress; then
+		gap "reduced resolution, offsets: opj_compress and opj_decompress are not installed"
+	else
+		# rg_row <label> <source WxH> <levels> <opj_compress args...>
+		rg_row() {
+			label=$1
+			rg_w=${2%x*}
+			rg_h=${2#*x}
+			rg_r=$3
+			shift 3
+			rg_src="$WORK/rg_$rg_w.$rg_h.pgm"
+			rg_f="$WORK/rg.j2k"
+			rm -f "$rg_f" "$WORK/rg_full.pgm" "$WORK/rg_ref.pgm"
+			if ! python3 scripts/mkpgm.py "$rg_src" "$rg_w" "$rg_h" 7 >/dev/null 2>&1 ||
+				! opj_compress -i "$rg_src" -o "$rg_f" "$@" >/dev/null 2>&1 ||
+				! opj_decompress -i "$rg_f" -o "$WORK/rg_full.pgm" >/dev/null 2>&1 ||
+				! opj_decompress -i "$rg_f" -o "$WORK/rg_ref.pgm" -r "$rg_r" >/dev/null 2>&1; then
+				gap "$label, $rg_r down: OpenJPEG could not produce the fixture or its reduced decode"
+				return
+			fi
+			if ! cmp_raster "$WORK/rg_full.pgm" "$rg_src" >/dev/null; then
+				gap "$label, $rg_r down: OpenJPEG does not round-trip its own fixture, so it is no reference"
+				return
+			fi
+			out=$(go run ./scripts/decodecmp "$rg_f" "$WORK/rg_ref.pgm" "$rg_r" 2>&1)
+			if [ "$out" = "0" ]; then
+				pass "$label, $rg_r down: we decode what opj_decompress -r does"
+			else
+				fail "$label, $rg_r down: $(echo "$out" | head -1 | cut -c1-120)"
+			fi
+		}
+		rg_row "reduced resolution, image at (7,5)" 61x43 1 -d 7,5
+		rg_row "reduced resolution, image at (7,5)" 61x43 2 -d 7,5
+		rg_row "reduced resolution, image at (7,5), in tiles" 61x43 1 -d 7,5 -t 32,32 -n 3
+	fi
+
 	# A reduced decode of content that uses the extremes of the NLT word has no
 	# answer in the sample domain: the LL coefficient leaves the range the point
 	# transform maps from. It must say so. Before this it narrowed with a plain
