@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
+	"math/bits"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -106,10 +108,11 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 //
 // The index has an entry for every packet the headers describe, including
 // those a codestream that ends early does not reach, which it records with no
-// bytes. It returns an error for a codestream whose headers describe more
-// packets than it has bytes: a packet is at least one byte, so no complete
-// codestream is refused, and the index of a hostile one stays in proportion
-// to its length. A prefix shorter than its own packet count is refused too.
+// bytes. An input with fewer bytes than its headers describe packets is
+// refused, with both numbers in the error. A packet is at least one byte, so
+// no complete codestream is refused, and what a hostile one can have indexed
+// stays in proportion to its length. A prefix of a valid codestream is refused
+// too when it is shorter than one byte for each packet of the tiles it opens.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	if len(cs) < 2 {
 		return nil, fmt.Errorf("codestream too short")
@@ -463,25 +466,24 @@ func (idx *PacketIndex) indexTilePackets(
 		// 1,400 empty tile-parts with 2,000 layers declared, was given
 		// 9,800,000 packets and 5.5 GiB.
 		//
-		// The count is in 64 bits and checked as it grows. A grid is below
-		// 2^31 precincts each way, so one product fits, and the sum never
-		// passes the limit by more than one of them.
-		limit := maxPacketsForInput(len(cs))
+		// The count is in 64 bits. A grid is below 2^31 precincts each way,
+		// so one product fits; the sums and the product with the layers hold
+		// at the largest number 64 bits have if they pass it, which no file
+		// that is not refused comes near.
 		var precincts uint64
-		for c := 0; c < numComp && precincts <= limit; c++ {
+		for c := 0; c < numComp; c++ {
 			cx0, cy0, cx1, cy1 := compRect(c)
-			for r := 0; r < numRes && precincts <= limit; r++ {
+			for r := 0; r < numRes; r++ {
 				ppx, ppy := precinctExps(header.CodingStyle, r)
 				pw, ph := precinctGridDims(cx0, cy0, cx1, cy1, numRes, r, ppx, ppy)
-				precincts += uint64(pw) * uint64(ph)
+				precincts = addSat(precincts, uint64(pw)*uint64(ph))
 			}
 		}
-		if precincts <= limit {
-			idx.described += precincts * uint64(numLayers)
-		}
-		if precincts > limit || idx.described > limit {
-			return fmt.Errorf("the tiles up to this one describe more packets than the %d a %d-byte codestream can carry",
-				limit, len(cs))
+		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))
+		if limit := maxPacketsForInput(len(cs)); idx.described > limit {
+			return fmt.Errorf("the headers up to this tile describe %d packets, more than the %d a %d-byte "+
+				"codestream can carry: a packet is at least one byte, and an index holds at most %d",
+				idx.described, limit, len(cs), maxPackets)
 		}
 
 		walk.grids = make(map[crKey][][]*bandGeometry, numComp*numRes)
@@ -604,6 +606,24 @@ func (idx *PacketIndex) indexTilePackets(
 		return packetErr
 	}
 	return err
+}
+
+// addSat and mulSat are a+b and a*b, held at the largest uint64 where the
+// true result passes it.
+func addSat(a, b uint64) uint64 {
+	sum, carry := bits.Add64(a, b, 0)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return sum
+}
+
+func mulSat(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	if hi != 0 {
+		return math.MaxUint64
+	}
+	return lo
 }
 
 // ceilDivInt returns ceil(a/b) for a >= 0 and b >= 1, and 0 for a divisor

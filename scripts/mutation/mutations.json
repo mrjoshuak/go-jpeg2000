@@ -3572,8 +3572,8 @@
         {
           "file": "packets.go",
           "count": 1,
-          "old": "\t\t\t\tprecincts += uint64(pw) * uint64(ph)",
-          "new": "\t\t\t\tprecincts += min(uint64(pw)*uint64(ph), 1)"
+          "old": "\t\t\t\tprecincts = addSat(precincts, uint64(pw)*uint64(ph))",
+          "new": "\t\t\t\tprecincts = addSat(precincts, min(uint64(pw)*uint64(ph), 1))"
         }
       ],
       "existing_tests": [
@@ -3615,8 +3615,8 @@
         {
           "file": "packets.go",
           "count": 1,
-          "old": "\t\t\tidx.described += precincts * uint64(numLayers)",
-          "new": "\t\t\tidx.described = precincts * uint64(numLayers)"
+          "old": "\t\tidx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))",
+          "new": "\t\tidx.described = mulSat(precincts, uint64(numLayers))"
         }
       ],
       "existing_tests": [

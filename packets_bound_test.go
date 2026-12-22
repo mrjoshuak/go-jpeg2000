@@ -3,6 +3,8 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -46,12 +48,23 @@ func declared(t *testing.T, w, h, tw, th, layers int) []byte {
 	return cs
 }
 
+// refusalNames holds a refusal to naming both numbers it rests on: how many
+// packets the headers describe and how many bytes there are.
+func refusalNames(t *testing.T, err error, packets uint64, length int) {
+	t.Helper()
+	for _, want := range []string{fmt.Sprintf("describe %d packets", packets), fmt.Sprintf("%d-byte", length)} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
+	}
+}
+
 func TestPacketIndexIsHeldToTheCodestreamsLength(t *testing.T) {
 	// One tile, and an image larger than the file can be about.
 	t.Run("precincts", func(t *testing.T) {
 		for _, tc := range []struct {
 			n       int
-			packets int // by B.6; 0 where the number does not matter
+			packets uint64 // by B.6
 			refused bool
 		}{
 			// Luma 128 wide: 8x8, 4x4 and 2x2 precincts at the three
@@ -60,9 +73,10 @@ func TestPacketIndexIsHeldToTheCodestreamsLength(t *testing.T) {
 			// Luma 1024 wide: 64x64, 32x32 and 16x16, 5,376. Each chroma, 512
 			// wide: 32x32, 16x16 and 8x8, 1,344. More than 3,901.
 			{n: 1024, packets: 5376 + 2*1344, refused: true},
-			// The largest image SIZ holds here: 2^54 precincts at the
-			// highest resolution of luma alone.
-			{n: 1<<31 - 1, refused: true},
+			// The largest image SIZ holds here. Luma is 2^27, 2^26 and 2^25
+			// precincts each way at the three resolutions, and each chroma
+			// 2^26, 2^25 and 2^24: 2^54 + 3*2^52 + 3*2^50 + 2^49 in all.
+			{n: 1<<31 - 1, packets: 1<<54 + 3<<52 + 3<<50 + 1<<49, refused: true},
 		} {
 			cs := declared(t, tc.n, tc.n, tc.n, tc.n, 1)
 			idx, err := BuildPacketIndex(cs)
@@ -71,13 +85,15 @@ func TestPacketIndexIsHeldToTheCodestreamsLength(t *testing.T) {
 					t.Errorf("a %d-byte codestream that declares %dx%d was given an index of %d packets; "+
 						"it cannot hold more packets than it has bytes (B.10.3), and its header describes %d",
 						len(cs), tc.n, tc.n, idx.Len(), tc.packets)
+					continue
 				}
+				refusalNames(t, err, tc.packets, len(cs))
 				continue
 			}
 			if err != nil {
 				t.Fatalf("a %d-byte codestream that declares %dx%d, %d packets: %v", len(cs), tc.n, tc.n, tc.packets, err)
 			}
-			if idx.Len() != tc.packets {
+			if uint64(idx.Len()) != tc.packets {
 				t.Errorf("declaring %dx%d, the index lists %d packets; the precincts number %d (B.6)",
 					tc.n, tc.n, idx.Len(), tc.packets)
 			}
@@ -109,7 +125,16 @@ func TestPacketIndexIsHeldToTheCodestreamsLength(t *testing.T) {
 					t.Errorf("a %d-byte codestream of %d empty tiles and %d layers was given an index of %d packets; "+
 						"it cannot hold more packets than it has bytes (B.10.3), and its headers describe %d",
 						len(cs), tiles, layers, idx.Len(), packets)
+					continue
 				}
+				// The tiles are counted as they are opened, so the refusal
+				// comes at the first one that takes the count past the
+				// codestream's length, and names the count so far. With five
+				// layers and 9,917 bytes that is tile 566: the 567 tiles up to
+				// it have 567 + 284 + 142 luma precincts and 284 + 142 + 71
+				// in each chroma, 1,987 packets to a layer and 9,935 in all,
+				// where the 566 before it have 9,915.
+				refusalNames(t, err, 5*(567+284+142+2*(284+142+71)), len(cs))
 				continue
 			}
 			if err != nil {
