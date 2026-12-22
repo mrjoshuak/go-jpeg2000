@@ -3561,6 +3561,92 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "index-counts-one-precinct-a-resolution",
+      "codec": "T2",
+      "description": "The packet index counts a tile's packets as if every resolution were one precinct",
+      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. Counted that way a header is free to declare a large image under small precincts: OpenJPH's 3,901-byte file with 16x16 precincts, its SIZ rewritten to declare 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1 square it stopped the program in make. The tests that survive index files whose headers are true.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\t\t\tprecincts += uint64(pw) * uint64(ph)",
+          "new": "\t\t\t\tprecincts += min(uint64(pw)*uint64(ph), 1)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCProgressionsAreBounded"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketsForRegionCoversTheRegion"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/tiles"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/precincts"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-counts-each-tile-by-itself",
+      "codec": "T2",
+      "description": "The packet index holds each tile's packets to the codestream's length, and not the tiles' together",
+      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. A tile-part can be 14 bytes, SOT and SOD with nothing after them, and each tile it opens brings every packet the header describes for it. Counted a tile at a time, a 19,717-byte file of 1,400 empty tile-parts under a header declaring 2,000 layers was given an index of 9,800,000 packets and 5.5 GiB. The tests that survive index files whose tiles hold what their headers say.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\t\tidx.described += precincts * uint64(numLayers)",
+          "new": "\t\t\tidx.described = precincts * uint64(numLayers)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCProgressionsAreBounded"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketsForRegionCoversTheRegion"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/precincts"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/tiles"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

@@ -2635,6 +2635,21 @@ GOEOF
 			fail "precinct byte ranges: $(printf '%s\n' "$out" | grep -E '^\s+packets_region_test' | head -1 | cut -c1-110)"
 		fi
 
+		# The index has a record for every packet a file's headers describe,
+		# present or not, so the headers must not describe more than the file
+		# can hold, which is a packet a byte (B.10.3). The count was taken
+		# with one precinct to a resolution and for each tile by itself
+		# (defect 56): OpenJPH's 3,901-byte file, its SIZ rewritten to declare
+		# 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB,
+		# and declaring 2^31-1 square it stopped the program. The test holds
+		# the count to B.6 from both sides, the largest header the file's
+		# length admits and the first it does not.
+		if named_tests TestPacketIndexIsHeldToTheCodestreamsLength; then
+			pass "packet index: a codestream whose headers describe more packets than it has bytes is refused, by precincts and over all tiles"
+		else
+			fail "packet index: $(printf '%s\n' "$out" | grep -E '^\s+packets_bound_test|^panic:' | head -1 | cut -c1-140)"
+		fi
+
 		# Signal: the comparison must be able to report a difference. The
 		# reference here is the same size as the real one and differs in a
 		# single sample, so what is proved is that values are compared rather
