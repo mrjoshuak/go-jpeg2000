@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
@@ -769,49 +770,182 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	return int(j*int64(w) + i), true
 }
 
-// step returns the coordinate increment for the positional walk of one
-// progression: the largest stride that cannot skip over a precinct boundary of
-// any resolution of any component the progression covers. It can be far
-// larger than the tile, and than an int: see refSpan.
-func (pi *posInfo) step(rg packetRange) (int64, int64) {
-	var sx, sy int64
+// startGrid is where the precincts of a resolution of a component start on
+// the reference grid: every sx across and every sy down, and at the tile's
+// own corner where the resolution does not begin on its precinct grid. It is
+// the test precAt makes of a coordinate, and resolutions of components with
+// the same spans and exponents share one.
+type startGrid struct {
+	sx, sy           int64
+	cornerX, cornerY bool
+}
+
+// startGridOf returns the grid of one resolution of one component. The spans
+// reach 2^55 (see refSpan), so they are 64-bit like everything formed from
+// them.
+func (pi *posInfo) startGridOf(res, comp int) startGrid {
+	dx, dy := pi.refSpan(res, comp)
+	ppx, ppy := uint(pi.ppx[res]), uint(pi.ppy[res])
+	return startGrid{
+		sx: dx << ppx, sy: dy << ppy,
+		cornerX: ceilDiv64(int64(pi.tx0), dx)%(1<<ppx) != 0,
+		cornerY: ceilDiv64(int64(pi.ty0), dy)%(1<<ppy) != 0,
+	}
+}
+
+// firstStart returns the first coordinate at or after the tile's own first,
+// v0, where a grid of spacing step has a precinct start: v0 itself where it
+// is on the grid or the grid has a start at the tile's corner, and otherwise
+// the next multiple of step.
+func firstStart(v0 int, step int64, corner bool) int64 {
+	if corner || int64(v0)%step == 0 {
+		return int64(v0)
+	}
+	return (int64(v0)/step + 1) * step
+}
+
+// startEvent is the next coordinate at which one grid has precinct starts.
+type startEvent struct {
+	at   int64
+	grid int
+}
+
+// startQueue is a binary heap of startEvents, the nearest first.
+type startQueue []startEvent
+
+func (q *startQueue) push(e startEvent) {
+	h := append(*q, e)
+	for i := len(h) - 1; i > 0; {
+		up := (i - 1) / 2
+		if h[up].at <= h[i].at {
+			break
+		}
+		h[up], h[i] = h[i], h[up]
+		i = up
+	}
+	*q = h
+}
+
+func (q *startQueue) pop() startEvent {
+	h := *q
+	top := h[0]
+	last := len(h) - 1
+	h[0] = h[last]
+	h = h[:last]
+	for i := 0; ; {
+		least := i
+		if l := 2*i + 1; l < len(h) && h[l].at < h[least].at {
+			least = l
+		}
+		if r := 2*i + 2; r < len(h) && h[r].at < h[least].at {
+			least = r
+		}
+		if least == i {
+			break
+		}
+		h[i], h[least] = h[least], h[i]
+		i = least
+	}
+	*q = h
+	return top
+}
+
+// eachStart visits every precinct of the resolutions and components in rg
+// that starts in the tile, in the order of the position loops of B.12.1.3 to
+// B.12.1.5: the rows of the reference grid from the top, the positions of a
+// row from the left, and at one position the components in order and the
+// resolutions of each in order. Visiting stops when visit returns false, and
+// eachStart then returns false.
+//
+// The standard writes those loops over every sample position of the tile
+// and tests each resolution of each component at each one. This used to
+// walk a lattice instead, stepping by the greatest spacing that could not
+// miss a start, the greatest common divisor of every grid's, and tested
+// every resolution of every component at each point of it. Where one grid
+// is fine across and coarse down and another the reverse, almost none of
+// that lattice is a start: an 87-byte file of 65536x32768 kept
+// ExtractPackets for 4.3 seconds listing 49,152 packets, and one of 131 KB
+// kept the index for 8.7 and a reduced decode for 11.7, where the same
+// files in RPCL took milliseconds. So the walk goes from start to start: a
+// queue of the grids by the next row each has starts on, and for a row a
+// queue of its grids by their next column. What it visits is what the
+// lattice walk visited, in the same order, since a point that is on no
+// grid's row or no such grid's column was one where precAt said no for
+// every resolution of every component.
+func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) bool) bool {
+	type pair struct{ comp, res int }
+	var grids []startGrid
+	var pairs [][]pair // of each grid, components in order and resolutions within
+	index := map[startGrid]int{}
 	for c := max(rg.compStart, 0); c < rg.compEnd && c < len(pi.dx); c++ {
 		for r := max(rg.resStart, 0); r < rg.resEnd && r < len(pi.ppx); r++ {
-			dx, dy := pi.refSpan(r, c)
-			sx = gcd64(sx, dx<<uint(pi.ppx[r]))
-			sy = gcd64(sy, dy<<uint(pi.ppy[r]))
+			if pi.pw(r, c) <= 0 {
+				continue
+			}
+			g := pi.startGridOf(r, c)
+			i, ok := index[g]
+			if !ok {
+				i = len(grids)
+				index[g] = i
+				grids = append(grids, g)
+				pairs = append(pairs, nil)
+			}
+			pairs[i] = append(pairs[i], pair{c, r})
 		}
 	}
-	if sx <= 0 {
-		sx = 1
-	}
-	if sy <= 0 {
-		sy = 1
-	}
-	return sx, sy
-}
 
-// nextPos returns the first multiple of step above v, or end if that multiple
-// is at or beyond it: the next coordinate a positional walk looks at. The
-// multiple is formed in 64 bits and only a value below end is brought back
-// to an int, so a stride longer than the tile ends the loop and cannot wrap
-// to a small or negative coordinate and start it again.
-func nextPos(v int, step int64, end int) int {
-	next := (int64(v)/step + 1) * step
-	if next >= int64(end) {
-		return end
+	var rows, cols startQueue
+	for i, g := range grids {
+		if y := firstStart(pi.ty0, g.sy, g.cornerY); y < int64(pi.ty1) {
+			rows.push(startEvent{y, i})
+		}
 	}
-	return int(next)
-}
-
-func gcd64(a, b int64) int64 {
-	for b != 0 {
-		a, b = b, a%b
+	var here []pair
+	for len(rows) > 0 {
+		y := rows[0].at
+		cols = cols[:0]
+		for len(rows) > 0 && rows[0].at == y {
+			i := rows.pop().grid
+			if next := (y/grids[i].sy + 1) * grids[i].sy; next < int64(pi.ty1) {
+				rows.push(startEvent{next, i})
+			}
+			if x := firstStart(pi.tx0, grids[i].sx, grids[i].cornerX); x < int64(pi.tx1) {
+				cols.push(startEvent{x, i})
+			}
+		}
+		for len(cols) > 0 {
+			x := cols[0].at
+			here = here[:0]
+			from := 0
+			for len(cols) > 0 && cols[0].at == x {
+				i := cols.pop().grid
+				if next := (x/grids[i].sx + 1) * grids[i].sx; next < int64(pi.tx1) {
+					cols.push(startEvent{next, i})
+				}
+				here = append(here, pairs[i]...)
+				from++
+			}
+			if from > 1 {
+				// Each grid's are in order; two grids' are not.
+				slices.SortFunc(here, func(a, b pair) int {
+					if a.comp != b.comp {
+						return a.comp - b.comp
+					}
+					return a.res - b.res
+				})
+			}
+			for _, p := range here {
+				pn, ok := pi.precAt(int(x), int(y), p.res, p.comp)
+				if !ok {
+					continue
+				}
+				if !visit(p.res, p.comp, pn) {
+					return false
+				}
+			}
+		}
 	}
-	if a < 0 {
-		return -a
-	}
-	return a
+	return true
 }
 
 // ceilDiv returns ceil(a/b) for a coordinate a >= 0 and a divisor b >= 1,
@@ -863,6 +997,19 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 		}
 		return true
 	}
+	// layers runs the layer dimension for one precinct the position loops
+	// have come to, which is innermost in all three of their orders.
+	layers := func(r, c, p int) bool {
+		if p >= numPrec(r, c) {
+			return true
+		}
+		for l := 0; l < rg.layEnd; l++ {
+			if !visit(l, r, c, p) {
+				return false
+			}
+		}
+		return true
+	}
 
 	switch order {
 	case codestream.RLCP:
@@ -905,21 +1052,8 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 		for r := rg.resStart; r < rg.resEnd; r++ {
 			one := rg
 			one.resStart, one.resEnd = r, r+1
-			sx, sy := pos.step(one)
-			for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
-				for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
-					for c := rg.compStart; c < rg.compEnd; c++ {
-						pn, ok := pos.precAt(x, y, r, c)
-						if !ok || pn >= numPrec(r, c) {
-							continue
-						}
-						for l := 0; l < rg.layEnd; l++ {
-							if !visit(l, r, c, pn) {
-								return
-							}
-						}
-					}
-				}
+			if !pos.eachStart(one, layers) {
+				return
 			}
 		}
 	case codestream.CPRL:
@@ -939,22 +1073,11 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 			}
 			return
 		}
-		sx, sy := pos.step(rg)
 		for c := rg.compStart; c < rg.compEnd; c++ {
-			for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
-				for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
-					for r := rg.resStart; r < rg.resEnd; r++ {
-						pn, ok := pos.precAt(x, y, r, c)
-						if !ok || pn >= numPrec(r, c) {
-							continue
-						}
-						for l := 0; l < rg.layEnd; l++ {
-							if !visit(l, r, c, pn) {
-								return
-							}
-						}
-					}
-				}
+			one := rg
+			one.compStart, one.compEnd = c, c+1
+			if !pos.eachStart(one, layers) {
+				return
 			}
 		}
 	case codestream.PCRL:
@@ -974,24 +1097,7 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 			}
 			return
 		}
-		sx, sy := pos.step(rg)
-		for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
-			for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
-				for c := rg.compStart; c < rg.compEnd; c++ {
-					for r := rg.resStart; r < rg.resEnd; r++ {
-						pn, ok := pos.precAt(x, y, r, c)
-						if !ok || pn >= numPrec(r, c) {
-							continue
-						}
-						for l := 0; l < rg.layEnd; l++ {
-							if !visit(l, r, c, pn) {
-								return
-							}
-						}
-					}
-				}
-			}
-		}
+		pos.eachStart(rg, layers)
 	default: // LRCP
 		for l := 0; l < rg.layEnd; l++ {
 			for r := rg.resStart; r < rg.resEnd; r++ {
