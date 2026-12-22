@@ -346,20 +346,15 @@ func maxPacketsForInput(n int) uint64 {
 	return uint64(n)
 }
 
-// sampleLimitForInput returns the largest number of coefficient samples,
-// summed over every component, that a decode of an n-byte input may allocate.
+// sampleLimit returns this decode's sample budget: the largest number of
+// coefficient samples, summed over every component, that it may allocate.
 //
-// The input length is accepted for call-site symmetry with the tile-grid bound,
-// which genuinely is derived from it (a tile costs at least 14 bytes on the
-// wire, so the number of tiles a codestream can describe really is bounded by
-// its length). The sample count is not bounded that way; see maxDecodedSamples.
-func sampleLimitForInput(n int) int {
-	return maxDecodedSamples
-}
-
-// sampleLimit returns this decode's sample budget.
+// It does not depend on the length of the input. The tile-grid bound does (a
+// tile costs at least 14 bytes on the wire, so the number of tiles a
+// codestream can describe is bounded by its length), and the sample count is
+// not bounded that way; see maxDecodedSamples.
 func (d *decoder) sampleLimit() int {
-	return sampleLimitForInput(len(d.codestream))
+	return maxDecodedSamples
 }
 
 // planeDimensions returns the output width and height at the requested

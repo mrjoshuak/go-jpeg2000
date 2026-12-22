@@ -477,9 +477,6 @@ type DecodeCost struct {
 // DecodeConfigCost decodes with the given configuration and reports what the
 // decode cost, for callers measuring the saving a region buys.
 func DecodeConfigCost(r io.Reader, cfg *Config) (image.Image, DecodeCost, error) {
-	if err := checkConfig(cfg); err != nil {
-		return nil, DecodeCost{}, err
-	}
 	d := newDecoder(r)
 	img, err := d.decode(cfg)
 	return img, DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes, Resyncs: d.resyncs}, err
@@ -487,22 +484,8 @@ func DecodeConfigCost(r io.Reader, cfg *Config) (image.Image, DecodeCost, error)
 
 // DecodeConfig decodes a JPEG 2000 image with the specified configuration.
 func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
-	if err := checkConfig(cfg); err != nil {
-		return nil, err
-	}
 	d := newDecoder(r)
 	return d.decode(cfg)
-}
-
-// checkConfig rejects a configuration this decoder cannot honour.
-//
-// A decoder that silently ignores an option is worse than one that lacks it: a
-// caller asking for a 256-row region and receiving the whole image has no
-// indication the request was dropped, and will read the wrong pixels from the
-// buffer it sized for the answer it asked for. Nothing is refused here now,
-// and the function stays as the one place to refuse from.
-func checkConfig(cfg *Config) error {
-	return nil
 }
 
 // Encode writes the image m to w in JPEG 2000 format with the given options.
@@ -595,9 +578,6 @@ func DecodeInt16(r io.Reader) (*Int16Image, error) {
 // DecodeInt16Config decodes a signed integer JPEG 2000 image with the
 // specified configuration.
 func DecodeInt16Config(r io.Reader, cfg *Config) (*Int16Image, error) {
-	if err := checkConfig(cfg); err != nil {
-		return nil, err
-	}
 	d := newDecoder(r)
 	img, err := d.decodeInt16(cfg)
 	if img != nil {
@@ -617,9 +597,6 @@ func DecodeHalf(r io.Reader) (*HalfImage, error) {
 // DecodeHalfConfig decodes a half-float JPEG 2000 image with the specified
 // configuration.
 func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
-	if err := checkConfig(cfg); err != nil {
-		return nil, err
-	}
 	d := newDecoder(r)
 	img, err := d.decodeHalf(cfg)
 	if img != nil {
@@ -637,9 +614,6 @@ func DecodeFloat(r io.Reader) (*FloatImage, error) {
 // DecodeFloatConfig decodes a JPEG 2000 image with the specified configuration,
 // returning a FloatImage that preserves float precision.
 func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
-	if err := checkConfig(cfg); err != nil {
-		return nil, err
-	}
 	d := newDecoder(r)
 	img, err := d.decodeFloat(cfg)
 	if img != nil {

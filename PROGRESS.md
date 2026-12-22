@@ -14,6 +14,11 @@ Branch `fix/nlt-and-leftovers` opened from the head of
       inventory records hold it.
 - [ ] Type 0 of NLT, "no non-linearity for this component", is refused and
       not decoded. OpenJPH decodes it; nothing installed writes it.
+- [x] Parameters a function accepts and never reads, by a sweep over the
+      type-checked library: seven. One commit for each kind:
+  - three that were dead, removed: the bit-plane in the run-length test,
+    the input length in the sample limit, and the configuration in a check
+    that returned nil;
 
 ## Decoder leftovers, 2026-12-22
 

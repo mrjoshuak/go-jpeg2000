@@ -357,7 +357,7 @@ func (t *T1) hasSignificantNeighbor(x, y int) bool {
 }
 
 // canUseRunLength checks if run-length coding can be used.
-func (t *T1) canUseRunLength(x, y, bp int) bool {
+func (t *T1) canUseRunLength(x, y int) bool {
 	if y+4 > t.height {
 		return false
 	}
@@ -616,7 +616,7 @@ func (t *T1) decodeCleanupPass(bp int) {
 
 	for y := 0; y < t.height; y += 4 {
 		for x := 0; x < t.width; x++ {
-			if t.canUseRunLength(x, y, bp) {
+			if t.canUseRunLength(x, y) {
 				t.decodeRunLength(x, y, mag)
 				continue
 			}

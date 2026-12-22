@@ -66,7 +66,7 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 	if err != nil {
 		return nil, err
 	}
-	pd.sampleLimit = sampleLimitForInput(len(cs))
+	pd.sampleLimit = maxDecodedSamples
 
 	// The tile-part headers, which may refuse the codestream on their own or
 	// replace the quantization or region of interest of single tiles.

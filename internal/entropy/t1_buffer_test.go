@@ -316,7 +316,7 @@ func costliestBlock(w, h, numBPS, band int, worth *[94]float64) (data []int32, d
 		for y0 := 0; y0 < h; y0 += 4 {
 			for x := 0; x < w; x++ {
 				first := y0
-				if t.canUseRunLength(x, y0, bp) {
+				if t.canUseRunLength(x, y0) {
 					if pick(CtxRL) == 0 {
 						continue
 					}

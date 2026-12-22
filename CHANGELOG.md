@@ -325,6 +325,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that filled the fields was the stream reader that has lived in a test file
   since nothing but tests called it, and the one thing that read them was a
   test of that reader.
+- **Three parameters nothing read.** The Part 1 decoder's run-length test
+  took the bit-plane, which the condition for a run (D.3.4: four
+  coefficients of a column of a stripe, none significant or visited, none
+  with a significant neighbor) does not depend on. The sample limit of a
+  decode took the length of the input and returned a constant. And
+  `checkConfig`, called first by five decode entry points, took the
+  configuration and returned nil: it was kept "as the one place to refuse
+  from" and refused nothing. The first parameter and the other two functions
+  are gone. No codestream written and no file read changes.
 
 ### Fixed
 - **An NLT segment's type and depth are read.** A float codestream carries an

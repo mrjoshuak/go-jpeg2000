@@ -573,13 +573,13 @@ func TestT1_CanUseRunLength(t *testing.T) {
 	t1 := NewT1(8, 12)
 
 	// Height not enough for 4 rows
-	if t1.canUseRunLength(0, 10, 0) {
+	if t1.canUseRunLength(0, 10) {
 		t.Error("should return false when y+4 > height")
 	}
 
 	// Has significant coefficient
 	t1.setFlag(0, 0, T1Sig)
-	if t1.canUseRunLength(0, 0, 0) {
+	if t1.canUseRunLength(0, 0) {
 		t.Error("should return false when coefficient is significant")
 	}
 
@@ -588,7 +588,7 @@ func TestT1_CanUseRunLength(t *testing.T) {
 		t1.flags[i] = 0
 	}
 	t1.setFlag(0, 1, T1Visit)
-	if t1.canUseRunLength(0, 0, 0) {
+	if t1.canUseRunLength(0, 0) {
 		t.Error("should return false when coefficient is visited")
 	}
 
@@ -598,7 +598,7 @@ func TestT1_CanUseRunLength(t *testing.T) {
 	}
 	t1.setFlag(1, 0, T1Sig)
 	t1.updateNeighborFlags(1, 0)
-	if t1.canUseRunLength(0, 0, 0) {
+	if t1.canUseRunLength(0, 0) {
 		t.Error("should return false when neighbor is significant")
 	}
 
@@ -606,7 +606,7 @@ func TestT1_CanUseRunLength(t *testing.T) {
 	for i := range t1.flags {
 		t1.flags[i] = 0
 	}
-	if !t1.canUseRunLength(4, 0, 0) {
+	if !t1.canUseRunLength(4, 0) {
 		t.Error("should return true when all conditions met")
 	}
 }
