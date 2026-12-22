@@ -4911,6 +4911,41 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "wavelet-pool-overwrites-what-it-is-given-back-in-every-build",
+      "codec": "decode",
+      "description": "The wavelet's scratch pool overwrites the whole of a buffer when it is returned, in an ordinary build as in the poisoned ones",
+      "spec": "No clause: this is a cost, and the figure it is held to is this package's own, measured in the same test from empty pools. The transforms keep their scratch in a pool at the size of the widest line they have been given and hand it to whatever decode asks next, so after an image of one row of 2^20 samples each of 16,384 one-sample components is handed 4 MiB. In an ordinary build nothing is done to the whole of a buffer and the components decode in 81 ms from empty pools and in 82 to 98 after the row. With the overwrite in, which is what the j2kpoison tag and the race detector turn on to catch a transform that reads what it did not write, they take 24 seconds after the row, and that is how it was found: the header sweep's time limit failed in three runs of six of the poisoned build. internal/dwt's TestAuditDirtyPoolsReachBorrowers also fails under this mutation, for what a borrower is handed and not for what it costs.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/dwt/dwt.go",
+          "count": 1,
+          "old": "\tif poolPoison {\n\t\tfor i, b := 0, buf[:cap(buf)]; i < len(b); i++ {\n\t\t\tb[i] = -0x5A5A5A5B",
+          "new": "\tif true {\n\t\tfor i, b := 0, buf[:cap(buf)]; i < len(b); i++ {\n\t\t\tb[i] = -0x5A5A5A5B"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        },
+        {
+          "pkg": "./internal/dwt",
+          "run": "TestMultiLevel53_Roundtrip"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }
