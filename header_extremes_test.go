@@ -247,6 +247,17 @@ func extremes() []extreme {
 	}
 	open59("4096x4096 in 4x4 code-blocks, six bytes that reach the highest resolution", false, 4096)
 	open59("the sample limit in 4x4 code-blocks, six bytes that reach the highest resolution", true, 16384)
+	// The most one precinct can hold. A precinct is at most 32768x32768
+	// samples (Table A.21) and a code-block at least 4x4, so a band of it has
+	// at most 2^26 code-blocks, and the lowest resolution is one band. Here
+	// that is the whole image, in one resolution, and one byte names it.
+	add("32768x32768 in one resolution of 4x4 code-blocks, one byte that names its precinct", true, func(s *headerSpec) {
+		size(s, 32768, 32768)
+		s.levels, s.xcb, s.ycb = 0, 2, 2
+		s.data = []byte{0x80}
+	})
+	out[len(out)-1].only = []string{"BuildPacketIndex"}
+	out[len(out)-1].known = "defect 59"
 	add("one row in 33 resolutions", false, func(s *headerSpec) { size(s, 1<<20, 1); s.levels = 32 })
 	add("65,535 layers under the smallest precincts", false, func(s *headerSpec) {
 		size(s, 256, 256)
