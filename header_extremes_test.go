@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"math/bits"
 	"os"
 	"runtime"
 	"strings"
@@ -154,12 +155,17 @@ func extremes() []extreme {
 	// nothing. Every decode refuses it for its samples. The index has no
 	// sample limit and builds the precinct the byte names, the one precinct
 	// of the lowest resolution, 512x512 code-blocks of it: 24 MiB for a
-	// byte. That is defect 59.
+	// byte. That is defect 59. Where a pointer is 32 bits a code-block's
+	// state is half the size and this is 12 MiB, inside the fixed part of
+	// the allowance, so the header is marked where it shows; the 4x4
+	// headers further down show the defect on both.
 	add("the largest image, one byte that names a precinct", false, func(s *headerSpec) {
 		size(s, top, top)
 		s.data = []byte{0x80}
 	})
-	out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
+	if bits.UintSize == 64 {
+		out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
+	}
 	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
 	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
 	add("one row", false, func(s *headerSpec) { size(s, 1<<20, 1) })
