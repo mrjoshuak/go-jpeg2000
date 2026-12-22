@@ -14,8 +14,10 @@
 //	subsampcmp <codestream> <planes.raw> <dx> <dy>
 //
 // planes.raw holds component 0 at full resolution followed by components 1 and
-// 2 subsampled by (dx, dy). The exit status is non-zero when anything differs,
-// and the counts are printed either way so a partial failure is legible.
+// 2 subsampled by (dx, dy), and after them, if the file is long enough, a
+// fourth component at full resolution, which is compared with the decoded
+// alpha. The exit status is non-zero when anything differs, and the counts are
+// printed either way so a partial failure is legible.
 package main
 
 import (
@@ -69,27 +71,40 @@ func main() {
 	sx := [3]int{1, dx, dx}
 	sy := [3]int{1, dy, dy}
 
-	if need := w*h + 2*cw*ch; len(raw) < need {
+	need := w*h + 2*cw*ch
+	if len(raw) < need {
 		fmt.Printf("planes file is %d bytes, need %d for %dx%d at %dx%d subsampling\n",
 			len(raw), need, w, h, dx, dy)
 		os.Exit(1)
 	}
 
-	diff := [3]int{}
+	// A fourth plane is opaque in every fixture, so the alpha it decodes to
+	// leaves the other three channels as they were stored.
+	fourth := need
+	hasFourth := len(raw) >= need+w*h
+
+	diff := [4]int{}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			r, g, bl, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+			r, g, bl, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
 			got := [3]int{int(byte(r >> 8)), int(byte(g >> 8)), int(byte(bl >> 8))}
 			for p := 0; p < 3; p++ {
 				if got[p] != int(raw[off[p]+(y/sy[p])*pw[p]+x/sx[p]]) {
 					diff[p]++
 				}
 			}
+			if hasFourth && byte(a>>8) != raw[fourth+y*w+x] {
+				diff[3]++
+			}
 		}
 	}
 
-	fmt.Printf("%d %d %d of %d\n", diff[0], diff[1], diff[2], w*h)
-	if diff[0]+diff[1]+diff[2] != 0 {
+	if hasFourth {
+		fmt.Printf("%d %d %d %d of %d\n", diff[0], diff[1], diff[2], diff[3], w*h)
+	} else {
+		fmt.Printf("%d %d %d of %d\n", diff[0], diff[1], diff[2], w*h)
+	}
+	if diff[0]+diff[1]+diff[2]+diff[3] != 0 {
 		os.Exit(1)
 	}
 }

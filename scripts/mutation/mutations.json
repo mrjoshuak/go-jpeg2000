@@ -2852,6 +2852,100 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "position-walk-written-without-subsampling",
+      "codec": "T2",
+      "description": "The packet writer walks the positional orders as if no component were subsampled, as it did until this branch",
+      "spec": "ISO/IEC 15444-1 B.12.1.3 to B.12.1.5: RPCL, PCRL and CPRL step through positions on the reference grid, and a precinct of component i at resolution r starts every XRsiz(i)·2^(PPx+NL-r) samples of it. The encoder filled in a subsampling of 1 for every component and the tile's rectangle for every component's, so with chroma subsampled and more than one precinct at a resolution it wrote the packets in a sequence no decoder reads: OpenJPEG decoded 3,426 of 4,608 samples of a 64x48 4:2:0 image differently from the source for RPCL and 3,623 for PCRL, 6,078 of 24,576 for CPRL at 128x128, and no error from any. Nothing in the suite wrote a positional order over subsampled components; the progression test writes one component and the subsampling tests write LRCP.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_encode.go",
+          "count": 1,
+          "old": "\t\t\treturn e.compDX[c], e.compDY[c]\n\t\t},\n\t\tfunc(r int) (int, int) {",
+          "new": "\t\t\treturn 1, 1\n\t\t},\n\t\tfunc(r int) (int, int) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncode_WithDifferentProgressionOrders"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderRefusesWhatItDoesNotReconstruct"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRPCLWalksImagePositions"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersAreWrittenOnTheSubsampledGrid"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "position-walk-read-without-subsampling",
+      "codec": "T2",
+      "description": "The tile decoder and the packet index walk the positional orders as if no component were subsampled",
+      "spec": "ISO/IEC 15444-1 B.12.1.3 to B.12.1.5, as above, from the reading side. The two readers and the writer now take the geometry of the walk from one constructor, and this is the same defect put into the readers' half of it. The readers did not have it: on the code before this branch the tile decoder and the packet index already walked the standard's sequence for each of the three orders. But only RPCL was held by a test, on one file of two components, and the index by none: the one test that indexed a subsampled file asked only that it return no error. The added tests read files OpenJPEG wrote in each order over 4:2:0 components: the decode has to return the planes OpenJPEG was given, and the index has to hold each packet to the length OpenJPEG recorded for it in PLT.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\treturn int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)",
+          "new": "\t\t\treturn 1, 1"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTIndexMatchesTheWalk"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCFromOpenJPEG"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/RPCL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/PCRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/CPRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/RPCL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/PCRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/CPRL"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

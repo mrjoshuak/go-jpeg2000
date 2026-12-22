@@ -1523,6 +1523,242 @@ SUBWEOF
 	sub_write "420_lossy" 2 2 0 1
 	sub_write "411" 4 1
 
+	# ---- positional progression orders over subsampled components ----------
+	#
+	# RPCL, PCRL and CPRL walk positions on the reference grid (B.12.1.3 to
+	# B.12.1.5), and a component's precincts sit on that grid at a spacing
+	# that depends on its subsampling. With chroma subsampled and more than
+	# one precinct at a resolution, the packets of the components interleave
+	# in a sequence that has to be computed from each component's own grid.
+	# The encoder computed it as if no component were subsampled, and
+	# OpenJPEG decoded the file to another image with no error: 3,623 of the
+	# 4,608 samples of a 64x48 PCRL file with 4:2:0 chroma, and for CPRL 6,078
+	# of 24,576 at 128x128. Nothing here wrote that combination. The rows
+	# above subsample in LRCP with one precinct per resolution, where there is
+	# no order to get wrong.
+	#
+	# A group is one subsampling, one order and one tiling, at each of three
+	# precinct partitions, in both directions:
+	#   - the oracle writes the image and has to return it, which is the
+	#     control: where it does not, nothing is concluded and the group has a
+	#     gap;
+	#   - this library decodes the oracle's file;
+	#   - the oracle decodes this library's file.
+	# OpenJPEG is the oracle for the Part 1 block coder, on four components:
+	# given three with subsampled chroma, opj_decompress takes them for YCbCr
+	# and converts them. It reads this library's HT files too. It writes no
+	# HT, so there its control is its own Part 1 file of the same geometry.
+	# OpenJPH is the oracle for the HT block coder, on three components:
+	# ojph_expand writes no raster of four.
+	#
+	# Reading was put right earlier (defect 40), and one row of the codestream
+	# features section already holds it for RPCL on 4:2:0 planes from
+	# OpenJPEG. The read rows here add PCRL and CPRL, 4:2:2, tiles, and
+	# OpenJPH's files.
+	#
+	# The image is 128x128, so a 4:2:0 chroma component has four rows of 16x16
+	# precincts at its highest resolution and two at the next. CPRL needs the
+	# two: with one, the defect wrote it in the right sequence by coincidence.
+	# The tiles are 80x80, so the second column and row of them begin inside a
+	# precinct of every component at some resolution, which is the other half
+	# of the standard's test for where a precinct starts.
+	POS="$WORK/position"
+	POSN=128
+	mkdir -p "$POS"
+	# name | this library's exponents, lowest resolution first | opj_compress
+	# -c, highest first | ojph_compress -precincts, lowest first | the
+	# exponents as opj_dump prints them
+	POS_PRECINCTS='16|4|[16,16],[16,16],[16,16]|{16,16},{16,16},{16,16}|(4,4) (4,4) (4,4)
+32x16|5x4|[32,16],[32,16],[32,16]|{32,16},{32,16},{32,16}|(5,4) (5,4) (5,4)
+8-16-32|3,4,5|[32,32],[16,16],[8,8]|{8,8},{16,16},{32,32}|(3,3) (4,4) (5,5)'
+
+	# pos_declares FILE ORDER EXPONENTS DX DY TILE: whether a codestream's
+	# main header declares the geometry its group is about, as opj_dump reads
+	# it: the progression order, the precinct exponents for at least three
+	# components, two components subsampled by DX and DY, and the tile size.
+	#
+	# Every order is the same sequence over one precinct per resolution, and
+	# over components on one grid the defect did not show. A tool that
+	# dropped an option would leave a file every row here passes on, having
+	# measured nothing, so the oracle's file is held to this before it is a
+	# control and this library's before its decode is a result.
+	pos_declares() {
+		local d prg=0 tile=$6
+		case $2 in RPCL) prg=2 ;; PCRL) prg=3 ;; CPRL) prg=4 ;; esac
+		[ "$tile" -gt 0 ] || tile=$POSN
+		d=$(opj_dump -i "$1" 2>/dev/null) || return 1
+		[ "$(grep -c "prg=0x$prg\$" <<<"$d")" -ge 1 ] &&
+			[ "$(grep -cF "preccintsize (w,h)=$3 " <<<"$d")" -ge 3 ] &&
+			[ "$(grep -c "dx=$4, dy=$5\$" <<<"$d")" -eq 2 ] &&
+			grep -q "tdx=$tile, tdy=$tile\$" <<<"$d"
+	}
+
+	# pos_planes NAME DX DY: the planes of scripts/subsampgen's image, with
+	# components 1 and 2 decimated. p4 holds all four on their own grids, p3
+	# the first three, and up4 all four with the decimated ones replicated
+	# back onto the reference grid, which is what opj_decompress -upsample
+	# writes.
+	pos_planes() {
+		python3 - "$POSN" "$2" "$3" "$POS/p4_$1.raw" "$POS/p3_$1.yuv" "$POS/up4_$1.raw" <<'POSEOF'
+import sys
+n, dx, dy = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+
+def sample(c, x, y):
+    if c == 0: return (x * 3 + y) % 256
+    if c == 1: return (x + y * 5) % 256
+    if c == 2: return (x * x + y * y) // 32 % 256
+    return 255
+
+own, up = [], []
+for c in range(4):
+    sx, sy = (dx, dy) if c in (1, 2) else (1, 1)
+    own.append(bytes(sample(c, x, y) for y in range(0, n, sy) for x in range(0, n, sx)))
+    up.append(bytes(sample(c, x // sx * sx, y // sy * sy) for y in range(n) for x in range(n)))
+open(sys.argv[4], 'wb').write(b''.join(own))
+open(sys.argv[5], 'wb').write(b''.join(own[:3]))
+open(sys.argv[6], 'wb').write(b''.join(up))
+POSEOF
+	}
+
+	# pos_differ GOT WANT: how many bytes of two rasters differ, as text.
+	pos_differ() {
+		if [ "$(wc -c <"$1" | tr -d ' ')" != "$(wc -c <"$2" | tr -d ' ')" ]; then
+			echo "a raster of $(wc -c <"$1" | tr -d ' ') bytes where the source is $(wc -c <"$2" | tr -d ' ')"
+		else
+			echo "$(cmp -l "$1" "$2" | wc -l | tr -d ' ') of $(wc -c <"$2" | tr -d ' ') samples differ"
+		fi
+	}
+
+	# pos_row DIRECTION LABEL WHAT TESTED FAILURES: one row for one direction
+	# of one group. TESTED lists the precinct partitions measured, and
+	# FAILURES what went wrong at any of them. A row with nothing measured is
+	# not printed: its control failed, and the gap has said so.
+	pos_row() {
+		if [ -n "$5" ]; then
+			fail "$1 position order $2: $3:$5"
+		elif [ -n "$4" ]; then
+			pass "$1 position order $2: $3, at precincts$4"
+		fi
+	}
+
+	# pos_group NAME DX DY ORDER TILE
+	pos_group() {
+		sub=$1
+		dx=$2
+		dy=$3
+		po=$4
+		tile=$5
+		label="$sub $po"
+		stem="${sub}_${po}_$tile"
+		opjtile=""
+		ojphtile=""
+		if [ "$tile" -gt 0 ]; then
+			label="$label in ${tile}x$tile tiles"
+			opjtile="-t $tile,$tile"
+			ojphtile="-tile_size {$tile,$tile}"
+		fi
+
+		ctlbad="" tested="" rd="" wr="" wrht=""
+		while IFS='|' read -r vname ours opjc _ declared <&3; do
+			f="$POS/opj_${stem}_$vname"
+			# shellcheck disable=SC2086  # the tile option is two words or none
+			if ! opj_compress -i "$POS/p4_$sub.raw" -o "$f.j2k" \
+				-F "$POSN,$POSN,4,8,u@1x1:${dx}x$dy:${dx}x$dy:1x1" \
+				-n 3 -r 1 -mct 0 -p "$po" -c "$opjc" $opjtile >/dev/null 2>&1 ||
+				! pos_declares "$f.j2k" "$po" "$declared" "$dx" "$dy" "$tile" ||
+				! opj_decompress -i "$f.j2k" -o "$f.raw" -upsample >/dev/null 2>&1 ||
+				! cmp -s "$f.raw" "$POS/up4_$sub.raw"; then
+				ctlbad="$ctlbad $vname"
+				continue
+			fi
+			tested="$tested $vname"
+			if ! out=$("$POS/subsampcmp" "$f.j2k" "$POS/p4_$sub.raw" "$dx" "$dy" 2>&1); then
+				rd="$rd $vname: $(echo "$out" | head -1 | cut -c1-60);"
+			fi
+			for coder in 0 1; do
+				g="$POS/ours_${stem}_${vname}_$coder"
+				bad=""
+				if ! err=$("$POS/subsampgen" "$g.j2k" "$POSN" "$dx" "$dy" "$tile" 0 \
+					"order=$po" "precincts=$ours" "ht=$coder" 2>&1); then
+					bad="our encoder failed: $(echo "$err" | head -1 | cut -c1-60)"
+				elif ! pos_declares "$g.j2k" "$po" "$declared" "$dx" "$dy" "$tile"; then
+					bad="the file does not declare the order, precincts, subsampling and tiles asked for"
+				elif ! err=$(opj_decompress -i "$g.j2k" -o "$g.raw" -upsample 2>&1); then
+					bad="OpenJPEG refused it: $(echo "$err" | grep -i error | head -1 | cut -c1-60)"
+				elif ! cmp -s "$g.raw" "$POS/up4_$sub.raw"; then
+					bad=$(pos_differ "$g.raw" "$POS/up4_$sub.raw")
+				fi
+				if [ -n "$bad" ] && [ "$coder" = 0 ]; then
+					wr="$wr $vname: $bad;"
+				elif [ -n "$bad" ]; then
+					wrht="$wrht $vname: $bad;"
+				fi
+			done
+		done 3<<<"$POS_PRECINCTS"
+		if [ -n "$ctlbad" ]; then
+			gap "position order $label: OpenJPEG does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
+		fi
+		pos_row read "$label, Part 1" "we decode OpenJPEG's file exactly" "$tested" "$rd"
+		pos_row write "$label, Part 1" "OpenJPEG decodes it exactly" "$tested" "$wr"
+		pos_row write "$label, HT" "OpenJPEG decodes it exactly" "$tested" "$wrht"
+
+		if ! have ojph_compress || ! have ojph_expand; then
+			gap "position order $label: OpenJPH not installed; the HT rows against it are unchecked"
+			return
+		fi
+		ctlbad="" tested="" rd="" wr=""
+		while IFS='|' read -r vname ours _ ojphc declared <&3; do
+			f="$POS/ojph_${stem}_$vname"
+			# shellcheck disable=SC2086  # the tile option is two words or none
+			if ! ojph_compress -i "$POS/p3_$sub.yuv" -o "$f.j2c" -dims "{$POSN,$POSN}" \
+				-num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{$dx,$dy},{$dx,$dy}" \
+				-num_decomps 2 -reversible true -prog_order "$po" -precincts "$ojphc" \
+				$ojphtile >/dev/null 2>&1 ||
+				! pos_declares "$f.j2c" "$po" "$declared" "$dx" "$dy" "$tile" ||
+				! ojph_expand -i "$f.j2c" -o "$f.yuv" >/dev/null 2>&1 ||
+				! cmp -s "$f.yuv" "$POS/p3_$sub.yuv"; then
+				ctlbad="$ctlbad $vname"
+				continue
+			fi
+			tested="$tested $vname"
+			if ! out=$("$POS/subsampcmp" "$f.j2c" "$POS/p3_$sub.yuv" "$dx" "$dy" 2>&1); then
+				rd="$rd $vname: $(echo "$out" | head -1 | cut -c1-60);"
+			fi
+			g="$POS/ours3_${stem}_$vname"
+			if ! err=$("$POS/subsampgen" "$g.j2c" "$POSN" "$dx" "$dy" "$tile" 0 \
+				"order=$po" "precincts=$ours" ht=1 comps=3 2>&1); then
+				wr="$wr $vname: our encoder failed: $(echo "$err" | head -1 | cut -c1-60);"
+			elif ! pos_declares "$g.j2c" "$po" "$declared" "$dx" "$dy" "$tile"; then
+				wr="$wr $vname: the file does not declare the order, precincts, subsampling and tiles asked for;"
+			elif ! err=$(ojph_expand -i "$g.j2c" -o "$g.yuv" 2>&1); then
+				wr="$wr $vname: OpenJPH refused it: $(echo "$err" | grep -oE 'ojph error.*' | head -1 | cut -c1-60);"
+			elif ! cmp -s "$g.yuv" "$POS/p3_$sub.yuv"; then
+				wr="$wr $vname: $(pos_differ "$g.yuv" "$POS/p3_$sub.yuv");"
+			fi
+		done 3<<<"$POS_PRECINCTS"
+		if [ -n "$ctlbad" ]; then
+			gap "position order $label: OpenJPH does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
+		fi
+		pos_row read "$label, HT" "we decode OpenJPH's file exactly" "$tested" "$rd"
+		pos_row write "$label, HT" "OpenJPH decodes it exactly" "$tested" "$wr"
+	}
+
+	if ! go build -o "$POS/subsampgen" ./scripts/subsampgen >/dev/null 2>&1 ||
+		! go build -o "$POS/subsampcmp" ./scripts/subsampcmp >/dev/null 2>&1; then
+		fail "position orders over subsampled components: the generator and the comparer do not build"
+	elif ! pos_planes 420 2 2 || ! pos_planes 422 2 1; then
+		gap "position orders over subsampled components: the fixture planes could not be written"
+	else
+		for spec in "420 2 2" "422 2 1"; do
+			for po in RPCL PCRL CPRL; do
+				for tile in 0 80; do
+					# shellcheck disable=SC2086  # the spec is three words on purpose
+					pos_group $spec "$po" "$tile"
+				done
+			done
+		done
+	fi
+
 	# Packet length markers: PLT in every tile-part header, TLM in the main
 	# header.
 	#
