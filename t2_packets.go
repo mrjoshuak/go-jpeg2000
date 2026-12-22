@@ -132,97 +132,114 @@ func (r *pktReader) align() {
 // incrementally against a rising threshold, and partial knowledge persists
 // across queries, so a fresh unary decode per leaf is not equivalent except in
 // the degenerate 1x1 case.
+//
+// Its nodes are made as a decode first comes down to them. A node nothing
+// has come down to is as it would have been made, zero and not known, so
+// when it is made changes nothing that is read; what it changes is that a
+// tree costs what the packet headers have said of it and not what its band
+// could hold, which is a third more nodes than code-blocks, and for the
+// largest precinct there can be 2^26 of those.
 type tagTree struct {
-	levels int
-	value  [][]int
-	known  [][]bool
-	dimW   []int
-}
-
-func newTagTree(w, h int) *tagTree {
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
-	t := &tagTree{}
-	lw, lh := w, h
-	for {
-		t.dimW = append(t.dimW, lw)
-		t.value = append(t.value, make([]int, lw*lh))
-		t.known = append(t.known, make([]bool, lw*lh))
-		if lw == 1 && lh == 1 {
-			break
-		}
-		lw = (lw + 1) / 2
-		lh = (lh + 1) / 2
-	}
-	t.levels = len(t.dimW)
-	return t
-}
-
-// decode returns whether the leaf's value is below threshold, reading only as
-// many bits as the standard requires.
-func (t *tagTree) decode(r *pktReader, x, y, threshold int) (int, bool) {
-	// Walk root to leaf, carrying each node's lower bound downward.
-	low := 0
-	for lvl := t.levels - 1; lvl >= 0; lvl-- {
-		xx := x >> uint(lvl)
-		yy := y >> uint(lvl)
-		idx := yy*t.dimW[lvl] + xx
-		if idx < 0 || idx >= len(t.value[lvl]) {
-			return 0, false
-		}
-		if t.value[lvl][idx] < low {
-			t.value[lvl][idx] = low
-		}
-		for !t.known[lvl][idx] && t.value[lvl][idx] < threshold {
-			if r.readBit() == 1 {
-				t.known[lvl][idx] = true
-			} else {
-				t.value[lvl][idx]++
-			}
-			if r.overrun {
-				return t.value[lvl][idx], false
-			}
-		}
-		low = t.value[lvl][idx]
-		if !t.known[lvl][idx] {
-			// Value is at least threshold; nothing below is determined yet.
-			return low, false
-		}
-	}
-	return low, true
+	root tagNode
+	// nodes holds every node below the root, four children of one parent
+	// together. They are referred to by index and never by pointer, because
+	// appending moves them.
+	nodes []tagNode
 }
 
 // tagNode is one node of a tag tree, and the whole of the tree of a band
 // that has one code-block: a tree of one node is its root and its only leaf.
-// Such a band is three of every four in a precinct of 2x2 samples, and a
-// tagTree for it is six allocations to hold one number and one flag.
 type tagNode struct {
-	value int
+	value int32
 	known bool
+	// kids is one more than the index in the tree's nodes of the first of
+	// this node's four children, and 0 until a decode has come down past
+	// it. A leaf has no children; the leaf of an inclusion tree keeps there
+	// one more than the index of its code-block's state among the band's.
+	kids int32
 }
 
-// decode is tagTree.decode for the tree of one node.
-func (n *tagNode) decode(r *pktReader, threshold int) (int, bool) {
-	for !n.known && n.value < threshold {
+// tagRoot refers to a tree's root where an index refers to one of its nodes.
+const tagRoot = -1
+
+func (t *tagTree) node(i int32) *tagNode {
+	if i == tagRoot {
+		return &t.root
+	}
+	return &t.nodes[i]
+}
+
+// child returns the index of one of the four children of node i, making
+// the four if nothing has come down past it before. across and down say
+// which: 0 or 1 each.
+func (t *tagTree) child(i int32, across, down int) int32 {
+	n := t.node(i)
+	if n.kids == 0 {
+		first := int32(len(t.nodes))
+		t.nodes = append(t.nodes, tagNode{}, tagNode{}, tagNode{}, tagNode{})
+		n = t.node(i) // the append may have moved it
+		n.kids = first + 1
+	}
+	return n.kids - 1 + int32(down*2+across)
+}
+
+// tagLevels returns how many levels the tag tree of a w by h band has: one
+// for its leaves and one more each time halving, rounded up, leaves more
+// than a single node.
+func tagLevels(w, h int) int {
+	levels := 1
+	for w > 1 || h > 1 {
+		w, h = (w+1)/2, (h+1)/2
+		levels++
+	}
+	return levels
+}
+
+// settle brings one node up to date for a threshold: it is at least low,
+// its parent's value, and bits are read until its value is known or has
+// reached the threshold (B.10.2). It reports whether the value is known. A
+// node already settled for this threshold is left as it is and reads
+// nothing.
+func (n *tagNode) settle(r *pktReader, low int32, threshold int) bool {
+	if n.value < low {
+		n.value = low
+	}
+	for !n.known && int(n.value) < threshold {
 		if r.readBit() == 1 {
 			n.known = true
 		} else {
 			n.value++
 		}
 		if r.overrun {
-			return n.value, false
+			return false
 		}
 	}
-	return n.value, n.known
+	return n.known
 }
 
-// cbState is the decoder's per-code-block bookkeeping across layers.
+// decode returns the value of leaf (x, y) of a tree of the given number of
+// levels and whether it is known, reading only as many bits as the standard
+// requires: every node from the root down is settled for the threshold, and
+// the first that is not known ends it.
+func (t *tagTree) decode(r *pktReader, levels, x, y, threshold int) (int, bool) {
+	low := int32(0)
+	at := int32(tagRoot)
+	for lvl := levels - 1; ; lvl-- {
+		n := t.node(at)
+		known := n.settle(r, low, threshold)
+		low = n.value
+		if !known || lvl == 0 {
+			return int(low), known
+		}
+		at = t.child(at, (x>>uint(lvl-1))&1, (y>>uint(lvl-1))&1)
+	}
+}
+
+// cbState is the decoder's per-code-block bookkeeping across layers. A
+// code-block has one from the packet that first includes it.
 type cbState struct {
-	included   bool
+	// at is the code-block's place in its band's grid, row by row.
+	at         int
 	zeroPlanes int
 	lblock     int
 	data       []byte
@@ -245,30 +262,68 @@ type bandGeometry struct {
 	// clips the partition to the precinct, so a precinct smaller than the
 	// declared code-block silently makes the blocks smaller.
 	cbW, cbH int
-	blocks   []*cbState
-	// The inclusion and zero-bit-plane tag trees (B.10.2). A band of one
-	// code-block has no tree built and keeps the one node of each in
-	// inclOne and imsbOne; see inclusion and zeroBitPlanes.
-	incl, imsb       *tagTree
-	inclOne, imsbOne tagNode
+	// The inclusion and zero-bit-plane tag trees (B.10.2).
+	incl, imsb tagTree
+	// states holds the state of each code-block a packet header has
+	// included, in the order they were first included, in runs that are
+	// never moved, so that a pointer to one stays good. included is the same
+	// states in the order of the grid, made when it is asked for.
+	states   [][]cbState
+	count    int
+	included []*cbState
 }
 
-// inclusion reads, from the band's inclusion tag tree, whether the layer in
-// which code-block (x, y) first appears is below threshold.
-func (bg *bandGeometry) inclusion(r *pktReader, x, y, threshold int) (int, bool) {
-	if bg.incl == nil {
-		return bg.inclOne.decode(r, threshold)
-	}
-	return bg.incl.decode(r, x, y, threshold)
+// stateRun is how many states a band's runs hold: 64, or all the band has
+// where that is fewer.
+func (bg *bandGeometry) stateRun() int {
+	return min(64, bg.cbX*bg.cbY)
 }
 
-// zeroBitPlanes reads, from the band's zero-bit-plane tag tree, whether the
-// number of code-block (x, y) is below threshold.
-func (bg *bandGeometry) zeroBitPlanes(r *pktReader, x, y, threshold int) (int, bool) {
-	if bg.imsb == nil {
-		return bg.imsbOne.decode(r, threshold)
+// state returns the state of the i-th code-block to have been included.
+func (bg *bandGeometry) state(i int) *cbState {
+	run := bg.stateRun()
+	return &bg.states[i/run][i%run]
+}
+
+// include gives code-block (x, y) its state, on the packet that first
+// includes it, and notes it in the block's leaf of the inclusion tree.
+func (bg *bandGeometry) include(x, y int) *cbState {
+	run := bg.stateRun()
+	if bg.count == len(bg.states)*run {
+		bg.states = append(bg.states, make([]cbState, run))
 	}
-	return bg.imsb.decode(r, x, y, threshold)
+	cb := bg.state(bg.count)
+	*cb = cbState{at: y*bg.cbX + x, lblock: 3}
+	bg.count++
+	bg.included = nil
+
+	at := int32(tagRoot)
+	for lvl := tagLevels(bg.cbX, bg.cbY) - 1; lvl > 0; lvl-- {
+		at = bg.incl.child(at, (x>>uint(lvl-1))&1, (y>>uint(lvl-1))&1)
+	}
+	bg.incl.node(at).kids = int32(bg.count)
+	return cb
+}
+
+// blocks returns the states of the band's included code-blocks in the order
+// of the grid, row by row. A packet header comes to them in that order, so
+// they are in it already unless a later layer included one that lies before
+// another's.
+func (bg *bandGeometry) blocks() []*cbState {
+	if bg.included != nil || bg.count == 0 {
+		return bg.included
+	}
+	out := make([]*cbState, bg.count)
+	sorted := true
+	for i := range out {
+		out[i] = bg.state(i)
+		sorted = sorted && (i == 0 || out[i-1].at < out[i].at)
+	}
+	if !sorted {
+		slices.SortFunc(out, func(a, b *cbState) int { return a.at - b.at })
+	}
+	bg.included = out
+	return out
 }
 
 // bandGridFor builds the code-block grid of one resolution of one
@@ -547,26 +602,18 @@ func (s *precinctSet) build(p int) []*bandGeometry {
 		firstX, nx := codeBlockRange(px0, px1, s.ecbW)
 		firstY, ny := codeBlockRange(py0, py1, s.ecbH)
 
-		bg := &bandGeometry{
+		// An empty precinct in this band still takes part in the
+		// packet: it contributes no code-blocks, and its tag trees are
+		// never read, but the band must be present so the bands stay
+		// in order. Nothing of a code-block is built here: a block's state
+		// and the nodes of the two trees come with the packets that reach
+		// them.
+		bands = append(bands, &bandGeometry{
 			bandType: s.bandType[b], sb: sb,
 			firstX: firstX, firstY: firstY,
 			cbX: nx, cbY: ny,
 			cbW: s.ecbW, cbH: s.ecbH,
-		}
-		bg.blocks = make([]*cbState, nx*ny)
-		for i := range bg.blocks {
-			bg.blocks[i] = &cbState{lblock: 3}
-		}
-		// An empty precinct in this band still takes part in the
-		// packet: it contributes no code-blocks, and its tag trees are
-		// never read, but the band must be present so the bands stay
-		// in order. A band of one code-block, or of none, has its trees
-		// in the band itself.
-		if nx*ny > 1 {
-			bg.incl = newTagTree(nx, ny)
-			bg.imsb = newTagTree(nx, ny)
-		}
-		bands = append(bands, bg)
+		})
 	}
 	return bands
 }
@@ -1323,12 +1370,15 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			for _, bands := range grid.reached(c, res) {
 				for b, bg := range bands {
 					sb := bg.sb
-					for cby := 0; cby < bg.cbY; cby++ {
+					// The code-blocks a packet has included, a row of the
+					// band's grid at a time.
+					for blocks, i := bg.blocks(), 0; i < len(blocks); {
+						cby := blocks[i].at / bg.cbX
 						by0 := max(sb.y0, (bg.firstY+cby)*bg.cbH)
 						by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, sb.y1)
-						for cbx := 0; cbx < bg.cbX; cbx++ {
-							cb := bg.blocks[cby*bg.cbX+cbx]
-							if !cb.included || len(cb.data) == 0 {
+						for ; i < len(blocks) && blocks[i].at/bg.cbX == cby; i++ {
+							cb, cbx := blocks[i], blocks[i].at%bg.cbX
+							if len(cb.data) == 0 {
 								continue
 							}
 							// A reduced decode reconstructs only the lower
@@ -1491,90 +1541,30 @@ func readPacketStart(r *pktReader) bool {
 	return true
 }
 
+// eagerPacketBody, where a test sets it, reads the rest of a packet in place
+// of readPacketBody. It is how the reading of a packet header as it was,
+// every code-block of every band looked at, is kept beside this one and the
+// two held to the same answers.
+var eagerPacketBody func(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
+
 // readPacketBody reads the rest of a packet that readPacketStart found not to
-// be empty: the header's account of each code-block of the bands, and then
+// be empty: the header's account of the code-blocks of the bands, and then
 // the bodies.
 func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) error {
-	type contrib struct {
-		cb     *cbState
-		length int
+	if eagerPacketBody != nil {
+		return eagerPacketBody(r, bands, layer, keep)
 	}
-	var order []contrib
-
+	h := headerRead{r: r, threshold: layer + 1, keep: keep}
 	for _, bg := range bands {
-		for cby := 0; cby < bg.cbY; cby++ {
-			for cbx := 0; cbx < bg.cbX; cbx++ {
-				cb := bg.blocks[cby*bg.cbX+cbx]
-
-				var included bool
-				if !cb.included {
-					// First inclusion is coded in the inclusion tag tree: the
-					// value is the layer in which the block first appears.
-					_, below := bg.inclusion(r, cbx, cby, layer+1)
-					included = below
-				} else {
-					included = r.readBit() == 1
-				}
-				if !included {
-					continue
-				}
-
-				if !cb.included {
-					// Zero bit-planes, coded in its own tag tree with a rising
-					// threshold until the value is fully determined.
-					v := 0
-					for th := 1; ; th++ {
-						var ok bool
-						v, ok = bg.zeroBitPlanes(r, cbx, cby, th)
-						if ok || r.overrun {
-							break
-						}
-						if th > 74 {
-							break
-						}
-					}
-					cb.zeroPlanes = v
-					cb.included = true
-				}
-
-				// The pass count sizes the length field that follows it, and
-				// it is how far the block decoder may go: a rate-controlled
-				// encoder leaves most blocks with fewer passes than their
-				// bit-planes allow, and a pass that was never written cannot
-				// be decoded out of the bytes of the ones that were. Only
-				// the layers whose bytes are kept count towards it.
-				passes := readNumPasses(r)
-				cb.passesSeen += passes
-				if keep {
-					cb.numPasses += passes
-				}
-				// An HT code-block is one cleanup pass, optionally followed by
-				// a significance propagation and a magnitude refinement pass,
-				// and a contribution of more than one pass is two codeword
-				// segments with a length each (ISO/IEC 15444-15). The one
-				// length read below is then the first of two, and the packet
-				// stream is lost from this code-block on. The HT decoder here
-				// reads the cleanup pass only, so there is nothing to read the
-				// second one for. That holds whether or not this layer's bytes
-				// are kept, since the header has to be read either way.
-				if r.ht && cb.passesSeen > 1 && !r.overrun {
-					return unsupportedf("an HT code-block with refinement passes "+
-						"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
-				}
-
-				// Lblock grows by the number of leading one bits.
-				for r.readBit() == 1 {
-					cb.lblock++
-					if r.overrun || cb.lblock > 32 {
-						break
-					}
-				}
-				nbits := uint(cb.lblock) + uint(log2Floor(passes))
-				length := int(r.readBits(nbits))
-				order = append(order, contrib{cb: cb, length: length})
-				if r.overrun {
-					return nil
-				}
+		if bg.cbX == 0 || bg.cbY == 0 {
+			continue
+		}
+		h.bg = bg
+		h.levels = tagLevels(bg.cbX, bg.cbY)
+		for y := 0; y < bg.cbY; {
+			y = h.row(tagRoot, h.levels-1, 0, 0, y, 0)
+			if h.done {
+				return h.err
 			}
 		}
 	}
@@ -1582,7 +1572,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 	r.align()
 	r.skipEPH()
 
-	for _, ct := range order {
+	for _, ct := range h.parts {
 		// A length that runs past the data is a codestream that ends early.
 		// It is held against what is left, and not added to the position: a
 		// length is up to 32 bits of the file's choosing, and in a 32-bit int
@@ -1597,6 +1587,174 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		r.pos += ct.length
 	}
 	return nil
+}
+
+// headerRead is the reading of one packet's header: what it says of each
+// code-block of each band of the precinct, in the order of the band's grid,
+// row by row (B.10).
+//
+// The standard has every code-block looked at in turn. One that an earlier
+// packet included has a bit that says whether this packet has more of it;
+// one that none has is asked of the inclusion tag tree, where every node
+// from the root down to its leaf is brought up to date for this layer and
+// the first whose value is still not known says the block is not included.
+// A node in that state says so of every code-block under it, without a bit
+// read and without a change to the tree, for the rest of the packet. So the
+// reading here goes down the tree and not along the grid: a row of the band
+// is read by going to the code-blocks of that row under each node whose
+// value is known, and a node that is not known is left, with everything
+// under it, as soon as it has been brought up to date. The bits are the
+// same and in the same order, because a node is first come to at the first
+// code-block under it in the order of the grid either way.
+//
+// What it changes is what a packet costs. A node that is come to and is not
+// already known reads at least one bit, so a header is read in time that
+// follows its own length, and a code-block has a state from the packet that
+// first includes it. Looking at every code-block cost a packet the size of
+// its precinct, which for one byte that names the largest precinct there
+// can be was 2^26 of them and 6 GiB of states and nodes (defect 59).
+type headerRead struct {
+	r         *pktReader
+	bg        *bandGeometry
+	levels    int // of the band's tag trees
+	threshold int // the layer and one: what an inclusion value is read against
+	keep      bool
+	parts     []packetPart
+	// done says the packet's reading has ended early, with err or without.
+	done bool
+	err  error
+}
+
+// packetPart is one code-block's contribution to a packet: so many bytes of
+// the packet's body, in the order the header named them.
+type packetPart struct {
+	cb     *cbState
+	length int
+}
+
+// row reads what the header says of the code-blocks of row y of the band
+// that lie under one node of the inclusion tree: node at, which is (nx, ny)
+// of its level, level 0 being the code-blocks. low is its parent's value.
+// It returns the next row of the node's that has anything to read, or the
+// band's height where none has.
+func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
+	bg, r := h.bg, h.r
+	none := bg.cbY
+	n := bg.incl.node(at)
+	if level == 0 && n.kids != 0 {
+		// A code-block an earlier packet included: one bit.
+		if r.readBit() == 1 {
+			h.part(bg.state(int(n.kids) - 1))
+		}
+		return none
+	}
+
+	// Once the header has run out, nothing more is read, and the reading as
+	// it was went on to look at every code-block that was left: each one not
+	// yet included added one to the first node on its way down that was not
+	// known and was below the threshold, up to the threshold. Every
+	// code-block under such a node adds to that node and to nothing below
+	// it, so the node is given, when it is first come to, what all of them
+	// would have added, and is not touched again in a later row.
+	first := y == ny<<uint(level)
+	known := n.known
+	if !r.overrun || first {
+		reads := !n.known && int(max(n.value, low)) < h.threshold
+		known = n.settle(r, low, h.threshold)
+		if r.overrun && reads {
+			across := min((nx+1)<<uint(level), bg.cbX) - nx<<uint(level)
+			down := min((ny+1)<<uint(level), bg.cbY) - ny<<uint(level)
+			n.value = int32(min(int64(h.threshold), int64(n.value)+int64(across)*int64(down)-1))
+		}
+	}
+	if !known {
+		return none
+	}
+	if level == 0 {
+		// The packet that first includes the code-block says how many of
+		// its bit-planes are zero, in a tag tree of its own read with a
+		// rising threshold until the value is known.
+		v := 0
+		for th := 1; ; th++ {
+			var ok bool
+			v, ok = bg.imsb.decode(r, h.levels, nx, ny, th)
+			if ok || r.overrun {
+				break
+			}
+			if th > 74 {
+				break
+			}
+		}
+		cb := bg.include(nx, ny)
+		cb.zeroPlanes = v
+		h.part(cb)
+		return none
+	}
+
+	// The two children that hold row y, the left one first, and after this
+	// row whatever row either of them asks for next. A node's children in
+	// its lower half are first come to at that half's first row.
+	value := n.value
+	below := level - 1
+	cy := y >> uint(below)
+	next := none
+	if cy == 2*ny && (2*ny+1)<<uint(below) < bg.cbY {
+		next = (2*ny + 1) << uint(below)
+	}
+	for across := 0; across < 2; across++ {
+		cx := 2*nx + across
+		if cx<<uint(below) >= bg.cbX {
+			break
+		}
+		next = min(next, h.row(bg.incl.child(at, across, cy-2*ny), below, cx, cy, y, value))
+		if h.done {
+			return none
+		}
+	}
+	return next
+}
+
+// part reads the rest of what the header says of a code-block the packet
+// includes: its coding passes and the length of its bytes.
+func (h *headerRead) part(cb *cbState) {
+	r := h.r
+	// The pass count sizes the length field that follows it, and it is how
+	// far the block decoder may go: a rate-controlled encoder leaves most
+	// blocks with fewer passes than their bit-planes allow, and a pass that
+	// was never written cannot be decoded out of the bytes of the ones that
+	// were. Only the layers whose bytes are kept count towards it.
+	passes := readNumPasses(r)
+	cb.passesSeen += passes
+	if h.keep {
+		cb.numPasses += passes
+	}
+	// An HT code-block is one cleanup pass, optionally followed by a
+	// significance propagation and a magnitude refinement pass, and a
+	// contribution of more than one pass is two codeword segments with a
+	// length each (ISO/IEC 15444-15). The one length read below is then the
+	// first of two, and the packet stream is lost from this code-block on.
+	// The HT decoder here reads the cleanup pass only, so there is nothing to
+	// read the second one for. That holds whether or not this layer's bytes
+	// are kept, since the header has to be read either way.
+	if r.ht && cb.passesSeen > 1 && !r.overrun {
+		h.done, h.err = true, unsupportedf("an HT code-block with refinement passes "+
+			"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
+		return
+	}
+
+	// Lblock grows by the number of leading one bits.
+	for r.readBit() == 1 {
+		cb.lblock++
+		if r.overrun || cb.lblock > 32 {
+			break
+		}
+	}
+	nbits := uint(cb.lblock) + uint(log2Floor(passes))
+	length := int(r.readBits(nbits))
+	h.parts = append(h.parts, packetPart{cb: cb, length: length})
+	if r.overrun {
+		h.done = true
+	}
 }
 
 // readNumPasses decodes the coding-pass count, per Table B.4.

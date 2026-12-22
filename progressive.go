@@ -590,12 +590,15 @@ func decodePacketsIntoTile(
 	}
 	for b, bg := range reached[prec] {
 		sb := bg.sb
-		for cby := 0; cby < bg.cbY; cby++ {
+		// The code-blocks a packet has included, a row of the band's grid
+		// at a time.
+		for blocks, i := bg.blocks(), 0; i < len(blocks); {
+			cby := blocks[i].at / bg.cbX
 			by0 := max(sb.y0, (bg.firstY+cby)*bg.cbH)
 			by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, sb.y1)
-			for cbx := 0; cbx < bg.cbX; cbx++ {
-				cb := bg.blocks[cby*bg.cbX+cbx]
-				if !cb.included || len(cb.data) == 0 {
+			for ; i < len(blocks) && blocks[i].at/bg.cbX == cby; i++ {
+				cb, cbx := blocks[i], blocks[i].at%bg.cbX
+				if len(cb.data) == 0 {
 					continue
 				}
 				// The code-block width in force is the band's, which B.7

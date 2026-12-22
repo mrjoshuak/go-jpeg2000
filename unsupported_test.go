@@ -618,11 +618,7 @@ func TestHTRefinementPassesAreRefused(t *testing.T) {
 	h.CodingStyle.CodeBlockStyle = codestream.CodeBlockHT
 
 	oneBlock := func() []*bandGeometry {
-		return []*bandGeometry{{
-			cbX: 1, cbY: 1, cbW: 4, cbH: 4,
-			blocks: []*cbState{{lblock: 3}},
-			incl:   newTagTree(1, 1), imsb: newTagTree(1, 1),
-		}}
+		return []*bandGeometry{{cbX: 1, cbY: 1, cbW: 4, cbH: 4}}
 	}
 
 	bands := oneBlock()
@@ -638,7 +634,7 @@ func TestHTRefinementPassesAreRefused(t *testing.T) {
 	if err := readPacket(r, bands, 0, true); err != nil {
 		t.Fatalf("a Part 1 code-block with two coding passes was refused: %v", err)
 	}
-	if cb := bands[0].blocks[0]; cb.numPasses != 2 || !bytes.Equal(cb.data, []byte{0xAA}) || r.pos != 3 {
+	if cb := bands[0].blocks()[0]; cb.numPasses != 2 || !bytes.Equal(cb.data, []byte{0xAA}) || r.pos != 3 {
 		t.Fatalf("the Part 1 packet read as %d passes, data %x, ending at %d; want 2 passes, aa, 3",
 			cb.numPasses, cb.data, r.pos)
 	}
@@ -651,7 +647,7 @@ func TestHTRefinementPassesAreRefused(t *testing.T) {
 	if err := readPacket(newPktReader([]byte{0xE1, 0xAA}, h), bands, 0, true); err != nil {
 		t.Fatalf("an HT code-block with one coding pass was refused: %v", err)
 	}
-	if cb := bands[0].blocks[0]; cb.numPasses != 1 || !bytes.Equal(cb.data, []byte{0xAA}) {
+	if cb := bands[0].blocks()[0]; cb.numPasses != 1 || !bytes.Equal(cb.data, []byte{0xAA}) {
 		t.Fatalf("the HT packet read as %d passes, data %x; want 1 pass, aa", cb.numPasses, cb.data)
 	}
 }

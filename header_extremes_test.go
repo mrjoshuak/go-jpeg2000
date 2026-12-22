@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"math/bits"
 	"os"
 	"runtime"
 	"strings"
@@ -53,14 +52,6 @@ type extreme struct {
 	// only, where it is set, names the entry points the header is run
 	// through.
 	only []string
-	// known names the defect that makes this header cost more than its
-	// allowance at the entry points listed in only. It is measured and
-	// reported, not failed, and it fails the day it stops costing more: a
-	// mark that outlives its defect hides the next one.
-	known string
-	// knownAt, where it is set, names the entry points the defect shows at.
-	// The others are held to the allowance.
-	knownAt []string
 	// reduce, where it is not 0, is the reduction the reduced decode of this
 	// header is made at, in place of the entry point's own.
 	reduce int
@@ -169,18 +160,14 @@ func extremes() []extreme {
 	// The same with one byte that says its packet is not empty and holds
 	// nothing. Every decode refuses it for its samples. The index has no
 	// sample limit and builds the precinct the byte names, the one precinct
-	// of the lowest resolution, 512x512 code-blocks of it: 24 MiB for a
-	// byte. That is defect 59. Where a pointer is 32 bits a code-block's
-	// state is half the size and this is 12 MiB, inside the fixed part of
-	// the allowance, so the header is marked where it shows; the 4x4
-	// headers further down show the defect on both.
+	// of the lowest resolution, 512x512 code-blocks of it. While a precinct
+	// was built with a state for every code-block that was 24 MiB for a
+	// byte, which was defect 59; a code-block has a state when a packet
+	// header includes it now, and this one includes none.
 	add("the largest image, one byte that names a precinct", false, func(s *headerSpec) {
 		size(s, top, top)
 		s.data = []byte{0x80}
 	})
-	if bits.UintSize == 64 {
-		out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex", "ExtractPackets"}
-	}
 	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
 	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
 	add("one row", false, func(s *headerSpec) { size(s, 1<<20, 1) })
@@ -246,21 +233,19 @@ func extremes() []extreme {
 		s.xcb, s.ycb = 2, 2
 	})
 	// Through the entry points whose planes the sample limit counts in full.
-	// The other two are defect 59, below.
+	// The others are below.
 	out[len(out)-1].only = []string{"Decode", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
-	// Defect 59. A code-block has its state set up with its precinct, 96
-	// bytes each with its share of the two tag trees, as the marked headers
-	// below measure where a pointer is 64 bits, and 4x4 samples is the
-	// smallest there is. At full resolution the sample limit bounds them
-	// with the samples. It does not where the decode is of a reduced
-	// resolution, whose planes at a reduction of four are a 256th of the
-	// image while the code-blocks set up are the whole image's; nor in the
-	// packet index, which has no sample limit, because a large image is
-	// what an index is for.
+	// Defect 59, as it was. A code-block had its state set up with its
+	// precinct, 96 bytes each with its share of the two tag trees where a
+	// pointer is 64 bits, and 4x4 samples is the smallest there is. At full
+	// resolution the sample limit bounded them with the samples. It did not
+	// where the decode is of a reduced resolution, whose planes at a
+	// reduction of four are a 256th of the image while the code-blocks set
+	// up were the whole image's; nor in the packet index, which has no
+	// sample limit, because a large image is what an index is for.
 	//
 	// A precinct is built when a packet names it, so these three, which have
-	// no packet, set up nothing and are held to their allowance like any
-	// other header.
+	// no packet, set up nothing.
 	small4x4 := func(name string, side uint32) {
 		add(name, false, func(s *headerSpec) { size(s, side, side); s.xcb, s.ycb = 2, 2 })
 		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
@@ -269,34 +254,36 @@ func extremes() []extreme {
 	small4x4("4096x4096 in 4x4 code-blocks, reduced and indexed", 4096)
 	small4x4("the sample limit in 4x4 code-blocks, reduced and indexed", 16384)
 	small4x4("four times the sample limit in 4x4 code-blocks, reduced and indexed", 32768)
-	// What is left of the defect takes six bytes: five empty packets, which
-	// are the one precinct of each resolution below the highest, and then a
-	// packet that is not empty and holds nothing. The reader builds the
-	// precinct that packet names, which is the whole of the highest
-	// resolution, with a state for every one of its code-blocks.
-	open59 := func(name string, heavy bool, side uint32) {
-		add(name, heavy, func(s *headerSpec) {
+	// Six bytes were enough for it once a precinct waited for its packet:
+	// five empty packets, which are the one precinct of each resolution
+	// below the highest, and then a packet that is not empty and holds
+	// nothing. That packet names the whole of the highest resolution, and
+	// while a precinct was built with a state for every code-block it cost
+	// the index 72 MiB at 4096x4096 and 1,152 at the sample limit, and a
+	// decode at a reduction of four as much. The packet includes no
+	// code-block, so it costs what a header costs.
+	sixBytes := func(name string, side uint32) {
+		add(name, false, func(s *headerSpec) {
 			size(s, side, side)
 			s.xcb, s.ycb = 2, 2
 			s.data, s.psot = []byte{0, 0, 0, 0, 0, 0x80}, psotExact
 		})
-		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
-		out[len(out)-1].known = "defect 59"
+		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex", "ExtractPackets"}
 		out[len(out)-1].reduce = 4
 	}
-	open59("4096x4096 in 4x4 code-blocks, six bytes that reach the highest resolution", false, 4096)
-	open59("the sample limit in 4x4 code-blocks, six bytes that reach the highest resolution", true, 16384)
+	sixBytes("4096x4096 in 4x4 code-blocks, six bytes that reach the highest resolution", 4096)
+	sixBytes("the sample limit in 4x4 code-blocks, six bytes that reach the highest resolution", 16384)
 	// The most one precinct can hold. A precinct is at most 32768x32768
 	// samples (Table A.21) and a code-block at least 4x4, so a band of it has
 	// at most 2^26 code-blocks, and the lowest resolution is one band. Here
-	// that is the whole image, in one resolution, and one byte names it.
-	add("32768x32768 in one resolution of 4x4 code-blocks, one byte that names its precinct", true, func(s *headerSpec) {
+	// that is the whole image, in one resolution, and one byte names it:
+	// 6,144 MiB in the index while a state was built for each.
+	add("32768x32768 in one resolution of 4x4 code-blocks, one byte that names its precinct", false, func(s *headerSpec) {
 		size(s, 32768, 32768)
 		s.levels, s.xcb, s.ycb = 0, 2, 2
 		s.data = []byte{0x80}
 	})
-	out[len(out)-1].only = []string{"BuildPacketIndex"}
-	out[len(out)-1].known = "defect 59"
+	out[len(out)-1].only = []string{"BuildPacketIndex", "ExtractPackets"}
 	add("one row in 33 resolutions", false, func(s *headerSpec) { size(s, 1<<20, 1); s.levels = 32 })
 	add("65,535 layers under the smallest precincts", false, func(s *headerSpec) {
 		size(s, 256, 256)
@@ -522,18 +509,13 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			}
 			// The race detector makes a decode allocate several times as
 			// much, so the ceiling is scaled for it as the other allocation
-			// tests are. Whether a known defect still shows is asked of the
-			// allowance as it is written.
+			// tests are.
 			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerResolution*resolutions + extremePerPacket*packets)
 			allowed := unscaled * allocBudgetScale
 			if testing.Verbose() {
 				// Said before the call, so that a run killed for its memory
 				// has named the header that did it.
 				t.Logf("%s, %s", e.name, entry.name)
-			}
-			known := e.known
-			if e.knownAt != nil && !strings.Contains(" "+strings.Join(e.knownAt, " ")+" ", " "+entry.name+" ") {
-				known = ""
 			}
 			var err error
 			var panicked any
@@ -556,18 +538,10 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			// which is no use for a call that does not come back: a bound
 			// that has stopped holding is stopped here, by ending the test
 			// binary. A heavy header is let have four times its allowance
-			// more, and is run under a cap on the whole process besides. A
-			// header marked with an open defect costs more than its
-			// allowance, which is what the mark says, so it is let have what
-			// the defect is measured to cost besides: defect 59's code-blocks
-			// are about 6 bytes for each sample of the whole image, and 8
-			// are let through.
+			// more, and is run under a cap on the whole process besides.
 			guard := uint64(extremeGuard)
 			if e.heavy {
 				guard += 4 * unscaled
-			}
-			if known != "" {
-				guard += 8 * uint64(spec.xsiz-spec.xosiz) * uint64(spec.ysiz-spec.yosiz) * uint64(spec.comps)
 			}
 			underHeapGuard(e.name+", "+entry.name, guard, func() {
 				defer func() { panicked = recover() }()
@@ -585,15 +559,7 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				outcome, why = "PANIC", fmt.Sprint(panicked)
 				t.Errorf("%s, %s: panic: %v", e.name, entry.name, panicked)
 			}
-			switch {
-			case known != "" && grew > unscaled:
-				t.Logf("%s, %s: a %d-byte codestream cost %d MiB where what it declares allows %d: %s, open",
-					e.name, entry.name, len(cs), grew>>20, unscaled>>20, known)
-				outcome += " (" + known + ")"
-			case known != "":
-				t.Errorf("%s, %s: cost %d MiB, within the %d it is allowed; it is marked as %s and no longer shows it",
-					e.name, entry.name, grew>>20, unscaled>>20, known)
-			case grew > allowed:
+			if grew > allowed {
 				t.Errorf("%s, %s: a %d-byte codestream cost %d MiB; the %d samples and %d resolutions of tile-components it declares allow %d (%s %s)",
 					e.name, entry.name, len(cs), grew>>20, samples, resolutions, allowed>>20, outcome, why)
 			}
