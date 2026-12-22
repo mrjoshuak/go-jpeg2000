@@ -4191,6 +4191,41 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "precision-scaled-down-by-a-truncating-division",
+      "codec": "encode",
+      "description": "Options.Precision scales a sample down to fewer bits by v * (2^p - 1) / (2^n - 1) truncated, as it did, where the inverse of the scaling Decode applies is the shift v >> (n - p)",
+      "spec": "Decode returns a file of p bits scaled to n = 8 or 16 bits, each sample s as s * (2^n - 1) / (2^p - 1) truncated, which is OpenJPEG's scaling (scale_component_up in its convert.c; opj_decompress -p 8S and -p 16S return the same samples at every depth from 1 to 16). OpenJPEG scales down by v >> (n - p) (scale_component), and that pair returns s for every s. The truncating division returns s - 1 wherever the scaled sample fell short of the whole number that divides back, which is at every depth where 2^p - 1 does not divide 2^n - 1: 3, 5 to 7 and 9 to 15 bits. Measured through OpenJPEG at both ends on 40x24 images using the whole range of each depth: 698 to 958 of 960 samples one count low on one component, 2,175 to 2,874 of 2,880 on three.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "encoder.go",
+          "count": 1,
+          "old": "\t\t\t\t\te.componentData[c][i] >>= shift\n",
+          "new": "\t\t\t\t\te.componentData[c][i] = e.componentData[c][i] * dstMax / int32((1<<e.componentPrecision[c])-1)\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestEncode_CustomPrecision4Bit"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPrecisionScalesBackWhatDecodeScaledUp"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

@@ -276,6 +276,19 @@ oracle/
       there. ojph_expand and opj_decompress both return the source from it.
       Read by TestProgressiveDecoderReconstructsNarrowTilesInFull.
 
+  depth5-rgb.j2k                        files at depths no image type has:
+  depth12-gray.j2k                      three components of 5 bits, one of 12
+      python3 -c "import sys; sys.stdout.buffer.write(bytes((i * 7 + c * 11) % 32 for c in range(3) for i in range(16 * 12)))" > rgb5.raw
+      opj_compress -i rgb5.raw -o oracle/depth5-rgb.j2k -F 16,12,3,5,u -n 2
+      python3 -c "import sys, struct; sys.stdout.buffer.write(b''.join(struct.pack('>H', (i * 173 + 29) % 4096) for i in range(16 * 12)))" > gray12.raw
+      opj_compress -i gray12.raw -o oracle/depth12-gray.j2k -F 16,12,1,12,u -n 2
+      16x12, lossless. A PGM tells opj_compress 8 bits or 16 and nothing
+      between, so the samples go in raw with the depth said: one byte a
+      sample at 5 bits, two big-endian at 12. opj_decompress returns both
+      sources exactly. The tests work the same samples out from the
+      formulas above.
+      Read by TestDecodeThenEncodeReturnsOpenJPEGsSamples.
+
   blocks16.j2k                          mixed48x40.pgm in 16x16 code-blocks,
   blocks16-ht.j2c                       lossless, from each encoder
       opj_compress -i oracle/mixed48x40.pgm -o oracle/blocks16.j2k -n 3 -b 16,16

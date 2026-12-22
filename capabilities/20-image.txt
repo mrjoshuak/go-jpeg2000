@@ -345,7 +345,10 @@ write-probe: go gray16 Lossless=true *Precision=12 ; expect siz.depth=12
 write: verified
 write-note: OpenJPEG decodes it exactly
 remark: Options.Precision rescales the samples of an 8- or 16-bit image to the depth asked for; it
-    does not take samples that are already 12-bit.
+    does not take samples that are already 12-bit. Down to fewer bits it keeps the top bits of each
+    sample, which is the inverse of the scaling Decode applies to a file of that depth: a file
+    decoded and encoded again at its depth holds its samples again. It used to divide, and lost a
+    count at every depth but 1, 2, 4, 8 and 16 (defect 22).
 
 id: depth.16
 what: 16-bit unsigned samples, using the whole range

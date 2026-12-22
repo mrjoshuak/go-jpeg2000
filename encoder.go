@@ -390,7 +390,18 @@ func (e *encoder) extractImageData() error {
 		}
 	}
 
-	// Apply precision override if specified
+	// Apply precision override if specified.
+	//
+	// Down to fewer bits is a shift, v >> (n - p). That is what OpenJPEG's
+	// scale_component does, and it is the inverse of the scaling up to 8 or
+	// 16 bits that Decode applies to a file of p bits, v * (2^n - 1) /
+	// (2^p - 1) truncated, which is OpenJPEG's as well. So an image Decode
+	// returned, encoded at the depth the file had, holds the file's samples
+	// again. The division this replaced, v * (2^p - 1) / (2^n - 1)
+	// truncated, came out one count short wherever 2^p - 1 does not divide
+	// 2^n - 1, which is at every depth but 1, 2, 4, 8 and 16.
+	//
+	// Up to more bits is the multiplication, as it was.
 	if e.options.Precision > 0 && e.options.Precision <= 16 {
 		targetPrecision := e.options.Precision
 		dstMax := int32((1 << targetPrecision) - 1)
@@ -398,9 +409,15 @@ func (e *encoder) extractImageData() error {
 			if e.componentPrecision[c] == targetPrecision {
 				continue
 			}
-			srcMax := int32((1 << e.componentPrecision[c]) - 1)
-			for i := range e.componentData[c] {
-				e.componentData[c][i] = e.componentData[c][i] * dstMax / srcMax
+			if shift := e.componentPrecision[c] - targetPrecision; shift > 0 {
+				for i := range e.componentData[c] {
+					e.componentData[c][i] >>= shift
+				}
+			} else {
+				srcMax := int32((1 << e.componentPrecision[c]) - 1)
+				for i := range e.componentData[c] {
+					e.componentData[c][i] = e.componentData[c][i] * dstMax / srcMax
+				}
 			}
 			e.componentPrecision[c] = targetPrecision
 		}

@@ -419,8 +419,14 @@ type Options struct {
 
 	// Precision overrides the bit depth for encoding.
 	// If 0, uses the natural precision of the input image (8 or 16).
-	// Valid values are 1-16. Values other than 8 or 16 will exercise
-	// precision scaling in the decoder.
+	// Valid values are 1-16.
+	//
+	// A depth below the image's keeps the top bits of each sample, v >> (n -
+	// p). That is the inverse of the scaling Decode applies to a file of that
+	// depth, so an image Decode returned, encoded at the depth
+	// DecodeMetadata reports for the file, holds the file's samples again. A
+	// depth above the image's scales each sample by (2^p - 1) / (2^n - 1),
+	// truncated.
 	Precision int
 
 	// HighThroughput enables HTJ2K (High-Throughput JPEG 2000) mode.

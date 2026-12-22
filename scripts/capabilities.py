@@ -1824,12 +1824,16 @@ def written_planes(kind, raster, options):
         planes = [Plane(p.w, p.h, p.depth, p.signed, list(p.data)) for p in comps]
     prec = int(options.get("Precision", 0) or 0)
     if prec and not raster.isfloat and not kind.startswith("int16"):
-        # Options.Precision rescales each sample to the depth asked for.
+        # Options.Precision takes each sample to the depth asked for: down by
+        # a shift, which is the inverse of the scaling up that Decode and
+        # OpenJPEG apply to a file of fewer bits, and up by that scaling.
         for p in planes:
-            if p.depth != prec:
+            if p.depth > prec:
+                p.data = [v >> (p.depth - prec) for v in p.data]
+            elif p.depth < prec:
                 src = (1 << p.depth) - 1
                 p.data = [v * ((1 << prec) - 1) // src for v in p.data]
-                p.depth = prec
+            p.depth = prec
     sub = options.get("ComponentSubsampling")
     if sub:
         # Decimation: every XRsiz-th column of every YRsiz-th row.

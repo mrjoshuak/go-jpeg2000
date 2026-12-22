@@ -81,6 +81,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **`Options.Precision` writes other samples at a depth below the image's.**
+  It scales a sample down by a shift now, v >> (n - p), where it divided, v
+  * (2^p - 1) / (2^n - 1) truncated. A file written from the same image with
+  the same options therefore differs from one an earlier version wrote, by
+  one count in the samples where the two rules part: an 8-bit 16 went to 0
+  at four bits and goes to 1. That is at every depth below the image's own,
+  the ones the old rule round-tripped as well. Of 804 encodes that set a
+  precision in a corpus of 4,394 through the public API, the bytes of 560
+  changed. Scaling up to a depth above the image's is as it was. The reason
+  is under Fixed: the shift is the inverse of the scaling `Decode` applies,
+  and the division was not.
 - **No `unsafe`, and one Part 1 block encoder.** The block encoder read and
   wrote its flag and coefficient arrays through `unsafe.Pointer`, the only use
   of the package in the module. It indexes them now. Measured in CI on an AMD
@@ -342,6 +353,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **Decode, then Encode at the file's depth, returns the file's samples.**
+  `Decode` returns an 8-bit image, or a 16-bit one, whatever depth a file
+  has, each sample scaled up as OpenJPEG scales it. `Options.Precision`
+  scaled it back down by a truncating division, and a sample scaled up and
+  truncated falls short of the number that divides back: the file written
+  had most of its samples one count low at 3 bits, 5 to 7 and 9 to 15,
+  every depth where 2^p - 1 does not divide 255 or 65535. Through OpenJPEG
+  at both ends, on images using the whole range of each depth: 698 to 958 of
+  960 samples on one component, 2,175 to 2,874 of 2,880 on three. OpenJPEG
+  scales down by a shift, and so does the encoder now; the round trip
+  returns every sample at every depth from 1 to 16 bits. Held by
+  `TestPrecisionScalesBackWhatDecodeScaledUp` over every value of every
+  depth, `TestDecodeThenEncodeReturnsOpenJPEGsSamples` on two files
+  OpenJPEG wrote at 5 and 12 bits, mutation
+  `precision-scaled-down-by-a-truncating-division`, and four gate rows that
+  make the trip at each depth with `opj_compress` writing and
+  `opj_decompress` reading, on one component and three, with OpenJPEG's own
+  scaling up and down as the control (defect 22). What this changes for a
+  caller is under Changed.
 - **A reduced decode of an image that does not start at the origin is the
   right size.** `ReduceResolution` sized its planes by reducing the image's
   width and height. A rectangle of the reference grid goes down a

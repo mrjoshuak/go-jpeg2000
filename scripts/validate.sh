@@ -1458,6 +1458,135 @@ GOEOF
 		fail "progressive decoder, narrow tiles: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi
 
+	# ---- Decode, then Encode at the file's depth ---------------------------
+	#
+	# Decode returns an 8-bit image, or a 16-bit one for a file deeper than 8
+	# bits, whatever depth the file has, and Options.Precision takes an image
+	# back down to a depth. A caller who reads a file and writes it again at
+	# its depth has to get its samples back, at every depth a file can have
+	# and not only at 8 and 16.
+	#
+	# It did not at 3 bits, 5 to 7 and 9 to 15: the encoder scaled down by a
+	# truncating division, which is one count short wherever the depth's
+	# largest value does not divide 255 or 65535. OpenJPEG scales up as Decode
+	# does and down by a shift, and its pair returns every sample.
+	#
+	# At each depth from 1 to 16 bits, on one component and on three, with a
+	# source that uses the whole range of the depth (scripts/mkraw.py; a PGM
+	# cannot tell opj_compress a depth between 8 and 16, so the source goes in
+	# raw):
+	#
+	#   control   opj_decompress returns the source from the file opj_compress
+	#             wrote, and OpenJPEG's own pair returns it too: its decode
+	#             scaled to 8 or 16 bits (-p 8S, -p 16S), compressed as it
+	#             stands, and decompressed scaled back (-p <depth>S)
+	#   up        Decode returns what OpenJPEG's scaling up does
+	#   round     the file decoded and encoded again by this library
+	#             (scripts/reencode), read by opj_decompress, is the source
+	#
+	# A file of three components decodes to an image with an alpha channel,
+	# so the file written from it has four; the first three are held to the
+	# source.
+	if ! have opj_compress || ! have opj_decompress; then
+		gap "decode then re-encode: opj_compress and opj_decompress are not installed"
+	elif ! go build -o "$WORK/reencode" ./scripts/reencode >/dev/null 2>&1 ||
+		! go build -o "$WORK/rt_decodecmp" ./scripts/decodecmp >/dev/null 2>&1; then
+		fail "decode then re-encode: scripts/reencode or scripts/decodecmp does not build"
+	else
+		# rt_planes <file> <stem> <components> [opj_decompress args...]: have
+		# opj_decompress write the file a component at a time and print the
+		# files it wrote, in order. One component comes out as <stem>.ppm,
+		# more as <stem>_<n>.pgm.
+		rt_planes() {
+			rt_in=$1
+			rt_stem=$2
+			rt_k=$3
+			shift 3
+			rm -f "$rt_stem".ppm "$rt_stem"_?.pgm
+			opj_decompress -i "$rt_in" -o "$rt_stem.ppm" -split-pnm "$@" >/dev/null 2>&1 || return 1
+			if [ "$rt_k" = 1 ]; then
+				[ -s "$rt_stem.ppm" ] && echo "$rt_stem.ppm"
+				return
+			fi
+			rt_c=0
+			while [ "$rt_c" -lt "$rt_k" ]; do
+				[ -s "${rt_stem}_$rt_c.pgm" ] || return 1
+				echo "${rt_stem}_$rt_c.pgm"
+				rt_c=$((rt_c + 1))
+			done
+		}
+		# rt_same <source stem> <components> <plane files...>: the first
+		# planes are the source's.
+		rt_same() {
+			rt_src=$1
+			rt_k=$2
+			shift 2
+			rt_c=0
+			while [ "$rt_c" -lt "$rt_k" ]; do
+				[ $# -gt 0 ] || return 1
+				cmp_raster "$1" "${rt_src}_$rt_c.pgm" >/dev/null || return 1
+				shift
+				rt_c=$((rt_c + 1))
+			done
+		}
+		for rt_nc in 1 3; do
+			rt_gap=""
+			rt_up=""
+			rt_round=""
+			for rt_p in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+				rt_n=8
+				[ "$rt_p" -gt 8 ] && rt_n=16
+				rt_d="$WORK/rt_$rt_nc.$rt_p"
+				mkdir -p "$rt_d"
+				if ! python3 scripts/mkraw.py "$rt_d/s" 40 24 "$rt_nc" "$rt_p" 7 >/dev/null 2>&1 ||
+					! opj_compress -i "$rt_d/s.raw" -o "$rt_d/a.j2k" -F "40,24,$rt_nc,$rt_p,u" -n 3 >/dev/null 2>&1; then
+					rt_gap="$rt_gap $rt_p"
+					continue
+				fi
+				# The two controls.
+				# shellcheck disable=SC2046  # the plane files are separate arguments
+				if ! rt_files=$(rt_planes "$rt_d/a.j2k" "$rt_d/ctl" "$rt_nc") ||
+					! rt_same "$rt_d/s" "$rt_nc" $rt_files ||
+					! rt_files=$(rt_planes "$rt_d/a.j2k" "$rt_d/up" "$rt_nc" -p "${rt_n}S") ||
+					! python3 scripts/mkraw.py --join "$rt_d/up.raw" $rt_files >/dev/null 2>&1 ||
+					! opj_compress -i "$rt_d/up.raw" -o "$rt_d/c.j2k" -F "40,24,$rt_nc,$rt_n,u" -n 3 >/dev/null 2>&1 ||
+					! rt_files=$(rt_planes "$rt_d/c.j2k" "$rt_d/pair" "$rt_nc" -p "${rt_p}S") ||
+					! rt_same "$rt_d/s" "$rt_nc" $rt_files; then
+					rt_gap="$rt_gap $rt_p"
+					continue
+				fi
+				# Decode's scaling up against OpenJPEG's, as one image.
+				rt_ref="$rt_d/scaled.pgm"
+				[ "$rt_nc" = 3 ] && rt_ref="$rt_d/scaled.ppm"
+				if ! opj_decompress -i "$rt_d/a.j2k" -o "$rt_ref" -p "${rt_n}S" >/dev/null 2>&1 ||
+					[ "$("$WORK/rt_decodecmp" "$rt_d/a.j2k" "$rt_ref" 2>&1)" != "0" ]; then
+					rt_up="$rt_up $rt_p"
+				fi
+				# The round trip.
+				# shellcheck disable=SC2086
+				if ! "$WORK/reencode" "$rt_d/a.j2k" "$rt_d/b.j2k" >/dev/null 2>&1 ||
+					! rt_files=$(rt_planes "$rt_d/b.j2k" "$rt_d/back" $((rt_nc == 3 ? 4 : 1))) ||
+					! rt_same "$rt_d/s" "$rt_nc" $rt_files; then
+					rt_round="$rt_round $rt_p"
+				fi
+			done
+			if [ -n "$rt_gap" ]; then
+				gap "decode then re-encode, $rt_nc component(s): OpenJPEG does not return the source, by itself or through its own scaling up and down, at depth(s)$rt_gap, so it is no reference there"
+				continue
+			fi
+			if [ -z "$rt_up" ]; then
+				pass "decode of a file at any depth, $rt_nc component(s): Decode returns what opj_decompress scaled to 8 or 16 bits does, at all 16 depths from 1 to 16 bits"
+			else
+				fail "decode of a file at any depth, $rt_nc component(s): Decode is not what opj_decompress scaled to 8 or 16 bits returns at depth(s)$rt_up"
+			fi
+			if [ -z "$rt_round" ]; then
+				pass "decode then re-encode at the file's depth, $rt_nc component(s): opj_decompress reads back the source at all 16 depths from 1 to 16 bits"
+			else
+				fail "decode then re-encode at the file's depth, $rt_nc component(s): opj_decompress does not read back the source at depth(s)$rt_round"
+			fi
+		done
+	fi
+
 	# A reduced decode of content that uses the extremes of the NLT word has no
 	# answer in the sample domain: the LL coefficient leaves the range the point
 	# transform maps from. It must say so. Before this it narrowed with a plain

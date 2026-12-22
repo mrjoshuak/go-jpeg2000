@@ -41,12 +41,18 @@ commit for each defect.
       OpenJPH decodes at half scale), so the block is refused by name, with
       a test, a mutation and two inventory records. The inventory's
       exponent edit takes one subband and is judged by the file's writer.
-- [x] Defect 22, investigated and not fixed: the count is lost in one
-      expression of the encoder, the truncating scale back down under
+- [x] Defect 22, investigated first: the count is lost in one expression
+      of the encoder, the truncating scale back down under
       `Options.Precision`. Measured at each depth from 1 to 16 with
       OpenJPEG at both ends; `Decode`'s scaling up is OpenJPEG's. The plan
-      has the measurement and the proposal, a shift as the reference does,
-      which changes what `Encode` writes and is the owner's decision.
+      has the measurement and the proposal, a shift as the reference does.
+- [x] Defect 22, fixed once the proposal was approved: the encoder scales
+      down by the shift. Four gate rows (601 checks) make the round trip at
+      every depth on one component and three with OpenJPEG at both ends; a
+      test over every value of every depth and one on two OpenJPEG files; a
+      mutation; the inventory's model of the option brought in line. The
+      changelog says under Changed that a file written at a reduced
+      precision now holds other samples than before.
 - [x] Defect 71, found while checking each way a reduction is taken: a
       decode area with a reduction, in an image with an offset, was the
       wrong rectangle. Fixed once defect 55's fix had landed, in

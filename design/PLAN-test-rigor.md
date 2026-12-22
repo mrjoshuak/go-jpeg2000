@@ -119,7 +119,7 @@ are the contributor's.
 | 19  | `ReduceResolution` with an image offset gives the wrong size                                                                                                                                                                                                                                                                                                                                                                                                                                               | `opj_compress -d 7,5`, 45x35: 23x18 one level down where `opj_decompress -r 1` gives 22x17                                                                                 | fixed: both corners of the image area reduce; with a decode area, by defect 71's fix                                                                                                          |
 | 20  | `Options.TileOffset`, `ImageOffset`, `ICCProfile`, `CompressionRatio`, `PrecinctSize`                                                                                                                                                                                                                                                                                                                                                                                                                      | read by no production code (grep, confirmed twice)                                                                                                                         | open, needs a decision                                                                                                                                                                        |
 | 21  | Lossy RGB at Quality 100 is not exact, though the doc says it is                                                                                                                                                                                                                                                                                                                                                                                                                                           | MAE 0.33 (audit)                                                                                                                                                           | fixed above one resolution; see below                                                                                                                                                         |
-| 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count: `Options.Precision` scales a sample back down by a truncating division, where what `Decode` scaled up, as OpenJPEG scales it, comes back only by a shift or by rounding                                                                                                                                                                                                                                                                 | 698 to 958 of 960 samples, each by one, through OpenJPEG at both ends; none at 1, 2, 4, 8, 16                                                                              | open: located, fix proposed, owner's decision                                                                                                                                                 |
+| 22  | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits loses a count: `Options.Precision` scales a sample back down by a truncating division, where what `Decode` scaled up, as OpenJPEG scales it, comes back only by a shift or by rounding                                                                                                                                                                                                                                                                 | 698 to 958 of 960 samples, each by one, through OpenJPEG at both ends; none at 1, 2, 4, 8, 16                                                                              | fixed: scaled down by the shift OpenJPEG makes                                                                                                                                                |
 | 23  | `BuildPacketIndex` never checks TPsot and is slow on hostile input                                                                                                                                                                                                                                                                                                                                                                                                                                         | 131 KB takes 10 s (review of #5)                                                                                                                                           | open                                                                                                                                                                                          |
 | 24  | `generatePLT` drops packet lengths past the 256th segment                                                                                                                                                                                                                                                                                                                                                                                                                                                  | read from source, not measured                                                                                                                                             | open                                                                                                                                                                                          |
 | 25  | PLT lengths leave out the SOP segment; OpenJPEG's include it                                                                                                                                                                                                                                                                                                                                                                                                                                               | index six bytes early per SOP; ProgressiveDecoder on one such file: 4,084 of 4,096 wrong                                                                                   | open; its HT case is refused since 62                                                                                                                                                         |
@@ -1009,8 +1009,8 @@ over OpenJPEG's with nothing to choose by. A third decoder would settle
 what the two disagree on, and no file is known to need it: no encoder here
 writes such a block.
 
-Defect 22 was located and not fixed. The fix changes what `Encode` writes
-for an option it already has, which is the owner's to decide.
+Defect 22 was located first and fixed after: the fix changes what `Encode`
+writes for an option it already has, and waited to be approved.
 
 *Measured.* At each depth p from 1 to 16 bits, a 40x24 image that uses the
 whole range of the depth, given to `opj_compress` as raw samples with the
@@ -1036,19 +1036,37 @@ nothing else is lost. OpenJPEG scales down by a shift, v >> (n - p)
 decode, compressed as it stands and decompressed with `-p pS`, is the
 source, 0 of 960 differing.
 
-*Proposed, not done.* Scale down by the shift, as the reference does. In a
-scratch copy with that one change the re-encoded file is the source at all
-16 depths and the suite passes: no test holds the truncation, and none held
-the round trip. Rounding to nearest does the same. Either changes what
-`Encode` writes at a reduced precision, at the depths that are exact today
-as well: an 8-bit 16 goes to 0 at four bits now and to 1 by the shift. In a
-scratch corpus of 4,394 encodes through the public API, 804 set a
-precision, and the shift changes the bytes of 560 of them, rounding of 574.
-There is no new option in it and nothing different from `Decode`. The depth
-a caller still carries across by hand: `Decode` returns an 8-bit or 16-bit
-image, and `DecodeMetadata` has the depth in `BitsPerComponent`. Measured on
-one component; the three- and four-component branches scale with the same
-two expressions, which was read and not run.
+*Now.* `Options.Precision` scales down by the shift, as the reference does,
+and up by the multiplication as before. No test held the truncation and
+none held the round trip. Rounding to nearest would have closed it too; the
+shift is the one a reference makes. It changes what `Encode` writes at a
+reduced precision, at the depths that were exact as well: an 8-bit 16 went
+to 0 at four bits and goes to 1. In a scratch corpus of 4,394 encodes
+through the public API, 804 set a precision, and the shift changes the
+bytes of 560 of them. There is no new option in it and nothing different
+from `Decode`. The depth a caller still carries across by hand: `Decode`
+returns an 8-bit or 16-bit image, and `DecodeMetadata` has the depth in
+`BitsPerComponent`.
+
+Three and four components were run after the proposal, not only read. On
+three, through OpenJPEG at both ends, 2,175 of 2,880 samples were one count
+low at 3 bits, 2,693, 2,696 and 2,830 at 5 to 7, and 2,859 to 2,874 at 9 to
+15; on four, 2,905 to 3,832 of 3,840 at the same depths; none at 1, 2, 4, 8
+and 16, and none at any depth with the shift. A file of three components
+decodes to an image with an alpha channel, so the file written from it has
+four, the last at the depth's maximum.
+
+Held by `TestPrecisionScalesBackWhatDecodeScaledUp`, which encodes the
+image `Decode` returns for every value of every depth from 1 to 16, on one
+component and three, and reads the file back; by
+`TestDecodeThenEncodeReturnsOpenJPEGsSamples` on two files `opj_compress`
+wrote at 5 and 12 bits; by mutation
+`precision-scaled-down-by-a-truncating-division`; and by four gate rows
+that make the round trip at each of the 16 depths with OpenJPEG at both
+ends, on one component and three, with OpenJPEG's own pair as the control
+and `Decode`'s scaling up held to `opj_decompress -p 8S` and `-p 16S`.
+The two round-trip rows fail on 6800631 and on 9405cc8 at the eleven depths
+above; the two for the scaling up pass there.
 
 The audit's tests left out two more kinds of case for defects that have
 since been fixed, and named, in their comments, three tests that do not
