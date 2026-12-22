@@ -27,6 +27,7 @@ USAGE
     python3 scripts/mutation/run.py --phase added        # the new spec anchors
     python3 scripts/mutation/run.py --phase both         # the whole table
     python3 scripts/mutation/run.py --id piz-wenc16-aoffset
+    python3 scripts/mutation/run.py --self-test          # the harness's own check
 
     --json PATH   also write the raw results as JSON
 
@@ -38,17 +39,28 @@ GUARANTEES
 * Sources are restored in a `finally`, and again on SIGINT/SIGTERM, so an
   interrupted run does not leave the tree mutated.  `--verify-clean` re-runs
   `git status --porcelain` at the end and fails if anything is left modified.
-* A test that does not run is reported as an error, never as "survived":
-  `go test -run` exits 0 when its pattern matches nothing. That holds for a
-  subtest as much as for a function. Every test and subtest the manifest names
-  is run on the unmutated tree first and has to print its own "--- PASS" line,
-  and under a mutation a name with no result line of its own is an error
-  unless something above it failed. An entry is exact names, not a pattern:
-  see named_tests.
+* A named test has three outcomes under a mutation, and only two are results.
+  It ran and failed: the mutation is killed.  It ran and passed: the mutation
+  survived.  It did not run: that is an error that names the entry and the
+  reason, and is never counted either way.  A test does not run when the
+  mutant does not build, when no test has that name, or when a subtest's label
+  matches nothing.  `go test` exits 0 for the last two and 1 for the first, so
+  the exit status settles none of them: a mutant that did not compile used to
+  be counted as killed, and a test that did not exist as survived.
+* So a kill needs the test's own "--- FAIL" line, or the run to have stopped
+  after go test printed that it started the test or something above it.  A
+  survival needs the test's own "--- PASS" line.  Every test and subtest the
+  manifest names is also run on the unmutated tree first and has to pass there.
+  An entry is exact names, not a pattern: see named_tests.
+* The harness checks itself before a full run (self_test): planted entries
+  whose mutant does not build, whose test does not exist and whose subtest
+  matches nothing each have to come out as an error, beside ones that are
+  really killed and really survive.
 
 EXIT STATUS
 -----------
-0 if every mutation's outcome matched its declared `expect` field, 1 otherwise.
+0 if every mutation's outcome matched its declared `expect` field, 1 otherwise,
+and 1 if any named test did not run.
 """
 
 import argparse
@@ -58,6 +70,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -142,6 +155,9 @@ def _panic_restore(signum, frame):
 
 RUN_RE = re.compile(r"^=== RUN\s+(\S+)", re.M)
 RESULT_RE = re.compile(r"^\s*--- (PASS|FAIL|SKIP):\s+(\S+)", re.M)
+# What go test prints for a package whose test binary was not built: the
+# compiler's or vet's complaint, and then one of these in place of a result.
+NOBUILD_RE = re.compile(r"\[(build|setup) failed\]")
 
 
 def named_tests(name):
@@ -217,8 +233,8 @@ def first_failure_line(out):
 def classify(out, returncode, goarch):
     """What a go test run was, before any one test's result is looked for.
 
-    Returns (status, detail) for a run that says nothing about a test
-    (unrunnable, buildfail, notfound), or (None, "") for one that ran tests."""
+    Returns (status, detail) for a run in which no test ran (unrunnable,
+    nobuild, notfound), or (None, "") for one that ran tests."""
     # A GOARCH the host cannot execute is not a missing test, and the two look
     # identical from the outside: `go test` for a foreign architecture builds
     # the binary and then fails to run it, so no test name is ever reported.
@@ -228,12 +244,21 @@ def classify(out, returncode, goarch):
     if goarch and re.search(r"exec format error|cannot execute|bad CPU type|"
                             r"Exec format error", out):
         return "unrunnable", f"this host cannot execute {goarch} binaries"
-    if "build failed" in out or "cannot use" in out or "[build failed]" in out:
-        if not RUN_RE.search(out):
-            return "buildfail", out.strip().splitlines()[-1] if out.strip() else ""
-    if not RUN_RE.search(out):
-        return "notfound", "go test ran no test matching this name"
-    return None, ""
+    if RUN_RE.search(out):
+        return None, ""
+    # No test started. If the package did not build, that is why, and it says
+    # nothing about any test: the edit left a mutant the compiler or vet
+    # refuses, and go test's exit status of 1 is theirs. This used to be read
+    # as the tests having failed, so an entry whose edit named a function that
+    # had since been deleted was counted as killed, in both phases, by tests
+    # that never ran.
+    if NOBUILD_RE.search(out):
+        why = next((l.strip() for l in out.splitlines() if ".go:" in l), "")
+        return "nobuild", "the mutant does not build" + (f": {why}" if why else "")
+    if returncode != 0:
+        last = out.strip().splitlines()[-1] if out.strip() else ""
+        return "notfound", f"go test exited {returncode} before any test ran" + (f": {last}" if last else "")
+    return "notfound", "go test ran no test matching this name"
 
 
 def run_one(pkg, exact, timeout, goarch, race):
@@ -254,34 +279,40 @@ def run_one(pkg, exact, timeout, goarch, race):
         if returncode != 0:
             return "fail", first_failure_line(out)
         return "pass", ""
-    # No result line of its own. If something above it failed, or the process
-    # died, the mutation stopped the run before this test was reached, and
-    # that is a kill. If everything above it passed, the test was not there to
-    # run, and nothing may be concluded from the exit status.
+    # No result line of its own. It is a kill if something above it failed,
+    # or if the run stopped (a panic, a timeout, an exit) after go test had
+    # printed that it started this test or something above it: the mutation
+    # was reached and the run did not get through it. Otherwise the test was
+    # not there to run, and nothing may be concluded from the exit status.
     parts = exact.split("/")
-    above = [results.get("/".join(parts[:k])) for k in range(1, len(parts))]
-    if "FAIL" in above or returncode != 0:
-        return "fail", first_failure_line(out) or f"the run stopped before {exact} was reached"
+    path = ["/".join(parts[:k]) for k in range(1, len(parts) + 1)]
+    if any(results.get(p) == "FAIL" for p in path[:-1]):
+        return "fail", first_failure_line(out) or f"a test above {exact} failed before it was reached"
+    started = set(RUN_RE.findall(out))
+    if returncode != 0 and any(p in started for p in path):
+        return "fail", first_failure_line(out) or f"the run stopped inside {exact}"
     return "notrun", f"go test printed no result for {exact}"
 
 
 def run_test(pkg, name, timeout=300, goarch=None, race=False):
     """Run the tests one manifest entry names. Returns (status, detail) where
-    status is pass | fail | skip | notrun | notfound | buildfail | unrunnable.
+    status is pass | fail | skip | notrun | notfound | nobuild | unrunnable.
 
-    pass means every named test printed its own "--- PASS" line. notrun means
-    one printed no result line while nothing above it failed: it did not run,
-    and the caller stops rather than read that as surviving.
+    pass means every named test printed its own "--- PASS" line, and fail
+    that one of them failed or the run stopped inside it. The rest are not
+    results: skip, notrun and notfound mean a named test did not run, and
+    nobuild that nothing could, because the mutant did not compile. The
+    caller reports each of those as an error.
 
     goarch runs the test under a different GOARCH. Architecture-specific
-    assembly is invisible to a harness that only builds the host's: a mutation
-    applied to b44_amd64.s changes nothing an arm64 test run can see, and would
-    be reported as survived-by-everything rather than as not-built. A test
-    listed with a goarch runs there instead, which on a machine that cannot
-    execute that architecture natively means an emulator, and without one the
-    run is reported as a build failure rather than a pass."""
+    code is invisible to a harness that only builds the host's: a mutation
+    whose effect needs a 32-bit int changes nothing a 64-bit test run can see,
+    and would be reported as survived-by-everything rather than as not-run. A
+    test listed with a goarch runs there instead, which on a machine that
+    cannot execute that architecture is reported as such and not as a
+    result."""
     worst = ("pass", "")
-    rank = {"pass": 0, "skip": 1, "fail": 2}
+    rank = {"pass": 0, "fail": 2}
     for exact in named_tests(name):
         status, detail = run_one(pkg, exact, timeout, goarch, race)
         if status not in rank:
@@ -291,7 +322,49 @@ def run_test(pkg, name, timeout=300, goarch=None, race=False):
     return worst
 
 
-def check_unmutated(mutations):
+def manifest_problems(mutations):
+    """What is wrong with the manifest that reading the tree shows: an edit
+    whose anchor is not there, and a test function that is not defined.
+
+    A test named in the manifest that does not exist runs nothing, and nothing
+    is not killed, so it used to read as "the pre-existing tests survived this
+    defect": the exact claim the harness is here to make, asserted from a test
+    that never ran. This is how TestDecodeRGBA, which does not exist,
+    certified the RGBA reader for one commit."""
+    problems = []
+    for m in mutations:
+        for p in check_edits(m):
+            problems.append(f"{m['id']}: {p}")
+    sources = {}
+    for m in mutations:
+        for phase in ("existing", "added"):
+            for t in m.get(phase + "_tests", []):
+                if t["pkg"] not in sources:
+                    found = []
+                    for root, _dirs, files in os.walk(os.path.join(REPO, t["pkg"].lstrip("./"))):
+                        for fn in files:
+                            if fn.endswith("_test.go"):
+                                with open(os.path.join(root, fn), "r", encoding="utf-8") as fh:
+                                    found.append(fh.read())
+                    sources[t["pkg"]] = found
+                try:
+                    exact_names = named_tests(t["run"])
+                except ValueError as e:
+                    problems.append(f"{m['id']}: {phase} test: {e}")
+                    continue
+                for exact in exact_names:
+                    # A subtest path names the parent function and then a
+                    # t.Run label, which is not a Go declaration; only the
+                    # parent can be checked for existence here. The labels
+                    # are checked by running them: see check_unmutated.
+                    alt = exact.split("/")[0]
+                    if not any(("func " + alt + "(") in src for src in sources[t["pkg"]]):
+                        problems.append(
+                            f"{m['id']}: {phase} test {alt} is not defined in {t['pkg']}")
+    return problems
+
+
+def check_unmutated(mutations, say=print):
     """Every test the manifest names has to pass before anything is mutated.
 
     Returns a list of problems. A test that fails on the unmutated tree makes
@@ -316,10 +389,11 @@ def check_unmutated(mutations):
             # run under a foreign GOARCH is a binary this host cannot execute.
             status, detail = "unrunnable", f"this host cannot execute {goarch} binaries"
         if status == "unrunnable":
-            print(f"   ARCH    {pkg}: {detail}; {len(names)} test(s) pinned to {goarch} are not checked here")
+            say(f"   ARCH    {pkg}: {detail}; {len(names)} test(s) pinned to {goarch} are not checked here")
             continue
         if status:
-            problems.append(f"{pkg}: the tests the manifest names do not run on the unmutated tree: {detail}")
+            who = ", ".join(sorted({i for ids in names.values() for i in ids}))
+            problems.append(f"{pkg}: the tests the manifest names do not run on the unmutated tree: {detail} (named by {who})")
             continue
         results = {n: st for st, n in RESULT_RE.findall(out)}
         for exact in sorted(names):
@@ -336,94 +410,13 @@ def check_unmutated(mutations):
     return problems
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=["existing", "added", "both"], default="both")
-    ap.add_argument("--id", action="append", help="run only these mutation ids")
-    ap.add_argument("--check", action="store_true", help="validate the manifest only")
-    ap.add_argument("--json", help="write raw results here")
-    ap.add_argument("--verify-clean", action="store_true",
-                    help="fail if the tree differs from how the run found it")
-    args = ap.parse_args()
+def run_mutations(mutations, phases, say=print):
+    """Apply each mutation and run the tests it names.
 
-    before_status = git_status()
-
-    signal.signal(signal.SIGINT, _panic_restore)
-    signal.signal(signal.SIGTERM, _panic_restore)
-
-    mutations = load_manifest()
-    if args.id:
-        wanted = set(args.id)
-        mutations = [m for m in mutations if m["id"] in wanted]
-        missing = wanted - {m["id"] for m in mutations}
-        if missing:
-            sys.exit(f"unknown mutation id(s): {', '.join(sorted(missing))}")
-
-    problems = []
-    for m in mutations:
-        for p in check_edits(m):
-            problems.append(f"{m['id']}: {p}")
-    if problems:
-        print("MANIFEST PROBLEMS")
-        for p in problems:
-            print("  " + p)
-        sys.exit(1)
-    # A test named in the manifest that does not exist reports notfound, and
-    # notfound is not killed, so it reads as "the pre-existing tests survived
-    # this defect" — the exact claim the harness is here to make, asserted from
-    # a test that never ran. This is how TestDecodeRGBA, which does not exist,
-    # certified the RGBA reader for one commit. Names are checked up front now.
-    missing = []
-    for m in mutations:
-        for phase in ("existing", "added"):
-            for t in m.get(phase + "_tests", []):
-                # A name may be a -run pattern: alternation for "these two
-                # together", a trailing $ to stop a prefix from dragging in
-                # TestFooBar alongside TestFoo. Every alternative must exist.
-                sources = []
-                for root, _dirs, files in os.walk(os.path.join(REPO, t["pkg"].lstrip("./"))):
-                    for fn in files:
-                        if fn.endswith("_test.go"):
-                            with open(os.path.join(root, fn), "r", encoding="utf-8") as fh:
-                                sources.append(fh.read())
-                try:
-                    exact_names = named_tests(t["run"])
-                except ValueError as e:
-                    missing.append(f"{m['id']}: {phase} test: {e}")
-                    continue
-                for exact in exact_names:
-                    # A subtest path names the parent function and then a
-                    # t.Run label, which is not a Go declaration; only the
-                    # parent can be checked for existence here. The labels
-                    # are checked by running them: see check_unmutated.
-                    alt = exact.split("/")[0]
-                    if not any(("func " + alt + "(") in src for src in sources):
-                        missing.append(
-                            f"{m['id']}: {phase} test {alt} is not defined in {t['pkg']}")
-    if missing:
-        print("manifest problems:")
-        for x in missing:
-            print("  " + x)
-        sys.exit(1)
-    print(f"manifest: {len(mutations)} mutations, all anchor texts and test names found")
-    if args.check:
-        return
-
-    phases = ["existing", "added"] if args.phase == "both" else [args.phase]
-    rows = []
-    started = time.time()
-
-    # Reading the source finds a test function. It does not find a subtest,
-    # and it does not show that a test runs to a result. Both are settled by
-    # running every named test once before anything is mutated.
-    problems = check_unmutated(mutations)
-    if problems:
-        print("TESTS THE MANIFEST NAMES THAT DO NOT PASS UNMUTATED")
-        for p in problems:
-            print("  " + p)
-        sys.exit(1)
-    print("every test the manifest names ran and passed on the unmutated tree")
-
+    Returns (rows, errors). A row is one named test that ran, with whether it
+    killed the mutation. An error is one that did not run, with the entry and
+    the reason; it is in no row, so it can be neither a kill nor a survival."""
+    rows, errors = [], []
     for m in mutations:
         entries = []
         for phase in phases:
@@ -431,7 +424,7 @@ def main():
                 entries.append((phase, t))
         if not entries:
             continue
-        print(f"\n== {m['id']} ({m['codec']}) -- {m['description']}")
+        say(f"\n== {m['id']} ({m['codec']}) -- {m['description']}")
         saved = apply_mutation(m)
         try:
             for phase, t in entries:
@@ -453,23 +446,18 @@ def main():
                     # architecture's job runs this one natively, and a mutation
                     # that is quietly skipped everywhere is a mutation that
                     # verifies nothing.
-                    print(f"   ARCH    {phase:8s} {t['pkg']} {t['run']}: {detail}, "
-                          f"verified by the {t.get('goarch')} job")
+                    say(f"   ARCH    {phase:8s} {t['pkg']} {t['run']}: {detail}, "
+                        f"verified by the {t.get('goarch')} job")
                     continue
-                if status == "notfound":
-                    print(f"   ERROR   {phase:8s} {t['pkg']} {t['run']}: no such test")
-                    restore(saved)
-                    sys.exit(1)
-                if status in ("notrun", "skip"):
-                    # Neither is a result. A test that printed no line of its
-                    # own, or skipped itself, with nothing above it failing,
-                    # did not look at the mutation, and "survived" would be
-                    # a claim about a test that never ran.
-                    print(f"   ERROR   {phase:8s} {t['pkg']} {t['run']}: {detail}; "
-                          "a test that does not run cannot survive or kill a mutation")
-                    restore(saved)
-                    sys.exit(1)
-                killed = status in ("fail", "buildfail")
+                if status not in ("pass", "fail"):
+                    # Not a result. The mutant did not build, or the test did
+                    # not run, or it skipped itself: nothing looked at the
+                    # mutation, and either verdict would be a claim about a
+                    # test that never ran.
+                    say(f"   ERROR   {phase:8s} {t['pkg']} {t['run']}: {detail}")
+                    errors.append(f"{m['id']}: {phase} test {t['run']} in {t['pkg']}: {detail}")
+                    continue
+                killed = status == "fail"
                 rows.append({
                     "mutation": m["id"],
                     "codec": m["codec"],
@@ -480,19 +468,167 @@ def main():
                     "killed": killed,
                     "detail": detail,
                 })
-                mark = "KILLED " if killed else ("       " if status == "pass" else status.upper())
-                print(f"   {mark} {phase:8s} {t['pkg']} {t['run']}"
-                      + (f"   [{status}]" if status not in ("pass", "fail") else ""))
+                say(f"   {'KILLED ' if killed else '       '} {phase:8s} {t['pkg']} {t['run']}")
         finally:
             restore(saved)
+    return rows, errors
+
+
+# ---- the harness's own check ------------------------------------------------
+#
+# A one-function module and the entries planted against it. The first three
+# are results and have to come out as results; the last three are the ways a
+# named test does not run, and each has to come out as an error that names the
+# entry and says why.
+
+SELF_FILES = {
+    "go.mod": "module selftest\n\ngo 1.21\n",
+    "double.go": "package selftest\n\n// Double is what the planted mutations change.\n"
+                 "func Double(x int) int {\n\treturn x * 2\n}\n",
+    "double_test.go": "package selftest\n\nimport \"testing\"\n\n"
+                      "func TestDouble(t *testing.T) {\n"
+                      "\tt.Run(\"small\", func(t *testing.T) {\n"
+                      "\t\tif got := Double(2); got != 4 {\n"
+                      "\t\t\tt.Fatalf(\"Double(2) = %d\", got)\n"
+                      "\t\t}\n"
+                      "\t})\n"
+                      "}\n\n"
+                      "func TestUnrelated(t *testing.T) {}\n",
+}
+
+# (what the case shows, the text that replaces "return x * 2", the test named,
+#  the outcome wanted, and for an error a phrase its reason has to carry)
+SELF_CASES = [
+    ("a mutant its test fails on is killed",
+     "return x * 3", "TestDouble/small", "killed", None),
+    ("a mutant its test passes on survives",
+     "return x * 3", "TestUnrelated", "survived", None),
+    ("a mutant that stops the run inside its test is killed",
+     "panic(\"planted\")", "TestDouble/small", "killed", None),
+    ("a mutant that does not build is an error",
+     "return x * plantedAndUndefined", "TestDouble/small", "error", "does not build"),
+    ("a test that does not exist is an error",
+     "return x * 3", "TestMissing", "error", "is not defined"),
+    ("a subtest that matches nothing is an error",
+     "return x * 3", "TestDouble/large", "error", "did not run"),
+]
+
+
+def judge(mutations, phases, say=print):
+    """The whole of what the harness concludes about some entries: (rows,
+    errors). An entry the manifest checks or the unmutated run reject is an
+    error before any mutation is applied."""
+    errors = manifest_problems(mutations)
+    if errors:
+        return [], errors
+    errors = check_unmutated(mutations, say)
+    if errors:
+        return [], errors
+    return run_mutations(mutations, phases, say)
+
+
+def self_test(say=print):
+    """Run the planted entries through judge. Returns True if each came out as
+    it has to."""
+    global REPO
+    quiet = lambda *a, **k: None
+    ok = True
+    repo = REPO
+    with tempfile.TemporaryDirectory(prefix="mutation-selftest-") as tmp:
+        for name, text in SELF_FILES.items():
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        REPO = tmp
+        try:
+            for n, (what, new, test, want, phrase) in enumerate(SELF_CASES):
+                entry = {
+                    "id": f"self-test-{n}", "codec": "self", "description": what,
+                    "edits": [{"file": "double.go", "old": "return x * 2", "new": new}],
+                    "existing_tests": [], "added_tests": [{"pkg": "./", "run": test}],
+                }
+                rows, errors = judge([entry], ["added"], quiet)
+                if want == "error":
+                    good = (not rows and len(errors) == 1
+                            and entry["id"] in errors[0] and phrase in errors[0])
+                else:
+                    good = (not errors and len(rows) == 1
+                            and rows[0]["killed"] == (want == "killed"))
+                if not good:
+                    ok = False
+                    say(f"self-test: {what}: NOT SO. It gave "
+                        f"{[('killed' if r['killed'] else 'survived') for r in rows]} and the errors {errors}")
+        finally:
+            REPO = repo
+    if ok:
+        say(f"self-test: the harness tells a kill, a survival and a test that did not run apart "
+            f"({len(SELF_CASES)} planted entries)")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phase", choices=["existing", "added", "both"], default="both")
+    ap.add_argument("--id", action="append", help="run only these mutation ids")
+    ap.add_argument("--check", action="store_true", help="validate the manifest only")
+    ap.add_argument("--self-test", action="store_true", help="check the harness itself, and nothing else")
+    ap.add_argument("--json", help="write raw results here")
+    ap.add_argument("--verify-clean", action="store_true",
+                    help="fail if the tree differs from how the run found it")
+    args = ap.parse_args()
+
+    if args.self_test:
+        sys.exit(0 if self_test() else 1)
+
+    before_status = git_status()
+
+    signal.signal(signal.SIGINT, _panic_restore)
+    signal.signal(signal.SIGTERM, _panic_restore)
+
+    mutations = load_manifest()
+    if args.id:
+        wanted = set(args.id)
+        mutations = [m for m in mutations if m["id"] in wanted]
+        missing = wanted - {m["id"] for m in mutations}
+        if missing:
+            sys.exit(f"unknown mutation id(s): {', '.join(sorted(missing))}")
+
+    problems = manifest_problems(mutations)
+    if problems:
+        print("MANIFEST PROBLEMS")
+        for p in problems:
+            print("  " + p)
+        sys.exit(1)
+    print(f"manifest: {len(mutations)} mutations, all anchor texts and test names found")
+    if args.check:
+        return
+
+    # A full run is only worth what the harness can tell apart, so it shows
+    # that first. A run of chosen entries is someone iterating on those.
+    if not args.id and not self_test():
+        sys.exit(1)
+
+    phases = ["existing", "added"] if args.phase == "both" else [args.phase]
+    started = time.time()
+
+    # Reading the source finds a test function. It does not find a subtest,
+    # and it does not show that a test runs to a result. Both are settled by
+    # running every named test once before anything is mutated.
+    problems = check_unmutated(mutations)
+    if problems:
+        print("TESTS THE MANIFEST NAMES THAT DO NOT PASS UNMUTATED")
+        for p in problems:
+            print("  " + p)
+        sys.exit(1)
+    print("every test the manifest names ran and passed on the unmutated tree")
+
+    rows, errors = run_mutations(mutations, phases)
 
     # ---- table -------------------------------------------------------------
     print("\n")
     print("| codec | mutation | test | phase | killed? |")
     print("| ----- | -------- | ---- | ----- | ------- |")
     for r in rows:
-        verdict = "yes" if r["killed"] else ("no" if r["status"] == "pass" else r["status"])
-        print(f"| {r['codec']} | {r['mutation']} | {r['test']} | {r['phase']} | {verdict} |")
+        print(f"| {r['codec']} | {r['mutation']} | {r['test']} | {r['phase']} | {'yes' if r['killed'] else 'no'} |")
 
     # ---- per-mutation verdict against the declaration -----------------------
     print("\nper-mutation verdict (a mutation is killed if ANY test covering it fails)")
@@ -502,6 +638,11 @@ def main():
         print(f"\n  phase: {phase}")
         for mid, m in by_id.items():
             phase_rows = [r for r in rows if r["mutation"] == mid and r["phase"] == phase]
+            if any(e.startswith(f"{mid}: {phase} test ") for e in errors):
+                # Counted below, with the reason. An entry one of whose tests
+                # did not run has no verdict for this phase.
+                print(f"    ERROR     {mid:28s}  a test it names did not run")
+                continue
             if not phase_rows:
                 continue
             killed = any(r["killed"] for r in phase_rows)
@@ -514,6 +655,11 @@ def main():
                   f"{'' if ok else '   <-- MISMATCH'}")
 
     print(f"\n{len(rows)} test runs in {time.time() - started:.0f}s")
+
+    if errors:
+        print(f"\nTESTS THAT DID NOT RUN ({len(errors)}): none of these is a kill or a survival")
+        for e in errors:
+            print("  " + e)
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
@@ -533,7 +679,7 @@ def main():
         print("\ngit status is byte-for-byte what it was before the run "
               f"({len(before_status)} pre-existing entries, unchanged)")
 
-    sys.exit(1 if bad else 0)
+    sys.exit(1 if bad or errors else 0)
 
 
 if __name__ == "__main__":
