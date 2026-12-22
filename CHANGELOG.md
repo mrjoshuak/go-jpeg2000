@@ -1381,7 +1381,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured, and `DecodeHalfConfig` by the same path. A 96-byte header
   declaring 16384x16384 in 4x4 code-blocks, with one precinct to a
   resolution, costs the index 1,536 MiB and a decode at a reduction of four
-  1,550 MiB; 32768x32768 costs them 6,144 and 6,201, and each doubling four
+  1,545 MiB; 32768x32768 costs them 6,144 and 6,180, and each doubling four
   times as much. A decode at full resolution is bounded by its samples.
   Setting a precinct and its code-blocks up when its first packet is read is
   the planned fix for this and for what the two budgets still allow.
