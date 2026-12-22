@@ -79,6 +79,13 @@ func emptyTiles(t *testing.T, tiles, layers int) []byte {
 }
 
 func TestPacketIndexIsHeldToItsBudgets(t *testing.T) {
+	underHeapGuard(t.Name(), 1<<30, func() { packetIndexIsHeldToItsBudgets(t) })
+}
+
+// packetIndexIsHeldToItsBudgets is the test, which the function above runs
+// under a cap: what it indexes by right is under 64 MiB, and a header that
+// a budget no longer stops would be gigabytes.
+func packetIndexIsHeldToItsBudgets(t *testing.T) {
 	// Refusing is counting from the headers, before anything is built.
 	const refusalCeiling = (1 << 20) * allocBudgetScale
 
@@ -230,7 +237,7 @@ func TestPacketIndexIsHeldToItsBudgets(t *testing.T) {
 // Nothing is asserted of the packet the cut falls in or of those after it.
 // The reader goes on from inside the cut packet's body as if the next packet
 // began there, so what it lists past the cut is not the file's packets
-// (defect 62, open). The count of packets it lists is right all the same.
+// (defect 63, open). The count of packets it lists is right all the same.
 func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 	for _, f := range smallestPrecinctFixtures {
 		cs := readOracle(t, f.name)

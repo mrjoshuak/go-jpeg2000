@@ -59,6 +59,13 @@ const (
 	extremePerSample   = 64
 	extremePerPrecinct = 2560
 	extremeTime        = 20 * time.Second
+	// extremeGuard is where the heap guard stops a header that is not
+	// marked heavy. None of them costs a quarter of it by right: the most is
+	// 200 MiB, for 16,384 components. It is a flat figure and not a multiple
+	// of the allowance, because several of these headers declare the whole
+	// sample limit and are here to be refused; their allowance is what a
+	// decode of that many samples would be let have, sixteen gigabytes.
+	extremeGuard = 1 << 30
 )
 
 // declares returns what a header declares, by its own arithmetic and not this
@@ -275,8 +282,9 @@ func extremes() []extreme {
 	// side, which every decode refuses for its samples, and 88,889 precincts
 	// of 32768x32768, which is within the precinct budget; the index has no
 	// sample limit and would set up the 17 thousand million code-blocks
-	// those precincts hold. That is defect 59 at a size no machine finishes:
-	// a run of it under a 6 GiB cap was killed.
+	// those precincts hold. That is defect 59 at a size no machine finishes.
+	// With this line gone the heap guard ends the test binary at its limit,
+	// which is a failure and not a measurement, so the line stays.
 	out[len(out)-1].only = []string{"Decode", "DecodeConfig-reduced", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
 	// The top of the grid with each.
 	atTop := func(s *headerSpec, n uint32) {
@@ -399,10 +407,19 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			start := time.Now()
-			func() {
+			// Under a cap of its own. The allowance is checked afterwards,
+			// which is no use for a call that does not come back: a bound
+			// that has stopped holding is stopped here, by ending the test
+			// binary. A heavy header is let have four times its allowance
+			// more, and is run under a cap on the whole process besides.
+			guard := uint64(extremeGuard)
+			if e.heavy {
+				guard += 4 * unscaled
+			}
+			underHeapGuard(e.name+", "+entry.name, guard, func() {
 				defer func() { panicked = recover() }()
 				err = entry.run(cs, spec, reduce)
-			}()
+			})
 			took := time.Since(start)
 			runtime.ReadMemStats(&after)
 			grew := after.TotalAlloc - before.TotalAlloc

@@ -94,8 +94,11 @@ func TestAnIncompleteCodestreamIsHeldToThePrecinctBudget(t *testing.T) {
 				spec.signed, spec.psot, spec.data = e.signed, f.psot, f.data
 				cs := spec.codestream()
 
+				// Under a cap of its own: without the budget this is 850
+				// MiB, and the guard ends the run at a quarter of that.
 				var err error
-				grew := allocatedBy(func() { err = e.run(cs) })
+				var grew uint64
+				underHeapGuard(t.Name(), 256<<20, func() { grew = allocatedBy(func() { err = e.run(cs) }) })
 				if err == nil {
 					t.Fatalf("a %d-byte codestream that declares %d precincts was decoded, allocating %d MiB; "+
 						"it holds no packet and the budget is %d precincts", len(cs), precincts, grew>>20, maxDecodedPrecincts)
