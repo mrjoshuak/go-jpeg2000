@@ -284,6 +284,20 @@ func extremes() []extreme {
 		s.data = []byte{0x80}
 	})
 	out[len(out)-1].only = []string{"BuildPacketIndex", "ExtractPackets"}
+	// And its time. A packet that is not empty was read by looking at every
+	// code-block of its precinct, whatever it included, so a thousand
+	// packets of a byte each that include nothing, on a precinct of
+	// 2048x2048 code-blocks, kept the index 26.6 s and ExtractPackets 30.4,
+	// with 393 MiB of states and nodes. The first byte says the inclusion
+	// tree's root is known and its four children are not in this layer, and
+	// each byte after it that they are not in the next either.
+	add("8192x8192 in one resolution of 4x4 code-blocks, a thousand packets that include nothing", false, func(s *headerSpec) {
+		size(s, 8192, 8192)
+		s.levels, s.xcb, s.ycb, s.layers = 0, 2, 2, 1000
+		s.data = bytes.Repeat([]byte{0x80}, 1000)
+		s.data[0] = 0xC0
+	})
+	out[len(out)-1].only = []string{"BuildPacketIndex", "ExtractPackets"}
 	add("one row in 33 resolutions", false, func(s *headerSpec) { size(s, 1<<20, 1); s.levels = 32 })
 	add("65,535 layers under the smallest precincts", false, func(s *headerSpec) {
 		size(s, 256, 256)
