@@ -27,9 +27,14 @@
 # method that nothing called, with eleven functions only it used, and this
 # script passed for as long as it had existed. The second pass is
 # scripts/unreferenced, which follows nothing and assumes nothing: it reports
-# every function and method that no file of the library refers to. It is one
-# level deep, which is what the first pass is not, and the first is blind to
-# exported methods, which the second is not.
+# every function and method that no file of the library refers to.
+#
+# The two are complementary, and neither is enough alone. Reachability from
+# the public API misses an exported method of a type that reaches an
+# interface, for the reason above. Counting references is one level deep, so
+# it misses dead code that only other dead code refers to: of the 131
+# functions the first pass had listed when the second was written, the second
+# reports 89, because something dead calls each of the other 42.
 #
 # Both are repeated for each build configuration, because a function is only
 # dead if no configuration that compiles it can reach it.

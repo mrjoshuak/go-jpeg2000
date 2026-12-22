@@ -14,8 +14,9 @@
 #      coverage floor, the unreachable-code and document checks, both reference
 #      implementations in both directions, and the ISO conformance codestreams;
 #   4. the mutation harness;
-#   5. no function is unreachable from the public API except those held with
-#      a written reason (scripts/deadcode.sh --release);
+#   5. no function is unreachable from the public API, and none is left that
+#      nothing in the library refers to, except those held with a written
+#      reason (scripts/deadcode.sh --release);
 #   6. given a version: CHANGELOG.md has a dated section for it, the Unreleased
 #      section is empty, and the tag does not exist yet.
 #

@@ -194,10 +194,13 @@ each from something that happened here:
   there because the first follows calls and has to take every exported
   method of a type that reaches an interface as called: a value put in a
   `sync.Pool` is enough. A second block encoder was an exported method of
-  such a type, superseded and never removed, and the gate passed. A method
-  that really is called only through an interface, an `Error` or a `Read`,
-  goes on `scripts/deadcode-known.txt` as held, with the interface as its
-  reason.
+  such a type, superseded and never removed, and the gate passed. The two
+  checks are complementary and neither is enough alone: reachability from
+  the public API misses an exported method of a type that reaches an
+  interface, and counting references is one level deep, so it misses dead
+  code that only other dead code refers to. A method that really is called
+  only through an interface, an `Error` or a `Read`, goes on
+  `scripts/deadcode-known.txt` as held, with the interface as its reason.
 - **A capability has a record, and the record has a measured grade.**
   `capabilities/` lists everything the standards define and the reference
   tools offer, and [CAPABILITIES.md](CAPABILITIES.md) is generated from it. A
