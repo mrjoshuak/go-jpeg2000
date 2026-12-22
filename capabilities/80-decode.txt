@@ -162,6 +162,32 @@ read: exact
 read-note: 4800 samples
 write: -
 
+id: decode.area.subsampled
+what: Decode a rectangle of an image with subsampled components
+source: opj_decompress -d; T.800 A.5.1 (a component's sample covers XRsiz by YRsiz of the grid)
+basis: source
+read-probe: opj c420@128x128 -n 3 -b 16,16 ; decode area=96,80,128,128 ; expect siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 2304 samples
+write: -
+evidence: TestRegionDecodeOverSubsampledComponents
+remark: Wrong until defect 55 was fixed, with no error: the decoder compared the rectangle, which is
+    on the reference grid, with each code-block's place on its own component's grid, and left out
+    chroma blocks the rectangle reaches. 760 of these 2304 samples differed from OpenJPEG's.
+
+id: decode.area.offset
+what: Decode a rectangle of an image that does not begin at the origin
+source: opj_decompress -d (on the reference grid); Config.DecodeArea (from the image's corner)
+basis: source
+read-probe: opj gray8@128x96 -d 97,61 -n 3 ; decode area=20,30,100,90 ; expect siz.x0=97 siz.y0=61
+read: exact
+read-note: 4800 samples
+write: -
+evidence: TestRegionDecodeOfAnImageWithAnOffset
+remark: Wrong until defect 55 was fixed, with no error: every code-block was taken to lie where it
+    does in the codestream's coordinates, the image's offset away from where the rectangle is
+    counted from. 4359 of these 4800 samples differed from OpenJPEG's.
+
 id: decode.tile
 what: Decode one tile, by its index
 source: opj_decompress -t; openjpeg.h opj_get_decoded_tile, opj_dparameters_t.tile_index, nb_tile_to_decode

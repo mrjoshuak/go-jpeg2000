@@ -1038,7 +1038,10 @@ def capprobe(tools, *args):
 #   decode K=V ...   how this library is asked to read: api=planes (the
 #                    default), image, int16, progressive, meta or index;
 #                    reduce=N, layers=N, area=x0,y0,x1,y1. The oracle is given
-#                    the same request
+#                    the same request. An area is counted from the image's
+#                    corner, as Config.DecodeArea takes it; opj_decompress -d
+#                    takes it on the reference grid, so it is given the area
+#                    moved by the image's offset (see area_of)
 #   meta K=V ...     with api=meta, what DecodeMetadata has to report
 #   derive NAME ...  rewrite the oracle's file (see DERIVE); OpenJPEG must
 #                    still decode the result to the same samples
@@ -1289,6 +1292,21 @@ def ojph_decode(tools, path, stem, facts, reduce=0):
     return planes, text
 
 
+def area_of(decode, facts):
+    """The decode area a probe asks for, on the reference grid: (x0, y0, x1, y1), or None.
+
+    A probe states it as Config.DecodeArea takes it, counted from the image's
+    corner. The reference grid has the image's corner at (XOsiz, YOsiz), and
+    that is where opj_decompress -d counts from. For an image at the origin
+    the two are the same numbers, which is every image the probes had until
+    the day a region decode of an image with an offset was found to be wrong."""
+    if not (decode or {}).get("area"):
+        return None
+    x0, y0, x1, y1 = (int(v) for v in decode["area"].split(","))
+    ox, oy = (facts or {}).get("siz.x0", 0), (facts or {}).get("siz.y0", 0)
+    return x0 + ox, y0 + oy, x1 + ox, y1 + oy
+
+
 def oracle_decode(tools, kind, path, stem, facts, decode=None):
     """The oracle's own decode of a file, with the reduction, layer limit or area asked for."""
     decode = decode or {}
@@ -1302,7 +1320,7 @@ def oracle_decode(tools, kind, path, stem, facts, decode=None):
     if decode.get("layers"):
         extra += ["-l", decode["layers"]]
     if decode.get("area"):
-        extra += ["-d", decode["area"]]
+        extra += ["-d", ",".join(str(v) for v in area_of(decode, facts))]
     return opj_decode(tools, path, stem, extra, facts)[0]
 
 
@@ -1336,17 +1354,21 @@ def our_decode(tools, path, stem, opts):
     return res, [read_i32(f"{stem}.{c}.i32", n) for c in range(res["components"])]
 
 
-def own_samples(plane, w, h, facts, c):
+def own_samples(plane, w, h, facts, c, area=None):
     """Component c's own samples out of a plane on the reference grid.
 
     The decoder returns every component on the reference grid, each sample of a
     subsampled component repeated across the XRsiz by YRsiz samples it covers
     (A.5.1). The oracle writes the component as it was coded: sample (i, j)
-    sits at reference position ((cx0+i)*dx, (cy0+j)*dy)."""
+    sits at reference position ((cx0+i)*dx, (cy0+j)*dy).
+
+    area is the rectangle of the reference grid the plane covers when it is a
+    decode area and not the image: the oracle then writes the component's
+    samples that lie in it."""
     _, _, dx, dy = facts["_comps"][c]
-    x0, y0 = facts["siz.x0"], facts["siz.y0"]
+    x0, y0, x1, y1 = area or (facts["siz.x0"], facts["siz.y0"], facts["siz.x1"], facts["siz.y1"])
     cx0, cy0 = ceildiv(x0, dx), ceildiv(y0, dy)
-    cw, ch = ceildiv(facts["siz.x1"], dx) - cx0, ceildiv(facts["siz.y1"], dy) - cy0
+    cw, ch = ceildiv(x1, dx) - cx0, ceildiv(y1, dy) - cy0
     out = []
     for j in range(ch):
         py = max((cy0 + j) * dy - y0, 0)
@@ -1410,8 +1432,8 @@ def compare(res, ours, ref, facts, opts, tol):
     for c, want in enumerate(ref):
         got, w, h = ours[c], gw, gh
         if (w, h) != (want.w, want.h) and api != "image" and c < len(geometry) and geometry[c][2:] != (1, 1) \
-                and not opts.get("reduce") and not opts.get("area"):
-            got, w, h = own_samples(got, gw, gh, facts, c)
+                and not opts.get("reduce"):
+            got, w, h = own_samples(got, gw, gh, facts, c, area_of(opts, facts))
         if (w, h) != (want.w, want.h):
             return "wrong", f"component {c} decoded as {w}x{h}, the oracle's is {want.w}x{want.h}"
         ref_data = want.data

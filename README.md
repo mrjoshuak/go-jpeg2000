@@ -466,7 +466,7 @@ the format.
 | ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
 | Codestream markers and marker segments                                 | 31                             | 8       |            | 4                  | 15                   |               | 26          |
 | Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
-| Coding style: progression, layers, resolutions, code-blocks, precincts | 32                             | 5       |            | 1                  | 30                   |               | 7           |
+| Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 8                              | 4       |            | 1                  | 1                    |               | 12          |
 | Block coding, Part 15 (HTJ2K)                                          | 6                              | 2       |            | 5                  | 7                    |               | 6           |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
@@ -475,7 +475,7 @@ the format.
 | The JP2 file format                                                    | 20                             |         | 5          | 5                  | 8                    | 1             | 19          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                | 1       |            | 11                 |                      |               | 12          |
-| Decoder controls                                                       | 15                             | 1       | 1          | 7                  |                      |               |             |
+| Decoder controls                                                       | 17                             | 1       | 1          | 7                  |                      |               |             |
 | Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
 | This package's decode entry points                                     | 14                             | 5       | 1          | 1                  |                      |               |             |
 <!-- /capabilities:status -->

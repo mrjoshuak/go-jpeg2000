@@ -258,6 +258,25 @@ write-probe: go gray8 Lossless=true *NumResolutions=33 ; expect cod.levels=32
 write: verified
 write-note: OpenJPEG decodes it exactly
 
+id: resolutions.limit.position
+what: 33 resolutions in a position-first order over subsampled components
+source: T.800 Table A.15, B.12.1.4 (a precinct is XRsiz 2^(PPx+NL-r) of the grid apart, up to 255
+    2^47)
+basis: source
+read-probe: ojph c420 -reversible true -num_decomps 32 -prog_order PCRL ; expect cod.levels=32
+    cod.prog=3 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 3987 samples
+write-probe: go ycbcr444@64x48 Lossless=true ComponentSubsampling=1,1/2,2/2,2 *NumResolutions=33
+    ProgressionOrder=PCRL ; expect cod.levels=32 cod.prog=3
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPositionOrdersDecodeAt33Resolutions TestPositionOrdersRoundTripAt33Resolutions
+remark: These grades are measured where an int has 64 bits. Where it has 32, on 386 and arm, the
+    spacing was formed in an int, 2^32 came out as 0, and a codestream with 18 resolutions or more
+    stopped the reader and the writer with a divide by zero until defect 54 was fixed. The tests
+    named here are what holds that, when CI's linux/386 job runs them; this probe cannot.
+
 id: codeblock.64
 what: 64 by 64 code-blocks, the default
 source: T.800 A.6.1 Table A.18; opj_compress -b; ojph_compress -block_size
