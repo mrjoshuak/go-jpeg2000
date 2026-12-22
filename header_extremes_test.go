@@ -210,8 +210,9 @@ func extremes() []extreme {
 	// Through the entry points whose planes the sample limit counts in full.
 	// The other two are defect 59, below.
 	out[len(out)-1].only = []string{"Decode", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
-	// Defect 59. A code-block has its state set up with its precinct, about
-	// 70 bytes each where a pointer is 64 bits, and 4x4 samples is the
+	// Defect 59. A code-block has its state set up with its precinct, 96
+	// bytes each with its share of the two tag trees, as the marked headers
+	// below measure where a pointer is 64 bits, and 4x4 samples is the
 	// smallest there is. At full resolution the sample limit bounds them
 	// with the samples. It does not where the decode is of a reduced
 	// resolution, whose planes at a reduction of four are a 256th of the

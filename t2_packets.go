@@ -1197,8 +1197,8 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// precinct the header describes, which is the file's to choose. A
 		// 103-byte file declaring 65,535 layers over the 5,472 precincts of
 		// a 128x128 image, with one empty packet of data, kept a decode
-		// walking for six seconds, and the precinct budget allows a hundred
-		// times that.
+		// walking for six seconds, and a header may describe any number of
+		// precincts.
 		if r.pos >= len(tileData) {
 			return false
 		}

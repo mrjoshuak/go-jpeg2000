@@ -1222,11 +1222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call in it runs under a heap guard that ends the test binary, naming the
   header, once the heap has grown by a gigabyte, so a bound that
   stops holding fails the test in seconds and does not take the machine:
-  with the precinct budget taken out under a 6 GiB container cap, it stopped
-  itself in 4 seconds with the container at 2.4 GiB. The guard has its own
-  test, `TestTheHeapGuardStopsARunaway`, which runs the test binary again as
-  a child that allocates without end and requires the guard to have ended
-  it.
+  with the precinct budget the readers then had taken out under a 6 GiB
+  container cap, it stopped itself in 4 seconds with the container at 2.4
+  GiB. The guard has its own test, `TestTheHeapGuardStopsARunaway`, which
+  runs the test binary again as a child that allocates without end and
+  requires the guard to have ended it.
 - **A reader that builds a precinct on its first packet is held to one that
   builds them all: 2 rows.** `eagerPrecincts`, a hook nothing but a test
   sets, has every reader build every precinct from the header as before.
@@ -1680,7 +1680,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MiB in a decode, for one tile of 16,384 components in 33 resolutions, to
   166 for 33 tiles of 16,384 components. One thing is not bounded (defect
   59): the state of the code-blocks of a precinct that a packet has named,
-  about 70 bytes each, wherever the sample limit does not reach. That is
+  96 bytes each with its share of the two tag trees, wherever the sample
+  limit does not reach. That is
   `BuildPacketIndex` and `ExtractPackets`, which have no sample limit
   because an index of an image too large to decode is what they are for,
   and every decode given a `Config` with `ReduceResolution` above zero,
@@ -1688,17 +1689,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now, where it took only the header, and a header with nothing behind it
   costs its samples and no more at every entry point. A file that carries a
   few bytes into one large precinct can still have that precinct's
-  code-blocks set up, 96 bytes each: one byte that names a precinct of
-  512x512 code-blocks costs the index 24 MiB; six bytes that reach the
+  code-blocks set up: one byte that names a precinct of 512x512 code-blocks
+  costs the index 24 MiB; six bytes that reach the
   highest resolution of 4096x4096 in 4x4 code-blocks cost it, and a decode
   at a reduction of four, 72 MiB, and of 16384x16384, 1,152 and 1,161; and
   one byte after an 81-byte header for 32768x32768 in one resolution of 4x4
   code-blocks costs the index 6,144 MiB. That last is the most one precinct
   can hold, 2^26 code-blocks: a precinct is at most 32768x32768 samples. A
-  decode at full resolution is bounded by its samples. `AllAddresses` returns an address for every packet
-  the headers describe and has no error to refuse with: see its
-  documentation before calling it on an index of input that was not
-  written by the caller.
+  decode at full resolution is bounded by its samples. `AllAddresses`
+  returns an address for every packet the headers describe and has no error
+  to refuse with: see its documentation before calling it on an index of
+  input that was not written by the caller.
 - **A codestream cut inside a packet is read on from inside that packet's
   body** (defect 63). The packets before the cut are read as they are. What
   follows it is taken to begin where the cut packet's header ended: the

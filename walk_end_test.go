@@ -13,9 +13,9 @@ import (
 // 358,607,520 packets by the header and one in the file.
 //
 // The decoder walked all of them. Reading a packet that is not there does
-// nothing, but it did nothing 358 million times, which took six seconds; the
-// precinct budget admits a hundred times as many precincts, and the layers
-// are 16 bits of the file's choosing. The walk now stops where the data
+// nothing, but it did nothing 358 million times, which took six seconds; a
+// header may describe any number of precincts, and the layers are 16 bits of
+// the file's choosing. The walk now stops where the data
 // does, so this takes as long as a 128x128 image of nothing takes.
 //
 // The answer is what it was: no coefficient arrives, so every sample is the
