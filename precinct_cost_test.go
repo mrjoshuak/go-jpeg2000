@@ -280,8 +280,10 @@ const manyResolutionsCount = 33 * 16384
 // codestream is 50 KB and its header describes 540,672 packets, so it cannot
 // be complete, and it is over the budget of 2^19. Each entry point has to
 // refuse it, saying what did it and by how much, and to have allocated next
-// to nothing by then. Without the budget DecodeFloat allocates 80 MiB here,
-// and the packet index 20.
+// to nothing by then. Without the budget DecodeFloat allocates 166 MiB here,
+// DecodeInt16 161, the progressive decoder 102 and the packet index 59;
+// Decode and DecodeConfig refuse the component count, which an image.Image
+// cannot hold, and here the budget's refusal comes before that one.
 func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 	if manyResolutionsCount <= maxDecodedResolutions {
 		t.Fatalf("the header has %d resolutions of components, which is within the budget of %d", manyResolutionsCount, maxDecodedResolutions)
