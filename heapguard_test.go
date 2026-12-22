@@ -1,9 +1,14 @@
 package jpeg2000
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"regexp"
 	"runtime/metrics"
+	"strconv"
+	"testing"
 	"time"
 )
 
@@ -24,12 +29,14 @@ import (
 // heapInUse is the bytes of the heap that hold objects: the live ones, and
 // the dead ones the collector has not reached. A slice made with a capacity
 // it never fills counts in full, which is what one large mistaken allocation
-// looks like.
+// looks like. A runtime that does not report the figure stops the test here:
+// a guard that reads nothing would guard nothing and say so to no one.
 func heapInUse() uint64 {
-	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	const name = "/memory/classes/heap/objects:bytes"
+	s := []metrics.Sample{{Name: name}}
 	metrics.Read(s)
 	if s[0].Value.Kind() != metrics.KindUint64 {
-		return 0
+		panic("heap guard: this runtime does not report " + name + ", so nothing here is under a cap")
 	}
 	return s[0].Value.Uint64()
 }
@@ -62,4 +69,47 @@ func underHeapGuard(what string, limit uint64, f func()) {
 		<-stopped
 	}()
 	f()
+}
+
+// heapGuardChild is set in the environment of the child that
+// TestTheHeapGuardStopsARunaway starts.
+const heapGuardChild = "J2K_HEAP_GUARD_CHILD"
+
+// TestTheHeapGuardStopsARunaway holds the guard to what it is for, on every
+// platform the suite runs on. It runs this test binary again as a child that
+// allocates and keeps what it allocates, a megabyte each millisecond under a
+// guard of 32 MiB, and gives up at 512 MiB if nothing has stopped it. The
+// child has to have been ended by the guard: exit status 3, the message
+// naming what was running, and the heap grown by less than 128 MiB, a quarter
+// of where the child would have given up.
+func TestTheHeapGuardStopsARunaway(t *testing.T) {
+	const what = "a runaway made for the test"
+	if os.Getenv(heapGuardChild) != "" {
+		var held [][]byte
+		underHeapGuard(what, 32<<20, func() {
+			for len(held) < 512 {
+				held = append(held, make([]byte, 1<<20))
+				time.Sleep(time.Millisecond)
+			}
+		})
+		t.Fatalf("the guard let %d MiB be allocated and kept under a limit of 32", len(held))
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("no path to the test binary, to run the child from: %v", err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestTheHeapGuardStopsARunaway$", "-test.count=1")
+	cmd.Env = append(os.Environ(), heapGuardChild+"=1")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Fatalf("the child ended with %v, and the guard ends it with exit status 3:\n%s", err, out)
+	}
+	m := regexp.MustCompile(`heap guard: ` + what + `: the heap has grown by (\d+) MiB, past the 32 MiB`).FindSubmatch(out)
+	if m == nil {
+		t.Fatalf("the child's output does not carry the guard's message naming what was running:\n%s", out)
+	}
+	if grown, _ := strconv.Atoi(string(m[1])); grown >= 128 {
+		t.Errorf("the guard stopped the child only after the heap had grown by %d MiB, under a limit of 32", grown)
+	}
 }
