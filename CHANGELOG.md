@@ -275,8 +275,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   6,078 of 24,576 for CPRL at 128x128. CPRL was first thought exact, because
   on the smaller image the wrong walk happens to give the right sequence.
   LRCP and RLCP, and any order with one precinct per resolution, were not
-  affected, and reading was already right. The writer, the tile decoder and
-  the packet index now take the walk's geometry from one constructor.
+  affected. The writer, the tile decoder and the packet index now take the
+  walk's geometry from one constructor, where each filled it in for itself.
+  That is a fix to the writer only. The two readers had it right: on the
+  code before this change the tile decoder returns the source from OpenJPEG's
+  RPCL, PCRL and CPRL files over 4:2:0 components, and the packet index lists
+  the standard's sequence for them with every packet at the length OpenJPEG
+  recorded in PLT. Nothing held them to that except, for RPCL, one test file
+  and one gate row; `TestPositionOrdersDecodeOverSubsampledComponents` and
+  `TestPacketIndexFollowsTheSubsampledGrid` do now.
   `TestPositionOrdersAreWrittenOnTheSubsampledGrid` checks the order from the
   bytes this library writes, against the standard's loops.
 - **A precinct at the corner of a tile could be walked twice when components
@@ -293,7 +300,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file OpenJPEG wrote in 30x30 tiles wrong, with no error; OpenJPEG refused
   most of what this library wrote in such tiles; and the packet index listed
   186 packets where the file has 176. Tiles that begin on the precinct grid,
-  and components that are not subsampled, were not affected.
+  and components that are not subsampled, were not affected. The clause dates
+  from the first position walk, for PCRL and CPRL, and has been in every
+  release since v1.5.1; RPCL came onto the same walk with the fix for defect
+  40. No test or gate row walked a subsampled component in a tile away from
+  the origin. `design/PLAN-test-rigor.md` gives the condition a tiling has to
+  meet to reach it.
 - **`Options.ColorSpace = ColorSpaceSYCC` wrote enumerated colorspace 1**
   (defect 46). sYCC is 18 (I.5.3.3); 1 is YCbCr(1) of ISO/IEC 15444-2, a
   different colorspace and not one a JP2 file names. This library reads both
@@ -618,8 +630,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subsampling and the tiles that were asked for, and the oracle has to return
   its source from it, or the group is a gap. This library's file has to
   declare them too. Against the code before these fixes 66 of the 90 fail:
-  every writing row, and the reading rows in 63x63 tiles. Reading RPCL over
-  4:2:0 components already had a row, from defect 40.
+  all 54 writing rows, and the 12 reading rows in 63x63 tiles, so all 30 rows
+  of that tiling. The 63x63 tiles are there for defect 52, which a tiling
+  reaches only through a tile corner of a particular kind; the gate computes
+  whether its tiling has one for each subsampling and partition, and a group
+  that does not is a gap, so the tile size cannot be changed to one that
+  measures nothing. 80x80 has none. Reading RPCL over 4:2:0 components
+  already had a row, from defect 40, on one tile.
 - **The colorspace a JP2 file names: 5 rows.** `opj_dump` prints nothing
   about a file's colorspace, so what shows which one OpenJPEG took a file to
   be in is what `opj_decompress` does with the samples. A file this library

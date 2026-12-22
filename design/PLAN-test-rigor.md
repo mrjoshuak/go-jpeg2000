@@ -149,7 +149,7 @@ are the contributor's.
 | 49  | The channel definition box is ignored: color channels stored in another order come back in stored order                                                                                                                                                                                             | 5,188 of 10,492 samples differ from OpenJPEG's decode                                         | open                                            |
 | 50  | RPCL, PCRL and CPRL with subsampled components and more than one precinct were written in an order OpenJPEG reads as another image. The encoder gave the packet walk a subsampling of 1 for every component (`t2_encode.go`, where it filled `posInfo`), so it was not defect 40, the walk itself   | 3,623 of 4,608 samples differed (PCRL); CPRL 6,078 of 24,576 at 128x128; LRCP, RLCP exact     | fixed                                           |
 | 51  | An irreversible file with an odd image offset decoded wrong, on both block coders: the wavelet was run as if the image began at the origin, which is defect 9's cause                                                                                                                               | `opj_compress -d 7,5 -I`: 2,516 of 2,623 samples differed, by up to 52; within one count now  | fixed with 9                                    |
-| 52  | The position walk decided whether a precinct starts at a tile's corner against the precincts' spacing on the reference grid, where B.12.1.3 tests the resolution's own first column. With subsampled components it could visit a precinct twice, reading and writing                                | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong             | fixed                                           |
+| 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -185,14 +185,45 @@ orders, each packet at the length OpenJPEG recorded in PLT
 after it.
 
 Defect 52 was found by reading the walk against B.12.1.3 while 50 was being
-fixed, and is in the reader as much as the writer, because they share the
-walk. The gate's tiles did not reach it. It needs a tile whose corner falls
-short of a precinct boundary of a subsampled component, by less than one
-sample of that component's resolution, and for chroma subsampled by two only
-every other boundary will do; 30x30, 62x62 and 63x63 tiles have such a
-corner and 80x80 tiles have none. A round trip through this library did not
-pass either (196 of 35,344 samples came back different from a 94x94 image in
-62x62 tiles), so this one was not self-inverse; nothing had tried it.
+fixed. It is in both directions, because the writer, the tile decoder and the
+packet index share the walk, and the reading half is the worse one: a file
+another encoder wrote was decoded to other samples with no error. The code is
+the position walk, `precAt`. It was written on 2026-08-19 for PCRL and CPRL
+(commit 1ae0464, in every release from v1.5.1), and RPCL was moved onto it on
+2026-12-19 as the fix for defect 40, so the fix for 40 carried this to a
+third order and did not introduce it. Its second clause, "a precinct starts
+at the tile's own first column when that column is not on the precinct grid",
+divided by the precincts' spacing on the reference grid, which has XRsiz in
+it, where the standard divides trx0*2^(NL-r) by 2^(PPx+NL-r).
+
+What let it through is that nothing walked a tile that does not begin at the
+origin. Defect 40's test file and its gate row are one tile each (64x16 and
+64x64), and at the origin both forms of the clause are false. The gate's
+tiled rows had no subsampled components in a positional order. Of the 23
+class 1 conformance codestreams, seven have subsampled components and four of
+those a positional order; three of the four are one tile at the origin, and
+the fourth, p1_07, whose image and tile begin at x = 4 with a component
+subsampled by four, does meet the condition below and is refused before the
+walk for its COC. The day that COC is decoded, p1_07 walks this clause.
+
+The condition, for whoever next chooses a tiling for a check. Take a
+component with XRsiz above 1 and a resolution r of it, with S = XRsiz *
+2^(NL-r) reference grid samples to one of its samples and precincts 2^PPx
+samples wide. A tile corner tx0 reaches the clause's difference when it is
+less than S short of S * m * 2^PPx for an m that is not a multiple of XRsiz:
+then trx0 = m * 2^PPx is on the precinct grid, the standard has no precinct
+start at the corner, and the old walk had one start there and again at the
+boundary. The same holds for rows with YRsiz and PPy. With chroma subsampled
+by two and 16x16 precincts at three resolutions, 62 and 63 qualify (both are
+within 4 of 64 = 4 * 1 * 16) and 80 does not; 30 qualifies under 8x8
+precincts and not under 16x16. A corner that is a multiple of XRsiz * 2^NL,
+which is 8 here, is never short of anything, so tiles of 32, 64 or 80 never
+qualify, and neither does a tile at the origin. That is why 63x63 is in the
+gate beside 80x80: all 90 files of its groups meet the condition and none of
+the other 180 does. A round trip through this library
+did not pass either (196 of 35,344 samples came back different from a 94x94
+image in 62x62 tiles), so this one was not self-inverse; nothing had tried
+it.
 
 For defect 46 the oracle says less than was hoped. `opj_dump` prints nothing
 about a file's colorspace. What shows which one OpenJPEG took a file to be in
