@@ -412,26 +412,22 @@ func checkROIBlock(shift, component, planes, passes int, ht bool) error {
 		shift, component)
 }
 
-// checkHTPlacement refuses an HT code-block whose cleanup pass does not end at
-// the lowest bit-plane: above it, or below it.
+// checkHTPlacement refuses an HT code-block whose cleanup pass the packet
+// header places below the lowest bit-plane.
 //
 // planes is what the packet header leaves the block: the band's M_b less the
 // count the header gives in the field that, for a Part 1 block, counts its
 // missing most significant bit-planes. For an HT block that field places the
-// cleanup pass. Every block OpenJPH writes has one plane left, and so has
-// every block this library writes; 1,980,794 HT blocks decoded by this
-// package's tests had it so, without exception. One plane is a block coded to
-// its last bit, which is what the HT block decoder returns.
+// cleanup pass. One plane is a block coded to its last bit: every block
+// OpenJPH writes has one, and so has every block this library writes.
 //
 // More than one is a block whose low bit-planes were not coded, as an encoder
-// working to a rate may leave it. What the cleanup pass holds then has to be
-// put in its place, above the missing planes. The block decoder did not: it
-// was handed the count, did not read it, and returned every block as coded to
-// its last bit. Measured on a file of OpenJPH's whose QCD exponents were each
-// raised by one, which raises every M_b by one and changes nothing else:
-// OpenJPH decodes it to other samples, all 384 of a 24x16 image, and this
-// decoder returned the unedited image with no error. Until the placement is
-// built and held to a reference, such a block is refused.
+// working to a rate may leave it. It is decoded: what its cleanup pass holds
+// is put in its place above the planes left out
+// (entropy.HTDecoder.DecodePlaced, which quotes where ISO/IEC 15444-15 puts
+// it). It was not always. The block decoder was once handed the count and did
+// not read it, so such a block came back as if coded to its last bit, with no
+// error; and then, until the placement was written, the block was refused.
 //
 // Fewer than one is a header that counts as many missing bit-planes as the
 // band has, or more, for a block that has data. The cleanup pass of an HT
@@ -461,10 +457,7 @@ func checkHTPlacement(planes int) error {
 	if planes < 1 {
 		return unsupportedf("an HT code-block whose cleanup pass is placed below the lowest bit-plane (by %d)", 1-planes)
 	}
-	if planes <= 1 {
-		return nil
-	}
-	return unsupportedf("an HT code-block whose cleanup pass ends above the lowest bit-plane (%d not coded below it)", planes-1)
+	return nil
 }
 
 // checkImageComponents refuses a component layout that Decode and DecodeConfig

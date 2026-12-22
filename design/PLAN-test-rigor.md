@@ -159,8 +159,8 @@ are the contributor's.
 | 59  | A code-block's state is set up with its precinct, 96 bytes each with its share of the tag trees, and nothing bounds the count where the sample limit does not reach. That is `BuildPacketIndex` and `ExtractPackets`, which have no sample limit, and every decode with `Config.ReduceResolution` above zero, whose limit is applied to the reduced planes: `DecodeConfig`, `DecodeFloatConfig` and `DecodeInt16Config` as measured, and `DecodeHalfConfig` by the same path for a header that carries an NLT marker. Since a precinct is built when a packet names it, a header with nothing behind it no longer shows this; a few bytes that name one large precinct do | one byte after an 81-byte header that names a precinct of 2^26 code-blocks, the most there can be: 6,144 MiB in the index; six bytes that reach the highest resolution of 16384x16384 in 4x4 code-blocks: 1,152 MiB in the index and 1,161 in a decode at a reduction of four; of 4096x4096: 72 and 73; one byte that names the first precinct of the largest image, 512x512 code-blocks of 64x64: 24 MiB in the index | open, for its own branch: code-block state and tag-tree nodes on first touch, and a packet header read that does not visit every code-block of a band                                                                                |
 | 60  | The tile decoder's packet walk went on after the data ended, visiting every layer of every precinct the header describes. It showed only when the data stopped exactly on a packet boundary: a header whose first packet runs past the data ends the walk as an overrun, which is why the first measurements of 57 found that the layers did not matter. They do                                                                                                                                                                                                                                                                                                          | 103 bytes, 65,535 layers, 128x128 under the smallest precincts: 5.8 s in `Decode`                                                                                                                                                                                                                                                                                                                                      | fixed                                                                                                                                                                                                                                |
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error                                                                                                                                                                                                                                                                                                                                                                       | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode                                                                                                                                                                                                                                                                                                                                 | fixed: each is refused by name                                                                                                                                                                                                       |
-| 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Those files are refused now                                                                                                                                                                                                                                                                                                                                                                         | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise                                                                                                                                                                                                                                                                                                                                | refused by name; needs a third decoder to fix                                                                                                                                                                                        |
-| 63  | A codestream cut inside a packet is read on from inside that packet's body, as if the next packet began there. The packet index lists what follows the cut at places the file's packets are not. A decode reads the leftover bytes as packet headers, so a truncated HT codestream is at present often refused for something it does not have: "refinement passes", or a cleanup pass that ends above the lowest bit-plane (defect 62's check). Part of the open decision on truncated codestreams, row 30                                                                                                                                                                | of the 140 cuts, to eighths, of 20 HT files, 43 are refused for refinement passes and 13 for the cleanup pass; OpenJPEG refuses every cut inside a packet (25 of 25)                                                                                                                                                                                                                                                   | open, with row 30                                                                                                                                                                                                                    |
+| 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Such a block was then refused, and is decoded in its place now                                                                                                                                                                                                                                                                                                                                      | OpenJPH files with the QCD exponents raised by one, two and three: OpenJPH and OpenJPEG return one image, and it is this decoder's                                                                                                                                                                                                                                                                                     | fixed: placed by T.814 7.6 and B.3; the two references, whose HT block decoders are one lineage, are the check and not the derivation                                                                                                |
+| 63  | A codestream cut inside a packet is read on from inside that packet's body, as if the next packet began there. The packet index lists what follows the cut at places the file's packets are not. A decode reads the leftover bytes as packet headers, so a truncated HT codestream is at present often refused for something it does not have, "refinement passes"; also, until defect 62 was fixed, a cleanup pass above its lowest bit-plane. Part of the open decision on truncated codestreams, row 30                                                                                                                                                                | of the 168 cuts, to eighths, of 24 HT files, 47 are refused for refinement passes and 112 return samples; OpenJPEG refuses every cut inside a packet (25 of 25)                                                                                                                                                                                                                                                        | open, with row 30                                                                                                                                                                                                                    |
 | 64  | `Decode` and `DecodeConfig` refused a component count an `image.Image` cannot hold, anything but 1, 3 or 4, only after decoding the whole image: the refusal was the last statement of `createImage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | a 12,381-byte header for 4,096 components of 256x256: 2,186 MiB before "unsupported number of components"; 141 bytes for 16 of 512x512: 33 MiB                                                                                                                                                                                                                                                                         | fixed                                                                                                                                                                                                                                |
 | 65  | A reader sets a tile up when it has data, every resolution of every component, from 74 to 320 bytes each, whether or not a packet comes for it. A header may declare 16,384 components and 33 resolutions, and a codestream open a tile with every 15 bytes. The precinct budget had been bounding this, and nothing said so                                                                                                                                                                                                                                                                                                                                              | 33 tiles of 16,384 components in one resolution, 50 KB with a packet a tile: 166 MiB in `DecodeFloat`, 161 in `DecodeInt16`, 102 in the progressive decoder, 59 in the index; one tile of 16,384 components in 33 resolutions: 38                                                                                                                                                                                      | held to 2^19 resolutions of tile-components where the codestream cannot be complete, and in the progressive decoder always; open: setting a tile's components up as their packets arrive (`internal/tcd`) is what lets the budget go |
 | 66  | A tile-part with a Psot of 0, or one that runs past the end of the codestream, was given the EOC marker as its last two bytes of data, where A.4.2 has it hold the data until the marker; 0xFFD9 read as a packet is one that is not empty. Both places that find tile-parts had it: the scan every decode entry point goes through (`indexTileParts`), by reading, and `BuildPacketIndex`, and so `ExtractPackets`, where it was measured                                                                                                                                                                                                                                | a 96-byte header with nothing after SOD, the largest image: the first precinct of the lowest resolution built, 24 MiB in the index. A decode refuses that image for its samples first, and for an image it does not refuse the precinct named is small, so no cost was measured in a decode                                                                                                                            | fixed                                                                                                                                                                                                                                |
@@ -569,13 +569,13 @@ listed at 138, one byte long. The count of packets is right and the packets
 before the cut are where the whole file has them, which is what the test
 asserts; what is listed after the cut is not the file's. In a decode the
 same thing reads those leftover bytes as packet headers, and for an HT
-codestream they often signal more than one coding pass, or a cleanup pass
-that ends above the lowest bit-plane, each of which is refused as something
-the file does not have. Of the 140 cuts, to eighths, of the corpus's 20 HT
-files, 43 are refused as "an HT code-block with refinement passes" and 13
-as one "whose cleanup pass ends above its lowest bit-plane", in 19 of the
-20 files; 75 return samples and 9 end in the header. The second refusal is
-defect 62's check, and before it 12 of those 13 cuts returned samples.
+codestream they often signal more than one coding pass, which is refused as
+something the file does not have. Of the 168 cuts, to eighths, of the 24 HT
+files under `testdata`, 47 are refused as "an HT code-block with refinement
+passes", 112 return samples and 9 end in the header. While a cleanup pass
+above the lowest bit-plane was refused (defect 62), 14 of the 112 were
+refused as that, which they are not either; such a block is decoded now, so
+those cuts return samples again, as wrong as the rest.
 There is no oracle to hold a fix to for Part 1,
 because `opj_decompress` refuses every codestream cut inside a packet (25 of
 25 tried); `ojph_expand` reads some cuts of an HT file ("File terminated
@@ -1086,9 +1086,14 @@ has 2. On `testdata/oracle/float24x16-depth16.j2c` so edited, `ojph_expand`
 decodes all 384 samples differently from the unedited file, and `Decode`,
 `DecodeFloat`, `DecodeHalf` and `ProgressiveDecoder` each returned the
 unedited file's samples with no error. On an 8-bit 64x48 image the same
-edit gives three answers: this library the source image, OpenJPH an image
-within 7 of twice the source's distance from mid-gray, and OpenJPEG a third
-that differs from OpenJPH's in 3,048 of 3,072 samples, by up to 115. Lowering
+edit gave two answers: this library the source image, and OpenJPH and
+OpenJPEG one image between them, within 7 of twice the source's distance
+from mid-gray. This note said until 2026-12-22 that OpenJPEG's was a third,
+3,048 of 3,072 samples from OpenJPH's. That was a fault of the comparison
+and not of either decoder: `opj_decompress` writes a comment line in a PGM
+header (29 bytes of header for this image) and `ojph_expand` does not (13),
+and the two files were compared from one offset. Read from byte 13 of both,
+3,048 of 3,072 bytes differ; parsed, none does. Lowering
 the exponents by one, which leaves every block no bit-plane, gives three
 again: OpenJPEG refuses the file ("Malformed HT codeblock... 9 zero
 bitplanes in 8 bitplanes"), OpenJPH decodes it, and this library returns
@@ -1111,25 +1116,55 @@ is why all 1,980,794 blocks here have 1. That no installed encoder writes one
 was measured; that others do is said from how the coder is defined, and no
 such file was to hand.
 
-*Now.* An HT block left more than one bit-plane is refused by name, at
-every entry point that returns samples, before it is decoded
-(`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
-`ht-cleanup-placement-not-checked`, inventory record `ht.placement`). The
-parameter is gone from the block decoder, which now says in its comment
-what its output is. A block left no bit-plane was still skipped, for both
-block coders; that is defect 70, below.
+*Refused first.* An HT block left more than one bit-plane was refused by
+name, at every entry point that returns samples, before it was decoded, and
+the parameter was taken out of the block decoder. A block left no bit-plane
+was still skipped, for both block coders; that is defect 70, below. Placing
+the block was put off for want of an oracle, on the comparison corrected
+above.
 
-*Proposed, not done.* Placing the block: shift what the cleanup pass
-decodes up by n - 1 and set the half-step below it, as the reference does,
-and hold it to a reference. That needs a third implementation as oracle,
-and two things settled first. The two references here disagree on the
-derived file, so it has to be known whether the edit leaves the file
-consistent for OpenJPEG (the CAP segment's Ccap15 declares a magnitude
-bound that the edit does not touch) or whether one of them is wrong. And a
-real file is wanted, from an encoder that leaves bit-planes out of an HT
-block on purpose, which needs Kakadu or an encoder change here. HT
-refinement passes (defect 39) refine the bit-plane below the one the cleanup
-pass ends at, so they need the same number.
+*Now.* The block is decoded in its place, and the decode is written from
+the text. ISO/IEC 15444-15 7.6: "The number of decoded magnitude bit-planes
+is found from N_b(x_n, y_n) = S_blk + 1 + z_n", and for 1 <= i <= S_blk + 1
+the magnitude bit MSB_i is "mod(floor(mu_n / 2^(S_blk + 1 - i)), 2)"; B.3:
+"S_blk = P + P0 + S_skip, where P is the number of zero-bit-planes recovered
+from the packet that contains the first contribution for the code-block".
+Those are Part 1's magnitude bits, the i-th worth 2^(M_b - i) (ISO/IEC
+15444-1 Equation E-1), so what the cleanup pass decodes is worth 2^(M_b -
+N_b) times itself, and M_b - N_b is the number of planes the header leaves
+the block, less one. A coefficient with N_b < M_b is reconstructed inside
+the interval its missing planes leave, "(q_b(u,v) + r 2^(M_b - N_b(u,v)))"
+(Equations E-6 and E-8), and this decoder takes the middle, r = 1/2, as it
+does for a Part 1 block cut short: the coefficient is the pass's magnitude
+moved up, with the half of what was left out below it, and is marked as
+holding that half so that dequantization adds no other
+(`entropy.HTDecoder.DecodePlaced`).
+
+*Held to.* Files of OpenJPH's with every exponent of the QCD raised by one,
+two and three, reversible and irreversible. From the reversible ones this
+decoder returns `ojph_expand`'s samples and `opj_decompress`'s, which are
+the same, at every entry point that returns samples; from the irreversible
+ones, where the edit also halves each step size and the image is the
+unedited file's, it is as near each reference as on the unedited file (none
+of 1,920 samples from OpenJPH's, 2 by one from OpenJPEG's). The two
+references are one check on the reading above, not two: the HT block
+decoders of OpenJPEG (`ht_dec.c`), OpenJPH and Grok carry one notice (Aous
+Naman, Kakadu Software, The University of New South Wales), and store the
+sample as (v_n + 2) << (p - 1), which is the value above in units of a
+half. Grok, built in scratch as a third decoder, returns OpenJPH's samples
+as well, and for that reason settles nothing more.
+`TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced`, mutations
+`ht-cleanup-pass-not-placed` and
+`ht-placed-coefficient-given-a-second-half-step`, two gate rows that edit
+OpenJPH's file on the spot and ask both tools, and inventory records
+`ht.placement`, `ht.placement.three` and `ht.placement.openjpeg`.
+
+*Still refused.* A block left no bit-plane (defect 70), where OpenJPEG
+stops and OpenJPH halves the block, and HT refinement passes (defect 39),
+which refine the bit-plane below the one the cleanup pass ends at and need
+the same number. A real file, from an encoder that leaves bit-planes out of
+an HT block on purpose, has still not been to hand: Grok's HT encoder
+writes one layer and one pass, as OpenJPH's does, and takes no rate.
 
 The refusal had one side effect worth recording. `ProgressiveDecoder`
 given this library's own HT file written with both SOP and PLT used to

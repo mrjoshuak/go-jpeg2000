@@ -106,8 +106,7 @@ func NewHTDecoder(width, height int) *HTDecoder {
 // Nor is the number of bit-planes. The coefficients come back as the cleanup
 // pass holds them, which are their values only for a block coded to its
 // lowest bit-plane. A block that stops above it needs each value put in its
-// place, and that is not done here or anywhere: the caller has to refuse such
-// a block, which the root package does (checkHTPlacement).
+// place, which DecodePlaced does.
 func (d *HTDecoder) Decode(data []byte) []int32 {
 	return d.DecodeSegments(data, len(data))
 }

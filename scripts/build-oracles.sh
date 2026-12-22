@@ -42,6 +42,17 @@
 # there and fails its own round trip, at any release. A check must not hand it
 # signed 8-bit input; the gate's signed fixtures are 12 bits and deeper.
 #
+# One difference between the two tools that a comparison has to allow for:
+# opj_decompress writes a comment line in a PNM header ("P5", "#OpenJPEG-2.5.4",
+# then the size and the maximum, 29 bytes for a 64x48 image) and ojph_expand
+# does not (13 bytes). Two decodes are compared by parsing both headers, never
+# from a fixed offset. A comparison of the two files from byte 13 once reported
+# 3,048 of 3,072 samples of one image as different, and the decode of a kind
+# of HT block was put off on the strength of it (defect 62 in
+# design/PLAN-test-rigor.md). The gate's comparers (cmp_raster in
+# scripts/validate.sh, scripts/decodecmp, scripts/layercmp) and the tests'
+# readers skip comment lines.
+#
 # PREFIX/oracle-versions records what was built, because OpenJPH's tools do not
 # report a version: a script that finds ojph_compress on PATH can read
 # ../oracle-versions beside its bin directory to learn which release it is.

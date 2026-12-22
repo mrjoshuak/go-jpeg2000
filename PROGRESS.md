@@ -1,5 +1,24 @@
 # go-jpeg2000 Progress
 
+## An HT cleanup pass above the lowest bit-plane, 2026-12-22
+
+Branch `fix/ht-cleanup-placement` opened from `main` (c8872d6), in the
+worktree `.worktrees/ht-placement`, and rebased onto d9b1daf as
+`refactor/lazy-precincts` landed there. Not merged by the session that
+wrote it.
+
+- [x] Defect 62: an HT code-block whose cleanup pass ends above its lowest
+      bit-plane is decoded in its place, where it was refused. The decode
+      is written from ISO/IEC 15444-15 7.6 and B.3 and held to OpenJPH and
+      OpenJPEG on files with the QCD exponents raised by one, two and
+      three, reversible and irreversible. The plan, the changelog and the
+      inventory said the two references disagree on such a file; they do
+      not, and the three places are corrected. That came from comparing
+      two PGM files from one offset, which is now among the oracle hazards
+      in `scripts/build-oracles.sh`. Two tests, two mutations, two gate rows
+      (608 checks), three inventory records. A block left no bit-plane
+      (defect 70) and refinement passes are still refused.
+
 ## Precincts as their packets arrive, 2026-12-22
 
 Branch `refactor/lazy-precincts` opened from the head of
@@ -38,7 +57,6 @@ the session that wrote it.
       out.
 - [ ] Defect 65: set a tile's components up as their packets arrive
       (`internal/tcd`), which is what would let the resolution budget go.
-
 ## PLT lengths and the packet index, 2026-12-22
 
 Branch `fix/plt-and-index` opened from the head of `fix/reduced-geometry`

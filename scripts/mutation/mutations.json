@@ -252,8 +252,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data)\n",
-          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
+          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs, truncated = htDec.DecodePlaced(cb.data, numbps)\n",
+          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs, truncated = htDec.DecodePlaced(cb.data, numbps)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
         }
       ],
       "existing_tests": [
@@ -3118,37 +3118,6 @@
       }
     },
     {
-      "id": "ht-cleanup-placement-not-checked",
-      "codec": "HT",
-      "description": "An HT code-block whose cleanup pass ends above the lowest bit-plane is decoded as if it ended at it, as it was while the block decoder ignored the bit-plane count it was handed",
-      "spec": "ISO/IEC 15444-15 clause 7: an HT cleanup pass is coded down to a bit-plane the encoder chooses, and the zero-bit-plane count of the packet header (ISO/IEC 15444-1 B.10.5) with the band's M_b (Equation E-2) says which. Every block ojph_compress 0.33.0 and this library write ends at the lowest. Measured on testdata/oracle/float24x16-depth16.j2c with each QCD exponent raised by one, which leaves every block two bit-planes where it had one: ojph_expand decodes all 384 samples differently from the unedited file, and Decode, DecodeFloat, DecodeHalf and ProgressiveDecoder each returned the unedited file's samples with a nil error.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "unsupported.go",
-          "count": 1,
-          "old": "\tif planes <= 1 {\n\t\treturn nil\n\t}\n",
-          "new": "\tif planes <= 64 {\n\t\treturn nil\n\t}\n"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestDecodeHTConcurrentStable"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsRefused"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
       "id": "walk-spans-in-an-int",
       "codec": "geometry",
       "description": "The position walk forms XRsiz*2^(NL-r) in an int, as it did until this branch",
@@ -3913,7 +3882,7 @@
       "existing_tests": [
         {
           "pkg": "./",
-          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsRefused"
+          "run": "TestDecodeHTConcurrentStable"
         }
       ],
       "added_tests": [
@@ -4940,6 +4909,68 @@
         {
           "pkg": "./",
           "run": "TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ht-cleanup-pass-not-placed",
+      "codec": "HT",
+      "description": "An HT code-block whose cleanup pass ends above the lowest bit-plane is decoded as if it ended at it, as it was while the bit-plane count was not read: the unedited image comes back, with no error",
+      "spec": "ISO/IEC 15444-15 7.6: \"The number of decoded magnitude bit-planes is found from N_b(x_n, y_n) = S_blk + 1 + z_n\", and for 1 <= i <= S_blk + 1 the magnitude bit MSB_i is \"mod(floor(mu_n / 2^(S_blk + 1 - i)), 2)\"; B.3: \"S_blk = P + P0 + S_skip, where P is the number of zero-bit-planes recovered from the packet\". ISO/IEC 15444-1 Equation E-1 gives the i-th magnitude bit the weight 2^(M_b - i), so what the cleanup pass decodes is worth 2^(M_b - N_b) times itself, and Equations E-6 and E-8 reconstruct a coefficient with N_b < M_b inside the interval its missing planes leave, \"(q_b(u,v) + r 2^(M_b - N_b(u,v)))\", r commonly 1/2. Checked against ojph_expand 0.33.0 and opj_decompress 2.5.4 on files of OpenJPH's with every QCD exponent raised by one, two and three (testdata/oracle/ht-placement-*): both return this placement, sample for sample on the reversible file. Their HT block decoders carry one notice (Aous Naman, Kakadu Software, UNSW), so they are one check on the reading of the text, not two.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/ht_place.go",
+          "count": 1,
+          "old": "\tcoeffs = d.Decode(data)\n\tif planes <= 1 {\n",
+          "new": "\tcoeffs = d.Decode(data)\n\tif planes <= 1 || planes > 1 {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeHTConcurrentStable"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ht-placed-coefficient-given-a-second-half-step",
+      "codec": "HT",
+      "description": "A coefficient of an HT block placed above the lowest bit-plane, which already holds the middle of what was left out, is not marked so, and dequantization adds the half step of a fully decoded one on top",
+      "spec": "ISO/IEC 15444-15 7.6: \"The number of decoded magnitude bit-planes is found from N_b(x_n, y_n) = S_blk + 1 + z_n\", and for 1 <= i <= S_blk + 1 the magnitude bit MSB_i is \"mod(floor(mu_n / 2^(S_blk + 1 - i)), 2)\"; B.3: \"S_blk = P + P0 + S_skip, where P is the number of zero-bit-planes recovered from the packet\". ISO/IEC 15444-1 Equation E-1 gives the i-th magnitude bit the weight 2^(M_b - i), so what the cleanup pass decodes is worth 2^(M_b - N_b) times itself, and Equations E-6 and E-8 reconstruct a coefficient with N_b < M_b inside the interval its missing planes leave, \"(q_b(u,v) + r 2^(M_b - N_b(u,v)))\", r commonly 1/2. Checked against ojph_expand 0.33.0 and opj_decompress 2.5.4 on files of OpenJPH's with every QCD exponent raised by one, two and three (testdata/oracle/ht-placement-*): both return this placement, sample for sample on the reversible file. Their HT block decoders carry one notice (Aous Naman, Kakadu Software, UNSW), so they are one check on the reading of the text, not two.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/ht_place.go",
+          "count": 1,
+          "old": "\t\ttruncated[i] = true\n",
+          "new": "\t\ttruncated[i] = false\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeHTConcurrentStable"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced"
         }
       ],
       "expect": {

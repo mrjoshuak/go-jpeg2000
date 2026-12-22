@@ -369,6 +369,38 @@ oracle/
       test builds a codestream that has ten such precincts of 16
       (lateLayerCodestream), and the gate has OpenJPEG decode it to its
       source. Of the conformance codestreams, p0_16.j2k has four.
+  ht-placement.pgm                      48x40, every sample within 14 of
+                                        mid-gray
+  ht-placement-rev.j2c                  the same by OpenJPH, reversible
+  ht-placement-irv.j2c                  and irreversible
+      ojph_compress -i oracle/ht-placement.pgm -o oracle/ht-placement-rev.j2c -reversible true -num_decomps 2
+      ojph_compress -i oracle/ht-placement.pgm -o oracle/ht-placement-irv.j2c -reversible false -qstep 0.01 -num_decomps 2
+      The image is low in contrast on purpose: with an HT block's cleanup
+      pass placed three bit-planes up, a sample is eight times as far from
+      mid-gray, and it still has to fit eight bits to tell one decode from
+      another.
+  ht-placement-irv.pgm                  ojph_expand's decode of the
+                                        irreversible file
+  ht-placement-rev-up1.pgm              ojph_expand's decodes of the two
+  ht-placement-rev-up2.pgm              files with every exponent of the
+  ht-placement-rev-up3.pgm              QCD raised by one, two and three
+  ht-placement-irv-up1.pgm
+  ht-placement-irv-up2.pgm
+  ht-placement-irv-up3.pgm
+  ht-placement-rev-up1-r1.pgm           and of the first one resolution
+                                        level down (-skip_res 1)
+      Raising an exponent by one gives its subband one more magnitude
+      bit-plane and changes nothing else, so every HT block's cleanup pass
+      then ends that many planes above the lowest: the block an encoder
+      working to a rate writes, which no encoder here does. The test makes
+      the edited codestreams itself; these are what a reference returns for
+      them. opj_decompress 2.5.4 returns the same samples as ojph_expand
+      0.33.0 from the reversible ones, at full size and one level down, and
+      differs in 2 of 1,920, by one, from each irreversible one, as it does
+      from ojph_expand on the unedited file. The two tools' PGM files are
+      not the same bytes even then: opj_decompress writes a comment line in
+      the header.
+      Read by TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced.
 
 releases/
   Files written by past releases of this library, in forms of the format

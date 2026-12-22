@@ -16,7 +16,7 @@ float, one and three components, tiled and untiled, across resolution levels
 and quality layers, wherever the coding is lossless. An irreversible 9/7 file is lossy and is held to its own markers
 instead: OpenJPEG and OpenJPH decode this library's inside the error the
 file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. `scripts/validate.sh` runs 606 checks in CI, most of
+of their own decode. `scripts/validate.sh` runs 608 checks in CI, most of
 them against those two implementations, and fails the build on any regression.
 
 [CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
@@ -421,7 +421,7 @@ through `Decode`, which clamps the negative ones (defect 15).
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 606 checks in CI, most of them against OpenJPEG
+`scripts/validate.sh` runs 608 checks in CI, most of them against OpenJPEG
 and OpenJPH, and fails the build on any regression. The matrix spans both block
 coders, 8- and 16-bit integer greyscale, three-component colour, binary32
 float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
@@ -466,7 +466,7 @@ the format.
 | Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 4       |            | 1                  | 1                    |               | 13          |
-| Block coding, Part 15 (HTJ2K)                                          | 6                              | 4       |            | 5                  | 7                    |               | 8           |
+| Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 5                  | 7                    |               | 10          |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |

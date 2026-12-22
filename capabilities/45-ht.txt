@@ -74,25 +74,47 @@ remark: Read from the source and not measured: the decoder now refuses such a bl
 
 id: ht.placement
 what: An HT code-block coded down to a bit-plane above the lowest, its low bit-planes left out
-source: T.814 clause 7 (the bit-plane of the cleanup pass); T.800 B.10.5 (zero bit-planes) and
-    Equation E-2 (M_b)
-basis: tool
-read-probe: ojph gray8 -reversible true ; derive qcdexp 1 ; expect cod.sty=0x40 ; names cleanup pass
-    ends above the lowest bit-plane
-read: refused by name
-read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose cleanup pass ends
-    above the lowest bit-plane (1 not coded below it) is not supported
+source: T.814 7.6 (N_b = S_blk + 1 magnitude bits) and B.3 (S_blk); T.800 Equation E-1 (the weight
+    of each), E-2 (M_b), E-6 and E-8 (a coefficient with N_b < M_b)
+basis: source
+read-probe: ojph gray8 -reversible true ; derive qcdexp 1 ; expect cod.sty=0x40
+read: exact
+read-note: 2623 samples
 write: not offered
-defect: 62
-evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsRefused
-remark: This is how a rate-controlled HT file from another encoder is read: refused. An HT encoder
-    that meets a rate by ending a block's cleanup pass above bit-plane zero writes such blocks.
-    No installed encoder does: every block ojph_compress writes, and every block this library
-    writes, is coded to the lowest. The probe raises each QCD exponent in OpenJPH's file by one,
-    which leaves every block one bit-plane short and changes nothing else. OpenJPH decodes the
-    result to other samples, and OpenJPEG to others again. Until the bit-plane count was read this
-    library returned the unedited image (defect 62). Placing such a block is not built, and needs
-    a third implementation as oracle, since the two here disagree.
+evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
+remark: This is how a rate-controlled HT file from another encoder is read. An HT encoder that meets
+    a rate by ending a block's cleanup pass above bit-plane zero writes such blocks. No installed
+    encoder does: every block ojph_compress writes, and every block this library writes, is coded to
+    the lowest. The probe raises each QCD exponent in OpenJPH's file by one, which leaves every
+    block one bit-plane short and changes nothing else, and holds the decode to OpenJPH's. The
+    decode is written from the clauses named; the references check it and are one check, not two,
+    since the HT block decoders of OpenJPEG and OpenJPH carry one notice. Until the bit-plane count
+    was read this library returned the unedited image, and then it refused the file (defect 62).
+
+id: ht.placement.three
+what: The same with three bit-planes left out below the cleanup pass
+source: T.814 7.6, B.3; T.800 Equations E-1, E-6, E-8
+basis: source
+read-probe: ojph gray8 -reversible true ; derive qcdexp 3 ; expect cod.sty=0x40
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
+remark: Each coefficient is eight times what the cleanup pass holds, and four more for the middle of
+    what was left out. Held to OpenJPH's decode of the edited file.
+
+id: ht.placement.openjpeg
+what: The same with two bit-planes left out, held to OpenJPEG's decode
+source: T.814 7.6, B.3; T.800 Equations E-1, E-6, E-8; ht_dec.c
+basis: source
+read-probe: ojph gray8 -reversible true ; derive qcdexp 2 ; ref opj ; expect cod.sty=0x40
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
+remark: OpenJPEG returns OpenJPH's samples for these files. It was once recorded here that the two
+    disagree, 3,048 of 3,072 samples: that came from comparing their PGM files from one offset,
+    where opj_decompress writes a comment line in the header and ojph_expand does not.
 
 id: ht.placement.below
 what: An HT code-block whose packet header leaves it no bit-plane, which puts the end of its cleanup

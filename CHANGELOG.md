@@ -580,32 +580,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TestHTCodeBlockLeftNoBitPlaneIsRefused`, mutation
   `ht-block-with-no-bit-plane-not-refused`, inventory records
   `ht.placement.below` and `ht.placement.below.more`; defect 70).
-- **An HT code-block that stops above its lowest bit-plane is refused.** The
-  HT block decoder was handed the number of bit-planes the packet header
-  leaves a code-block and did not read it: every block came back as if it
-  were coded to its last bit. For the files of every encoder installed, and
-  of this one, that is what a block is. The number was 1 for each of
-  1,980,794 HT blocks this package's tests decode. Where it is more, the
-  block's low bit-planes were not coded, and what the cleanup pass holds
-  belongs that much higher. On a file of OpenJPH's with each QCD exponent
-  raised by one, which makes it 2 for every block and changes nothing else,
-  OpenJPH decodes all 384 samples differently from the unedited file, and
-  `Decode`, `DecodeFloat`, `DecodeHalf` and `ProgressiveDecoder` returned the
-  unedited file's samples with a nil error. Such a block is now refused by
-  name, with `ErrUnsupportedFeature`
-  (`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
-  `ht-cleanup-placement-not-checked`, inventory record `ht.placement`).
-  What this refuses is a rate-controlled HT file from another encoder: one
-  that meets a rate by ending a cleanup pass above bit-plane zero writes
-  such blocks, and OpenJPH's, which no file here could show otherwise,
-  never does. Placing the block is not built. The two reference decoders
-  disagree about the derived file, so it needs a third implementation as
-  oracle (defect 62 in the plan, with what is proposed). The parameter is
-  gone from the block decoder's four signatures. One consequence:
-  `ProgressiveDecoder` now refuses this library's own HT files written with
-  SOP and PLT together. It used to reconstruct them as garbage, without an
-  error, because the packet index is misplaced for such a file (defect 25,
-  still open); 4,084 of 4,096 samples of one differed from the full decode.
+- **An HT code-block that stops above its lowest bit-plane is decoded in its
+  place.** An HT encoder that meets a rate by ending a block's cleanup pass
+  above bit-plane zero writes such blocks, so this is how a rate-controlled
+  HT file from another encoder is read. The packet header says how many
+  bit-planes the pass leaves uncoded below it. The HT block decoder was once
+  handed that number and did not read it: every block came back as if coded
+  to its last bit, and on a file of OpenJPH's with each QCD exponent raised
+  by one `Decode`, `DecodeFloat`, `DecodeHalf` and `ProgressiveDecoder`
+  returned the unedited file's samples with a nil error. Then such a block
+  was refused by name. It is decoded now: what the cleanup pass holds is
+  worth 2^(M_b - N_b) times itself (ISO/IEC 15444-15 7.6 and B.3, ISO/IEC
+  15444-1 Equation E-1), and the coefficient is reconstructed at the middle
+  of what was left out (Equations E-6 and E-8). On files of OpenJPH's with
+  the exponents raised by one, two and three, the reversible decode is
+  `ojph_expand`'s and `opj_decompress`'s sample for sample at every entry
+  point, and the irreversible one is as near each as on the unedited file
+  (`TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced`, mutations
+  `ht-cleanup-pass-not-placed` and
+  `ht-placed-coefficient-given-a-second-half-step`, two gate rows, inventory
+  records `ht.placement`, `ht.placement.three` and `ht.placement.openjpeg`;
+  defect 62). The two references check the reading of the text and are one
+  check: their HT block decoders carry one notice. An earlier entry here
+  said they disagree about the edited file and that a third implementation
+  was needed. They do not: that came from comparing their PGM files from
+  one offset, where `opj_decompress` writes a comment line in the header and
+  `ojph_expand` does not. Still refused by name: a block left no bit-plane
+  (defect 70) and refinement passes. One consequence for a codestream cut
+  inside a packet (defect 63, open): 14 of 168 cuts of the HT fixtures were
+  refused as a cleanup pass above the lowest bit-plane, which they are not,
+  and return samples again.
 - **The concurrency audit compares what it used to leave out.** Its tests
   skipped cases with an explicit precinct partition and cases with 16-bit
   samples, for two defects that have since been fixed (32 and 1), and their
@@ -1717,9 +1721,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   packet index lists those packets at places the file's are not, and a
   decode reads the leftover bytes as packet headers. For an HT codestream
   that often ends in a refusal for something the file does not have,
-  refinement passes or a cleanup pass that ends above the lowest bit-plane:
-  43 and 13 of the 140 cuts, to eighths, of 20 HT files. A codestream cut
-  between packets is not affected.
+  refinement passes: 47 of the 168 cuts, to eighths, of 24 HT files, where
+  112 return samples. A codestream cut between packets is not affected.
 - **PLT segments written out of the order of their Zplt are indexed in the
   order written** (defect 72). A tile-part header's PLT segments are one
   list in the order of Zplt (A.7.3). `BuildPacketIndex` and `ExtractPackets`

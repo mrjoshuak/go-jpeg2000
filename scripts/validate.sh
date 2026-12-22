@@ -3936,6 +3936,109 @@ else
 			gap "RPCL on subsampled components: OpenJPEG could not produce the fixture"
 		fi
 
+		# An HT code-block whose cleanup pass ends above its lowest bit-plane,
+		# which is how an HT encoder working to a rate leaves a block. No
+		# encoder here writes one, so OpenJPH's file has every exponent of its
+		# QCD raised: each block then has that many more bit-planes than its
+		# cleanup pass reaches, and nothing else of the file changes. Where the
+		# pass sits is in ISO/IEC 15444-15 7.6 and B.3, and the decode is
+		# written from them (entropy.HTDecoder.DecodePlaced); here it is held
+		# to what both references return for the same edited file.
+		#
+		# The two are one check and not two: their HT block decoders carry one
+		# notice. They agree on these files. It was once recorded that they do
+		# not, from a comparison of their PGM files made at one offset, where
+		# opj_decompress writes a comment line in the header and ojph_expand
+		# does not; every comparison here parses the header.
+		#
+		# The reversible file has to come back as each reference's samples.
+		# For the irreversible one the edit also halves every step size, so
+		# the image is the unedited file's, and the decode has to be as near
+		# each reference as the unedited file is.
+		if have ojph_compress && have ojph_expand; then
+			python3 - "$WORK/htp.pgm" <<'PYEOF'
+import sys
+w, h = 48, 40
+pix = bytes(128 + (((x * 7 + y * 13) ^ (x * y)) % 29) - 14 for y in range(h) for x in range(w))
+open(sys.argv[1], 'wb').write(b'P5\n%d %d\n255\n' % (w, h) + pix)
+PYEOF
+			htp_up() {
+				python3 - "$1" "$2" "$3" <<'PYEOF'
+import struct, sys
+d = bytearray(open(sys.argv[1], 'rb').read())
+p = 2
+while d[p:p+2] != b'\xff\x5c':
+    p += 2 + struct.unpack('>H', d[p+2:p+4])[0]
+length = struct.unpack('>H', d[p+2:p+4])[0]
+stride = {0: 1, 2: 2}[d[p+4] & 0x1f]
+for i in range(p + 5, p + 2 + length, stride):
+    d[i] += int(sys.argv[3]) << 3
+open(sys.argv[2], 'wb').write(d)
+PYEOF
+			}
+			for kind in reversible irreversible; do
+				htp_args="-reversible true"
+				[ "$kind" = irreversible ] && htp_args="-reversible false -qstep 0.01"
+				f="$WORK/htp_$kind.j2c"
+				# shellcheck disable=SC2086
+				if ! ojph_compress -i "$WORK/htp.pgm" -o "$f" $htp_args -num_decomps 2 >/dev/null 2>&1; then
+					gap "HT cleanup pass above the lowest bit-plane, $kind: OpenJPH could not write the fixture"
+					continue
+				fi
+				bad=""
+				base_j=0
+				base_o=0
+				for up in 0 1 2 3; do
+					g="$WORK/htp_${kind}_up$up.j2c"
+					if [ "$up" = 0 ]; then
+						cp "$f" "$g"
+					else
+						htp_up "$f" "$g" "$up"
+					fi
+					if ! ojph_expand -i "$g" -o "$g.ojph.pgm" >/dev/null 2>&1 ||
+						! opj_decompress -i "$g" -o "$g.opj.pgm" >/dev/null 2>&1; then
+						bad="$up planes up: a reference does not decode the edited file"
+						break
+					fi
+					nj=$(go run ./scripts/decodecmp "$g" "$g.ojph.pgm" 2>&1)
+					no=$(go run ./scripts/decodecmp "$g" "$g.opj.pgm" 2>&1)
+					case "$nj$no" in
+					*[!0-9]*)
+						bad="$up planes up: $(echo "$nj $no" | head -1 | cut -c1-90)"
+						break
+						;;
+					esac
+					if [ "$up" = 0 ]; then
+						base_j=$nj
+						base_o=$no
+						continue
+					fi
+					if [ "$kind" = reversible ]; then
+						if [ "$nj" != 0 ] || [ "$no" != 0 ]; then
+							bad="$up planes up: $nj samples differ from OpenJPH's and $no from OpenJPEG's"
+							break
+						fi
+						if [ "$(cmp_raster "$g.ojph.pgm" "$WORK/htp.pgm")" = exact ]; then
+							bad="$up planes up: the edited file decodes to the source, so the edit reached nothing"
+							break
+						fi
+					elif [ "$nj" -gt "$base_j" ] || [ "$no" -gt "$base_o" ]; then
+						bad="$up planes up: $nj samples differ from OpenJPH's and $no from OpenJPEG's, where the unedited file has $base_j and $base_o"
+						break
+					fi
+				done
+				if [ -n "$bad" ]; then
+					fail "HT cleanup pass above the lowest bit-plane, $kind: $bad"
+				elif [ "$kind" = reversible ]; then
+					pass "HT cleanup pass above the lowest bit-plane, reversible: one, two and three planes up decode to OpenJPH's samples and to OpenJPEG's"
+				else
+					pass "HT cleanup pass above the lowest bit-plane, irreversible: one, two and three planes up are as near both references as the unedited file ($base_j samples from OpenJPH's, $base_o from OpenJPEG's)"
+				fi
+			done
+		else
+			skip "HT cleanup pass above the lowest bit-plane: OpenJPH is not installed"
+		fi
+
 		# The hand-edited inputs: every refusal, every legal neighbor of one,
 		# and the features no encoder here writes. Each test has to be seen to
 		# run and pass: "go test -run" of a name that matches nothing exits 0.
@@ -3949,7 +4052,7 @@ else
 			TestRPCLWalksImagePositions TestDequantizationUsesEachComponentsPrecision
 			TestProgressiveDecoderReadsLayersInOrder TestProgressiveDecoderPlacesClippedCodeBlocks
 			TestBlockCoderFollowsTheCodeBlockStyle TestEditedCodestreamsNeverPanic
-			TestNLTTypesOtherThanThreeAreRefused TestHTCleanupPassAboveTheLowestBitPlaneIsRefused
+			TestNLTTypesOtherThanThreeAreRefused TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
 			TestHTCodeBlockLeftNoBitPlaneIsRefused TestPart1CodeBlockLeftNoBitPlaneIsZeros"
 		# shellcheck disable=SC2086  # the list is split into names on purpose
 		feature_want=$(echo $feature_tests | wc -w | tr -d ' ')
