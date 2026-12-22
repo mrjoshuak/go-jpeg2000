@@ -390,7 +390,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decode and holds them to the oracle, with an offset (defect 19). A
   reduction together with a `DecodeArea` is not reached by this: there the
   output is sized from the area, by the same mistake, which is defect 71,
-  below.
+  below. The corners are reduced with `codestream.CeilShift`, which does
+  not add before it shifts: the far corner of an image may be 2^31 - 1, and
+  a ceiling that adds first wraps a 32-bit `int` there. Held on linux/386
+  by `TestReducedGeometryAtTheTopOfTheGrid`, whose expected sizes are
+  worked in 64 bits, and by mutation `reduced-corner-adds-before-it-shifts`,
+  which that target kills and a 64-bit one cannot.
 - **A decode area at a reduced resolution is the right rectangle in an
   image that does not start at the origin.** `Config.DecodeArea` is counted
   from the image's corner, and with `ReduceResolution` its corners were

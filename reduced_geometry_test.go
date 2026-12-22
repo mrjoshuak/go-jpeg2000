@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"image"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // The files these tests read are a reference encoder's, and what each is held
@@ -251,5 +253,48 @@ func TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/%v/%d", c.file, c.area, c.reduce), func(t *testing.T) {
 			requireReducedArea(t, readOracle(t, c.file), c.reduce, &c.area, c.oracle, c.w, c.h)
 		})
+	}
+}
+
+// TestReducedGeometryAtTheTopOfTheGrid: a coordinate of the reference grid
+// can be 2^31 - 1, which SIZ holds Xsiz and Ysiz to and which is the largest
+// int a 32-bit target has, and a file can have 33 resolutions. A reduced
+// corner is a ceiling over 2^n, and a ceiling that adds before it divides
+// wraps there: (x + 1) / 2 at x = 2^31 - 1 is negative in 32 bits, and so is
+// x + 2^n - 1. The expected numbers are worked in 64 bits.
+//
+// On a 64-bit target nothing here can wrap and the test passes either way;
+// it is the linux/386 run that holds the arithmetic.
+func TestReducedGeometryAtTheTopOfTheGrid(t *testing.T) {
+	const top = codestream.MaxDimension
+	ceil := func(x, n int) int64 { return (int64(x) + int64(1)<<uint(n) - 1) >> uint(n) }
+
+	for _, c := range [][2]int{{top - 61, top}, {top - 1, top}, {0, top}, {top/2 + 1, top}, {7, 68}} {
+		for n := 0; n <= 33; n++ {
+			want := ceil(c[1], n) - ceil(c[0], n)
+			if got := reducedExtent(c[0], c[1], n); int64(got) != want {
+				t.Errorf("the area [%d, %d) %d levels down: %d samples, want %d", c[0], c[1], n, got, want)
+			}
+		}
+	}
+
+	// A decode area of an image 61 by 43 whose far corner is the last sample
+	// of the grid: the rectangle it is cut to, each corner reduced on the
+	// grid less the image's reduced corner.
+	x0, y0 := top-61, top-43
+	h := &codestream.Header{
+		ImageXOffset: uint32(x0), ImageYOffset: uint32(y0),
+		ImageWidth: top, ImageHeight: top,
+	}
+	for _, area := range []image.Rectangle{image.Rect(1, 1, 21, 21), image.Rect(10, 6, 61, 43), image.Rect(0, 0, 61, 43)} {
+		for n := 1; n <= 33; n++ {
+			want := image.Rect(
+				int(ceil(x0+area.Min.X, n)-ceil(x0, n)), int(ceil(y0+area.Min.Y, n)-ceil(y0, n)),
+				int(ceil(x0+area.Max.X, n)-ceil(x0, n)), int(ceil(y0+area.Max.Y, n)-ceil(y0, n)))
+			got := decodeRegion(&Config{DecodeArea: &area}, h, n)
+			if got == nil || *got != want {
+				t.Errorf("the area %v %d levels down is cut to %v, want %v", area, n, got, want)
+			}
+		}
 	}
 }

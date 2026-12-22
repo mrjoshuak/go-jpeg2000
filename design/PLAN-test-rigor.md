@@ -663,7 +663,11 @@ case, held to `opj_decompress -r 1`, and it fails with either fix taken out
 without the fix of defect 31).
 Defect 19 is neither: the tile-components were always placed by their own
 ceilings, and only the size of the plane they were copied into was reduced
-as a length.
+as a length. Its fix reduces a corner that may be the last of the grid,
+2^31 - 1, where the length it replaced was small; the ceiling is
+`codestream.CeilShift` for that, and `TestReducedGeometryAtTheTopOfTheGrid`
+holds it on linux/386, where a ceiling that adds first returns a negative
+size (measured in a 32-bit container: -2,147,483,617 samples for 31).
 
 Defect 71 is defect 19's fault on the one path its fix does not reach. With
 a `DecodeArea` the output is sized from the area, and `decodeRegion` takes

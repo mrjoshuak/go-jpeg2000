@@ -7,6 +7,12 @@ Branch `fix/reduced-geometry` opened from the head of
 `.worktrees/reduced-geometry`. Not merged by the session that wrote it. One
 commit for each defect.
 
+Rebased onto 9405cc8 once `fix/position-walk-32bit` had landed there; the
+check counts below are on that base. The reduced decode's tool takes a
+reduction, a rectangle or both; the inventory reads a subsampled component
+out of an area and out of a reduced decode; and the progressive decoder's
+resolution choice calls that branch's tile bounds and precinct count.
+
 - [x] Defect 19: a reduced decode of an image with an offset was a column
       or a row too large. Both corners of the image area reduce now, each to
       its ceiling. Held to `opj_decompress -r` by a test on a file OpenJPEG
@@ -53,6 +59,11 @@ commit for each defect.
       mutation; the inventory's model of the option brought in line. The
       changelog says under Changed that a file written at a reduced
       precision now holds other samples than before.
+- [x] The reduced corners at the top of the grid, on a 32-bit target: the
+      ceiling is the one that does not add first, a test with a far corner
+      at 2^31 - 1 and 33 resolutions works its expected sizes in 64 bits,
+      and a mutation pinned to 386 puts the sum back. Run here as a 32-bit
+      binary in a container, where the mutant returns a negative size.
 - [x] Defect 71, found while checking each way a reduction is taken: a
       decode area with a reduction, in an image with an offset, was the
       wrong rectangle. Fixed once defect 55's fix had landed, in
