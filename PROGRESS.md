@@ -45,6 +45,11 @@ commit for each defect.
       OpenJPEG at both ends; `Decode`'s scaling up is OpenJPEG's. The plan
       has the measurement and the proposal, a shift as the reference does,
       which changes what `Encode` writes and is the owner's decision.
+- [ ] Defect 71, found while checking each way a reduction is taken: a
+      decode area with a reduction, in an image with an offset, is the
+      wrong rectangle. Measured against `opj_decompress -d -r` on this
+      branch and on the other branch with this one's fix applied; open,
+      and waits for defect 55's fix to land so the two agree.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 

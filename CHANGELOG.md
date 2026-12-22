@@ -357,7 +357,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG`, mutation
   `reduced-plane-sized-from-its-length`), by three gate rows, and by the
   inventory, which now also reads subsampled components out of a reduced
-  decode and holds them to the oracle, with an offset (defect 19).
+  decode and holds them to the oracle, with an offset (defect 19). A
+  reduction together with a `DecodeArea` is not reached by this: there the
+  output is sized from the area, by the same mistake, and is still wrong
+  for an image with an offset (defect 71, open).
 - **A reduced decode no longer fails where a tile reduces to nothing.** A
   tile-component's corners are ceilings (Equations B-12 and B-14), and two
   of them can be the same number: a row of tiles one line high holds nothing

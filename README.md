@@ -417,7 +417,9 @@ reads until defects 50 and 52 were fixed, and the gate now holds them against
 OpenJPEG and OpenJPH in both directions, with 4:2:0 and 4:2:2 components, three
 precinct partitions, both block coders, untiled and in two tilings. Reading
 has two: integer samples deeper than 24 bits (defect 45), and signed samples
-through `Decode`, which clamps the negative ones (defect 15).
+through `Decode`, which clamps the negative ones (defect 15). One more is
+known and has no row yet: a decode area at a reduced resolution, in an image
+with an offset, comes back as the wrong rectangle (defect 71).
 
 ### What these measurements cover
 
