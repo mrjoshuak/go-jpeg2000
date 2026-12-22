@@ -1580,9 +1580,50 @@ SUBWEOF
 	# OpenJPEG's RPCL file wrong, and OpenJPEG refused most of what it wrote.
 	# The last column and row of 63x63 tiles are two samples across, and one
 	# of chroma.
+	#
+	# A tiling reaches this only through a corner of a particular kind, and
+	# whoever changes the tile size has to keep one. For a component with
+	# XRsiz above 1 and a resolution r of it, let S be XRsiz*2^(NL-r), the
+	# reference grid samples to one sample of that resolution. The corner tx0
+	# has to be less than S short of S*m*2^PPx for an m that is not a multiple
+	# of XRsiz (the same for rows, with YRsiz and PPy). 63 and 126 are, as
+	# above. 80 is not, nor is any multiple of XRsiz*2^NL, 8 here, nor the
+	# origin, which is all that the rows before these had: every file of the
+	# 63x63 groups meets the condition and no file of the other groups does.
+	# pos_corner computes it, and a group in POS_CORNER tiles that does not
+	# meet it is a gap.
 	POS="$WORK/position"
 	POSN=128
+	POS_CORNER=63
 	mkdir -p "$POS"
+
+	# pos_corner TILE DX DY EXPONENTS: whether some tile of the image begins
+	# at a corner of that kind, for a component subsampled by DX and DY, two
+	# decomposition levels and the precinct exponents given as this library's
+	# option has them: lowest resolution first, WIDTHxHEIGHT or one number,
+	# the last entry holding for the resolutions above it.
+	pos_corner() {
+		python3 - "$POSN" "$1" "$2" "$3" "$4" <<'POSEOF'
+import sys
+n, tile, dx, dy = (int(v) for v in sys.argv[1:5])
+exps = [tuple(int(e) for e in (s.split('x') * 2)[:2]) for s in sys.argv[5].split(',')]
+levels = 2
+
+def reached(sub, axis):
+    if sub <= 1 or tile <= 0:
+        return False
+    for t0 in range(tile, n, tile):
+        for r in range(levels + 1):
+            pp = exps[min(r, len(exps) - 1)][axis]
+            s = sub << (levels - r)
+            first, last = -(-t0 // s), -(-min(t0 + tile, n) // s)
+            if last > first and first % (1 << pp) == 0 and first % (sub << pp) != 0 and t0 % (s << pp) != 0:
+                return True
+    return False
+
+sys.exit(0 if reached(dx, 0) or reached(dy, 1) else 1)
+POSEOF
+	}
 	# name | this library's exponents, lowest resolution first | opj_compress
 	# -c, highest first | ojph_compress -precincts, lowest first | the
 	# exponents as opj_dump prints them
@@ -1674,6 +1715,17 @@ POSEOF
 			label="$label in ${tile}x$tile tiles"
 			opjtile="-t $tile,$tile"
 			ojphtile="-tile_size {$tile,$tile}"
+		fi
+
+		if [ "$tile" = "$POS_CORNER" ]; then
+			ctlbad=""
+			while IFS='|' read -r vname ours _ <&3; do
+				pos_corner "$tile" "$dx" "$dy" "$ours" || ctlbad="$ctlbad $vname"
+			done 3<<<"$POS_PRECINCTS"
+			if [ -n "$ctlbad" ]; then
+				gap "position order $label: no tile begins where defect 52 showed at precincts$ctlbad, so the rows that are here to hold it would not"
+				return
+			fi
 		fi
 
 		ctlbad="" tested="" rd="" wr="" wrht=""
@@ -1769,7 +1821,7 @@ POSEOF
 	else
 		for spec in "420 2 2" "422 2 1"; do
 			for po in RPCL PCRL CPRL; do
-				for tile in 0 80 63; do
+				for tile in 0 80 "$POS_CORNER"; do
 					# shellcheck disable=SC2086  # the spec is three words on purpose
 					pos_group $spec "$po" "$tile"
 				done
