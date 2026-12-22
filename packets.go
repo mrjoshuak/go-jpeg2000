@@ -154,7 +154,8 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // address: see AllAddresses, and ExtractPackets, which refuses.
 //
 // One count is still held to a budget. A tile is set up when it is opened,
-// two words for each resolution of each of its components, and a codestream
+// up to a hundred bytes for each resolution of each of its components (59
+// MiB for 33 tiles of 16,384 components in one), and a codestream
 // with fewer bytes than its headers describe packets, which cannot be
 // complete, is refused when the tiles it opens have more than 2^19
 // resolutions of components between them.
@@ -640,8 +641,9 @@ func (idx *PacketIndex) indexTilePackets(
 				ceilDivInt(tx1, int(comp.SubsamplingX)), ceilDivInt(ty1, int(comp.SubsamplingY))
 		}
 
-		// What is set up when a tile is opened is its partitions: two words
-		// for each resolution of each component. A header may declare
+		// What is set up when a tile is opened is its partitions and its
+		// positions, up to a hundred bytes for each resolution of each
+		// component. A header may declare
 		// 16,384 components and 33 resolutions and a codestream open a tile
 		// with every 14 bytes, so the count is taken from the header, over
 		// all the tiles opened so far, and a codestream that cannot be
