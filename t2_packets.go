@@ -233,6 +233,30 @@ func (t *tagTree) decode(r *pktReader, x, y, threshold int) (int, bool) {
 	return low, true
 }
 
+// tagNode is one node of a tag tree, and the whole of the tree of a band
+// that has one code-block: a tree of one node is its root and its only leaf.
+// Such a band is three of every four in a precinct of 2x2 samples, and a
+// tagTree for it is six allocations to hold one number and one flag.
+type tagNode struct {
+	value int
+	known bool
+}
+
+// decode is tagTree.decode for the tree of one node.
+func (n *tagNode) decode(r *pktReader, threshold int) (int, bool) {
+	for !n.known && n.value < threshold {
+		if r.readBit() == 1 {
+			n.known = true
+		} else {
+			n.value++
+		}
+		if r.overrun {
+			return n.value, false
+		}
+	}
+	return n.value, n.known
+}
+
 // cbState is the decoder's per-code-block bookkeeping across layers.
 type cbState struct {
 	included   bool
@@ -259,8 +283,29 @@ type bandGeometry struct {
 	// declared code-block silently makes the blocks smaller.
 	cbW, cbH int
 	blocks   []*cbState
-	incl     *tagTree
-	imsb     *tagTree
+	// The inclusion and zero-bit-plane tag trees (B.10.2). A band of one
+	// code-block has no tree built and keeps the one node of each in
+	// inclOne and imsbOne; see inclusion and zeroBitPlanes.
+	incl, imsb       *tagTree
+	inclOne, imsbOne tagNode
+}
+
+// inclusion reads, from the band's inclusion tag tree, whether the layer in
+// which code-block (x, y) first appears is below threshold.
+func (bg *bandGeometry) inclusion(r *pktReader, x, y, threshold int) (int, bool) {
+	if bg.incl == nil {
+		return bg.inclOne.decode(r, threshold)
+	}
+	return bg.incl.decode(r, x, y, threshold)
+}
+
+// zeroBitPlanes reads, from the band's zero-bit-plane tag tree, whether the
+// number of code-block (x, y) is below threshold.
+func (bg *bandGeometry) zeroBitPlanes(r *pktReader, x, y, threshold int) (int, bool) {
+	if bg.imsb == nil {
+		return bg.imsbOne.decode(r, threshold)
+	}
+	return bg.imsb.decode(r, x, y, threshold)
 }
 
 // bandGridFor builds the code-block grid of one resolution of one
@@ -552,9 +597,12 @@ func (s *precinctSet) build(p int) []*bandGeometry {
 		// An empty precinct in this band still takes part in the
 		// packet: it contributes no code-blocks, and its tag trees are
 		// never read, but the band must be present so the bands stay
-		// in order.
-		bg.incl = newTagTree(nx, ny)
-		bg.imsb = newTagTree(nx, ny)
+		// in order. A band of one code-block, or of none, has its trees
+		// in the band itself.
+		if nx*ny > 1 {
+			bg.incl = newTagTree(nx, ny)
+			bg.imsb = newTagTree(nx, ny)
+		}
 		bands = append(bands, bg)
 	}
 	return bands
@@ -1430,7 +1478,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 				if !cb.included {
 					// First inclusion is coded in the inclusion tag tree: the
 					// value is the layer in which the block first appears.
-					_, below := bg.incl.decode(r, cbx, cby, layer+1)
+					_, below := bg.inclusion(r, cbx, cby, layer+1)
 					included = below
 				} else {
 					included = r.readBit() == 1
@@ -1445,7 +1493,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 					v := 0
 					for th := 1; ; th++ {
 						var ok bool
-						v, ok = bg.imsb.decode(r, cbx, cby, th)
+						v, ok = bg.zeroBitPlanes(r, cbx, cby, th)
 						if ok || r.overrun {
 							break
 						}
