@@ -25,6 +25,11 @@ commit for each defect.
       tests on reference files, and the lossy fixture that was left out of
       the progressive decoder for this is read by it again. Defects 31 and
       44 are two faults, not one: the plan says how each test needs each.
+- [x] The inventory gives a reduction on a conformance file to OpenJPEG as
+      well as to this library, and holds three such files under reduction:
+      an image and tiles far from the origin, a component subsampled 5x3,
+      and three components at (1, 1). All exact; all wrong or refused on the
+      base.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 

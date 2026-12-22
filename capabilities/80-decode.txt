@@ -69,6 +69,38 @@ write: -
 remark: Was refused with defect 31 ("tile 2 component 0 has empty bounds 0x7"): the first column of
     tiles is one sample wide, x = 7, which is nothing two levels down.
 
+id: decode.reduce.conformance
+what: Reduced resolution of a conformance codestream whose image and tiles start far from the origin
+source: opj_decompress -r; conformance codestream b1_mono.j2c, the image at (3097, 41) in 15 tiles
+    from (3003, 33)
+basis: source
+read-probe: file b1_mono.j2c ; decode reduce=2 ; expect siz.x0=3097 siz.tx0=3003 tiles=15
+read: exact
+read-note: 3300 samples
+write: -
+remark: Was refused with defect 31 ("tile 0 component 0 has empty bounds 0x20"), and one level down
+    was wrong with defect 19, 152x90 where the oracle's is 151x89.
+
+id: decode.reduce.conformance.subsampled
+what: Reduced resolution of a component subsampled 5x3, in tiles some of which hold none of it
+source: opj_decompress -r; conformance codestream b2_mono.j2c
+basis: source
+read-probe: file b2_mono.j2c ; decode reduce=1 ; expect siz.sub=5x3 tiles=25
+read: exact
+read-note: 13590 samples
+write: -
+remark: Was refused with defect 31 ("tile 0 component 0 has empty bounds 37x0").
+
+id: decode.reduce.conformance.color
+what: Reduced resolution of a three-component conformance codestream with the image at (1, 1)
+source: opj_decompress -r; conformance codestream e1_colr.j2c
+basis: source
+read-probe: file e1_colr.j2c ; decode reduce=2 ; expect siz.x0=1 siz.y0=1 siz.ncomp=3
+read: exact
+read-note: 7104 samples
+write: -
+remark: Was wrong with defect 19, 64x38 where the oracle's is 64x37.
+
 id: decode.empty-tile-component
 what: A tile-component with no samples at full resolution: a tile its subsampled component does not
     sample

@@ -906,6 +906,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **The inventory holds a reduced decode of a conformance file to
+  OpenJPEG's reduced decode.** A probe on a file of the conformance suite
+  outside its class 1 table gave a reduction to this library and not to the
+  oracle, so it compared a reduced decode with a full one and could only
+  grade it wrong; no record used one. `opj_decompress -r` is given the same
+  reduction now, and three records use it: b1_mono.j2c two levels down (the
+  image at (3097, 41) in 15 tiles from (3003, 33)), b2_mono.j2c one level
+  down (a component subsampled 5 by 3) and e1_colr.j2c two levels down
+  (three components, the image at (1, 1)). All three are exact. Before
+  defects 19 and 31 were fixed the same probes measure "empty bounds 0x20",
+  "empty bounds 37x0" and 64 by 38 for 64 by 37, and b1_mono.j2c one level
+  down 152 by 90 for 151 by 89.
 - **A struct field nothing reads fails the gate.** `scripts/deadcode.sh` has
   a third pass, `scripts/unreadfields`, beside the two that look at
   functions. It type-checks the library without its tests and counts every

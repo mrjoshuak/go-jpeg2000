@@ -1023,7 +1023,8 @@ def capprobe(tools, *args):
 # encoders, followed by a fixture (see make_fixture) and the encoder's own
 # options. "conf" names class 1 codestreams of the ISO/IEC 15444-4 suite, held
 # to the standard's reference images and limits; "file" names any other file
-# of that suite, held to OpenJPEG's decode of it; "fixture" names a file
+# of that suite, held to OpenJPEG's decode of it (reduced where the probe
+# reduces, and with no layer limit or decode area); "fixture" names a file
 # committed under testdata and the source raster it was made from, for what
 # an oracle writes only in some builds. "go" is this library
 # writing: an image kind (see GO_KINDS) and Options fields by name, where a
@@ -1599,7 +1600,11 @@ def check_meta(tools, path, probe):
 
 
 def measure_file(tools, probe, stem):
-    """A file of the conformance suite outside its class 1 table, held to OpenJPEG's decode of it."""
+    """A file of the conformance suite outside its class 1 table, held to OpenJPEG's decode of it.
+
+    A reduction is given to both. It used to be given to this library alone,
+    which held a reduced decode to the oracle's full one and could only call it
+    wrong; a layer limit or a decode area would be, and is refused as a probe."""
     if not tools.conf:
         raise Missing("the ISO/IEC 15444-4 conformance codestreams are not here; run scripts/fetch-conformance.sh")
     path = os.path.join(tools.conf, "input", "conformance", probe["args"][0])
@@ -1611,8 +1616,11 @@ def measure_file(tools, probe, stem):
     opts = dict(probe["decode"])
     if opts.get("api") == "meta":
         return check_meta(tools, path, probe)
+    if opts.get("layers") or opts.get("area"):
+        raise Broken("a file probe takes a reduction and no layer limit or decode area")
     try:
-        ref = opj_decode(tools, path, stem + ".ref", (), facts if facts["container"] == "j2k" else None)[0]
+        ref = opj_decode(tools, path, stem + ".ref", ["-r", opts["reduce"]] if opts.get("reduce") else (),
+                         facts if facts["container"] == "j2k" else None)[0]
     except Refused as e:
         raise Gap(f"OpenJPEG does not read {probe['args'][0]}: {e}")
     res, ours = our_decode(tools, path, stem + ".ours", opts)
