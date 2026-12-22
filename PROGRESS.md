@@ -31,6 +31,11 @@ wrote it. One commit for each item.
       one resynchronization.
 - [x] The changelog's known limitations say what happens to a file of
       v1.5.9 to v1.5.12 cut short just after a tile-part's first packet.
+- [x] Defect 73 for an HT file: one more test, on this library's own HT
+      file with the segments taken out, since no reference writes HT with
+      SOP; both references return the source from such a file. The plan
+      says what a segment with a damaged number costs, which is not
+      tested.
 
 ## The time of the positional walk, 2026-12-22
 

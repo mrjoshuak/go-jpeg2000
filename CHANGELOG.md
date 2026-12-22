@@ -420,7 +420,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header is as it was (`TestSOPResynchronisesAfterCorruption`, one
   resynchronization), and packets that are gone are now seen to be: with
   two packets taken out of a tile the rest are read as themselves, where
-  they were read as the two (`TestSOPInFrontOfSomePacketsIsRead`,
+  they were read as the two (`TestSOPInFrontOfSomePacketsIsRead`, the
+  same for an HT file in `TestSOPInFrontOfSomePacketsOfAnHTFileIsRead`,
   `TestSOPNumberShowsLostPackets`, mutations
   `sop-absence-taken-for-a-lost-place` and `sop-number-not-read`, a gate
   row, four inventory records; defect 73). `DecodeCost.Resyncs` counts

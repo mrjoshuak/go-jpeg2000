@@ -5214,6 +5214,10 @@
         {
           "pkg": "./",
           "run": "TestSOPInFrontOfSomePacketsIsRead"
+        },
+        {
+          "pkg": "./",
+          "run": "TestSOPInFrontOfSomePacketsOfAnHTFileIsRead"
         }
       ],
       "expect": {
@@ -5249,6 +5253,10 @@
         {
           "pkg": "./",
           "run": "TestSOPInFrontOfSomePacketsIsRead"
+        },
+        {
+          "pkg": "./",
+          "run": "TestSOPInFrontOfSomePacketsOfAnHTFileIsRead"
         }
       ],
       "expect": {

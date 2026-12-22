@@ -4348,7 +4348,7 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 		# decode of the same tile with the two empty, and one
 		# resynchronization. The inventory makes the four files from
 		# OpenJPEG's on the spot and has OpenJPEG decode them.
-		if named_tests TestSOPInFrontOfSomePacketsIsRead TestSOPNumberShowsLostPackets; then
+		if named_tests TestSOPInFrontOfSomePacketsIsRead TestSOPInFrontOfSomePacketsOfAnHTFileIsRead TestSOPNumberShowsLostPackets; then
 			pass "SOP on some packets: a packet with no segment is read where the walk stands, and a segment with another packet's number is where the walk goes on"
 		else
 			fail "SOP on some packets: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"

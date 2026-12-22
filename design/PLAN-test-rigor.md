@@ -1531,6 +1531,29 @@ count it had, one, mutations `sop-absence-taken-for-a-lost-place` and
 spot. The four fixtures are read by the test that builds every precinct
 both ways as well.
 
+*HT.* The four fixtures are Part 1, and an HT codestream's packets go
+through the same walk. No reference writes an HT file with SOP to start
+from: `ojph_compress` writes no SOP and `opj_compress` no HT. So the HT
+case is made from this library's own file, HT and lossless with SOP and
+EPH, 21 packets, the segments taken out the same four ways, and held to its
+source image and to the decode of the file it was made from at every entry
+point (`TestSOPInFrontOfSomePacketsOfAnHTFileIsRead`). The references were
+asked by hand on files made the same way: with a segment in front of every
+other packet and with none, `opj_decompress` 2.5.4 and `ojph_expand` 0.33.0
+both return the source. The inventory has no record for it, because its
+runner cannot take the segments out of a file this library wrote: it
+derives from the oracles' files only.
+
+*A segment whose own number is damaged* is taken at its word, and that is
+not tested. Read from the walk: a number ahead of the packet the walk has
+reached sends it on to the packet the number names, the packets before it
+not read, and the walk finds its place again at the first true segment at
+or past that packet; a number behind is passed over, and costs the packet
+it stands in front of. So the cost is the distance the number was moved,
+which for a number far ahead is the rest of the tile. A check of the
+segment after it, which would show the one number to be the odd one, is
+not built.
+
 Defect 23 had two halves, and the first was the cause of the second. The
 packet index never looked at TPsot. A.4.2: "The tile-parts of a given tile
 shall appear in order (see TPsot) in the codestream." A file with tile-part

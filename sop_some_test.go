@@ -247,3 +247,94 @@ func TestSOPNumberShowsLostPackets(t *testing.T) {
 		}
 	}
 }
+
+// TestSOPInFrontOfSomePacketsOfAnHTFileIsRead is the same for an HT
+// codestream, whose packets go through the same walk.
+//
+// No reference writes one to start from: ojph_compress writes no SOP, and
+// opj_compress writes no HT. So the file is this library's own, HT and
+// lossless with SOP and EPH, 21 packets in one tile-part, with the segments
+// taken out as in the Part 1 files and the rest keeping their numbers (A.8.1
+// allows it for any packet). What it has to decode to is its source image,
+// and to what the file it was made from decodes to at every entry point. The
+// references were asked by hand, on files made the same way: opj_decompress
+// 2.5.4 and ojph_expand 0.33.0 both return the source with a segment in
+// front of every other packet and with none.
+func TestSOPInFrontOfSomePacketsOfAnHTFileIsRead(t *testing.T) {
+	const size = 64
+	img := image.NewGray(image.Rect(0, 0, size, size))
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			img.Pix[y*size+x] = uint8(20 + (x*13+y*3)%200)
+		}
+	}
+	src := img.Pix
+	var buf bytes.Buffer
+	if err := Encode(&buf, img, &Options{
+		HighThroughput: true, Lossless: true, Format: FormatJ2K, NumResolutions: 3,
+		EnableSOP: true, EnableEPH: true,
+		PrecinctSizes: []PrecinctSize{{4, 4}, {4, 4}, {4, 4}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cs := buf.Bytes()
+	parts := pltParts(t, cs)
+	if len(parts) != 1 {
+		t.Fatalf("the fixture has %d tile-parts, want one", len(parts))
+	}
+	first := parts[0]
+	bodies := sopPackets(t, cs[first.start:first.end])
+	if len(bodies) != 21 {
+		t.Fatalf("the file has %d packets, want 21", len(bodies))
+	}
+	whole, resyncs := everyDecode(t, "the HT file", cs)
+	if resyncs != 0 {
+		t.Fatalf("the HT file: %d resynchronizations", resyncs)
+	}
+	for i, v := range whole["Decode"] {
+		if v != int(src[i]) {
+			t.Fatalf("the HT file: sample %d is %d, the source has %d", i, v, src[i])
+		}
+	}
+	for _, c := range []struct {
+		what string
+		keep func(k int) bool
+	}{
+		{"an SOP in front of every other packet", func(k int) bool { return k%2 == 0 }},
+		{"an SOP in front of every third packet", func(k int) bool { return k%3 == 0 }},
+		{"an SOP in front of the first packet only", func(k int) bool { return k == 0 }},
+		{"no SOP at all", func(int) bool { return false }},
+	} {
+		sot := bytes.LastIndex(cs[:first.start], []byte{0xFF, 0x90, 0x00, 0x0A})
+		made := append([]byte(nil), cs[:first.start]...)
+		for k, body := range bodies {
+			if c.keep(k) {
+				made = append(made, 0xFF, 0x91, 0x00, 0x04, byte(k>>8), byte(k))
+			}
+			made = append(made, body...)
+		}
+		binary.BigEndian.PutUint32(made[sot+6:], uint32(len(made)-sot))
+		made = append(made, cs[first.end:]...)
+
+		got, resyncs := everyDecode(t, "HT, "+c.what, made)
+		if resyncs != 0 {
+			t.Errorf("HT, %s: %d resynchronizations in a file that has lost nothing", c.what, resyncs)
+		}
+		for name, want := range whole {
+			differ := len(got[name]) - len(want)
+			for i := 0; differ == 0 && i < len(want); i++ {
+				if got[name][i] != want[i] {
+					differ = 1
+					for j := i + 1; j < len(want); j++ {
+						if got[name][j] != want[j] {
+							differ++
+						}
+					}
+				}
+			}
+			if differ != 0 {
+				t.Errorf("HT, %s, %s: %d of %d samples differ from the decode of the file it was made from", c.what, name, differ, len(want))
+			}
+		}
+	}
+}
