@@ -334,6 +334,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration and returned nil: it was kept "as the one place to refuse
   from" and refused nothing. The first parameter and the other two functions
   are gone. No codestream written and no file read changes.
+- **The HT block coder is no longer told the subband.** Its encoder and its
+  three decode entry points took a subband type and read it nowhere. A
+  Part 1 block is coded by its subband, which picks the context table; an HT
+  block is not, and both reference decoders read every subband of this
+  library's HT files exactly with the argument ignored. It is removed from
+  the four signatures and from every call.
 
 ### Fixed
 - **An NLT segment's type and depth are read.** A float codestream carries an

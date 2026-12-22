@@ -1067,11 +1067,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								// 32-bit coefficient word; see wide.go.
 								dec := entropy.GetHTDecoder(w, hh)
 								coeffs64 = append([]int64(nil),
-									dec.Decode64(cb.data, numbps, bg.bandType)...)
+									dec.Decode64(cb.data, numbps)...)
 								entropy.PutHTDecoder(dec)
 							case ht:
 								htDec = entropy.GetHTDecoder(w, hh)
-								coeffs = htDec.Decode(cb.data, numbps, bg.bandType)
+								coeffs = htDec.Decode(cb.data, numbps)
 							default:
 								// The Part 1 MQ coder carries int32 coefficients
 								// and nothing wider. A codestream that declares a

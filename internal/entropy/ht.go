@@ -99,10 +99,12 @@ func NewHTDecoder(width, height int) *HTDecoder {
 }
 
 // Decode decodes an HTJ2K code block with a single cleanup pass segment.
-// data contains the code block data, numBitplanes is the number of bitplanes,
-// and bandType specifies the subband (LL, HL, LH, or HH).
-func (d *HTDecoder) Decode(data []byte, numBitplanes, bandType int) []int32 {
-	return d.DecodeSegments(data, len(data), numBitplanes, bandType)
+// data contains the code block data and numBitplanes is the number of
+// bitplanes. The subband the block belongs to is not an argument: the HT
+// block coder forms its contexts from the neighboring quads alone, and codes
+// a block of any subband the same way.
+func (d *HTDecoder) Decode(data []byte, numBitplanes int) []int32 {
+	return d.DecodeSegments(data, len(data), numBitplanes)
 }
 
 // Decode64 decodes a code-block whose coefficients need more than 32 bits,
@@ -117,7 +119,7 @@ func (d *HTDecoder) Decode(data []byte, numBitplanes, bandType int) []int32 {
 // The whole segment is the cleanup pass, as it is for Decode: there is no wide
 // entry point taking an explicit Lcup, so decodeSPPMRP — which writes the 32-bit
 // buffer — is never reached from here.
-func (d *HTDecoder) Decode64(data []byte, numBitplanes, bandType int) []int64 {
+func (d *HTDecoder) Decode64(data []byte, numBitplanes int) []int64 {
 	if cap(d.data64) < d.width*d.height {
 		d.data64 = make([]int64, d.width*d.height)
 	} else {
@@ -125,7 +127,7 @@ func (d *HTDecoder) Decode64(data []byte, numBitplanes, bandType int) []int64 {
 	}
 	d.wide = true
 	defer func() { d.wide = false }()
-	d.DecodeSegments(data, len(data), numBitplanes, bandType)
+	d.DecodeSegments(data, len(data), numBitplanes)
 	return d.data64
 }
 
@@ -144,10 +146,10 @@ func (d *HTDecoder) clearOutput() {
 
 // DecodeSegments decodes an HTJ2K code block with optional SPP/MRP segments.
 // data contains all segments concatenated, lcup is the cleanup pass segment length,
-// numBitplanes is the number of bitplanes, and bandType specifies the subband.
+// and numBitplanes is the number of bitplanes.
 // When lcup < len(data), the remaining bytes (len2 = len(data) - lcup) contain
 // the SPP and MRP refinement data.
-func (d *HTDecoder) DecodeSegments(data []byte, lcup, numBitplanes, bandType int) []int32 {
+func (d *HTDecoder) DecodeSegments(data []byte, lcup, numBitplanes int) []int32 {
 	if len(data) < 2 {
 		d.clearOutput()
 		return d.data
@@ -1132,10 +1134,9 @@ func (e *HTEncoder) SetData(data []int32) {
 	clear(e.data[n:])
 }
 
-// Encode encodes the code block using HTJ2K.
-// bandType specifies the subband (BandLL, BandHL, BandLH, or BandHH).
-// Returns the encoded data.
-func (e *HTEncoder) Encode(bandType int) []byte {
+// Encode encodes the code block using HTJ2K and returns the encoded data.
+// It is not told the subband, which the HT block coder does not code by.
+func (e *HTEncoder) Encode() []byte {
 	// Every coefficient zero means an empty code-block, which is signalled by
 	// omitting it from the packet rather than by an empty segment.
 	nonZero := false

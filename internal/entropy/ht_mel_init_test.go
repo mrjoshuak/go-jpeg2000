@@ -24,11 +24,11 @@ func TestHTLastQuadSignificanceSurvives(t *testing.T) {
 
 				enc := GetHTEncoder(w, h)
 				enc.SetData(data)
-				seg := append([]byte(nil), enc.Encode(BandHH)...)
+				seg := append([]byte(nil), enc.Encode()...)
 				PutHTEncoder(enc)
 
 				dec := GetHTDecoder(w, h)
-				out := dec.Decode(seg, 2, BandHH)
+				out := dec.Decode(seg, 2)
 				got := append([]int32(nil), out...)
 				PutHTDecoder(dec)
 

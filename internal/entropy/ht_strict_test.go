@@ -51,13 +51,13 @@ func TestHTCleanupIsExact(t *testing.T) {
 
 			enc := NewHTEncoder(tc.width, tc.height)
 			enc.SetData(data)
-			encoded := enc.Encode(tc.bandType)
+			encoded := enc.Encode()
 			if encoded == nil {
 				t.Fatal("Encode returned nil for non-zero data")
 			}
 
 			dec := NewHTDecoder(tc.width, tc.height)
-			decoded := dec.Decode(encoded, numBitplanes, tc.bandType)
+			decoded := dec.Decode(encoded, numBitplanes)
 			if len(decoded) != len(data) {
 				t.Fatalf("length: got %d, want %d", len(decoded), len(data))
 			}

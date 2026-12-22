@@ -1951,7 +1951,7 @@ func (e *encoder) encodeCodeBlock(job codeBlockJob) ([]byte, []int) {
 	if e.htCoder() {
 		ht := entropy.GetHTEncoder(width, height)
 		ht.SetData(data)
-		encoded := ht.Encode(bandType)
+		encoded := ht.Encode()
 		out := make([]byte, len(encoded))
 		copy(out, encoded)
 		entropy.PutHTEncoder(ht)

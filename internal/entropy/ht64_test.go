@@ -69,7 +69,7 @@ func TestWideBlockRoundTrip(t *testing.T) {
 				t.Fatalf("shift %d %dx%d: encoder produced no segment", shift, w, h)
 			}
 			dec := NewHTDecoder(w, h)
-			got := dec.Decode64(seg, NumBitPlanes64(src), BandLL)
+			got := dec.Decode64(seg, NumBitPlanes64(src))
 			for i := range src {
 				if got[i] != src[i] {
 					t.Fatalf("shift %d %dx%d sample %d: got %d, want %d",
@@ -109,7 +109,7 @@ func TestWideBlockUVLCExtension(t *testing.T) {
 		t.Fatal("encoder produced no segment")
 	}
 	dec := NewHTDecoder(w, h)
-	got := dec.Decode64(seg, NumBitPlanes64(src), BandHH)
+	got := dec.Decode64(seg, NumBitPlanes64(src))
 	for i := range src {
 		if got[i] != src[i] {
 			t.Fatalf("sample %d: got %d, want %d", i, got[i], src[i])

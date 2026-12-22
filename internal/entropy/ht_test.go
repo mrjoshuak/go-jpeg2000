@@ -39,7 +39,7 @@ func TestHTEncoderDecoder(t *testing.T) {
 			// Encode
 			enc := NewHTEncoder(tt.width, tt.height)
 			enc.SetData(data)
-			encoded := enc.Encode(tt.bandType)
+			encoded := enc.Encode()
 
 			if encoded == nil {
 				t.Fatalf("Encode returned nil for non-zero data")
@@ -48,7 +48,7 @@ func TestHTEncoderDecoder(t *testing.T) {
 			// Decode
 			dec := NewHTDecoder(tt.width, tt.height)
 			numBitplanes := 16 // Use enough bitplanes
-			decoded := dec.Decode(encoded, numBitplanes, tt.bandType)
+			decoded := dec.Decode(encoded, numBitplanes)
 
 			if len(decoded) != len(data) {
 				t.Fatalf("Decoded length mismatch: got %d, want %d", len(decoded), len(data))
@@ -83,7 +83,7 @@ func TestHTEncoderEmptyBlock(t *testing.T) {
 	// All zeros
 	data := make([]int32, 32*32)
 	enc.SetData(data)
-	encoded := enc.Encode(BandLL)
+	encoded := enc.Encode()
 
 	if encoded != nil {
 		t.Logf("Empty block encoded to %d bytes (expected nil or minimal)", len(encoded))
@@ -128,19 +128,19 @@ func TestHTDecoderMinimalData(t *testing.T) {
 	dec := NewHTDecoder(16, 16)
 
 	// Empty data
-	decoded := dec.Decode(nil, 8, BandLL)
+	decoded := dec.Decode(nil, 8)
 	if decoded == nil {
 		t.Error("Decode returned nil for empty data")
 	}
 
 	// Single byte
-	decoded = dec.Decode([]byte{0x00}, 8, BandLL)
+	decoded = dec.Decode([]byte{0x00}, 8)
 	if decoded == nil {
 		t.Error("Decode returned nil for single byte")
 	}
 
 	// Two bytes (minimal valid size)
-	decoded = dec.Decode([]byte{0x00, 0x02}, 8, BandLL)
+	decoded = dec.Decode([]byte{0x00, 0x02}, 8)
 	if decoded == nil {
 		t.Error("Decode returned nil for two bytes")
 	}
@@ -156,17 +156,17 @@ func TestHTDecodeSegments(t *testing.T) {
 
 	enc := NewHTEncoder(width, height)
 	enc.SetData(data)
-	encoded := enc.Encode(BandLL)
+	encoded := enc.Encode()
 	if encoded == nil {
 		t.Fatal("Encode returned nil")
 	}
 
 	// DecodeSegments with lcup == len(data) should behave same as Decode
 	dec := NewHTDecoder(width, height)
-	decoded := dec.DecodeSegments(encoded, len(encoded), 16, BandLL)
+	decoded := dec.DecodeSegments(encoded, len(encoded), 16)
 
 	dec2 := NewHTDecoder(width, height)
-	decoded2 := dec2.Decode(encoded, 16, BandLL)
+	decoded2 := dec2.Decode(encoded, 16)
 
 	for i := range decoded {
 		if decoded[i] != decoded2[i] {
@@ -185,14 +185,14 @@ func TestHTSPPMRPEmptyRefinement(t *testing.T) {
 
 	enc := NewHTEncoder(width, height)
 	enc.SetData(data)
-	encoded := enc.Encode(BandLL)
+	encoded := enc.Encode()
 	if encoded == nil {
 		t.Fatal("Encode returned nil")
 	}
 
 	// Decode with no SPP/MRP (lcup == total length)
 	dec := NewHTDecoder(width, height)
-	decoded := dec.DecodeSegments(encoded, len(encoded), 16, BandLL)
+	decoded := dec.DecodeSegments(encoded, len(encoded), 16)
 	if decoded == nil {
 		t.Fatal("DecodeSegments returned nil")
 	}
@@ -267,7 +267,7 @@ func BenchmarkHTEncoder(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				enc := GetHTEncoder(size.width, size.height)
 				enc.SetData(data)
-				_ = enc.Encode(BandLL)
+				_ = enc.Encode()
 				PutHTEncoder(enc)
 			}
 		})
@@ -295,7 +295,7 @@ func BenchmarkHTDecoder(b *testing.B) {
 			}
 			enc := NewHTEncoder(size.width, size.height)
 			enc.SetData(data)
-			encoded := enc.Encode(BandLL)
+			encoded := enc.Encode()
 
 			if encoded == nil {
 				b.Skip("No encoded data")
@@ -304,7 +304,7 @@ func BenchmarkHTDecoder(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				dec := GetHTDecoder(size.width, size.height)
-				_ = dec.Decode(encoded, 16, BandLL)
+				_ = dec.Decode(encoded, 16)
 				PutHTDecoder(dec)
 			}
 		})
@@ -323,7 +323,7 @@ func BenchmarkHTvsT1(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			enc := GetHTEncoder(width, height)
 			enc.SetData(data)
-			_ = enc.Encode(BandLL)
+			_ = enc.Encode()
 			PutHTEncoder(enc)
 		}
 	})

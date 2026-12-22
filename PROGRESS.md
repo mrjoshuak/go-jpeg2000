@@ -19,6 +19,8 @@ Branch `fix/nlt-and-leftovers` opened from the head of
   - three that were dead, removed: the bit-plane in the run-length test,
     the input length in the sample limit, and the configuration in a check
     that returned nil;
+  - the subband type the HT block coder took at four entry points and did
+    not code by, removed;
 
 ## Decoder leftovers, 2026-12-22
 

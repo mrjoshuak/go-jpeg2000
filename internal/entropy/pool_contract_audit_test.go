@@ -89,7 +89,7 @@ func auditHTSegment(t testing.TB, b auditBlock) []byte {
 	t.Helper()
 	e := NewHTEncoder(b.w, b.h)
 	e.SetData(b.data)
-	seg := e.Encode(b.band)
+	seg := e.Encode()
 	if seg == nil {
 		t.Fatalf("%s: HT encoder produced no segment", b.name)
 	}
@@ -122,7 +122,7 @@ func TestAuditHTDecoderReuse(t *testing.T) {
 	segs := make([][]byte, len(blocks))
 	for i, b := range blocks {
 		segs[i] = auditHTSegment(t, b)
-		got := NewHTDecoder(b.w, b.h).Decode(segs[i], auditNumBPS(b.data), b.band)
+		got := NewHTDecoder(b.w, b.h).Decode(segs[i], auditNumBPS(b.data))
 		if i, ok := auditEqualInts(got, b.data); !ok {
 			t.Fatalf("%s: a new decoder does not round-trip (first difference at %d)", b.name, i)
 		}
@@ -131,9 +131,9 @@ func TestAuditHTDecoderReuse(t *testing.T) {
 	for i, a := range blocks {
 		for j, b := range blocks {
 			d.Resize(a.w, a.h)
-			d.Decode(segs[i], auditNumBPS(a.data), a.band)
+			d.Decode(segs[i], auditNumBPS(a.data))
 			d.Resize(b.w, b.h)
-			got := d.Decode(segs[j], auditNumBPS(b.data), b.band)
+			got := d.Decode(segs[j], auditNumBPS(b.data))
 			if k, ok := auditEqualInts(got, b.data); !ok {
 				t.Errorf("%s after %s: reused decoder differs from the source at sample %d", b.name, a.name, k)
 			}
@@ -162,19 +162,19 @@ func TestAuditHTDecoderReuseAfterRejectedInput(t *testing.T) {
 		for k, in := range bad {
 			d := NewHTDecoder(64, 64)
 			d.Resize(dense.w, dense.h)
-			d.Decode(seg, 20, dense.band)
+			d.Decode(seg, 20)
 			d.Resize(b.w, b.h)
-			got := append([]int32(nil), d.Decode(in, 8, b.band)...)
-			want := NewHTDecoder(b.w, b.h).Decode(in, 8, b.band)
+			got := append([]int32(nil), d.Decode(in, 8)...)
+			want := NewHTDecoder(b.w, b.h).Decode(in, 8)
 			if i, ok := auditEqualInts(got, want); !ok {
 				t.Errorf("%s, rejected input %d: reused decoder differs from a new one at sample %d", b.name, k, i)
 			}
 			// And the wide entry point.
 			d.Resize(dense.w, dense.h)
-			d.Decode64(seg, 20, dense.band)
+			d.Decode64(seg, 20)
 			d.Resize(b.w, b.h)
-			got64 := append([]int64(nil), d.Decode64(in, 8, b.band)...)
-			want64 := NewHTDecoder(b.w, b.h).Decode64(in, 8, b.band)
+			got64 := append([]int64(nil), d.Decode64(in, 8)...)
+			want64 := NewHTDecoder(b.w, b.h).Decode64(in, 8)
 			if i, ok := auditEqualInts(got64, want64); !ok {
 				t.Errorf("%s, rejected input %d: reused wide decoder differs from a new one at sample %d", b.name, k, i)
 			}
@@ -213,18 +213,18 @@ func TestAuditHTDecoderWideNarrowReuse(t *testing.T) {
 		for j, b := range blocks {
 			// wide A, narrow B, wide A again
 			d.Resize(a.w, a.h)
-			got64 := d.Decode64(a.seg64, NumBitPlanes64(a.data64), a.band)
+			got64 := d.Decode64(a.seg64, NumBitPlanes64(a.data64))
 			if k, ok := auditEqualInts(got64, a.data64); !ok {
 				t.Fatalf("wide %s (step %d,%d): differs from the source at %d", a.name, i, j, k)
 			}
 			d.Resize(b.w, b.h)
-			got := d.Decode(segs[j], auditNumBPS(b.data), b.band)
+			got := d.Decode(segs[j], auditNumBPS(b.data))
 			if k, ok := auditEqualInts(got, b.data); !ok {
 				t.Errorf("narrow %s after wide %s: differs from the source at %d", b.name, a.name, k)
 			}
 			c := wides[(i+j+1)%len(wides)]
 			d.Resize(c.w, c.h)
-			got64 = d.Decode64(c.seg64, NumBitPlanes64(c.data64), c.band)
+			got64 = d.Decode64(c.seg64, NumBitPlanes64(c.data64))
 			if k, ok := auditEqualInts(got64, c.data64); !ok {
 				t.Errorf("wide %s after narrow %s: differs from the source at %d", c.name, b.name, k)
 			}
@@ -245,10 +245,10 @@ func TestAuditHTEncoderReuse(t *testing.T) {
 		for j, b := range blocks {
 			e.Resize(a.w, a.h)
 			e.SetData(a.data)
-			e.Encode(a.band)
+			e.Encode()
 			e.Resize(b.w, b.h)
 			e.SetData(b.data)
-			if got := e.Encode(b.band); !bytes.Equal(got, want[j]) {
+			if got := e.Encode(); !bytes.Equal(got, want[j]) {
 				t.Errorf("%s after %s: reused encoder wrote %d bytes that differ from a new encoder's %d",
 					b.name, a.name, len(got), len(want[j]))
 			}
@@ -332,15 +332,15 @@ func TestAuditSetDataShortInput(t *testing.T) {
 	t.Run("HTEncoder", func(t *testing.T) {
 		fresh := NewHTEncoder(b.w, b.h)
 		fresh.SetData(short)
-		want := append([]byte(nil), fresh.Encode(b.band)...)
+		want := append([]byte(nil), fresh.Encode()...)
 
 		e := NewHTEncoder(64, 64)
 		e.Resize(prev.w, prev.h)
 		e.SetData(prev.data)
-		e.Encode(prev.band)
+		e.Encode()
 		e.Resize(b.w, b.h)
 		e.SetData(short)
-		if got := e.Encode(b.band); !bytes.Equal(got, want) {
+		if got := e.Encode(); !bytes.Equal(got, want) {
 			t.Errorf("reused HT encoder wrote %d bytes for a half-filled block, a new one %d: "+
 				"the unfilled half still holds the previous block", len(got), len(want))
 		}
@@ -391,7 +391,7 @@ func auditPoolStep(blocks []auditBlock, segs, wantEnc [][]byte, wantTP [][]int, 
 	b := blocks[i]
 
 	d := GetHTDecoder(b.w, b.h)
-	got := append([]int32(nil), d.Decode(segs[i], auditNumBPS(b.data), b.band)...)
+	got := append([]int32(nil), d.Decode(segs[i], auditNumBPS(b.data))...)
 	PutHTDecoder(d)
 	if k, ok := auditEqualInts(got, b.data); !ok {
 		return fmt.Errorf("pooled HT decoder: sample %d differs from the source", k)
@@ -399,7 +399,7 @@ func auditPoolStep(blocks []auditBlock, segs, wantEnc [][]byte, wantTP [][]int, 
 
 	e := GetHTEncoder(b.w, b.h)
 	e.SetData(b.data)
-	seg := append([]byte(nil), e.Encode(b.band)...)
+	seg := append([]byte(nil), e.Encode()...)
 	PutHTEncoder(e)
 	if !bytes.Equal(seg, segs[i]) {
 		return fmt.Errorf("pooled HT encoder: %d bytes differ from a new encoder's %d", len(seg), len(segs[i]))

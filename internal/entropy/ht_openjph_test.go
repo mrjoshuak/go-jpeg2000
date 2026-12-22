@@ -43,7 +43,7 @@ func TestHTDecodeOpenJPHBlock(t *testing.T) {
 	const mb = 2
 
 	dec := NewHTDecoder(8, 8)
-	got := dec.Decode(openjphBlock, mb, BandLL)
+	got := dec.Decode(openjphBlock, mb)
 
 	if len(got) != len(openjphCoefficients) {
 		t.Fatalf("length: got %d, want %d", len(got), len(openjphCoefficients))

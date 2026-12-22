@@ -30,7 +30,7 @@ func TestHTJ2KRoundTrip(t *testing.T) {
 			// Encode with HT encoder
 			htEnc := entropy.NewHTEncoder(size.width, size.height)
 			htEnc.SetData(data)
-			encoded := htEnc.Encode(entropy.BandLL)
+			encoded := htEnc.Encode()
 
 			if encoded == nil {
 				t.Log("HT encoder returned nil (may be valid)")
@@ -39,7 +39,7 @@ func TestHTJ2KRoundTrip(t *testing.T) {
 
 			// Decode with HT decoder
 			htDec := entropy.NewHTDecoder(size.width, size.height)
-			decoded := htDec.Decode(encoded, 16, entropy.BandLL)
+			decoded := htDec.Decode(encoded, 16)
 
 			if len(decoded) != len(data) {
 				t.Fatalf("Decoded length mismatch: got %d, want %d", len(decoded), len(data))

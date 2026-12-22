@@ -527,7 +527,7 @@ func decodePacketsIntoTile(
 				var truncated []bool
 				if ht {
 					dec := entropy.GetHTDecoder(w, hh)
-					coeffs = append([]int32(nil), dec.Decode(cb.data, numbps, bg.bandType)...)
+					coeffs = append([]int32(nil), dec.Decode(cb.data, numbps)...)
 					entropy.PutHTDecoder(dec)
 				} else {
 					// As far as the packets that have arrived carry the

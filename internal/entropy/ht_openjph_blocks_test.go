@@ -216,7 +216,7 @@ func TestHTDecodeOpenJPHBlocks(t *testing.T) {
 		if w == 0 {
 			w = 8
 		}
-		got := NewHTDecoder(w, 8).Decode(b.body, numBitPlanes, BandLL)
+		got := NewHTDecoder(w, 8).Decode(b.body, numBitPlanes)
 		if len(got) != len(b.coefs) {
 			t.Errorf("%s: %d coefficients, want %d", b.name, len(got), len(b.coefs))
 			continue
@@ -236,7 +236,7 @@ func TestHTDecodeOpenJPHBlocks(t *testing.T) {
 		}
 
 		// The 64-bit decoder reads the same block to the same values.
-		got64 := NewHTDecoder(w, 8).Decode64(b.body, numBitPlanes, BandLL)
+		got64 := NewHTDecoder(w, 8).Decode64(b.body, numBitPlanes)
 		if len(got64) != len(b.coefs) {
 			t.Errorf("%s: Decode64 returned %d coefficients, want %d", b.name, len(got64), len(b.coefs))
 			continue
