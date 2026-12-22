@@ -31,6 +31,10 @@ item is a commit of its own and can be dropped alone.
     is odd;
   - the four SOT fields of the tile-part header, which only a reader in a
     test file filled.
+- [x] The MQ output buffer overrun fixed on `refactor/one-block-encoder` is
+      row 53 of the plan's defects table, with what was measured, what was
+      read from the code, and that reachability through the public API was
+      not established.
 
 ## Delete what nothing reaches, 2026-12-22
 

@@ -150,6 +150,7 @@ are the contributor's.
 | 50  | RPCL, PCRL and CPRL with subsampled components and more than one precinct were written in an order OpenJPEG reads as another image. The encoder gave the packet walk a subsampling of 1 for every component (`t2_encode.go`, where it filled `posInfo`), so it was not defect 40, the walk itself   | 3,623 of 4,608 samples differed (PCRL); CPRL 6,078 of 24,576 at 128x128; LRCP, RLCP exact     | fixed                                           |
 | 51  | An irreversible file with an odd image offset decoded wrong, on both block coders: the wavelet was run as if the image began at the origin, which is defect 9's cause                                                                                                                               | `opj_compress -d 7,5 -I`: 2,516 of 2,623 samples differed, by up to 52; within one count now  | fixed with 9                                    |
 | 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
+| 53  | The Part 1 block encoder wrote past the end of the MQ coder's output buffer: it held two bytes a coefficient, 16,384 at least, and never grew, and a code-block can code to more. The encode panicked. Reachability through the public API was not established; see below the table                 | block coder called directly, 64x64 noise in 30 bit-planes: `index out of range [16384]`       | fixed                                           |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -386,6 +387,37 @@ writes 8 to 10. This library now writes OpenJPEG's exponents with three guard
 bits for it; OpenJPEG decodes that exactly, and OpenJPH the HT form. So
 OpenJPEG reads the gate's full-range files and writes only the one-component
 control.
+
+Defect 53 is in the table because it was found and fixed, whatever its reach
+turns out to be. Three kinds of statement are made about it and they are kept
+apart here.
+
+*Measured.* The block coder was called directly, with a block and not an
+image. With the fixed buffer put back (mutation `t1-mq-buffer-never-grows`), a
+64x64 block of noise in 30 bit-planes ends in `index out of range [16384] with
+length 16384`. A 64x64 block is 4096 coefficients, the most Table A.18 allows
+a code-block, and the buffer held 16,384 bytes for it. Noise codes to 16,068
+bytes in 29 bit-planes, which is inside, and to between 16,594 and 16,618 in
+30. A block built to cost the coder as much as it can codes to 16,277 bytes in
+23 bit-planes, 16,948 in 24, 19,690 in 28 and 21,729 in 31
+(`TestEncodeBlockPastTheEstimate`, `TestEncodeNoiseInsideTheEstimate`,
+`TestEncodeAdversarialBlock`).
+
+*Read from the code, not measured.* `Encode`, `EncodeHalf` and `EncodeInt16`
+code their blocks with this coder when `HighThroughput` is off; `EncodeFloat`
+never does. On the irreversible path the step sizes are widened until no
+quantization index has more than 28 bits (`maxQuantIndexBits`). The library
+has no `recover`, and where there are more than four code-blocks and more than
+one processor the blocks are coded on worker goroutines, which a caller's own
+`recover` does not reach.
+
+*Not established.* Reachability through the public API was not established:
+whether an image exists that makes one of those entry points hand the coder
+such a block is not known either way. The fix does not wait on the answer.
+Before each bit-plane the encoder makes room for the most one bit-plane can
+write, by a bound `mqPlaneRoom` derives from Annexes C and D and
+`TestMQPlaneRoomIsTheDerivedBound` checks. If the reach is settled, the row
+and this paragraph are to be amended.
 
 Two claims in this repository's own documents were false and passed review:
 
