@@ -19,12 +19,33 @@ package dwt
 // that for every length up to 64.
 
 // ceilShift returns ceil(a / 2^n) for a >= 0.
+//
+// It shifts down and adds one if anything was lost. It does not form
+// a+2^n-1: a tile-component may end at 2^31-1, the largest coordinate there
+// is, and on a 32-bit target adding to that wraps.
 func ceilShift(a, n int) int {
 	if n <= 0 {
 		return a
 	}
-	return (a + (1 << uint(n)) - 1) >> uint(n)
+	q := a >> uint(n)
+	if q<<uint(n) != a {
+		q++
+	}
+	return q
 }
+
+// linePhase returns the origin a one-dimensional transform works from: 0 for
+// a signal that begins at an even coordinate and 1 for one that begins at an
+// odd one.
+//
+// The filters take a coordinate only to know which samples are lowpass (the
+// even ones) and where the signal ends (F.3.7, F.3.8), and neither changes
+// when every coordinate moves by an even amount. Working from the parity
+// keeps the loop bounds and the reflection small. Working from the coordinate
+// itself did not survive a signal that ends at 2^31-1 on a 32-bit target:
+// the loops run one or three samples past the end, the counter wrapped, and
+// the transform indexed its buffer at minus two thousand million.
+func linePhase(i0 int) int { return i0 & 1 }
 
 // reflectIndex maps an arbitrary absolute coordinate onto [i0, i1) by the
 // period-symmetric extension of ISO/IEC 15444-1 F.3.7: the signal is mirrored
@@ -63,6 +84,7 @@ func Forward53Line(data []int32, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		// A single sample is a lowpass sample when its coordinate is even and
@@ -115,6 +137,7 @@ func Inverse53Line(data []int32, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		if i0&1 != 0 {
@@ -168,6 +191,7 @@ func Forward97Line(data []float64, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		if i0&1 != 0 {
@@ -217,6 +241,7 @@ func Inverse97Line(data []float64, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		if i0&1 != 0 {

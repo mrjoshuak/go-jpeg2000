@@ -415,10 +415,7 @@ func (idx *PacketIndex) indexTilePackets(
 	tileX := int(tileIndex) % int(header.NumTilesX)
 	tileY := int(tileIndex) / int(header.NumTilesX)
 
-	tx0 := max(int(header.TileXOffset)+tileX*int(header.TileWidth), int(header.ImageXOffset))
-	ty0 := max(int(header.TileYOffset)+tileY*int(header.TileHeight), int(header.ImageYOffset))
-	tx1 := min(int(header.TileXOffset)+(tileX+1)*int(header.TileWidth), int(header.ImageWidth))
-	ty1 := min(int(header.TileYOffset)+(tileY+1)*int(header.TileHeight), int(header.ImageHeight))
+	tx0, ty0, tx1, ty1 := header.TileBounds(tileX, tileY)
 
 	tileData := cs[dataStart:dataEnd]
 	walk.dataBytes += len(tileData)
@@ -561,11 +558,13 @@ func (idx *PacketIndex) indexTilePackets(
 	return err
 }
 
+// ceilDivInt returns ceil(a/b) for a >= 0 and b >= 1, and 0 for a divisor
+// that is not positive. It does not form a+b-1: see codestream.CeilShift.
 func ceilDivInt(a, b int) int {
-	if b == 0 {
+	if b <= 0 {
 		return 0
 	}
-	return (a + b - 1) / b
+	return codestream.CeilDiv(a, b)
 }
 
 // packetImageRect returns the image-space rectangle one packet covers: the
@@ -594,16 +593,32 @@ func packetImageRect(header *codestream.Header, tx0, ty0, tx1, ty1, numRes, res,
 	bx0 := ((rx0 >> uint(ppx)) + pi) << uint(ppx)
 	by0 := ((ry0 >> uint(ppy)) + pj) << uint(ppy)
 	ax0, ay0 := max(rx0, bx0), max(ry0, by0)
-	ax1, ay1 := min(rx1, bx0+(1<<uint(ppx))), min(ry1, by0+(1<<uint(ppy)))
+	ax1, ay1 := endWithin(bx0, 1<<uint(ppx), rx1), endWithin(by0, 1<<uint(ppy), ry1)
 	if ax1 <= ax0 || ay1 <= ay0 {
 		return 0, 0, 0, 0
 	}
 
-	// Back to full resolution, then onto the image grid. Parenthesised because
-	// << and * share a precedence level in Go and the grouping is the whole
-	// meaning of the expression.
+	// Back to full resolution, then onto the image grid.
 	n := uint(numRes - 1 - res)
-	return (ax0 << n) * sx, (ay0 << n) * sy, (ax1 << n) * sx, (ay1 << n) * sy
+	return refCoord(ax0, n, sx), refCoord(ay0, n, sy), refCoord(ax1, n, sx), refCoord(ay1, n, sy)
+}
+
+// refCoord takes coordinate a of a resolution n levels below a component's
+// own back to the reference grid: a * 2^n * s, where s is the component's
+// subsampling.
+//
+// The product is formed in 64 bits and held to the largest coordinate an
+// image can have (codestream.MaxDimension). A precinct of a low resolution
+// reaches past the tile it belongs to, by up to 2^n samples times the
+// subsampling, and with 32 levels that end is beyond what a 32-bit int holds.
+// Nothing a caller compares it with lies past the image, so the edge of the
+// reference grid stands for everything beyond it.
+func refCoord(a int, n uint, s int) int {
+	v := (int64(a) << n) * int64(s)
+	if v > codestream.MaxDimension {
+		return codestream.MaxDimension
+	}
+	return int(v)
 }
 
 // Range returns where one packet sits in the codestream, without copying it.

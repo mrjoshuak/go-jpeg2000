@@ -56,6 +56,7 @@ func Forward53Line64(data []int64, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		if i0&1 != 0 {
@@ -103,6 +104,7 @@ func Inverse53Line64(data []int64, n, i0 int) {
 	if n <= 0 {
 		return
 	}
+	i0 = linePhase(i0)
 	i1 := i0 + n
 	if n == 1 {
 		if i0&1 != 0 {

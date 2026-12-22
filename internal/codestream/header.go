@@ -710,6 +710,33 @@ func (h *Header) CalculateDerivedValues() {
 	h.NumTilesY = saturateTileCount(ceilDivU32(subFloor(h.ImageHeight, h.TileYOffset), h.TileHeight))
 }
 
+// TileBounds returns the rectangle of the tile in column p and row q of the
+// tile grid, on the reference grid and clipped to the image (Equations B-7 to
+// B-10): from max(XTOsiz + p*XTsiz, XOsiz) up to, and not including,
+// min(XTOsiz + (p+1)*XTsiz, Xsiz), and the same down.
+//
+// The sums are formed in 64 bits. XTOsiz + (p+1)*XTsiz passes 2^31-1 whenever
+// the tile grid runs beyond the image, which a tile larger than the image does
+// by itself and SIZ allows, and an int on a 32-bit target holds no more than
+// that. Formed in an int there the sum wrapped, the far corner came out
+// negative, and the tile was reported empty or worse. What is returned lies
+// inside the image, which SIZ holds to MaxDimension, so it is an int on every
+// target. A column or row beyond the grid starts past the image's far edge
+// and comes out empty, with its start held to MaxDimension. The tile decoder
+// and the packet index each used to write these four lines for themselves.
+func (h *Header) TileBounds(p, q int) (x0, y0, x1, y1 int) {
+	lo := func(off, size, first uint32, k int) int {
+		return int(min(max(uint64(off)+uint64(k)*uint64(size), uint64(first)), MaxDimension))
+	}
+	hi := func(off, size, end uint32, k int) int {
+		return int(min(uint64(off)+(uint64(k)+1)*uint64(size), uint64(end)))
+	}
+	return lo(h.TileXOffset, h.TileWidth, h.ImageXOffset, p),
+		lo(h.TileYOffset, h.TileHeight, h.ImageYOffset, q),
+		hi(h.TileXOffset, h.TileWidth, h.ImageWidth, p),
+		hi(h.TileYOffset, h.TileHeight, h.ImageHeight, q)
+}
+
 // subFloor returns a-b, or 0 if b > a.
 func subFloor(a, b uint32) uint32 {
 	if b > a {

@@ -47,7 +47,9 @@ func (e *encoder) tileGrid() (int, int) {
 	if e.width <= 0 || e.height <= 0 {
 		return 1, 1
 	}
-	return (e.width + tw - 1) / tw, (e.height + th - 1) / th
+	// Options.TileSize is the caller's, and may be far larger than the image:
+	// the count is formed without adding it to anything.
+	return ceilDivInt(e.width, tw), ceilDivInt(e.height, th)
 }
 
 // numTiles returns the number of tiles in the grid.
@@ -64,7 +66,7 @@ func (e *encoder) tileBounds(tileIdx int) (x0, y0, x1, y1 int) {
 	tw, th := e.tileDims()
 	tx, ty := tileIdx%nx, tileIdx/nx
 	x0, y0 = tx*tw, ty*th
-	return x0, y0, min(x0+tw, e.width), min(y0+th, e.height)
+	return x0, y0, endWithin(x0, tw, e.width), endWithin(y0, th, e.height)
 }
 
 // encodeTileGrid encodes every tile of a multi-tile image, in raster order,

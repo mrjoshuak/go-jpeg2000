@@ -37,15 +37,40 @@ type SubbandRect struct {
 	W, H   int // dimensions of the rectangle
 }
 
-// ceilShift returns ceil(a / 2^n) for a >= 0.
-func ceilShift(a, n int) int {
+// Coordinates are ints, and a 32-bit target has ints of 32 bits.
+//
+// SIZ holds a coordinate to MaxDimension, 2^31-1, so a coordinate fits an int
+// everywhere. What does not fit on 386 or arm is the usual way of rounding
+// one: ceil(a/b) written (a+b-1)/b adds to a number that may already be the
+// largest an int holds, and ceil(a/2^n) written with 1<<n has n up to 32,
+// where 1<<31 is negative and 1<<32 is 0. Geometry that wrapped there divided
+// by zero or went on with a negative size. CeilShift and CeilDiv round
+// without adding to a and without forming 2^n, and everything that rounds a
+// coordinate goes through one of them.
+
+// CeilShift returns ceil(a / 2^n) for a >= 0.
+//
+// It shifts down and adds one if anything was lost. A shift by the width of
+// an int or more leaves 0 in Go, so a positive a comes out as 1, which is its
+// ceiling.
+func CeilShift(a, n int) int {
 	if n <= 0 {
 		return a
 	}
-	if n > 62 {
-		n = 62
+	q := a >> uint(n)
+	if q<<uint(n) != a {
+		q++
 	}
-	return (a + (1 << uint(n)) - 1) >> uint(n)
+	return q
+}
+
+// CeilDiv returns ceil(a / b) for a >= 0 and b >= 1.
+func CeilDiv(a, b int) int {
+	q := a / b
+	if a%b > 0 {
+		q++
+	}
+	return q
 }
 
 // ForEachSubbandAt calls fn once for every subband of a numRes-level
@@ -80,8 +105,8 @@ func ForEachSubbandAt(x0, y0, x1, y1, numRes int, fn func(SubbandRect)) {
 	for res := 0; res < numRes; res++ {
 		// Coordinates of resolution level res (Equation B-14).
 		n := numRes - 1 - res
-		rx0, ry0 := ceilShift(x0, n), ceilShift(y0, n)
-		rx1, ry1 := ceilShift(x1, n), ceilShift(y1, n)
+		rx0, ry0 := CeilShift(x0, n), CeilShift(y0, n)
+		rx1, ry1 := CeilShift(x1, n), CeilShift(y1, n)
 		if res == 0 {
 			fn(SubbandRect{W: max(rx1-rx0, 0), H: max(ry1-ry0, 0)})
 			continue
@@ -90,8 +115,8 @@ func ForEachSubbandAt(x0, y0, x1, y1, numRes int, fn func(SubbandRect)) {
 		// resolution res−1 and leaves the odd ones in the detail bands that
 		// take res−1 back up to res. Rounding the halved coordinate up counts
 		// the first kind and rounding it down counts the second.
-		lowW := max(ceilShift(rx1, 1)-ceilShift(rx0, 1), 0)
-		lowH := max(ceilShift(ry1, 1)-ceilShift(ry0, 1), 0)
+		lowW := max(CeilShift(rx1, 1)-CeilShift(rx0, 1), 0)
+		lowH := max(CeilShift(ry1, 1)-CeilShift(ry0, 1), 0)
 		highW := max(rx1>>1-rx0>>1, 0)
 		highH := max(ry1>>1-ry0>>1, 0)
 		for detail := 0; detail < 3; detail++ {

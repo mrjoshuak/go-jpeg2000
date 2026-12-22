@@ -1630,10 +1630,10 @@ func (e *encoder) collectJobs(comps [][]int32, comps64 [][]int64, x0, y0, x1, y1
 
 					for cby := 0; cby < bg.cbY; cby++ {
 						by0 := max(bg.sb.y0, (bg.firstY+cby)*bg.cbH)
-						by1 := min(bg.sb.y1, (bg.firstY+cby+1)*bg.cbH)
+						by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, bg.sb.y1)
 						for cbx := 0; cbx < bg.cbX; cbx++ {
 							bx0 := max(bg.sb.x0, (bg.firstX+cbx)*bg.cbW)
-							bx1 := min(bg.sb.x1, (bg.firstX+cbx+1)*bg.cbW)
+							bx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, bg.sb.x1)
 							w, h := bx1-bx0, by1-by0
 							if w <= 0 || h <= 0 {
 								continue

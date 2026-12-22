@@ -178,10 +178,7 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 	tileX := tileIndex % numTilesX
 	tileY := tileIndex / numTilesX
 
-	x0 := max(int(h.TileXOffset)+tileX*int(h.TileWidth), int(h.ImageXOffset))
-	y0 := max(int(h.TileYOffset)+tileY*int(h.TileHeight), int(h.ImageYOffset))
-	x1 := min(int(h.TileXOffset)+(tileX+1)*int(h.TileWidth), int(h.ImageWidth))
-	y1 := min(int(h.TileYOffset)+(tileY+1)*int(h.TileHeight), int(h.ImageHeight))
+	x0, y0, x1, y1 := h.TileBounds(tileX, tileY)
 	if x1 <= x0 || y1 <= y0 {
 		return fmt.Errorf("tcd: tile %d has empty bounds [%d,%d)x[%d,%d)",
 			tileIndex, x0, x1, y0, y1)
@@ -449,9 +446,12 @@ func (d *TileDecoder) needs32BitDWT() bool {
 // ceilDiv returns ceil(a/b). A non-positive divisor can only come from a
 // header value that was not validated; returning 0 keeps the caller from
 // faulting, and the caller's own bounds checks reject the resulting geometry.
+//
+// It does not form a+b-1, which wraps on a 32-bit target when a is a
+// coordinate near 2^31-1: see codestream.CeilShift.
 func ceilDiv(a, b int) int {
 	if b <= 0 {
 		return 0
 	}
-	return (a + b - 1) / b
+	return codestream.CeilDiv(a, b)
 }

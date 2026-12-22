@@ -138,6 +138,64 @@ oracle/
       TestRegionDecodeOfAnImageWithAnOffset, which decodes rectangles of it,
       each asked for from the image's corner, and recomputes the source.
 
+  The eleven files below were written by OpenJPH 0.33.0 and are read by the
+  tests of deep_resolutions_test.go, which are about arithmetic that does
+  not fit a 32-bit int. Their planes come from one expression, written to a
+  file by this shell function (width, height, each component's XRsiz x
+  YRsiz, and "mid" to hold the samples to 20..219):
+      planes() { python3 -c "import sys; w, h, mid = int(sys.argv[1]), int(sys.argv[2]), sys.argv[4] == 'mid'; subs = [tuple(int(v) for v in s.split('x')) for s in sys.argv[3].split(',')]; f = (lambda v: 20 + v % 200) if mid else (lambda v: v % 256); sys.stdout.buffer.write(b''.join(bytes(f(x*(7+2*c) + y*(13-3*c) + (x*y) % (11+c) * 17) for y in range(-(-h//sy)) for x in range(-(-w//sx))) for c, (sx, sy) in enumerate(subs)))" "$@"; }
+  ojph_expand returns the planes it was given from every one of them.
+
+  deep32-RPCL.j2c                       33 resolutions, the most there are,
+  deep32-PCRL.j2c                       of a 24x16 image, in each positional
+  deep32-CPRL.j2c                       order, no precinct partition
+      python3 -c "import sys; w, h = 24, 16; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)))" > g.pgm
+      for po in RPCL PCRL CPRL; do ojph_compress -i g.pgm -o oracle/deep32-$po.j2c -reversible true -num_decomps 32 -prog_order $po; done
+
+  sub32-RPCL.j2c                        the same with three components, the
+  sub32-PCRL.j2c                        second subsampled 128x2 and the third
+  sub32-CPRL.j2c                        2x128, 130x20
+      planes 130 20 1x1,128x2,2x128 full > sub.yuv
+      for po in RPCL PCRL CPRL; do ojph_compress -i sub.yuv -o oracle/sub32-$po.j2c -dims "{130,20}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{128,2},{2,128}" -reversible true -num_decomps 32 -prog_order $po; done
+      128 is the largest power of two XRsiz holds, and ojph_compress writes
+      RPCL and PCRL for powers of two only, as B.12.1.3 and B.12.1.4 require.
+
+  sub255-CPRL.j2c                       and subsampled 255x3 and 2x255, the
+                                        largest XRsiz there is, in CPRL
+      planes 130 20 1x1,255x3,2x255 full > sub255.yuv
+      ojph_compress -i sub255.yuv -o oracle/sub255-CPRL.j2c -dims "{130,20}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{255,3},{2,255}" -reversible true -num_decomps 32 -prog_order CPRL
+
+  edge-top-RPCL.j2c                     an image that ends at 2^31-1, the last
+  edge-top-PCRL.j2c                     column of the reference grid this
+  edge-top-CPRL.j2c                     package admits: 127x15, 4:2:0, three
+                                        resolutions, 16x16 precincts and blocks
+      planes 127 15 1x1,2x2,2x2 full > edge.yuv
+      for po in RPCL PCRL CPRL; do ojph_compress -i edge.yuv -o origin-$po.j2c -dims "{127,15}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 2 -prog_order $po -precincts "{16,16},{16,16},{16,16}" -block_size "{16,16}"; move origin-$po.j2c oracle/edge-top-$po.j2c; done
+      where move rewrites SIZ and nothing else: Xsiz, Ysiz, XOsiz, YOsiz,
+      XTOsiz and YTOsiz each grow by 2^31-128, and XTsiz and YTsiz become
+      2^31-1:
+      move() { python3 -c "import struct, sys; d = bytearray(open(sys.argv[1], 'rb').read()); v = list(struct.unpack('>8I', d[8:40])); D = 2**31 - 128; d[8:40] = struct.pack('>8I', v[0] + D, v[1] + D, v[2] + D, v[3] + D, 2**31 - 1, 2**31 - 1, v[6] + D, v[7] + D); open(sys.argv[2], 'wb').write(d)" "$1" "$2"; }
+      That is the same image somewhere else. Tiles, resolutions, precincts and
+      code-blocks are all partitions anchored at the reference grid's origin
+      (B.3, B.5, B.6, B.7), and 2^31-128 is a multiple of every size they
+      have here (the largest is a chroma precinct at the lowest resolution,
+      2*4*16 = 128 reference grid samples), so each partition lies on the
+      moved image exactly as it lay on the original and the packets describe
+      the same samples. ojph_expand agrees: it returns edge.yuv from the
+      moved file as from the original. opj_decompress returns the three
+      planes from the same file moved by 2^30 and gives up at 2^31-128
+      ("Integer overflow"), which is its arithmetic and not the file's.
+
+  edge-top-nl0-PCRL.j2c                 the same at one resolution, where the
+                                        code-blocks themselves end at 2^31-1
+      planes 127 15 1x1,2x2,2x2 mid > mid.yuv
+      ojph_compress -i mid.yuv -o origin-nl0.j2c -dims "{127,15}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 0 -prog_order PCRL -precincts "{16,16}" -block_size "{16,16}"; move origin-nl0.j2c oracle/edge-top-nl0-PCRL.j2c
+      The samples are held to 20..219 because ojph_compress with no
+      decomposition levels does not return a sample of 0: it comes back as
+      128, from opj_decompress as from ojph_expand (10 of the 2,929 samples of
+      edge.yuv). With these planes both return the source, ojph_expand from
+      the moved file as well.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

@@ -357,8 +357,8 @@ func precinctsFor(x0, y0, x1, y1, numRes, res, cbWidth, cbHeight, ppx, ppy int) 
 				// to the band.
 				bx0 := (prcX0 + px) << uint(bppx)
 				by0 := (prcY0 + py) << uint(bppy)
-				px0, px1 := max(sb.x0, bx0), min(sb.x1, bx0+(1<<uint(bppx)))
-				py0, py1 := max(sb.y0, by0), min(sb.y1, by0+(1<<uint(bppy)))
+				px0, px1 := max(sb.x0, bx0), endWithin(bx0, 1<<uint(bppx), sb.x1)
+				py0, py1 := max(sb.y0, by0), endWithin(by0, 1<<uint(bppy), sb.y1)
 
 				firstX, nx := codeBlockRange(px0, px1, ecbW)
 				firstY, ny := codeBlockRange(py0, py1, ecbH)
@@ -481,20 +481,34 @@ func (pi *posInfo) pw(res, comp int) int {
 	return pi.gridW[comp*len(pi.ppx)+res]
 }
 
+// refSpan returns how many reference grid samples one sample of resolution res
+// of component comp covers, across and down: XRsiz*2^(NL-r) and YRsiz*2^(NL-r).
+//
+// It is an int64, and so is everything multiplied from it, because it does not
+// fit an int on a 32-bit target. XRsiz goes to 255 (Table A.9) and NL to 32
+// (Table A.15), so the span reaches 255*2^32; a precinct of up to 2^15 samples
+// of that resolution (Table A.21) is then just under 2^55 on the reference
+// grid. On 386 and arm an int holds 2^31-1: 1<<32 is 0 there, and the walk
+// divided by it. Any RPCL, PCRL or CPRL codestream with 18 resolutions and no
+// precinct partition has a span times precinct of 2^32 at its lowest
+// resolution, and stopped the decoder with an integer divide by zero. The
+// coordinates these are compared with stay ints: SIZ holds them to 2^31-1
+// (codestream.MaxDimension).
+func (pi *posInfo) refSpan(res, comp int) (int64, int64) {
+	n := uint(len(pi.ppx) - 1 - res)
+	return int64(pi.dx[comp]) << n, int64(pi.dy[comp]) << n
+}
+
 // precAt returns the precinct index that covers image coordinate (x, y) at one
 // resolution of one component, and whether a precinct actually starts there.
 func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	if pi == nil || comp >= len(pi.dx) || res >= len(pi.ppx) {
 		return 0, false
 	}
-	n := len(pi.ppx) - 1 - res
-	dx, dy := pi.dx[comp]<<uint(n), pi.dy[comp]<<uint(n)
-	if dx <= 0 || dy <= 0 {
-		return 0, false
-	}
-	trx0 := ceilDiv(pi.tx0, dx)
-	try0 := ceilDiv(pi.ty0, dy)
-	ppx, ppy := pi.ppx[res], pi.ppy[res]
+	dx, dy := pi.refSpan(res, comp)
+	trx0 := ceilDiv64(int64(pi.tx0), dx)
+	try0 := ceilDiv64(int64(pi.ty0), dy)
+	ppx, ppy := uint(pi.ppx[res]), uint(pi.ppy[res])
 
 	// A precinct starts here when the coordinate is on the precinct grid, or
 	// when it is the tile's own first coordinate and the grid does not start
@@ -515,8 +529,8 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	// and in what was expected of a file. With 4:2:0 chroma and 30x30 tiles,
 	// 9,972 of the 16,384 luma samples of an RPCL file OpenJPEG wrote were
 	// decoded wrong, with no error.
-	okX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && trx0%(1<<uint(ppx)) != 0)
-	okY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && try0%(1<<uint(ppy)) != 0)
+	okX := int64(x)%(dx<<ppx) == 0 || (x == pi.tx0 && trx0%(1<<ppx) != 0)
+	okY := int64(y)%(dy<<ppy) == 0 || (y == pi.ty0 && try0%(1<<ppy) != 0)
 	if !okX || !okY {
 		return 0, false
 	}
@@ -524,24 +538,27 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	if w <= 0 {
 		return 0, false
 	}
-	i := ceilDiv(x, dx)>>uint(ppx) - trx0>>uint(ppx)
-	j := ceilDiv(y, dy)>>uint(ppy) - try0>>uint(ppy)
-	if i < 0 || j < 0 {
+	// A column and a row of the precinct grid. Both are below the grid's own
+	// size, which is an int, whenever the caller's bound on the index holds.
+	i := ceilDiv64(int64(x), dx)>>ppx - trx0>>ppx
+	j := ceilDiv64(int64(y), dy)>>ppy - try0>>ppy
+	if i < 0 || j < 0 || i >= int64(w) {
 		return 0, false
 	}
-	return j*w + i, true
+	return int(j*int64(w) + i), true
 }
 
 // step returns the coordinate increment for the positional walk of one
 // progression: the largest stride that cannot skip over a precinct boundary of
-// any resolution of any component the progression covers.
-func (pi *posInfo) step(rg packetRange) (int, int) {
-	sx, sy := 0, 0
+// any resolution of any component the progression covers. It can be far
+// larger than the tile, and than an int: see refSpan.
+func (pi *posInfo) step(rg packetRange) (int64, int64) {
+	var sx, sy int64
 	for c := max(rg.compStart, 0); c < rg.compEnd && c < len(pi.dx); c++ {
 		for r := max(rg.resStart, 0); r < rg.resEnd && r < len(pi.ppx); r++ {
-			n := len(pi.ppx) - 1 - r
-			sx = gcdInt(sx, pi.dx[c]<<uint(n+pi.ppx[r]))
-			sy = gcdInt(sy, pi.dy[c]<<uint(n+pi.ppy[r]))
+			dx, dy := pi.refSpan(r, c)
+			sx = gcd64(sx, dx<<uint(pi.ppx[r]))
+			sy = gcd64(sy, dy<<uint(pi.ppy[r]))
 		}
 	}
 	if sx <= 0 {
@@ -553,7 +570,20 @@ func (pi *posInfo) step(rg packetRange) (int, int) {
 	return sx, sy
 }
 
-func gcdInt(a, b int) int {
+// nextPos returns the first multiple of step above v, or end if that multiple
+// is at or beyond it: the next coordinate a positional walk looks at. The
+// multiple is formed in 64 bits and only a value below end is brought back
+// to an int, so a stride longer than the tile ends the loop and cannot wrap
+// to a small or negative coordinate and start it again.
+func nextPos(v int, step int64, end int) int {
+	next := (int64(v)/step + 1) * step
+	if next >= int64(end) {
+		return end
+	}
+	return int(next)
+}
+
+func gcd64(a, b int64) int64 {
 	for b != 0 {
 		a, b = b, a%b
 	}
@@ -563,11 +593,23 @@ func gcdInt(a, b int) int {
 	return a
 }
 
+// ceilDiv returns ceil(a/b) for a coordinate a >= 0 and a divisor b >= 1,
+// and a itself for a divisor that is not positive. It does not form a+b-1:
+// see codestream.CeilShift.
 func ceilDiv(a, b int) int {
 	if b <= 0 {
 		return a
 	}
-	return (a + b - 1) / b
+	return codestream.CeilDiv(a, b)
+}
+
+// ceilDiv64 is ceilDiv for the walk's 64-bit spans; b is at least 1.
+func ceilDiv64(a, b int64) int64 {
+	q := a / b
+	if a%b > 0 {
+		q++
+	}
+	return q
 }
 
 func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp int,
@@ -643,8 +685,8 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 			one := rg
 			one.resStart, one.resEnd = r, r+1
 			sx, sy := pos.step(one)
-			for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
-				for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
+			for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
+				for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
 					for c := rg.compStart; c < rg.compEnd; c++ {
 						pn, ok := pos.precAt(x, y, r, c)
 						if !ok || pn >= numPrec(r, c) {
@@ -678,8 +720,8 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 		}
 		sx, sy := pos.step(rg)
 		for c := rg.compStart; c < rg.compEnd; c++ {
-			for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
-				for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
+			for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
+				for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
 					for r := rg.resStart; r < rg.resEnd; r++ {
 						pn, ok := pos.precAt(x, y, r, c)
 						if !ok || pn >= numPrec(r, c) {
@@ -712,8 +754,8 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 			return
 		}
 		sx, sy := pos.step(rg)
-		for y := pos.ty0; y < pos.ty1; y += sy - y%sy {
-			for x := pos.tx0; x < pos.tx1; x += sx - x%sx {
+		for y := pos.ty0; y < pos.ty1; y = nextPos(y, sy, pos.ty1) {
+			for x := pos.tx0; x < pos.tx1; x = nextPos(x, sx, pos.tx1) {
 				for c := rg.compStart; c < rg.compEnd; c++ {
 					for r := rg.resStart; r < rg.resEnd; r++ {
 						pn, ok := pos.precAt(x, y, r, c)
@@ -1003,7 +1045,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 					sb := bg.sb
 					for cby := 0; cby < bg.cbY; cby++ {
 						by0 := max(sb.y0, (bg.firstY+cby)*bg.cbH)
-						by1 := min(sb.y1, (bg.firstY+cby+1)*bg.cbH)
+						by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, sb.y1)
 						for cbx := 0; cbx < bg.cbX; cbx++ {
 							cb := bg.blocks[cby*bg.cbX+cbx]
 							if !cb.included || len(cb.data) == 0 {
@@ -1037,7 +1079,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 							}
 							d.regionBytes += len(cb.data)
 							bx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)
-							bx1 := min(sb.x1, (bg.firstX+cbx+1)*bg.cbW)
+							bx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, sb.x1)
 							w, hh := bx1-bx0, by1-by0
 							if w <= 0 || hh <= 0 {
 								continue
@@ -1321,9 +1363,9 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 	}
 
 	bx0 := max(bg.sb.x0, (bg.firstX+cbx)*bg.cbW)
-	bx1 := min(bg.sb.x1, (bg.firstX+cbx+1)*bg.cbW)
+	bx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, bg.sb.x1)
 	by0 := max(bg.sb.y0, (bg.firstY+cby)*bg.cbH)
-	by1 := min(bg.sb.y1, (bg.firstY+cby+1)*bg.cbH)
+	by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, bg.sb.y1)
 	if bx1 <= bx0 || by1 <= by0 {
 		return false
 	}
@@ -1331,6 +1373,11 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 	// The margin covers the 5/3 and 9/7 synthesis support at every level this
 	// band still passes through: four samples a level is more than either
 	// filter reaches.
+	//
+	// In 64 bits: the shift goes to 32, and in a 32-bit int both the margin
+	// and the scaled coordinates come out as 0 there, which put every block
+	// of the lowest resolutions at the origin and skipped it for any region
+	// away from it.
 	margin := int64(4) << shift
 	x0 := int64(bx0)<<shift - margin
 	y0 := int64(by0)<<shift - margin

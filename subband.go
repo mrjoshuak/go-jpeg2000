@@ -1,5 +1,9 @@
 package jpeg2000
 
+import (
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
+)
+
 // Subband geometry.
 //
 // A 5/3 or 9/7 split of a signal of length W produces ceil(W/2) lowpass samples
@@ -41,12 +45,10 @@ const (
 // predicts. Encoding it with that rule mis-sizes the code-block partition,
 // the packet headers and the coefficient placement all at once.
 
-// ceilShift returns ceil(a / 2^n) for a >= 0.
+// ceilShift returns ceil(a / 2^n) for a >= 0, without forming 2^n: see
+// codestream.CeilShift for why that matters on a 32-bit target.
 func ceilShift(a, n int) int {
-	if n <= 0 {
-		return a
-	}
-	return (a + (1 << uint(n)) - 1) >> uint(n)
+	return codestream.CeilShift(a, n)
 }
 
 // tileResCoords returns the absolute coordinates of resolution level r of a
@@ -158,7 +160,18 @@ func codeBlockRange(b0, b1, cb int) (first, count int) {
 		return 0, 0
 	}
 	first = b0 / cb
-	return first, (b1+cb-1)/cb - first
+	return first, codestream.CeilDiv(b1, cb) - first
+}
+
+// endWithin returns min(start+size, end): the far edge of a code-block or a
+// precinct of the given size, clipped to the band or resolution that holds
+// it. It does not form the sum, which passes end by up to a code-block or a
+// precinct, and end may be the largest coordinate a 32-bit int holds.
+func endWithin(start, size, end int) int {
+	if end-start <= size {
+		return end
+	}
+	return start + size
 }
 
 // precinctGridDims returns how many precincts wide and high one resolution of a

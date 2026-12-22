@@ -498,7 +498,7 @@ func decodePacketsIntoTile(
 		sb := bg.sb
 		for cby := 0; cby < bg.cbY; cby++ {
 			by0 := max(sb.y0, (bg.firstY+cby)*bg.cbH)
-			by1 := min(sb.y1, (bg.firstY+cby+1)*bg.cbH)
+			by1 := endWithin((bg.firstY+cby)*bg.cbH, bg.cbH, sb.y1)
 			for cbx := 0; cbx < bg.cbX; cbx++ {
 				cb := bg.blocks[cby*bg.cbX+cbx]
 				if !cb.included || len(cb.data) == 0 {
@@ -509,7 +509,7 @@ func decodePacketsIntoTile(
 				// block after the first in the wrong columns wherever a
 				// precinct was narrower than a code-block.
 				bx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)
-				bx1 := min(sb.x1, (bg.firstX+cbx+1)*bg.cbW)
+				bx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, sb.x1)
 				w, hh := bx1-bx0, by1-by0
 				if w <= 0 || hh <= 0 {
 					continue
