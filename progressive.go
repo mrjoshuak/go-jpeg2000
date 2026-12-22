@@ -346,8 +346,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			}
 		}
 
-		imgXOff := reducedDimension(int(h.ImageXOffset), reduce)
-		imgYOff := reducedDimension(int(h.ImageYOffset), reduce)
+		imgXOff := codestream.CeilShift(int(h.ImageXOffset), reduce)
+		imgYOff := codestream.CeilShift(int(h.ImageYOffset), reduce)
 
 		for c := 0; c < len(tile.Components) && c < numComp; c++ {
 			tc := tile.Components[c]

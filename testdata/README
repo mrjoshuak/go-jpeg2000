@@ -231,7 +231,26 @@ oracle/
       file, and the two reduced decodes are 22x17 and 11x8. The comment line
       opj_decompress puts in a PGM header is taken out of both, and nothing
       else is changed.
-      Read by TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG.
+      Read by TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG and
+      TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid.
+
+  reduce-offset.area-1-1-21-21.r1.pgm       OpenJPEG's decode of a rectangle
+  reduce-offset.area-10-6-40-30.r2.pgm      of each file at a reduced
+  reduce-empty-tile.area-3-3-33-31.r1.pgm   resolution
+      opj_decompress -i oracle/reduce-offset.j2k -o oracle/reduce-offset.area-1-1-21-21.r1.pgm -d 8,6,28,26 -r 1
+      opj_decompress -i oracle/reduce-offset.j2k -o oracle/reduce-offset.area-10-6-40-30.r2.pgm -d 17,11,47,35 -r 2
+      opj_decompress -i oracle/reduce-empty-tile.j2k -o oracle/reduce-empty-tile.area-3-3-33-31.r1.pgm -d 3,4,33,32 -r 1
+      The rectangle in a name is counted from the image's corner, as
+      Config.DecodeArea takes it. opj_decompress -d counts from the origin
+      of the reference grid, so it is given the rectangle moved by the
+      image's offset, (7, 5) for the first file and (0, 1) for the second.
+      They are 10x10, 7x6 and 15x14, and each is the part of the file's
+      whole reduced decode above that Equation B-14 puts the rectangle at:
+      columns 0 to 9 and rows 0 to 9 of reduce-offset.r1.pgm, columns 3 to
+      9 and rows 1 to 6 of reduce-offset.r2.pgm, columns 2 to 16 and rows 1
+      to 14 of reduce-empty-tile.r1.pgm. The header comment is taken out,
+      as above.
+      Read by TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid.
 
   reduce-empty-tile.j2k                 the same source at (0, 1) in tiles of
   reduce-empty-tile.r1.pgm              32x34 from that point, and OpenJPEG's
@@ -243,6 +262,7 @@ oracle/
       exactly from the file, and 23x17 one level down. The header comment
       is taken out of the reduced decode, as above.
       Read by TestReducedDecodeWhereATileReducesToNothing, and by
+      TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid, and by
       TestProgressiveDecoderReconstructsWhereATileReducesToNothing, which
       feeds the progressive decoder every packet but the highest resolution
       of the first tile and wants the decode one level down.

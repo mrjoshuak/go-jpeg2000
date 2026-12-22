@@ -549,24 +549,15 @@ func (d *decoder) newTileDecoder(h *codestream.Header, reduce int) *tcd.TileDeco
 	return td
 }
 
-// reducedDimension returns a coordinate of the reference grid at a
-// resolution reduce levels down, which is its ceiling over 2^reduce
-// (ISO/IEC 15444-1 Equation B-14).
-//
-// It is a coordinate that reduces this way and not a length. The image area
-// [x0, x1) reduces to [ceil(x0/2^r), ceil(x1/2^r)), and the number of samples
-// between those is not the ceiling of x1 - x0 unless x0 is a multiple of 2^r;
-// see reducedExtent.
-//
-// The ceiling is codestream.CeilShift, which does not add before it shifts.
-// Halving (x + 1) / 2, as this did, wraps a 32-bit int at x = 2^31 - 1,
-// which the far corner of an image may be.
-func reducedDimension(size, reduce int) int {
-	return codestream.CeilShift(size, reduce)
-}
-
 // reducedExtent returns how many samples the image area [x0, x1) of the
 // reference grid holds at a resolution reduce levels down.
+//
+// A coordinate of the grid is its ceiling over 2^reduce at that resolution
+// (ISO/IEC 15444-1 Equation B-14), and it is a coordinate that reduces this
+// way and not a length: the area is [ceil(x0/2^r), ceil(x1/2^r)) there. The
+// ceiling is codestream.CeilShift, which does not add before it shifts: a
+// coordinate may be 2^31 - 1, and halving (x + 1) / 2 as this once did wraps
+// a 32-bit int there.
 //
 // Both ends reduce, each to its own ceiling. Reducing the length instead, as
 // this decoder did, gives one sample too many whenever x0 falls short of a
@@ -575,7 +566,7 @@ func reducedDimension(size, reduce int) int {
 // The tile-components were always placed by their own ceilings, so the extra
 // column or row was never written to.
 func reducedExtent(x0, x1, reduce int) int {
-	return reducedDimension(x1, reduce) - reducedDimension(x0, reduce)
+	return codestream.CeilShift(x1, reduce) - codestream.CeilShift(x0, reduce)
 }
 
 // decodeTiles decodes all tiles and assembles the output image.
@@ -734,8 +725,8 @@ func (d *decoder) decodeTile(
 
 	// Compute image offset at reduced resolution
 	reduce := tileDecoder.ReduceResolution()
-	imgXOff := reducedDimension(int(h.ImageXOffset), reduce)
-	imgYOff := reducedDimension(int(h.ImageYOffset), reduce)
+	imgXOff := codestream.CeilShift(int(h.ImageXOffset), reduce)
+	imgYOff := codestream.CeilShift(int(h.ImageYOffset), reduce)
 
 	// A region decode is the same copy with a different origin and extent: the
 	// destination plane covers the region rather than the image, so a sample
@@ -1760,6 +1751,17 @@ func (d *decoder) createFloatImage(
 // The area a caller gives is in full-resolution image coordinates, which is the
 // only system they can express it in without knowing what reduction was
 // applied; everything downstream works in the reduced output's coordinates.
+//
+// It goes down a resolution corner by corner on the reference grid, where
+// the image's own corner is at its offset: a corner at x from the image's is
+// at XOsiz + x, which n levels down is ceil((XOsiz + x) / 2^n), and the
+// output starts at ceil(XOsiz / 2^n) (ISO/IEC 15444-1 Equation B-14). The
+// corners used to be reduced as they were given, counted from the image's
+// corner, which is the same number only where the offset is a multiple of
+// 2^n. With an offset that is not, the output was a column or a row out of
+// place, or of the wrong size: an image at (97, 61) asked for (130, 130) to
+// (180, 180) two levels down came back 12 by 12 where opj_decompress -d -r 2
+// returns 13 by 13.
 func decodeRegion(cfg *Config, h *codestream.Header, reduce int) *image.Rectangle {
 	if cfg == nil || cfg.DecodeArea == nil {
 		return nil
@@ -1771,9 +1773,10 @@ func decodeRegion(cfg *Config, h *codestream.Header, reduce int) *image.Rectangl
 		return nil
 	}
 	if reduce > 0 {
+		ox, oy := int(h.ImageXOffset), int(h.ImageYOffset)
 		want = image.Rect(
-			reducedDimension(want.Min.X, reduce), reducedDimension(want.Min.Y, reduce),
-			reducedDimension(want.Max.X, reduce), reducedDimension(want.Max.Y, reduce))
+			reducedExtent(ox, ox+want.Min.X, reduce), reducedExtent(oy, oy+want.Min.Y, reduce),
+			reducedExtent(ox, ox+want.Max.X, reduce), reducedExtent(oy, oy+want.Max.Y, reduce))
 	}
 	return &want
 }

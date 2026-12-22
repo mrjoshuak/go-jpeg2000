@@ -4001,7 +4001,7 @@
           "file": "decoder.go",
           "count": 1,
           "old": "\twidth = reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)\n\theight = reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)\n",
-          "new": "\twidth = reducedDimension(int(h.ImageWidth-h.ImageXOffset), reduce)\n\theight = reducedDimension(int(h.ImageHeight-h.ImageYOffset), reduce)\n"
+          "new": "\twidth = codestream.CeilShift(int(h.ImageWidth-h.ImageXOffset), reduce)\n\theight = codestream.CeilShift(int(h.ImageHeight-h.ImageYOffset), reduce)\n"
         }
       ],
       "existing_tests": [
@@ -4154,6 +4154,37 @@
         {
           "pkg": "./",
           "run": "TestPart1CodeBlockLeftNoBitPlaneIsZeros"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decode-area-reduced-from-the-image-corner",
+      "codec": "decode",
+      "description": "A decode area is taken to a lower resolution by reducing its corners as counted from the image's corner, as it was, where each reduces on the reference grid",
+      "spec": "ISO/IEC 15444-1 Equation B-14: a corner at x on the reference grid is at ceil(x / 2^n) n resolution levels down. A decode area is counted from the image's corner, which is at XOsiz, so its corner at x is at ceil((XOsiz + x) / 2^n), in an output that starts at ceil(XOsiz / 2^n). ceil(x / 2^n) is that only where XOsiz is a multiple of 2^n. Measured on testdata/oracle/reduce-offset.j2k, a 45x35 image at (7, 5): asked for whole as the area, one level down, opj_decompress -d 7,5,52,40 -r 1 returns 22x17 and this decoder returned 23x18; asked for (1, 1) to (21, 21) it returned 10x10 as the oracle does, a column and a row out of place.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\t\treducedExtent(ox, ox+want.Min.X, reduce), reducedExtent(oy, oy+want.Min.Y, reduce),\n\t\t\treducedExtent(ox, ox+want.Max.X, reduce), reducedExtent(oy, oy+want.Max.Y, reduce))\n",
+          "new": "\t\t\treducedExtent(ox-ox, want.Min.X, reduce), reducedExtent(oy-oy, want.Min.Y, reduce),\n\t\t\treducedExtent(ox-ox, want.Max.X, reduce), reducedExtent(oy-oy, want.Max.Y, reduce))\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAreaMatchesTheFullDecode"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid"
         }
       ],
       "expect": {

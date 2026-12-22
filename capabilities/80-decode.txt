@@ -276,6 +276,45 @@ remark: Wrong until defect 55 was fixed, with no error: every code-block was tak
     does in the codestream's coordinates, the image's offset away from where the rectangle is
     counted from. 4359 of these 4800 samples differed from OpenJPEG's.
 
+id: decode.area.reduce.offset
+what: Decode a rectangle at a reduced resolution, of an image that does not begin at the origin
+source: opj_decompress -d -r; T.800 Equation B-14 (each corner of the rectangle goes down a level on
+    the reference grid)
+basis: source
+read-probe: opj gray8@128x96 -d 97,61 -n 3 ; decode area=20,30,100,90 reduce=2 ; expect siz.x0=97
+    siz.y0=61
+read: exact
+read-note: 300 samples
+write: -
+evidence: TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid
+remark: Wrong until defect 71 was fixed, with no error: the rectangle's corners were reduced as
+    counted from the image's corner, which is their place a level down only where the image's offset
+    is a multiple of the reduction. 297 of these 300 samples differed from OpenJPEG's.
+
+id: decode.area.reduce.offset.tiles
+what: The same where the tile grid has an offset of its own
+source: opj_decompress -d -r; T.800 B.3, Equation B-14
+basis: source
+read-probe: opj gray8@128x96 -d 97,61 -T 65,35 -t 40,36 -n 3 ; decode area=21,31,101,91 reduce=1 ;
+    expect siz.x0=97 tiles>1
+read: exact
+read-note: 1200 samples
+write: -
+remark: Wrong until defect 71 was fixed: 1187 of these 1200 samples differed from OpenJPEG's.
+
+id: decode.area.reduce.offset.subsampled
+what: The same with subsampled components
+source: opj_decompress -d -r; T.800 Equations B-12 and B-14
+basis: source
+read-probe: opj c420@128x128 -n 3 -b 16,16 -d 98,62 -T 66,34 -t 50,44 ; decode area=20,30,100,90
+    reduce=2 ; expect siz.x0=98 siz.sub=1x1,2x2,2x2 tiles>1
+read: exact
+read-note: 440 samples
+write: -
+remark: Wrong until defect 71 was fixed: 297 of these 440 samples differed from OpenJPEG's. The
+    gate's own rows for this are on one component; subsampled components at a reduced resolution are
+    compared here, component by component with what the oracle writes for each.
+
 id: decode.tile
 what: Decode one tile, by its index
 source: opj_decompress -t; openjpeg.h opj_get_decoded_tile, opj_dparameters_t.tile_index, nb_tile_to_decode

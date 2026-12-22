@@ -359,8 +359,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory, which now also reads subsampled components out of a reduced
   decode and holds them to the oracle, with an offset (defect 19). A
   reduction together with a `DecodeArea` is not reached by this: there the
-  output is sized from the area, by the same mistake, and is still wrong
-  for an image with an offset (defect 71, open).
+  output is sized from the area, by the same mistake, which is defect 71,
+  below.
+- **A decode area at a reduced resolution is the right rectangle in an
+  image that does not start at the origin.** `Config.DecodeArea` is counted
+  from the image's corner, and with `ReduceResolution` its corners were
+  reduced as given. Each goes down a level on the reference grid, where the
+  image's corner is at its offset (Equation B-14), so the output was right
+  only where the offset is a multiple of the reduction. An image at (97, 61)
+  asked for (130, 130) to (180, 180) two levels down came back 12 by 12 where
+  `opj_decompress -d -r 2` returns 13 by 13; other areas came back the right
+  size, a column or a row out of place; and the whole image asked for as the
+  area was a column and a row larger than it is with no area. No error in
+  any of them. The corners are reduced on the grid now. Held to
+  `opj_decompress -d -r` by
+  `TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid`, mutation
+  `decode-area-reduced-from-the-image-corner`, four gate rows with an image
+  offset and a tile offset, and three inventory records, one of them with
+  4:2:0 components (defect 71).
 - **A reduced decode no longer fails where a tile reduces to nothing.** A
   tile-component's corners are ceilings (Equations B-12 and B-14), and two
   of them can be the same number: a row of tiles one line high holds nothing

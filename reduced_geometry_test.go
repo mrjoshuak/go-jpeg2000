@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"testing"
 )
@@ -35,11 +36,19 @@ func crop45x35(t *testing.T) []byte {
 // image entry points and holds both to the oracle's reduced decode.
 func requireReduced(t *testing.T, cs []byte, reduce int, pgm string, wantW, wantH int) {
 	t.Helper()
+	requireReducedArea(t, cs, reduce, nil, pgm, wantW, wantH)
+}
+
+// requireReducedArea is requireReduced for a part of the image: with an area
+// the decode is of that rectangle, counted from the image's corner, and the
+// oracle's decode is of the same rectangle at the same reduction.
+func requireReducedArea(t *testing.T, cs []byte, reduce int, area *image.Rectangle, pgm string, wantW, wantH int) {
+	t.Helper()
 	want, w, h := readOraclePGM(t, pgm)
 	if w != wantW || h != wantH {
 		t.Fatalf("%s is %dx%d; by B-14 the image is %dx%d at that resolution", pgm, w, h, wantW, wantH)
 	}
-	cfg := &Config{ReduceResolution: reduce}
+	cfg := &Config{ReduceResolution: reduce, DecodeArea: area}
 
 	f, err := DecodeFloatConfig(bytes.NewReader(cs), cfg)
 	if err != nil {
@@ -202,5 +211,45 @@ func TestProgressiveDecoderReconstructsWhereATileReducesToNothing(t *testing.T) 
 		if v = min(max(v, 0), 255); v != float32(want[i]) {
 			t.Fatalf("Reconstruct without the first tile's highest resolution: sample %d is %v, the oracle's is %d", i, v, want[i])
 		}
+	}
+}
+
+// TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid: a decode area is
+// counted from the image's corner, and the image's corner is at its offset on
+// the reference grid. A corner of the area at x is therefore at XOsiz + x,
+// which is ceil((XOsiz + x) / 2^n) n levels down, in an output that starts at
+// ceil(XOsiz / 2^n) (ISO/IEC 15444-1 Equation B-14). The decoder reduced x by
+// itself, ceil(x / 2^n), which is that only where XOsiz is a multiple of 2^n.
+//
+// The first file's image is at (7, 5). Asked for whole as the area it has to
+// be what it is with no area, 22 by 17 and 11 by 8; it was 23 by 18 and 12 by
+// 9. Its rectangle from (1, 1) to (21, 21) is columns ceil(8/2) - ceil(7/2) =
+// 0 to ceil(28/2) - 4 = 10 one level down, and the same rows; the decoder
+// returned columns and rows 1 to 11, the right size and the wrong samples.
+// From (10, 6) to (40, 30) two levels down the columns are 5 - 2 = 3 to 12 -
+// 2 = 10 either way, and the rows ceil(11/4) - ceil(5/4) = 1 to ceil(35/4) -
+// 2 = 7, where it returned 2 to 8. The second file's image is at (0, 1) in
+// tiles from the same point, and its rectangle from (3, 3) to (33, 31) is
+// rows ceil(4/2) - ceil(1/2) = 1 to 16 - 1 = 15 one level down, not 2 to 16.
+//
+// Each is held to opj_decompress -d -r, given the rectangle moved by the
+// image's offset, since it counts from the grid's origin.
+func TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid(t *testing.T) {
+	for _, c := range []struct {
+		file   string
+		area   image.Rectangle
+		reduce int
+		oracle string
+		w, h   int
+	}{
+		{"reduce-offset.j2k", image.Rect(0, 0, 45, 35), 1, "reduce-offset.r1.pgm", 22, 17},
+		{"reduce-offset.j2k", image.Rect(0, 0, 45, 35), 2, "reduce-offset.r2.pgm", 11, 8},
+		{"reduce-offset.j2k", image.Rect(1, 1, 21, 21), 1, "reduce-offset.area-1-1-21-21.r1.pgm", 10, 10},
+		{"reduce-offset.j2k", image.Rect(10, 6, 40, 30), 2, "reduce-offset.area-10-6-40-30.r2.pgm", 7, 6},
+		{"reduce-empty-tile.j2k", image.Rect(3, 3, 33, 31), 1, "reduce-empty-tile.area-3-3-33-31.r1.pgm", 15, 14},
+	} {
+		t.Run(fmt.Sprintf("%s/%v/%d", c.file, c.area, c.reduce), func(t *testing.T) {
+			requireReducedArea(t, readOracle(t, c.file), c.reduce, &c.area, c.oracle, c.w, c.h)
+		})
 	}
 }

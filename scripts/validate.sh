@@ -1391,6 +1391,54 @@ GOEOF
 		rg_row "reduced resolution, image at (7,5), tiles from (3,2)" 61x43 1 -d 7,5 -T 3,2 -t 32,32 -n 3
 		rg_row "reduced resolution, image at (7,5), tiles from (3,2)" 61x43 2 -d 7,5 -T 3,2 -t 32,32 -n 3
 		rg_row "reduced resolution, a row of tiles one line high" 61x33 1 -d 0,1 -T 0,1 -t 32,32 -n 3
+
+		# A decode area at a reduced resolution, where the image does not start
+		# at the origin. The area is counted from the image's corner, as
+		# Config.DecodeArea takes it, and each of its corners goes down a level
+		# on the reference grid, where the image's corner is at its offset. The
+		# decoder reduced the corners as they were given, which is right only
+		# where the offset is a multiple of 2^n: elsewhere the output was a
+		# column or a row out of place, or the wrong size.
+		#
+		# opj_decompress -d counts from the grid's origin, so it is given the
+		# area moved by the offset. Its unreduced decode of the whole image
+		# returning the source is the control.
+		#
+		# rg_area <label> <source WxH> <levels> <XOsiz> <YOsiz> <x0> <y0> <x1> <y1> <opj_compress args...>
+		rg_area() {
+			label="$1, ($6,$7)-($8,$9) $3 down"
+			rg_w=${2%x*}
+			rg_h=${2#*x}
+			rg_r=$3
+			rg_d="$(($4 + $6)),$(($5 + $7)),$(($4 + $8)),$(($5 + $9))"
+			rg_a="$6 $7 $8 $9"
+			shift 9
+			rg_src="$WORK/rg_$rg_w.$rg_h.pgm"
+			rg_f="$WORK/rga.j2k"
+			rm -f "$rg_f" "$WORK/rga_full.pgm" "$WORK/rga_ref.pgm"
+			if ! python3 scripts/mkpgm.py "$rg_src" "$rg_w" "$rg_h" 7 >/dev/null 2>&1 ||
+				! opj_compress -i "$rg_src" -o "$rg_f" "$@" >/dev/null 2>&1 ||
+				! opj_decompress -i "$rg_f" -o "$WORK/rga_full.pgm" >/dev/null 2>&1 ||
+				! opj_decompress -i "$rg_f" -o "$WORK/rga_ref.pgm" -d "$rg_d" -r "$rg_r" >/dev/null 2>&1; then
+				gap "$label: OpenJPEG could not produce the fixture or its decode of the area"
+				return
+			fi
+			if ! cmp_raster "$WORK/rga_full.pgm" "$rg_src" >/dev/null; then
+				gap "$label: OpenJPEG does not round-trip its own fixture, so it is no reference"
+				return
+			fi
+			# shellcheck disable=SC2086  # the area is four arguments
+			out=$(go run ./scripts/decodecmp "$rg_f" "$WORK/rga_ref.pgm" "$rg_r" $rg_a 2>&1)
+			if [ "$out" = "0" ]; then
+				pass "$label: we decode what opj_decompress -d -r does"
+			else
+				fail "$label: $(echo "$out" | head -1 | cut -c1-120)"
+			fi
+		}
+		rg_area "decode area at a reduced resolution, image at (97,61)" 128x96 2 97 61 20 30 100 90 -d 97,61 -n 3
+		rg_area "decode area at a reduced resolution, image at (97,61)" 128x96 1 97 61 21 31 101 91 -d 97,61 -n 3
+		rg_area "decode area at a reduced resolution, image at (97,61), tiles from (65,35)" 128x96 2 97 61 20 30 100 90 -d 97,61 -T 65,35 -t 40,36 -n 3
+		rg_area "decode area at a reduced resolution, image at (97,61), tiles from (65,35)" 128x96 1 97 61 21 31 101 91 -d 97,61 -T 65,35 -t 40,36 -n 3
 	fi
 
 	# The progressive decoder chooses its own reduction, the lowest resolution
