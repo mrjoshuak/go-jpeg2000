@@ -367,9 +367,13 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       returned other samples for subsampled components and for an image with
       an offset, on every platform. And the packet index could be made to
       allocate without limit by a small file. The mutation harness now
-      requires each test it names to have run; nothing on `main` had been
-      passing for want of that. LRCP and RLCP with a precinct partition over
-      subsampled components have gate rows. Branch `fix/position-walk-32bit`,
+      requires each test it names to have run and reads a mutant that does
+      not build as an error; nothing on `main` had been passing for want of
+      either. LRCP and RLCP with a precinct partition over subsampled
+      components have gate rows. Found and not fixed (57 in the plan): a
+      decode sets up every precinct a header describes, so a 210-byte file
+      declaring 4096x4096 under the smallest precincts costs 10.5 GiB in
+      every decode entry point. Branch `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
       it onto f84ec57 the same day, open.
 - [x] Delete the functions no production path reaches, and the tests that

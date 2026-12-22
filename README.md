@@ -43,7 +43,7 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 
 ## Features
 
-- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and the gate on linux/amd64 and linux/arm64; linux/386 is type-checked and not run
+- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and for linux/386, where an `int` is 32 bits, and the gate on linux/amd64 and linux/arm64; no 32-bit arm target is run
 - **Format Support**: JP2 file format and raw J2K codestream
 - **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name
 - **Interoperable Output**: HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release

@@ -461,12 +461,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   square it panicked in `make`; a 19,717-byte file of 1,400 empty tile-parts
   under 2,000 declared layers was given 9,800,000 packets and 5.5 GiB. The
   count now has the precincts in it (B.6) and runs over all the tiles, and a
-  file that describes more packets than it has bytes is refused. No complete
-  file is: all 117 codestreams under `testdata` and in the conformance set
-  index, or are refused for a feature, as they did. A file cut short is now
-  refused when it has fewer bytes than the tiles it opens have packets.
-  `Decode` was not affected; its sample limit already refused these files.
-  The precinct count dates from v1.5.1.
+  file that describes more packets than it has bytes is refused, with both
+  numbers in the error. No complete file is: all 117 codestreams under
+  `testdata` and in the conformance set index, or are refused for a feature,
+  as they did. A file cut short is now refused when it has fewer bytes than
+  the tiles it opens have packets. Of every prefix of the 94 that index,
+  that refuses 318, in three conformance files, none longer than 239 bytes:
+  the headers and a few bytes of the first tile. `ExtractPackets` goes
+  through the same index and the same bound. `Decode` of these particular
+  files was refused already by its sample limit, though a decode has an
+  unbounded cost of its own under small precincts, which is defect 57 in
+  `design/PLAN-test-rigor.md` and is open. The precinct count dates from
+  v1.5.1.
 - **RPCL, PCRL and CPRL over subsampled components were written in an order
   no other decoder reads** (defect 50). The three orders walk positions on
   the reference grid, where a component's precincts are spaced by its
@@ -870,13 +876,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a 32-bit container before the job existed, so everything the job holds
   is in those tests.
 - **The mutation harness requires every test and subtest it names to have
-  run.** `go test -run` exits 0 when a name matches nothing, and matches each
-  element of a name as an unanchored pattern, so an entry whose test had been
-  renamed read as a mutation that survived, and a subtest named `c420` also
-  ran `c420-tiles30`. The harness now runs exact names, requires each named
-  test to pass on the unmutated tree before any mutation is applied, and
-  under a mutation wants the test's own result line. Run that way, no entry
-  was passing for the old reason, on this branch or on `main`.
+  run, and a mutant that does not build is no longer a kill.** `go test -run`
+  exits 0 when a name matches nothing, and matches each element of a name as
+  an unanchored pattern, so an entry whose test had been renamed read as a
+  mutation that survived, and a subtest named `c420` also ran
+  `c420-tiles30`. And it exits 1 when the package does not compile, so an
+  entry whose edit named a function that had since been deleted read as
+  killed, by tests that never ran. A named test now has three outcomes and
+  only two are results: it ran and failed, it ran and passed, or it did not
+  run, which is an error that names the entry and the reason. The harness
+  runs exact names, requires each to pass on the unmutated tree before any
+  mutation is applied, wants the test's own result line under a mutation,
+  and goes on past an error to list them all. Before a full run it checks
+  itself on six planted entries: one that is killed, one that survives, one
+  that panics, and one each whose mutant does not build, whose test does not
+  exist and whose subtest matches nothing, the last three of which have to
+  come out as errors. Run that way, no entry was passing for any of those
+  reasons, on this branch or on `main`.
 - **Sixteen mutations.** Twelve put defect 54 back a piece at a time and are
   pinned to `GOARCH=386`, where the amd64 runner kills each of them; on a
   64-bit host the same tests survive them, which the manifest also records.
