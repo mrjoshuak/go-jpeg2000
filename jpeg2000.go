@@ -462,6 +462,13 @@ func DefaultOptions() *Options {
 // names the feature; so are components of different precisions, which an
 // image.Image cannot hold and DecodeFloat returns as they are. The same holds
 // for every Decode function in this package.
+//
+// Two limits bound what a header can make a decode build, and each refuses
+// with an error that says which. The planes a decode returns may hold 2^28
+// samples in all. And a codestream with fewer bytes than its headers
+// describe packets, which is one that was cut short or is not a codestream,
+// may declare 2^19 precincts; a complete codestream may declare as many as
+// it likes.
 func Decode(r io.Reader) (image.Image, error) {
 	return DecodeConfig(r, nil)
 }
