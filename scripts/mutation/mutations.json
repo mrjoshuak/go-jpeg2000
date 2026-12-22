@@ -2215,14 +2215,8 @@
         {
           "file": "progressive.go",
           "count": 1,
-          "old": "(bg.firstX+cbx)*bg.cbW)",
-          "new": "(bg.firstX+cbx)*cbWidth)"
-        },
-        {
-          "file": "progressive.go",
-          "count": 1,
-          "old": "(bg.firstX+cbx+1)*bg.cbW)",
-          "new": "(bg.firstX+cbx+1)*cbWidth)"
+          "old": "\t\t\t\tbx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)\n\t\t\t\tbx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, sb.x1)",
+          "new": "\t\t\t\tbx0 := max(sb.x0, (bg.firstX+cbx)*cbWidth)\n\t\t\t\tbx1 := endWithin((bg.firstX+cbx)*cbWidth, cbWidth, sb.x1)"
         }
       ],
       "existing_tests": [
@@ -2957,8 +2951,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\tokX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && trx0%(1<<uint(ppx)) != 0)\n\tokY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && try0%(1<<uint(ppy)) != 0)",
-          "new": "\tokX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && (trx0<<uint(n))%(dx<<uint(ppx)) != 0)\n\tokY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && (try0<<uint(n))%(dy<<uint(ppy)) != 0)"
+          "old": "\tokX := int64(x)%(dx<<ppx) == 0 || (x == pi.tx0 && trx0%(1<<ppx) != 0)\n\tokY := int64(y)%(dy<<ppy) == 0 || (y == pi.ty0 && try0%(1<<ppy) != 0)",
+          "new": "\tokX := int64(x)%(dx<<ppx) == 0 || (x == pi.tx0 && (trx0<<uint(len(pi.ppx)-1-res))%(dx<<ppx) != 0)\n\tokY := int64(y)%(dy<<ppy) == 0 || (y == pi.ty0 && (try0<<uint(len(pi.ppx)-1-res))%(dy<<ppy) != 0)"
         }
       ],
       "existing_tests": [
@@ -3147,6 +3141,420 @@
         {
           "pkg": "./",
           "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsRefused"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "walk-spans-in-an-int",
+      "codec": "geometry",
+      "description": "The position walk forms XRsiz*2^(NL-r) in an int, as it did until this branch",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.12.1.3: a precinct of component i at resolution r is XRsiz(i)*2^(PPx+NL-r) reference grid samples wide, up to 255*2^47. In a 32-bit int 2^32 is 0, and the walk divided by it: OpenJPH's RPCL file with 18 resolutions and no precinct partition stopped the decoder with an integer divide by zero on linux/386, where its file with 17 decodes exactly. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\treturn int64(pi.dx[comp]) << n, int64(pi.dy[comp]) << n",
+          "new": "\treturn int64(pi.dx[comp] << n), int64(pi.dy[comp] << n)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeAt33Resolutions"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersRoundTripAt33Resolutions"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeAt33Resolutions",
+          "goarch": "386"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersRoundTripAt33Resolutions",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ceil-shift-forms-the-power",
+      "codec": "geometry",
+      "description": "ceil(a/2^n) is written with 1<<n and a rounded sum",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.5, Equation B-14: a resolution's coordinates are ceil(tcx/2^(NL-r)), with NL-r up to 32. 1<<31 is negative in a 32-bit int and 1<<32 is 0, so the low resolutions of a 33-resolution codestream got the wrong rectangles: 381 of the 384 samples of OpenJPH's file decoded wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/subband.go",
+          "count": 1,
+          "old": "\tq := a >> uint(n)\n\tif q<<uint(n) != a {\n\t\tq++\n\t}\n\treturn q\n}\n\n// CeilDiv",
+          "new": "\treturn (a + (1 << uint(n)) - 1) >> uint(n)\n}\n\n// CeilDiv"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeAt33Resolutions"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersRoundTripAt33Resolutions"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeAt33Resolutions",
+          "goarch": "386"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexAt33Resolutions",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ceil-div-adds-first",
+      "codec": "geometry",
+      "description": "ceil(a/b) is written (a+b-1)/b",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.3, Equation B-12: a tile-component's rectangle is ceil(tx/XRsiz). For a tile that ends at 2^31-1 the sum a+b-1 wraps in a 32-bit int: the decoder refused OpenJPH's file whose image ends there with \"component 1 has empty bounds -2147483584x8\". The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/subband.go",
+          "count": 1,
+          "old": "func CeilDiv(a, b int) int {\n\tq := a / b\n\tif a%b > 0 {\n\t\tq++\n\t}\n\treturn q\n}",
+          "new": "func CeilDiv(a, b int) int {\n\treturn (a + b - 1) / b\n}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-bounds-in-an-int",
+      "codec": "geometry",
+      "description": "A tile's far corner, XTOsiz + (p+1)*XTsiz, is formed in an int before it is clipped to the image",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.3, Equations B-7 to B-10. SIZ allows a tile larger than the image, so the sum passes 2^31-1 before the clip: with XTOsiz 2^31-128 and XTsiz 2^31-1 it wrapped on linux/386 and the decoder refused the file with \"tile 0 has empty bounds [2147483520,-129)\". The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/codestream/header.go",
+          "count": 1,
+          "old": "\t\treturn int(min(max(uint64(off)+uint64(k)*uint64(size), uint64(first)), MaxDimension))",
+          "new": "\t\treturn max(int(off)+k*int(size), int(first))"
+        },
+        {
+          "file": "internal/codestream/header.go",
+          "count": 1,
+          "old": "\t\treturn int(min(uint64(off)+(uint64(k)+1)*uint64(size), uint64(end)))",
+          "new": "\t\treturn min(int(off)+(k+1)*int(size), int(end))"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packet-rectangle-in-an-int",
+      "codec": "geometry",
+      "description": "The rectangle a packet covers on the reference grid is scaled up in an int",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.6: a precinct at resolution r covers 2^(NL-r) times its own extent, times the subsampling. For the two lowest of 33 resolutions that is 2^31 and 2^32 times: the product wrapped on linux/386, the rectangle came out empty, and PacketsForRegion returned 31 of the 33 packets that cover a sample. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\tv := (int64(a) << n) * int64(s)\n\tif v > codestream.MaxDimension {\n\t\treturn codestream.MaxDimension\n\t}\n\treturn int(v)",
+          "new": "\treturn (a << n) * s"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexAt33Resolutions"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketsForRegionCoversTheRegion"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexAt33Resolutions",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "region-block-reach-in-an-int",
+      "codec": "geometry",
+      "description": "A region decode scales a code-block's position and its filter margin up in an int",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3: a coefficient of resolution r reaches samples 2^(NL-r) times further out at full resolution, which is 2^32 for the lowest of 33. In a 32-bit int the scaled position and the margin were both 0, the block was placed at the origin and skipped for a rectangle away from it: all 90 samples of a rectangle of OpenJPH's file came back wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tmargin := int64(4) << shift\n\tx0 := int64(bx0)<<shift - margin\n\ty0 := int64(by0)<<shift - margin\n\tx1 := int64(bx1)<<shift + margin\n\ty1 := int64(by1)<<shift + margin\n",
+          "new": "\tfour := 4\n\tmargin := int64(four << shift)\n\tx0 := int64(bx0<<shift) - margin\n\ty0 := int64(by0<<shift) - margin\n\tx1 := int64(bx1<<shift) + margin\n\ty1 := int64(by1<<shift) + margin\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeAt33Resolutions"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeAreaMatchesTheFullDecode"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeAt33Resolutions",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "block-end-adds-first",
+      "codec": "geometry",
+      "description": "The far edge of a code-block or precinct is min(start+size, end), with the sum formed first",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.6, B.7: precincts and code-blocks are clipped to the resolution or band that holds them. The unclipped edge passes the band's end by up to a code-block, which wraps in a 32-bit int when the band ends at 2^31-1: 224 of the 1,905 luma samples of OpenJPH's one-resolution file that ends there decoded wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "subband.go",
+          "count": 1,
+          "old": "\tif end-start <= size {\n\t\treturn end\n\t}\n\treturn start + size",
+          "new": "\treturn min(start+size, end)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "wavelet-ceil-shift-adds-first",
+      "codec": "geometry",
+      "description": "The wavelet's ceil(a/2^n) adds 2^n-1 to the coordinate first",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3.1: each level's interval is ceil of the one above halved. For a tile-component that ends at 2^31-1 the sum wraps in a 32-bit int and the level's size comes out wrong: 1,894 of the 1,905 luma samples of OpenJPH's file that ends there decoded wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/dwt/tile.go",
+          "count": 1,
+          "old": "\tq := a >> uint(n)\n\tif q<<uint(n) != a {\n\t\tq++\n\t}\n\treturn q\n}\n\n// linePhase",
+          "new": "\treturn (a + (1 << uint(n)) - 1) >> uint(n)\n}\n\n// linePhase"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+        },
+        {
+          "pkg": "./internal/dwt",
+          "run": "TestTileMatchesOriginZero"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "wavelet-line-from-its-coordinate",
+      "codec": "geometry",
+      "description": "The one-dimensional transforms loop over a signal's absolute coordinates, where its parity is all they need",
+      "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3.7, F.3.8: a sample is lowpass when its coordinate is even, and the extension reflects about the signal's ends; neither changes when every coordinate moves by an even amount. The loops run up to three samples past the signal, so for one that ends at 2^31-1 the counter wrapped in a 32-bit int: decoding OpenJPH's file that ends there stopped with an index out of range on linux/386. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/dwt/tile.go",
+          "count": 1,
+          "old": "func linePhase(i0 int) int { return i0 & 1 }",
+          "new": "func linePhase(i0 int) int { return i0 }"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+        },
+        {
+          "pkg": "./internal/dwt",
+          "run": "TestTileMatchesOriginZero"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+          "goarch": "386"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "region-ignores-subsampling",
+      "codec": "decode",
+      "description": "A region decode compares a code-block's place on its component's grid with a rectangle on the reference grid",
+      "spec": "ISO/IEC 15444-1 A.5.1: a sample of component i covers XRsiz(i) by YRsiz(i) samples of the reference grid, from its own coordinate times those. Config.DecodeArea is on the reference grid. Compared as they stood, a chroma block that reaches reference column 2c was taken to end at c, and a rectangle beyond that lost it: OpenJPEG's 128x128 file with 4:2:0 chroma came back with 772 and 784 of the 784 chroma samples of its bottom right 28x28 different from a full decode, with no error. The region tests that survive decode images whose components share a grid.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tsx, sy = max(int64(ci.SubsamplingX), 1), max(int64(ci.SubsamplingY), 1)",
+          "new": "\t\tsx, sy = 1+0*int64(ci.SubsamplingX), 1+0*int64(ci.SubsamplingY)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAreaMatchesTheFullDecode"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeReadsASubset"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeOfAnImageWithAnOffset"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeOverSubsampledComponents"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "region-ignores-image-offset",
+      "codec": "decode",
+      "description": "A region decode compares a code-block's place in the codestream's coordinates with a rectangle counted from the image's corner",
+      "spec": "ISO/IEC 15444-1 B.2: the image's corner is at (XOsiz, YOsiz) on the reference grid, and every tile, band and code-block coordinate is on that grid. Config.DecodeArea is counted from the image's corner. Compared as they stood, every block was displaced by the offset: 1,592 of the 1,600 samples of the top left 40x40 of a file opj_compress wrote with -d 97,61 came back different from a full decode, with no error. The region tests that survive decode images that begin at the origin.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tox, oy := int64(d.header.ImageXOffset), int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox",
+          "new": "\tox, oy := 0*int64(d.header.ImageXOffset), 0*int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeAreaMatchesTheFullDecode"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeReadsASubset"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeOverSubsampledComponents"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestRegionDecodeOfAnImageWithAnOffset"
         }
       ],
       "expect": {
