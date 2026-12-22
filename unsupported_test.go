@@ -588,6 +588,16 @@ func TestInt16DecodeRefusesUnsupportedFeatures(t *testing.T) {
 	}
 }
 
+// readPacket reads one packet against bands that are already built, which is
+// what the readers do with a precinct once a packet has named it: the start
+// of the packet, and the rest if it is not empty.
+func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error {
+	if !readPacketStart(r) {
+		return nil
+	}
+	return readPacketBody(r, bands, layer, keep)
+}
+
 // TestHTRefinementPassesAreRefused gives the packet reader a header in which
 // one code-block contributes two coding passes.
 //

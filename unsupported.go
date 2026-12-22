@@ -97,7 +97,7 @@ func describeSegmenting(mask uint8) string {
 // changes what this decoder reads. ISO/IEC 15444-15 allows the vertically
 // causal one beside HT, where it governs how the refinement passes form their
 // contexts and leaves the cleanup pass alone; this decoder reads the cleanup
-// pass and refuses a code-block that carries more (see readPacket). The other
+// pass and refuses a code-block that carries more (see readPacketBody). The other
 // five it requires to be zero when every code-block is HT, and they describe
 // nothing an HT code-block has. ojph_expand refuses a codestream that sets
 // one; opj_decompress decodes it as if it were clear, and so does this

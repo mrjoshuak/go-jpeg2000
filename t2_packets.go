@@ -30,7 +30,7 @@ import (
 // marker as packet header and recovers nothing from that point on.
 //
 // ht says the code-blocks are HT ones, which changes what a packet header may
-// say about them; see readPacket.
+// say about them; see readPacketBody.
 type pktReader struct {
 	data    []byte
 	pos     int
@@ -1416,18 +1416,10 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	return nil
 }
 
-// readPacket decodes one packet header and body for the given bands, leaving
-// the reader positioned on the packet that follows.
-func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error {
-	if !readPacketStart(r) {
-		return nil
-	}
-	return readPacketBody(r, bands, layer, keep)
-}
-
 // readPacketInto reads one packet of precinct prec of one resolution of one
-// component of a tile, and builds the precinct, and its resolution's
-// partition, if this is the first packet for it that is not empty.
+// component of a tile, leaving the reader on the packet that follows, and
+// builds the precinct, and its resolution's partition, if this is the first
+// packet for it that is not empty.
 //
 // That is as late as a precinct can be built and it changes nothing a decode
 // returns. A precinct's tag trees and the state of its code-blocks are

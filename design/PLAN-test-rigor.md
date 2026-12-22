@@ -267,20 +267,20 @@ places were found by reading, and each was then measured on linux/386 with
 that one piece put back and everything else fixed. Those twelve reverts are
 the mutation entries pinned to `GOARCH=386`:
 
-| Place                                                         | Put back alone, on linux/386, it gives                                   |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| the walk's precinct spacing, XRsiz*2^(PPx+NL-r) (`refSpan`)   | a divide by zero: reading from 18 resolutions up, and writing at 33      |
-| ceil(a/2^n) written with `1<<n` (`codestream.CeilShift`)      | 381 of 384 samples wrong at 33 resolutions, no error                     |
-| ceil(a/b) written `(a+b-1)/b` (`codestream.CeilDiv`)          | "component 1 has empty bounds -2147483584x8" for an image ending 2^31-1  |
-| a tile's far corner, XTOsiz+(p+1)*XTsiz (`Header.TileBounds`) | "tile 0 has empty bounds [2147483520,-129)" for the same image           |
-| a packet's rectangle on the reference grid (`refCoord`)       | `PacketsForRegion` returns 31 of the 33 packets that cover a sample      |
-| a block's reach at full resolution (`skipForRegion`)          | a decode area at 33 resolutions: 90 of 90 samples wrong, no error        |
-| min(start+size, end) for a block or precinct (`endWithin`)    | 224 of 1,905 luma samples wrong, one resolution ending at 2^31-1         |
-| the wavelet's ceil(a/2^n) (`dwt.ceilShift`)                   | 1,894 of 1,905 luma samples wrong, three resolutions ending there        |
-| the wavelet's loops over absolute coordinates (`linePhase`)   | an index out of range for the same file                                  |
-| a tile-part's end, offset plus Psot (`indexTileParts`)        | Psot from 2^31-1: tile-part passed over, 381 of 384 samples wrong        |
-| a contribution's length added to the position (`readPacket`)  | a length of 2^31-1 in a packet header: slice bounds, in decode and index |
-| a PLT length added to the position (`indexTilePackets`)       | a PLT length of 2^31-1: slice bounds in the index                        |
+| Place                                                            | Put back alone, on linux/386, it gives                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| the walk's precinct spacing, XRsiz*2^(PPx+NL-r) (`refSpan`)      | a divide by zero: reading from 18 resolutions up, and writing at 33      |
+| ceil(a/2^n) written with `1<<n` (`codestream.CeilShift`)         | 381 of 384 samples wrong at 33 resolutions, no error                     |
+| ceil(a/b) written `(a+b-1)/b` (`codestream.CeilDiv`)             | "component 1 has empty bounds -2147483584x8" for an image ending 2^31-1  |
+| a tile's far corner, XTOsiz+(p+1)*XTsiz (`Header.TileBounds`)    | "tile 0 has empty bounds [2147483520,-129)" for the same image           |
+| a packet's rectangle on the reference grid (`refCoord`)          | `PacketsForRegion` returns 31 of the 33 packets that cover a sample      |
+| a block's reach at full resolution (`skipForRegion`)             | a decode area at 33 resolutions: 90 of 90 samples wrong, no error        |
+| min(start+size, end) for a block or precinct (`endWithin`)       | 224 of 1,905 luma samples wrong, one resolution ending at 2^31-1         |
+| the wavelet's ceil(a/2^n) (`dwt.ceilShift`)                      | 1,894 of 1,905 luma samples wrong, three resolutions ending there        |
+| the wavelet's loops over absolute coordinates (`linePhase`)      | an index out of range for the same file                                  |
+| a tile-part's end, offset plus Psot (`indexTileParts`)           | Psot from 2^31-1: tile-part passed over, 381 of 384 samples wrong        |
+| a contribution's length added to the position (`readPacketBody`) | a length of 2^31-1 in a packet header: slice bounds, in decode and index |
+| a PLT length added to the position (`indexTilePackets`)          | a PLT length of 2^31-1: slice bounds in the index                        |
 
 The last three are not geometry. They are lengths of the file's choosing
 added to an offset, and were found once the walk had shown what to look for.
