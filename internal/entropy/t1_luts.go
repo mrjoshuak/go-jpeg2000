@@ -211,28 +211,3 @@ func signContextRelative(hc, vc int) (ctx, pred int) {
 	}
 	return ctx, pred
 }
-
-// getZCContextFast returns ZC context using packed flags and LUT.
-// This is an inline-friendly version for hot paths.
-func getZCContextFast(packed uint8, bandType int) int {
-	return int(lutZCCtx[bandType*256+int(packed)])
-}
-
-// getSCContextFast returns SC context and prediction from contribution values.
-func getSCContextFast(hContrib, vContrib int) (ctx int, pred int) {
-	// Clamp to valid range
-	if hContrib < -2 {
-		hContrib = -2
-	} else if hContrib > 2 {
-		hContrib = 2
-	}
-	if vContrib < -2 {
-		vContrib = -2
-	} else if vContrib > 2 {
-		vContrib = 2
-	}
-
-	idx := (hContrib+2)*5 + (vContrib + 2)
-	v := lutSCCtx[idx]
-	return int(v >> 1), int(v & 1)
-}

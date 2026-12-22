@@ -366,39 +366,6 @@ func (t *T1) Encode(bandType int) []byte {
 	return t.EncodeFast5(bandType)
 }
 
-// encodeSignificancePass encodes the significance propagation pass.
-func (t *T1) encodeSignificancePass(bp int) {
-	bit := int32(1) << bp
-
-	for y0 := 0; y0 < t.height; y0 += 4 {
-		for x := 0; x < t.width; x++ {
-			for y := y0; y < y0+4 && y < t.height; y++ {
-				if t.hasFlag(x, y, T1Sig) {
-					continue
-				}
-				if !t.hasSignificantNeighbor(x, y) {
-					continue
-				}
-
-				sig := 0
-				if t.data[y*t.width+x]&bit != 0 {
-					sig = 1
-				}
-
-				ctx := t.getZCContext(x, y, t.bandType)
-				t.mqEnc.Encode(ctx, sig)
-
-				if sig != 0 {
-					t.encodeSign(x, y)
-					t.setFlag(x, y, T1Sig)
-					t.updateNeighborFlags(x, y)
-				}
-				t.setFlag(x, y, T1Visit)
-			}
-		}
-	}
-}
-
 // hasSignificantNeighbor checks if any neighbor is significant.
 func (t *T1) hasSignificantNeighbor(x, y int) bool {
 	idx := t.flagIndex(x, y)
@@ -408,106 +375,6 @@ func (t *T1) hasSignificantNeighbor(x, y int) bool {
 		near |= t.flags[idx+stride] | t.flags[idx+stride-1] | t.flags[idx+stride+1]
 	}
 	return near&T1Sig != 0
-}
-
-// encodeSign encodes the sign of a newly significant coefficient.
-func (t *T1) encodeSign(x, y int) {
-	ctx, pred := t.getSCContext(x, y)
-	sign := 0
-	if t.hasFlag(x, y, T1SignNeg) {
-		sign = 1
-	}
-	t.mqEnc.Encode(ctx, sign^pred)
-}
-
-// encodeMagnitudeRefinementPass encodes magnitude refinement.
-func (t *T1) encodeMagnitudeRefinementPass(bp int) {
-	bit := int32(1) << bp
-	stride := t.width + 2
-	flags := t.flags
-	data := t.data
-	width := t.width
-	height := t.height
-
-	for y0 := 0; y0 < height; y0 += 4 {
-		for x := 0; x < width; x++ {
-			for y := y0; y < y0+4 && y < height; y++ {
-				idx := (y+1)*stride + x + 1
-				f := flags[idx]
-
-				// Only process coefficients that are significant and not visited
-				if f&T1Sig == 0 || f&T1Visit != 0 {
-					continue
-				}
-
-				// Encode refinement bit
-				refBit := 0
-				if data[y*width+x]&bit != 0 {
-					refBit = 1
-				}
-
-				// Get MR context (inlined)
-				var ctx int
-				if f&T1Refine == 0 {
-					// Check if any neighbor is significant
-					neighbors := flags[idx-1] | flags[idx+1] | flags[idx-stride] | flags[idx+stride] |
-						flags[idx-stride-1] | flags[idx-stride+1] | flags[idx+stride-1] | flags[idx+stride+1]
-					if neighbors&T1Sig != 0 {
-						ctx = CtxMag1
-					} else {
-						ctx = CtxMag0
-					}
-				} else {
-					ctx = CtxMag2
-				}
-
-				t.mqEnc.Encode(ctx, refBit)
-				flags[idx] |= T1Refine
-			}
-		}
-	}
-}
-
-// encodeCleanupPass encodes the cleanup pass.
-func (t *T1) encodeCleanupPass(bp int) {
-	bit := int32(1) << bp
-
-	for y := 0; y < t.height; y += 4 {
-		for x := 0; x < t.width; x++ {
-			// Check for run-length coding opportunity
-			if t.canUseRunLength(x, y, bp) {
-				// Encode run-length for the 4-row stripe at column x
-				t.encodeRunLength(x, y, bp, bit)
-				continue
-			}
-
-			// Regular cleanup coding
-			for yy := y; yy < y+4 && yy < t.height; yy++ {
-				if t.hasFlag(x, yy, T1Visit) {
-					t.clearFlag(x, yy, T1Visit)
-					continue
-				}
-				if t.hasFlag(x, yy, T1Sig) {
-					continue
-				}
-
-				// Encode significance
-				sig := 0
-				if t.data[yy*t.width+x]&bit != 0 {
-					sig = 1
-				}
-
-				ctx := t.getZCContext(x, yy, t.bandType)
-				t.mqEnc.Encode(ctx, sig)
-
-				if sig != 0 {
-					t.encodeSign(x, yy)
-					t.setFlag(x, yy, T1Sig)
-					t.updateNeighborFlags(x, yy)
-				}
-			}
-		}
-	}
 }
 
 // canUseRunLength checks if run-length coding can be used.
@@ -524,56 +391,6 @@ func (t *T1) canUseRunLength(x, y, bp int) bool {
 		}
 	}
 	return true
-}
-
-// encodeRunLength encodes a run of insignificant coefficients.
-func (t *T1) encodeRunLength(x, y, bp int, bit int32) int {
-	// Find first significant in the run
-	firstSig := -1
-	for i := 0; i < 4; i++ {
-		if y+i >= t.height {
-			break
-		}
-		if t.data[(y+i)*t.width+x]&bit != 0 {
-			firstSig = i
-			break
-		}
-	}
-
-	if firstSig == -1 {
-		// All zero - encode single bit
-		t.mqEnc.Encode(CtxRL, 0)
-		return 4
-	}
-
-	// Encode run symbol
-	t.mqEnc.Encode(CtxRL, 1)
-
-	// Encode position with uniform context
-	t.mqEnc.Encode(CtxUni, (firstSig>>1)&1)
-	t.mqEnc.Encode(CtxUni, firstSig&1)
-
-	// Encode sign
-	t.encodeSign(x, y+firstSig)
-	t.setFlag(x, y+firstSig, T1Sig)
-	t.updateNeighborFlags(x, y+firstSig)
-
-	// Continue with remaining positions
-	for i := firstSig + 1; i < 4 && y+i < t.height; i++ {
-		sig := 0
-		if t.data[(y+i)*t.width+x]&bit != 0 {
-			sig = 1
-		}
-		ctx := t.getZCContext(x, y+i, t.bandType)
-		t.mqEnc.Encode(ctx, sig)
-		if sig != 0 {
-			t.encodeSign(x, y+i)
-			t.setFlag(x, y+i, T1Sig)
-			t.updateNeighborFlags(x, y+i)
-		}
-	}
-
-	return 4
 }
 
 // The three kinds of coding pass, in the order they occur within a bit-plane
