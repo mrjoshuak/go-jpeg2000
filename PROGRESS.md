@@ -380,11 +380,12 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       precinct (20.9 s for a valid 128x128 image, now 0.01). The tile
       decoder walked every packet a header describes after the data ended.
       Open: nothing bounds the code-blocks set up by a reduced decode or by
-      the packet index (59). A test writes 55 headers field by field and
-      holds every entry point to what each declares. Branch
+      the packet index (59), and a codestream cut inside a packet is read on
+      from inside that packet's body (62). A test writes 55 headers field by
+      field and holds every entry point to what each declares. Branch
       `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
-      it onto f84ec57 the same day, open.
+      it onto f84ec57, and again onto 5a406ff, the same day, open.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

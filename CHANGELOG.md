@@ -81,24 +81,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
-- **`BuildPacketIndex` and `ExtractPackets` refuse an input with fewer bytes
-  than its headers describe packets.** The exact condition: the tiles are
-  counted as their first tile-parts are met, each adding its layers times its
-  precincts (B.6) over every component and resolution, and the input is
-  refused when that running count passes its length in bytes, or 4,194,304.
-  The error gives the count and the length. A packet is at least one byte,
-  so no complete codestream is refused. A prefix of one is, where it is
-  shorter than a byte for each packet of the tiles it opens, and that used
-  to be indexed with the missing packets recorded as absent. Measured over
-  the prefixes of 94 codestreams, every length up to 8,192 bytes and every
-  997th after: 318 prefixes of three conformance files
-  (`d1_colr.j2c`, `e1_colr.j2c`, `e2_colr.j2c`) are now refused, none
-  longer than 239 bytes. Those files have large packets. A file with very
-  small ones loses far more: of the 2,005 indexable prefixes of OpenJPEG's
-  2,136-byte file of a 64x64 image under the smallest precincts, 1,408
-  packets, 1,277 are refused, the longest 1,407 bytes. A caller that
-  indexes short prefixes of such files should decode them instead, which is
-  not affected. The reason is defect 56, under Fixed.
 - **No `unsafe`, and one Part 1 block encoder.** The block encoder read and
   wrote its flag and coefficient arrays through `unsafe.Pointer`, the only use
   of the package in the module. It indexes them now. Measured in CI on an AMD
@@ -471,24 +453,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what every region test decoded.
 - **`BuildPacketIndex` could be made to allocate without limit, or to stop
   the program, by a small file** (defect 56). The index has a record for
-  every packet a file's headers describe, whether the file holds it or not.
-  It held that count to the file's length, since a packet is at least a byte
-  (B.10.3), but counted one precinct to a resolution and each tile by itself.
-  A 3,901-byte file declaring 16384x16384 under 16x16 precincts was given an
-  index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1
-  square it panicked in `make`; a 19,717-byte file of 1,400 empty tile-parts
-  under 2,000 declared layers was given 9,800,000 packets and 5.5 GiB. The
-  count now has the precincts in it (B.6) and runs over all the tiles, and a
-  file that describes more packets than it has bytes is refused, with both
-  numbers in the error. No complete file is: all 117 codestreams under
-  `testdata` and in the conformance set index, or are refused for a feature,
-  as they did. A file cut short is now refused when it has fewer bytes than
-  the tiles it opens have packets. Of every prefix of the 94 that index,
-  that refuses 318, in three conformance files, none longer than 239 bytes:
-  the headers and a few bytes of the first tile. `ExtractPackets` goes
-  through the same index and the same bound. `Decode` of these particular
-  files was refused already by its sample limit. The precinct count dates
-  from v1.5.1.
+  every packet a file's headers describe, whether the file holds it or not,
+  and sets up every precinct. It held the packets to the file's length, since
+  a packet is at least a byte (B.10.3), but counted one precinct to a
+  resolution and each tile by itself. A 3,901-byte file declaring 16384x16384
+  under 16x16 precincts was given an index of 2,064,384 packets and 4.7 GiB
+  to build it in, and declaring 2^31-1 square it panicked in `make`; a
+  19,717-byte file of 1,400 empty tile-parts under 2,000 declared layers was
+  given 9,800,000 packets and 5.5 GiB. The precincts and the packets are now
+  counted from the headers over all the tiles opened (B.6). A codestream with
+  a byte or more for each packet may be complete and is indexed whatever it
+  declares; one with fewer is held to 2^19 precincts and 2^22 packet
+  records, by the rule and the function the decoders use for defect 57.
+  `ExtractPackets` goes through the same index. No file or prefix that was
+  indexed before is refused: the whole index of every prefix of 96
+  codestreams is unchanged. What a hostile header can still cost is the
+  budget, about 1 GiB of precincts (996 MiB measured for 516,096 of them)
+  and 2.3 GiB of packet records; the planned change to build a precinct when
+  its first packet is read is what brings that down to the size of the
+  input. `Decode` of these particular files was refused already by its
+  sample limit. The precinct count dates from v1.5.1.
 - **A header with nothing behind it could make any decode allocate
   gigabytes** (defect 57). A decode sets up every precinct a tile's header
   describes before it reads a packet, about 1.9 KB each, and a header may
@@ -942,11 +926,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist and whose subtest matches nothing, the last three of which have to
   come out as errors. Run that way, no entry was passing for any of those
   reasons, on this branch or on `main`.
-- **Twenty-one mutations.** Twelve put defect 54 back a piece at a time and
+- **Twenty-two mutations.** Twelve put defect 54 back a piece at a time and
   are pinned to `GOARCH=386`, where the amd64 runner kills each of them; on
   a 64-bit host the same tests survive them, which the manifest also
   records. Two put back defect 55, one for the subsampling and one for the
-  offset; two defect 56, one for the precincts and one for the tiles; three
+  offset; three defect 56, the precincts counted one to a resolution, the
+  tiles counted each by itself, and the budget left out of the index; three
   defect 57, the budget not applied in the decoder, applied to complete
   codestreams as well, and not applied in the progressive decoder; and one
   each defects 58 and 60.
@@ -976,11 +961,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   oracles, untiled, at the three partitions of the position block beside
   them. They were measured exact once and held by nothing; they pass before
   and after.
-- **The packet index's bound: 1 row**, which runs
-  `TestPacketIndexIsHeldToTheCodestreamsLength`: the largest header a file's
-  length admits is indexed with exactly the packets B.6 counts, and the
-  first it does not admit is refused, by precincts and over many tiles. It
-  fails against the code before defect 56 was fixed.
+- **The packet index's budgets: 1 row**, which runs
+  `TestPacketIndexIsHeldToItsBudgets` and `TestAPrefixIndexesWhatItHolds`.
+  A header within the budgets is indexed with exactly the packets B.6
+  counts, though it describes more packets than the file has bytes; one past
+  the precinct budget or the ceiling on packet records is refused with the
+  counts and nothing built, 2^31-1 square among them, through
+  `BuildPacketIndex` and `ExtractPackets`; and every prefix of the oracles'
+  files under the smallest precincts is indexed, each packet it holds where
+  the whole file's index has it. The first fails against the code before
+  defect 56 was fixed.
 - **The capability inventory has three more rows**: a decode area over
   subsampled components, one over an image offset, and 33 resolutions in a
   positional order over subsampled components. A probe's decode area is now
