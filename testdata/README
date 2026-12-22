@@ -233,6 +233,17 @@ oracle/
       else is changed.
       Read by TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG.
 
+  reduce-empty-tile.j2k                 the same source at (0, 1) in tiles of
+  reduce-empty-tile.r1.pgm              32x34 from that point, and OpenJPEG's
+                                        decode of it one level down
+      opj_compress -i crop.pgm -o oracle/reduce-empty-tile.j2k -d 0,1 -T 0,1 -t 32,34 -n 3
+      opj_decompress -i oracle/reduce-empty-tile.j2k -o oracle/reduce-empty-tile.r1.pgm -r 1
+      The last row of tiles is the one line y = 35, which is nothing one
+      level down: ceil(35/2) = ceil(36/2). opj_decompress returns the source
+      exactly from the file, and 23x17 one level down. The header comment
+      is taken out of the reduced decode, as above.
+      Read by TestReducedDecodeWhereATileReducesToNothing.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

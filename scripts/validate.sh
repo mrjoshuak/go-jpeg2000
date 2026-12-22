@@ -1385,6 +1385,12 @@ GOEOF
 		rg_row "reduced resolution, image at (7,5)" 61x43 1 -d 7,5
 		rg_row "reduced resolution, image at (7,5)" 61x43 2 -d 7,5
 		rg_row "reduced resolution, image at (7,5), in tiles" 61x43 1 -d 7,5 -t 32,32 -n 3
+		# A tile-component can hold nothing at a lower resolution: its corners
+		# are ceilings, and two of them can meet. The tile decoder refused one
+		# ("empty bounds"), so these failed where OpenJPEG decodes.
+		rg_row "reduced resolution, image at (7,5), tiles from (3,2)" 61x43 1 -d 7,5 -T 3,2 -t 32,32 -n 3
+		rg_row "reduced resolution, image at (7,5), tiles from (3,2)" 61x43 2 -d 7,5 -T 3,2 -t 32,32 -n 3
+		rg_row "reduced resolution, a row of tiles one line high" 61x33 1 -d 0,1 -T 0,1 -t 32,32 -n 3
 	fi
 
 	# A reduced decode of content that uses the extremes of the NLT word has no

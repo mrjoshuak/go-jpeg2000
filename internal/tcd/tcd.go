@@ -243,12 +243,25 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 			FullY1: fy1,
 		}
 
-		// Allocate data
+		// Allocate data.
+		//
+		// A tile-component may hold no samples, and that is not an error. Its
+		// corners are ceilings (Equations B-12 and B-14), and two ceilings can
+		// meet: a tile one sample wide at an odd position has nothing of a
+		// component subsampled by two, and a tile a few rows high has nothing
+		// left a few resolutions down. Such a tile-component is initialized
+		// with no data, its packets are read like any other's, and nothing of
+		// it is copied out. Refusing it made a reduced decode fail on files
+		// OpenJPEG reads, whenever a tile at the edge reduced to nothing.
 		width := cx1 - cx0
 		height := cy1 - cy0
 		if width <= 0 || height <= 0 {
-			return fmt.Errorf("tcd: tile %d component %d has empty bounds %dx%d",
-				tileIndex, c, width, height)
+			tc.Data = []int32{}
+			if d.wide {
+				tc.Data64 = []int64{}
+			}
+			tile.Components[c] = tc
+			continue
 		}
 		if height > limit/width {
 			return fmt.Errorf("tcd: tile %d component %d needs %dx%d samples, above the %d sample limit for this input",

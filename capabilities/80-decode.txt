@@ -50,10 +50,38 @@ what: Reduced resolution where a tile reduces to no rows at all
 source: opj_decompress -r; T.800 B.5
 basis: source
 read-probe: opj gray8@61x33 -d 0,1 -T 0,1 -t 32,32 -n 3 ; decode reduce=1 ; expect tiles=4
-read: refused, not by name
-read-note: decoding tile 2: tcd: tile 2 component 0 has empty bounds 16x0
+read: exact
+read-note: 496 samples
 write: -
-defect: 31
+evidence: TestReducedDecodeWhereATileReducesToNothing
+remark: Was defect 31: the tile decoder refused a tile-component with no samples ("tile 2 component
+    0 has empty bounds 16x0"). Its corners are ceilings and two of them can meet, here the one line
+    the last row of tiles is, one level down.
+
+id: decode.reduce.offset.tiles
+what: Reduced resolution from a tiled file with an image offset and a tile offset
+source: opj_decompress -r; T.800 B.3 (the tile grid has its own origin), B.5
+basis: source
+read-probe: opj gray8 -d 7,5 -T 3,2 -t 32,32 -n 3 ; decode reduce=2 ; expect siz.x0=7 tiles>1
+read: exact
+read-note: 150 samples
+write: -
+remark: Was refused with defect 31 ("tile 2 component 0 has empty bounds 0x7"): the first column of
+    tiles is one sample wide, x = 7, which is nothing two levels down.
+
+id: decode.empty-tile-component
+what: A tile-component with no samples at full resolution: a tile its subsampled component does not
+    sample
+source: T.800 B.3, Equation B-12; conformance codestream b2_mono.j2c, one component subsampled 5x3
+    in 25 tiles
+basis: source
+read-probe: file b2_mono.j2c
+read: exact
+read-note: 54237 samples
+write: -
+remark: Was refused with defect 31, at full resolution and by every entry point ("tile 0 component 0
+    has empty bounds 75x0"): the first row of tiles is the one row y = 160 of the reference grid,
+    which a component subsampled by three down does not sample, since ceil(160/3) = ceil(161/3).
 
 id: decode.reduce.offset
 what: Reduced resolution from a file with an image offset

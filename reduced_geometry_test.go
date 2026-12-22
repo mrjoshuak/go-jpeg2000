@@ -86,3 +86,15 @@ func TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG(t *testing.T) {
 	requireReduced(t, cs, 1, "reduce-offset.r1.pgm", 22, 17)
 	requireReduced(t, cs, 2, "reduce-offset.r2.pgm", 11, 8)
 }
+
+// TestReducedDecodeWhereATileReducesToNothing: the image is at (0, 1) in
+// tiles 32 by 34 from the same point, so its last row of tiles is the one
+// line y = 35. One level down that line is ceil(35/2) = 18 to ceil(36/2) =
+// 18: the tile-components there hold nothing, which B-14 allows, and the
+// image is 23 by ceil(36/2) - ceil(1/2) = 17. This decoder refused the file
+// ("tile 2 component 0 has empty bounds") where OpenJPEG decodes it.
+func TestReducedDecodeWhereATileReducesToNothing(t *testing.T) {
+	cs := readOracle(t, "reduce-empty-tile.j2k")
+	requireOraclePGM(t, "the unreduced decode", cs, crop45x35(t), 45, 35)
+	requireReduced(t, cs, 1, "reduce-empty-tile.r1.pgm", 23, 17)
+}

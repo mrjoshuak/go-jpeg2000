@@ -260,12 +260,6 @@ func TestInitTile_Refusals(t *testing.T) {
 			"tcd: component 1 has zero subsampling 0x1", true},
 		{"YRsiz 0", func(h *codestream.Header) { h.ComponentInfo[2].SubsamplingY = 0 }, 0,
 			"tcd: component 2 has zero subsampling 2x0", true},
-		// The image area is the single column x = 199, which a component
-		// subsampled by two does not sample: ceil(199/2) = ceil(200/2) = 100.
-		{"component with no samples in the tile", func(h *codestream.Header) {
-			h.ImageXOffset, h.TileXOffset = 199, 199
-			h.CalculateDerivedValues()
-		}, 0, "tcd: tile 0 component 1 has empty bounds 0x44", true},
 	}
 	for _, c := range cases {
 		d := NewTileDecoder(specGridHeader())
@@ -750,5 +744,50 @@ func TestNewTileDecoder_ReadsTheHeader(t *testing.T) {
 	h.Quantization.StepSizes[3].Exponent = 31
 	if d := NewTileDecoder(h); !d.wide {
 		t.Error("M_b = 34 on the reversible path: wide = false")
+	}
+}
+
+// TestInitTile_ComponentWithNoSamples: a tile-component's corners are
+// ceilings, ceil(tx/XRsiz) and then ceil of that over 2^n at a lower
+// resolution (ISO/IEC 15444-1 Equations B-12 and B-14), so two of them can be
+// the same number and the tile-component hold nothing. That is a legal layout
+// and InitTile refused it ("empty bounds"), which made a reduced decode fail
+// on any file where a tile at the edge reduces to nothing.
+//
+// Two ways to get there, each worked by hand from the grid above.
+func TestInitTile_ComponentWithNoSamples(t *testing.T) {
+	// By subsampling. The image area is the one column x = 199: component 0
+	// has it, and components 1 and 2, subsampled by two across, do not, since
+	// ceil(199/2) = ceil(200/2) = 100. The tile's rows are 5 to 48, which are
+	// rows 2 to 16 of component 2: ceil(5/3) = 2 and ceil(49/3) = 17.
+	h := specGridHeader()
+	h.ImageXOffset, h.TileXOffset = 199, 199
+	h.CalculateDerivedValues()
+	tl := initTile(t, NewTileDecoder(h), 0)
+	want := []rect{{199, 5, 200, 49}, {100, 5, 100, 49}, {100, 2, 100, 17}}
+	for c, w := range want {
+		tc := tl.Components[c]
+		if tc == nil {
+			t.Fatalf("subsampling: component %d is nil", c)
+		}
+		if got := compRect(tc); got != w || len(tc.Data) != w.samples() {
+			t.Errorf("subsampling: component %d is %+v with %d samples, want %+v with %d", c, got, len(tc.Data), w, w.samples())
+		}
+	}
+
+	// By reduction. The last column of tiles is x = 195 to 199, five samples
+	// wide, and its first row y = 5 to 48. Two levels down component 0 is
+	// ceil(195/4) = 49 to ceil(200/4) = 50, one column, and components 1 and
+	// 2, at ceil(98/4) = 25 to ceil(100/4) = 25, are empty.
+	h = specGridHeader()
+	d := NewTileDecoder(h)
+	d.SetReduceResolution(2)
+	tl = initTile(t, d, 3)
+	want = []rect{{49, 2, 50, 13}, {25, 2, 25, 13}, {25, 1, 25, 5}}
+	for c, w := range want {
+		tc := tl.Components[c]
+		if got := compRect(tc); got != w || len(tc.Data) != w.samples() {
+			t.Errorf("reduction: component %d is %+v with %d samples, want %+v with %d", c, got, len(tc.Data), w, w.samples())
+		}
 	}
 }

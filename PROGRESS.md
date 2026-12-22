@@ -12,6 +12,12 @@ commit for each defect.
       its ceiling. Held to `opj_decompress -r` by a test on a file OpenJPEG
       wrote, three gate rows (589 checks), a mutation, and the inventory,
       which reads subsampled components out of a reduced decode as well.
+- [x] Defect 31: a reduced decode failed where a tile reduces to no samples
+      ("empty bounds"). The tile decoder initializes such a tile-component
+      with no data. Three more gate rows (592 checks), a mutation, a test on
+      a file OpenJPEG wrote and one worked by hand from the tile grid. The
+      conformance codestream b2_mono.j2c, refused at full resolution for the
+      same reason, decodes as OpenJPEG decodes it.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 
