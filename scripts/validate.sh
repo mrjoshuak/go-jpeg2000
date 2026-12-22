@@ -1643,11 +1643,13 @@ POSEOF
 	# measured nothing, so the oracle's file is held to this before it is a
 	# control and this library's before its decode is a result.
 	pos_declares() {
-		local d prg=0 tile=$6
-		case $2 in RPCL) prg=2 ;; PCRL) prg=3 ;; CPRL) prg=4 ;; esac
+		local d prg tile=$6
+		# opj_dump prints the order with C's %#x, which writes zero as "0"
+		# and every other value with "0x" before it.
+		case $2 in LRCP) prg=0 ;; RLCP) prg=0x1 ;; RPCL) prg=0x2 ;; PCRL) prg=0x3 ;; CPRL) prg=0x4 ;; *) return 1 ;; esac
 		[ "$tile" -gt 0 ] || tile=$POSN
 		d=$(opj_dump -i "$1" 2>/dev/null) || return 1
-		[ "$(grep -c "prg=0x$prg\$" <<<"$d")" -ge 1 ] &&
+		[ "$(grep -c "prg=$prg\$" <<<"$d")" -ge 1 ] &&
 			[ "$(grep -cF "preccintsize (w,h)=$3 " <<<"$d")" -ge 3 ] &&
 			[ "$(grep -c "dx=$4, dy=$5\$" <<<"$d")" -eq 2 ] &&
 			grep -q "tdx=$tile, tdy=$tile\$" <<<"$d"
@@ -1695,9 +1697,9 @@ POSEOF
 	# not printed: its control failed, and the gap has said so.
 	pos_row() {
 		if [ -n "$5" ]; then
-			fail "$1 position order $2: $3:$5"
+			fail "$1 $poskind $2: $3:$5"
 		elif [ -n "$4" ]; then
-			pass "$1 position order $2: $3, at precincts$4"
+			pass "$1 $poskind $2: $3, at precincts$4"
 		fi
 	}
 
@@ -1708,6 +1710,10 @@ POSEOF
 		dy=$3
 		po=$4
 		tile=$5
+		# What a row calls its order: the three that walk positions are
+		# what this block is about, and LRCP and RLCP are here beside them.
+		poskind="position order"
+		case $po in LRCP | RLCP) poskind="progression order" ;; esac
 		label="$sub $po"
 		stem="${sub}_${po}_$tile"
 		opjtile=""
@@ -1767,14 +1773,14 @@ POSEOF
 			done
 		done 3<<<"$POS_PRECINCTS"
 		if [ -n "$ctlbad" ]; then
-			gap "position order $label: OpenJPEG does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
+			gap "$poskind $label: OpenJPEG does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
 		fi
 		pos_row read "$label, Part 1" "we decode OpenJPEG's file exactly" "$tested" "$rd"
 		pos_row write "$label, Part 1" "OpenJPEG decodes it exactly" "$tested" "$wr"
 		pos_row write "$label, HT" "OpenJPEG decodes it exactly" "$tested" "$wrht"
 
 		if ! have ojph_compress || ! have ojph_expand; then
-			gap "position order $label: OpenJPH not installed; the HT rows against it are unchecked"
+			gap "$poskind $label: OpenJPH not installed; the HT rows against it are unchecked"
 			return
 		fi
 		ctlbad="" tested="" rd="" wr=""
@@ -1808,7 +1814,7 @@ POSEOF
 			fi
 		done 3<<<"$POS_PRECINCTS"
 		if [ -n "$ctlbad" ]; then
-			gap "position order $label: OpenJPH does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
+			gap "$poskind $label: OpenJPH does not write this geometry and return it at precincts$ctlbad, so nothing is concluded from it there"
 		fi
 		pos_row read "$label, HT" "we decode OpenJPH's file exactly" "$tested" "$rd"
 		pos_row write "$label, HT" "OpenJPH decodes it exactly" "$tested" "$wr"
@@ -1828,6 +1834,77 @@ POSEOF
 				done
 			done
 		done
+
+		# LRCP and RLCP put position innermost, so they do not walk it and
+		# neither defect above was in them. They are here because nothing
+		# else in the gate codes subsampled components with a precinct
+		# partition in those two orders, in either direction: the
+		# subsampling rows before this block have one precinct a resolution.
+		# Measured once by hand they were exact, which is not the same as
+		# being held.
+		for po in LRCP RLCP; do
+			pos_group 420 2 2 "$po" 0
+		done
+
+		# ---- a decode area where the grids differ ------------------------
+		#
+		# Config.DecodeArea is a rectangle of the reference grid, counted
+		# from the image's corner. To leave out the code-blocks that cannot
+		# reach it, the decoder compared it with each block's place on its
+		# own component's grid, in the codestream's coordinates, as if those
+		# were the same thing (defect 55). They are for a component that is
+		# not subsampled in an image at the origin, which is all any region
+		# check had. With 4:2:0 chroma a block was taken to end at half of
+		# where it does, and with an image offset every block was displaced
+		# by the offset: the rectangle came back with other samples and no
+		# error, 772 and 784 of the 784 chroma samples of the bottom right
+		# 28x28 of the first file here and 1,592 of 1,600 of the top left
+		# 40x40 of the second.
+		#
+		# Each file is OpenJPEG's and lossless, and the control is that
+		# OpenJPEG returns its source. A rectangle of the source is then
+		# what a rectangle of the file has to decode to, whoever decodes it.
+		# The rectangles are the four corners and the middle.
+		f="$POS/area_420.j2k"
+		if ! opj_compress -i "$POS/p4_420.raw" -o "$f" -F "$POSN,$POSN,4,8,u@1x1:2x2:2x2:1x1" \
+			-n 3 -r 1 -mct 0 >/dev/null 2>&1 ||
+			! opj_decompress -i "$f" -o "$f.raw" -upsample >/dev/null 2>&1 ||
+			! cmp -s "$f.raw" "$POS/up4_420.raw"; then
+			gap "decode area over subsampled components: OpenJPEG does not write the file and return it"
+		else
+			bad=""
+			for area in "0 0 40 40" "100 0 128 30" "0 96 36 128" "100 100 128 128" "40 44 100 90"; do
+				# shellcheck disable=SC2086  # the rectangle is four words on purpose
+				if ! out=$("$POS/subsampcmp" "$f" "$POS/p4_420.raw" 2 2 $area 2>&1); then
+					bad="$bad ($area): $(echo "$out" | head -1 | cut -c1-50);"
+				fi
+			done
+			if [ -n "$bad" ]; then
+				fail "read a decode area of OpenJPEG's file with 4:2:0 components:$bad"
+			else
+				pass "read a decode area of OpenJPEG's file with 4:2:0 components: five rectangles, each component exact"
+			fi
+		fi
+		f="$POS/area_offset"
+		if ! python3 scripts/mkpgm.py "$f.pgm" 128 96 7 >/dev/null 2>&1 ||
+			! opj_compress -i "$f.pgm" -o "$f.j2k" -n 3 -d 97,61 >/dev/null 2>&1 ||
+			! opj_decompress -i "$f.j2k" -o "$f.ref.pgm" >/dev/null 2>&1 ||
+			[ "$(cmp_raster "$f.ref.pgm" "$f.pgm")" != "exact" ] ||
+			[ "$(opj_dump -i "$f.j2k" 2>/dev/null | grep -c 'x0=97, y0=61$')" -lt 1 ]; then
+			gap "decode area of an image with an offset: OpenJPEG does not write the file at (97,61) and return it"
+		else
+			bad=""
+			for area in "0 0 40 40" "100 0 128 30" "0 70 36 96" "100 70 128 96" "40 30 100 70"; do
+				# shellcheck disable=SC2086  # the rectangle is four words on purpose
+				out=$(go run ./scripts/decodecmp "$f.j2k" "$f.ref.pgm" $area 2>&1 | head -1)
+				[ "$out" = "0" ] || bad="$bad ($area): ${out:0:50};"
+			done
+			if [ -n "$bad" ]; then
+				fail "read a decode area of OpenJPEG's file with an image offset of (97,61):$bad"
+			else
+				pass "read a decode area of OpenJPEG's file with an image offset of (97,61): five rectangles, counted from the image's corner, each exact"
+			fi
+		fi
 	fi
 
 	# Packet length markers: PLT in every tile-part header, TLM in the main

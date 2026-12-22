@@ -5,10 +5,18 @@
 // This exists so validation can be driven by a codestream another
 // implementation wrote. A round trip through this library cannot detect a
 // convention our encoder and decoder both get wrong; a foreign codestream can.
+//
+//	decodecmp <codestream> <reference.pgm> [x0 y0 x1 y1]
+//
+// With a rectangle, only that part of the image is decoded
+// (Config.DecodeArea, counted from the image's corner) and it is compared
+// with the same rectangle of the reference, which is still the whole image.
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"os"
 	"strconv"
 
@@ -70,19 +78,43 @@ func readPGM(path string) ([]byte, int, error) {
 }
 
 func main() {
-	if len(os.Args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: decodecmp <codestream> <reference.pgm>")
+	if len(os.Args) != 3 && len(os.Args) != 7 {
+		fmt.Fprintln(os.Stderr, "usage: decodecmp <codestream> <reference.pgm> [x0 y0 x1 y1]")
 		os.Exit(2)
 	}
 
-	f, err := os.Open(os.Args[1])
+	data, err := os.ReadFile(os.Args[1])
 	if err != nil {
 		fmt.Println("open:", err)
 		os.Exit(1)
 	}
-	defer f.Close()
+	meta, err := jp2.DecodeMetadata(bytes.NewReader(data))
+	if err != nil {
+		fmt.Println("decode:", err)
+		os.Exit(1)
+	}
+	// The part of the image the reference is compared over: all of it, or
+	// the rectangle asked for.
+	area := image.Rect(0, 0, meta.Width, meta.Height)
+	var cfg *jp2.Config
+	if len(os.Args) == 7 {
+		var v [4]int
+		for k := range v {
+			if v[k], err = strconv.Atoi(os.Args[3+k]); err != nil {
+				fmt.Fprintln(os.Stderr, "the rectangle is four integers: x0 y0 x1 y1")
+				os.Exit(2)
+			}
+		}
+		asked := image.Rect(v[0], v[1], v[2], v[3])
+		if asked.Empty() || !asked.In(area) {
+			fmt.Printf("the rectangle %v is not inside the %dx%d image\n", asked, meta.Width, meta.Height)
+			os.Exit(1)
+		}
+		area = asked
+		cfg = &jp2.Config{DecodeArea: &asked}
+	}
 
-	img, err := jp2.Decode(f)
+	img, err := jp2.DecodeConfig(bytes.NewReader(data), cfg)
 	if err != nil {
 		fmt.Println("decode:", err)
 		os.Exit(1)
@@ -99,9 +131,9 @@ func main() {
 	}
 
 	b := img.Bounds()
-	if b.Dx()*b.Dy()*chans*bytesPer != len(want) {
-		fmt.Printf("size mismatch: decoded %dx%d, reference %d samples over %d channels\n",
-			b.Dx(), b.Dy(), len(want), chans)
+	if meta.Width*meta.Height*chans*bytesPer != len(want) || b.Dx() != area.Dx() || b.Dy() != area.Dy() {
+		fmt.Printf("size mismatch: decoded %dx%d of a %dx%d image, reference %d samples over %d channels\n",
+			b.Dx(), b.Dy(), meta.Width, meta.Height, len(want), chans)
 		os.Exit(1)
 	}
 
@@ -109,7 +141,7 @@ func main() {
 	for y := 0; y < b.Dy(); y++ {
 		for x := 0; x < b.Dx(); x++ {
 			r, g, bl, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
-			i := (y*b.Dx() + x) * chans
+			i := ((area.Min.Y+y)*meta.Width + area.Min.X + x) * chans
 			if wide {
 				// RGBA returns the full 16 bits of a Gray16 or RGBA64 sample.
 				px := [3]uint32{r, g, bl}

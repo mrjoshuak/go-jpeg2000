@@ -11,17 +11,22 @@
 // footprint is what any decoder placing the component on the reference grid
 // must produce.
 //
-//	subsampcmp <codestream> <planes.raw> <dx> <dy>
+//	subsampcmp <codestream> <planes.raw> <dx> <dy> [x0 y0 x1 y1]
 //
 // planes.raw holds component 0 at full resolution followed by components 1 and
 // 2 subsampled by (dx, dy), and after them, if the file is long enough, a
 // fourth component at full resolution, which is compared with the decoded
 // alpha. The exit status is non-zero when anything differs, and the counts are
 // printed either way so a partial failure is legible.
+//
+// With a rectangle, only that part of the image is decoded
+// (Config.DecodeArea) and it is compared with the same part of the planes.
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"os"
 	"strconv"
 
@@ -29,8 +34,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 5 {
-		fmt.Fprintln(os.Stderr, "usage: subsampcmp <codestream> <planes.raw> <dx> <dy>")
+	if len(os.Args) != 5 && len(os.Args) != 9 {
+		fmt.Fprintln(os.Stderr, "usage: subsampcmp <codestream> <planes.raw> <dx> <dy> [x0 y0 x1 y1]")
 		os.Exit(2)
 	}
 	dx, err := strconv.Atoi(os.Args[3])
@@ -44,20 +49,48 @@ func main() {
 		os.Exit(2)
 	}
 
-	f, err := os.Open(os.Args[1])
+	data, err := os.ReadFile(os.Args[1])
 	if err != nil {
 		fmt.Println("open:", err)
 		os.Exit(1)
 	}
-	defer f.Close()
+	meta, err := jp2.DecodeMetadata(bytes.NewReader(data))
+	if err != nil {
+		fmt.Println("decode:", err)
+		os.Exit(1)
+	}
+	w, h := meta.Width, meta.Height
 
-	img, err := jp2.Decode(f)
+	// The part of the image compared: all of it, or the rectangle asked for.
+	area := image.Rect(0, 0, w, h)
+	var cfg *jp2.Config
+	if len(os.Args) == 9 {
+		var v [4]int
+		for k := range v {
+			if v[k], err = strconv.Atoi(os.Args[5+k]); err != nil {
+				fmt.Fprintln(os.Stderr, "the rectangle is four integers: x0 y0 x1 y1")
+				os.Exit(2)
+			}
+		}
+		asked := image.Rect(v[0], v[1], v[2], v[3])
+		if asked.Empty() || !asked.In(area) {
+			fmt.Printf("the rectangle %v is not inside the %dx%d image\n", asked, w, h)
+			os.Exit(1)
+		}
+		area = asked
+		cfg = &jp2.Config{DecodeArea: &asked}
+	}
+
+	img, err := jp2.DecodeConfig(bytes.NewReader(data), cfg)
 	if err != nil {
 		fmt.Println("decode:", err)
 		os.Exit(1)
 	}
 	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
+	if b.Dx() != area.Dx() || b.Dy() != area.Dy() {
+		fmt.Printf("decoded %dx%d for a rectangle of %dx%d\n", b.Dx(), b.Dy(), area.Dx(), area.Dy())
+		os.Exit(1)
+	}
 
 	raw, err := os.ReadFile(os.Args[2])
 	if err != nil {
@@ -84,9 +117,9 @@ func main() {
 	hasFourth := len(raw) >= need+w*h
 
 	diff := [4]int{}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			r, g, bl, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			r, g, bl, a := img.At(b.Min.X+x-area.Min.X, b.Min.Y+y-area.Min.Y).RGBA()
 			got := [3]int{int(byte(r >> 8)), int(byte(g >> 8)), int(byte(bl >> 8))}
 			for p := 0; p < 3; p++ {
 				if got[p] != int(raw[off[p]+(y/sy[p])*pw[p]+x/sx[p]]) {
@@ -100,9 +133,9 @@ func main() {
 	}
 
 	if hasFourth {
-		fmt.Printf("%d %d %d %d of %d\n", diff[0], diff[1], diff[2], diff[3], w*h)
+		fmt.Printf("%d %d %d %d of %d\n", diff[0], diff[1], diff[2], diff[3], area.Dx()*area.Dy())
 	} else {
-		fmt.Printf("%d %d %d of %d\n", diff[0], diff[1], diff[2], w*h)
+		fmt.Printf("%d %d %d of %d\n", diff[0], diff[1], diff[2], area.Dx()*area.Dy())
 	}
 	if diff[0]+diff[1]+diff[2]+diff[3] != 0 {
 		os.Exit(1)
