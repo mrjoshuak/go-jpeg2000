@@ -39,6 +39,12 @@ commit for each defect.
       OpenJPH decodes at half scale), so the block is refused by name, with
       a test, a mutation and two inventory records. The inventory's
       exponent edit takes one subband and is judged by the file's writer.
+- [x] Defect 22, investigated and not fixed: the count is lost in one
+      expression of the encoder, the truncating scale back down under
+      `Options.Precision`. Measured at each depth from 1 to 16 with
+      OpenJPEG at both ends; `Decode`'s scaling up is OpenJPEG's. The plan
+      has the measurement and the proposal, a shift as the reference does,
+      which changes what `Encode` writes and is the owner's decision.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 
