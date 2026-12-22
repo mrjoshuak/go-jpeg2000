@@ -5,8 +5,9 @@
 Branch `fix/position-walk-time` opened from `main` at d9b1daf, in the
 worktree `.worktrees/lazy-code-blocks`. It was cut as
 `refactor/lazy-code-blocks` and renamed when the walk's fix was to land
-ahead of the code-blocks, which get that name again. Not merged by the
-session that wrote it.
+ahead of the code-blocks, which get that name again. Rebased onto 53fd23c
+once `fix/ht-cleanup-placement` and `ci/race-timeout` had landed there. Not
+merged by the session that wrote it.
 
 - [x] Defect 67, measured before anything was written: in PCRL and CPRL
       the walk stepped a lattice that a file can leave almost empty, and
@@ -15,7 +16,7 @@ session that wrote it.
       from v1.5.1. The walk goes from one precinct's start to the next;
       held to the standard's loops written out and to LRCP's time, with
       two headers in the sweep, which now runs `ExtractPackets` as well,
-      four mutations and a gate row (607 checks).
+      four mutations and a gate row (609 checks).
 
 ## The test job's race timeout, 2026-12-22
 
