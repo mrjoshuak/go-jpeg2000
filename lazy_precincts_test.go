@@ -238,9 +238,10 @@ func answersBothWays(t *testing.T, name string, data []byte) []string {
 	bothWaysRead++
 	underHeapGuard(name, 512<<20, func() {
 		lazy = everyAnswer(data)
-		// Under the race detector, the reading along the grid for every
-		// third input.
-		if !underRaceDetector || bothWaysRead%3 == 0 {
+		// Under the race detector, the reading along the grid for one input
+		// in sixteen: a decode is one goroutine, and the detector has
+		// nothing to find in reading the same bytes a third way.
+		if !underRaceDetector || bothWaysRead%16 == 0 {
 			alongTheGrid(func() { grid = everyAnswer(data) })
 		}
 		eagerPrecincts = true
