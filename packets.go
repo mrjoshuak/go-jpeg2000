@@ -466,19 +466,10 @@ func (idx *PacketIndex) indexTilePackets(
 		// 1,400 empty tile-parts with 2,000 layers declared, was given
 		// 9,800,000 packets and 5.5 GiB.
 		//
-		// The count is in 64 bits. A grid is below 2^31 precincts each way,
-		// so one product fits; the sums and the product with the layers hold
-		// at the largest number 64 bits have if they pass it, which no file
-		// that is not refused comes near.
-		var precincts uint64
-		for c := 0; c < numComp; c++ {
-			cx0, cy0, cx1, cy1 := compRect(c)
-			for r := 0; r < numRes; r++ {
-				ppx, ppy := precinctExps(header.CodingStyle, r)
-				pw, ph := precinctGridDims(cx0, cy0, cx1, cy1, numRes, r, ppx, ppy)
-				precincts = addSat(precincts, uint64(pw)*uint64(ph))
-			}
-		}
+		// The count is tilePrecincts, in 64 bits; the sum over the tiles and
+		// the product with the layers hold at the largest number 64 bits
+		// have if they pass it, which no file that is not refused comes near.
+		precincts := tilePrecincts(header, tx0, ty0, tx1, ty1)
 		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))
 		if limit := maxPacketsForInput(len(cs)); idx.described > limit {
 			return fmt.Errorf("the headers up to this tile describe %d packets, more than the %d a %d-byte "+

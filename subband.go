@@ -183,3 +183,36 @@ func precinctGridDims(x0, y0, x1, y1, numRes, res, ppx, ppy int) (pw, ph int) {
 	}
 	return ceilShift(rx1, ppx) - rx0>>uint(ppx), ceilShift(ry1, ppy) - ry0>>uint(ppy)
 }
+
+// precinctCount returns how many precincts one resolution of one component
+// has in the tile whose corners on the reference grid are given, by the
+// header alone (B.6). A grid is below 2^31 precincts each way, so the product
+// fits 64 bits on every target.
+func precinctCount(h *codestream.Header, tx0, ty0, tx1, ty1, comp, res int) uint64 {
+	if comp < 0 || comp >= len(h.ComponentInfo) {
+		return 0
+	}
+	ci := h.ComponentInfo[comp]
+	dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
+	ppx, ppy := precinctExps(h.CodingStyle, res)
+	pw, ph := precinctGridDims(ceilDivInt(tx0, dx), ceilDivInt(ty0, dy), ceilDivInt(tx1, dx), ceilDivInt(ty1, dy),
+		h.CodingStyle.NumResolutions(), res, ppx, ppy)
+	return uint64(pw) * uint64(ph)
+}
+
+// tilePrecincts returns how many precincts a tile has over all its components
+// and resolutions, by the header alone. It is what a reader counts before it
+// builds anything a precinct at a time: the header is free to declare
+// precincts of a sample or two under an image of any size, so the number is
+// the file's to choose and is in 64 bits, held at the largest of them if the
+// sum passes it.
+func tilePrecincts(h *codestream.Header, tx0, ty0, tx1, ty1 int) uint64 {
+	var n uint64
+	numRes := h.CodingStyle.NumResolutions()
+	for c := range h.ComponentInfo {
+		for r := 0; r < numRes; r++ {
+			n = addSat(n, precinctCount(h, tx0, ty0, tx1, ty1, c, r))
+		}
+	}
+	return n
+}

@@ -319,6 +319,33 @@ func (d *decoder) parseCodestream() error {
 // compression efficiency.
 const maxDecodedSamples = 1 << 28
 
+// maxDecodedPrecincts is how many precincts a decode sets up for a codestream
+// that does not hold a byte for each packet its headers describe.
+//
+// The sample limit bounds the samples. It does not bound what a decode builds
+// around them. A tile's precincts are set up from the header before a packet
+// is read, each with its band geometry, its code-block states and two tag
+// trees to a band, and a header may declare precincts of one sample at the
+// lowest resolution and of 2x2 samples above it (B.6). Measured on a header
+// with nothing behind it, SIZ for 1024x1024 in one component and COD with
+// those precincts, Decode allocated 657 MiB where the same header with one
+// precinct to a resolution allocated 9: 648 MiB for 349,548 precincts, about
+// 1.9 KB each. At 4096x4096, a sixteenth of the sample limit, it was 10.5
+// GiB, for a file of 210 bytes.
+//
+// So the precincts have a budget of their own, sized as the sample limit is:
+// 2^19 of them is about 1 GiB. It applies only to a codestream that cannot be
+// complete. A packet is at least one byte, so a codestream with fewer bytes
+// than its tiles have packets was cut short, or never was one, and that is
+// the codestream held to the budget. A complete one is decoded whatever its
+// partition, and so is one cut short that stays within the budget. See
+// checkPrecincts.
+const maxDecodedPrecincts = 1 << 19
+
+// precinctBudget is maxDecodedPrecincts. It is a variable so that a test can
+// lower it and reach the rule with a small file.
+var precinctBudget uint64 = maxDecodedPrecincts
+
 // maxPackets is the absolute ceiling on packet records, before the
 // input-length bound below is applied.
 //
@@ -390,8 +417,60 @@ func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err e
 			"the %d samples a %d-byte codestream can justify",
 			numComp, width, height, limit, len(d.codestream))
 	}
+	if err := d.checkPrecincts(); err != nil {
+		return 0, 0, 0, err
+	}
 
 	return width, height, numComp, nil
+}
+
+// checkPrecincts refuses a codestream whose tiles declare more precincts than
+// maxDecodedPrecincts while it holds fewer bytes than those tiles have
+// packets. Both have to hold: see maxDecodedPrecincts for why. It is called
+// from planeDimensions, which every decode path goes through before it
+// allocates a plane, so the refusal comes before anything is built.
+//
+// A tile is counted when the codestream holds data for it, because a tile
+// with none is left as it was initialized and no precinct is set up for it.
+// The counts are the header's (tilePrecincts), over every component and
+// resolution: a decode at a reduced resolution, or of a region, still sets up
+// the precincts of the whole tile.
+func (d *decoder) checkPrecincts() error {
+	h := d.header
+	if d.tileParts == nil {
+		d.tileParts = d.indexTileParts()
+	}
+	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
+	var precincts, packets uint64
+	tiles := 0
+	for tileIdx, parts := range d.tileParts {
+		if nx == 0 || tileIdx < 0 || tileIdx/nx >= ny {
+			continue
+		}
+		held := false
+		for _, part := range parts {
+			held = held || part[1] > part[0]
+		}
+		if !held {
+			continue
+		}
+		th := h
+		if t := d.tileHeaders[tileIdx]; t != nil {
+			th = t
+		}
+		tx0, ty0, tx1, ty1 := h.TileBounds(tileIdx%nx, tileIdx/nx)
+		n := tilePrecincts(th, tx0, ty0, tx1, ty1)
+		precincts = addSat(precincts, n)
+		packets = addSat(packets, mulSat(n, uint64(th.CodingStyle.Layers())))
+		tiles++
+	}
+	if precincts <= precinctBudget || packets <= uint64(len(d.codestream)) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: the precinct partition divides the %d tile(s) that hold data into %d precincts, "+
+		"more than the %d set up for a codestream that is not complete: their %d packets are at least "+
+		"a byte each and the codestream has %d bytes",
+		tiles, precincts, precinctBudget, packets, len(d.codestream))
 }
 
 // minBytesPerTile is the smallest number of codestream bytes a tile can
