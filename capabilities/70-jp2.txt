@@ -109,10 +109,10 @@ read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image ; out conv
     expect colr.enumcs=24
 read: wrong
 read-note: 6612 of 10492 samples differ from the oracle's decode, the largest by 51
-write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceEYCC ; via none ; expect
-    colr.enumcs=24
-write: offered, unverified
-write-note: 9945 bytes written; no oracle here reads it
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceEYCC ; out converted ;
+    expect colr.enumcs=24
+write: verified
+write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 24
 defect: 17
 
 id: jp2.colr.cmyk
@@ -124,10 +124,10 @@ read-probe: opj rgba8 -mct 0 ; derive jp2 enumcs=12 ; decode api=image ; out con
     expect colr.enumcs=12
 read: wrong
 read-note: 6600 of 10492 samples differ from the oracle's decode, the largest by 255
-write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMYK ; via none ; expect
-    colr.enumcs=12
-write: offered, unverified
-write-note: 9945 bytes written; no oracle here reads it
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMYK ; out converted ;
+    expect colr.enumcs=12
+write: verified
+write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 defect: 47
 remark: Reading: OpenJPEG returns three components, RGB. Decode converts the first three and returns
     an image.RGBA whose alpha is the K channel, so a CMYK file comes back partly transparent.

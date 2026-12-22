@@ -469,7 +469,7 @@ the format.
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 1       |            | 1                  | 4                    |               | 6           |
-| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 6                    | 1             | 19          |
+| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 8                    | 1             | 19          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                |         |            | 12                 |                      |               | 12          |
 | Decoder controls                                                       | 15                             | 1       | 1          | 7                  |                      |               |             |
