@@ -198,13 +198,9 @@ func (w *Writer) WriteSignature() error {
 
 // JP2Header represents the JP2 header box contents.
 type JP2Header struct {
-	ImageHeader  *ImageHeaderBox
-	BitsPerComp  *BitsPerCompBox
-	ColorSpec    *ColorSpecBox
-	Palette      *PaletteBox
-	ComponentMap *ComponentMapBox
-	ChannelDef   *ChannelDefBox
-	Resolution   *ResolutionBox
+	ImageHeader *ImageHeaderBox
+	BitsPerComp *BitsPerCompBox
+	ColorSpec   *ColorSpecBox
 }
 
 // ImageHeaderBox represents the image header box.
@@ -331,46 +327,6 @@ func (b *ColorSpecBox) Bytes() []byte {
 	return data
 }
 
-// PaletteBox represents a color palette.
-type PaletteBox struct {
-	NumEntries   uint16
-	NumColumns   uint8
-	BitsPerEntry []uint8
-	Entries      [][]uint32
-}
-
-// ComponentMapBox represents component mapping.
-type ComponentMapBox struct {
-	Mappings []ComponentMapping
-}
-
-// ComponentMapping maps a channel to a component.
-type ComponentMapping struct {
-	Component     uint16
-	MappingType   uint8
-	PaletteColumn uint8
-}
-
-// ChannelDefBox defines channel meanings.
-type ChannelDefBox struct {
-	Definitions []ChannelDefinition
-}
-
-// ChannelDefinition describes a channel.
-type ChannelDefinition struct {
-	Channel     uint16
-	Type        uint16 // 0=color, 1=opacity, 2=premultiplied opacity
-	Association uint16 // Component association
-}
-
-// ResolutionBox contains resolution information.
-type ResolutionBox struct {
-	CaptureResX uint32
-	CaptureResY uint32
-	DisplayResX uint32
-	DisplayResY uint32
-}
-
 // FileTypeBox represents the ftyp box.
 type FileTypeBox struct {
 	Brand         Type
@@ -436,15 +392,11 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 			if err := h.ColorSpec.Parse(box.Contents); err != nil {
 				return nil, err
 			}
-		case TypeChannelDef:
-			// Parse channel definition
-		case TypePalette:
-			// Parse palette
-		case TypeComponentMap:
-			// Parse component map
-		case TypeResolution:
-			// Parse resolution
 		}
+		// Every other box in the header is read past. That includes the
+		// palette, component mapping and channel definition boxes, which a
+		// decoder has to apply and this one does not (defects 48 and 49 in
+		// design/PLAN-test-rigor.md), and the resolution box.
 	}
 
 	return h, nil

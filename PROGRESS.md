@@ -16,6 +16,9 @@ item is a commit of its own and can be dropped alone.
       8 KB output buffer; the first `Encode` allocates it. The decode
       benchmark does not move: the compiler already kept that buffer on the
       stack in the decoder, where it was cleared for every code-block.
+- [x] Struct fields nothing reads, one commit for each group:
+  - the six JP2 box types nothing filled or read, with their sixteen fields
+    and the four fields of the JP2 header that pointed at them;
 
 ## Delete what nothing reaches, 2026-12-22
 

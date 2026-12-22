@@ -270,6 +270,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its band rectangles to the standard; the rectangles that test and the
   resolution test had worked by hand are asserted on the geometry in use,
   which has them right (`TestTileGeometryHandWorkedOffsetTile`).
+- **Box types nothing filled.** `internal/box` declared a type for the
+  palette, component mapping, channel definition and resolution boxes, and
+  the JP2 header a field for each. Nothing filled one and nothing read one:
+  the header reader had an empty case for each box, with a comment where the
+  parse would go. No support goes with them, because there was none: the
+  pclr, cmap, cdef and res boxes were not parsed before and are not parsed
+  now. The capability inventory already had it so, with a palette and a
+  channel definition read wrong (defects 48 and 49) and the resolutions not
+  reported. The six types with their sixteen fields, the four fields of the
+  header and the empty cases are deleted, and the reader says in a comment
+  that it reads past those boxes. When 48 and 49 are built the types come
+  back with the parser that fills them and the code that uses them. Read
+  eleven ways each, the 105 files of the corpus return the same results as
+  they did.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
