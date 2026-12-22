@@ -19,6 +19,18 @@ Before creating a bug report, please check existing issues to avoid duplicates. 
 - Operating system and architecture
 - Sample image files if applicable (or describe the image characteristics)
 
+Known defects are in [DEFECTS.md](DEFECTS.md), generated from one record a
+defect in `defects/`; the top of `scripts/defects.py` has the format, and the
+gate runs its `--check`. A defect gets its record, with the next free number
+and its kind, in the commit that first demonstrates it, before the fix. A
+security defect whose details are not public yet is the exception: its record
+carries `embargo: until-release` and a general title, and gets the details in
+the release that fixes it. No record becomes `fixed`, `refused` or `held`
+without the test that holds it and the commit that did it; a commit cannot
+name itself, so the one after it does, and again after a rebase. Nobody types
+a release: `scripts/defects.py --release vX.Y.Z --at COMMIT` writes it at the
+final tag.
+
 ### Suggesting Features
 
 Feature suggestions are welcome! Please include:

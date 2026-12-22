@@ -1,5 +1,30 @@
 # go-jpeg2000 Progress
 
+## The defect register, 2026-12-22
+
+Branch `docs/defect-register` opened from `main` (2895168), in the worktree
+`.worktrees/defect-register`, and rebased onto 3f16116 once the gate's pipe
+fix had landed there. Not merged by the session that wrote it.
+
+- [x] `defects/`: one record a defect, 72 of them. The 71 rows of the plan's
+      table keep their numbers, and 74 is the `ihdr` sign bit of pull
+      request 4, which had no row. 13 open, 50 fixed, 8 refused, 1 held;
+      every one fixed, refused or held is still unreleased. Each has a
+      kind: 52 wrong-data, 10 security, 2 refusal, 8 other.
+- [x] A security defect whose details are not public yet is a record with
+      `embargo: until-release`, a general title and no note or tests; the
+      check allows that on an open security record and nowhere else. None
+      of the 72 is embargoed: their details were public already.
+- [x] `scripts/defects.py` generates `DEFECTS.md` from them, checks them
+      (`--check`), and writes a release into them (`--release`). Two gate
+      rows (615 checks), the second a self-test: the check has to fail on
+      each fault planted in a register made for it. CI's gate job fetches
+      the whole history, which the check asks.
+- [x] The plan's table is a pointer to the register, and the inventory's
+      defect numbers are checked against the records.
+- [ ] Stage 2: tie each "Fixed" entry of the changelog to a record, and each
+      inventory record graded wrong to an open defect.
+
 ## A gate row that failed on a passing test, and SECURITY.md, 2026-12-22
 
 Branch `docs/security-no-timeline` opened from `main` at 2895168 in

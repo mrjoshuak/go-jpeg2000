@@ -1172,6 +1172,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A defect register, `DEFECTS.md`, held by the gate.** One record a defect
+  under `defects/`, and `scripts/defects.py` generates the document from them.
+  It fails if a record is malformed, names a test or an inventory row that
+  does not exist or a commit that is not behind HEAD, or gives a release the
+  tags contradict. The 71 rows of the table in `design/PLAN-test-rigor.md` are
+  its first records, with the `ihdr` sign bit as defect 74, and the table is
+  gone. Each record has a kind (wrong-data, security, refusal, other), and an
+  open security defect may be listed under embargo, without its details,
+  until the release that fixes it. Two gate rows, the second a self-test in
+  which the check has to fail on each planted fault; CI's gate job fetches
+  the whole history for it.
 - **A gate row no longer fails on a passing test.** The helper that looks for
   a test's pass line stopped reading at the first match, which broke the pipe
   on a long output and failed the row. It reads to the end; one row holds it.
