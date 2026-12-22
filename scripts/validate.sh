@@ -2968,6 +2968,36 @@ GOEOF
 			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_budget|walk_end|header_extremes|component_count)_test|^panic:' | head -1 | cut -c1-160)"
 		fi
 
+		# A reader builds a precinct when it first reads a packet for it
+		# that is not empty, and not from the header. That this changes
+		# nothing a reader returns is an argument from B.10.3, and these are
+		# what holds it to the code: every codestream in testdata, whole and
+		# cut to eighths, the headers of the sweep, and the layered files cut
+		# after and inside every packet, each read both ways and held to the
+		# same samples, errors and index.
+		if named_tests TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader \
+			TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut \
+			TestTheLayeredFixturesAreWhatTheyAreKeptFor; then
+			pass "precincts built as their packets arrive: every fixture, cut and whole, and the sweep's headers answer as with every precinct built from the header"
+		else
+			fail "precincts built as their packets arrive: $(printf '%s\n' "$out" | grep -E '^\s+lazy_precincts_test|^panic:|^heap guard' | head -1 | cut -c1-200)"
+		fi
+
+		# The case that reading turns on is a precinct whose packet in the
+		# first layer is empty and whose first packet that is not comes
+		# later. No encoder here writes one, so the test builds a codestream
+		# with ten of them; OpenJPEG decoding it to its source is the control
+		# that what was built is a codestream and means what the test says.
+		LATE="$WORK/late"
+		mkdir -p "$LATE"
+		if J2K_WRITE_LATE_LAYER="$LATE/late.j2k" named_tests TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource &&
+			opj_decompress -i "$LATE/late.j2k" -o "$LATE/late.pgm" >/dev/null 2>&1 &&
+			python3 -c 'import sys; d = open(sys.argv[1], "rb").read()[-1024:]; sys.exit(d != bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(32) for x in range(32)))' "$LATE/late.pgm"; then
+			pass "read a precinct whose first packet is in a late layer: we decode the codestream the test builds exactly, both ways, and OpenJPEG decodes it exactly"
+		else
+			fail "read a precinct whose first packet is in a late layer: this decoder or OpenJPEG does not return the source of the codestream the test builds"
+		fi
+
 		# Signal: the comparison must be able to report a difference. The
 		# reference here is the same size as the real one and differs in a
 		# single sample, so what is proved is that values are compared rather
