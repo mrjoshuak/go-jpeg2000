@@ -159,6 +159,12 @@ So when you touch the codec:
   round-trips its own output first. Two failures this project spent real time on
   were a broken oracle and a fixture with no signal, both of which look exactly
   like a genuine defect.
+- A control must not pass through the code under test. Two tests held the
+  positional walk of PCRL and CPRL to the time RPCL takes for the same
+  packets, which was right while RPCL was walked by other code and stopped
+  being a control when the fix gave all three one walk: a mutation that
+  slowed the walk slowed the control with it, 1.4 s against 0.7, and both
+  tests passed. The control is LRCP, which has no position in it.
 - **A test built to show a resource bound runs under a cap of its own.** It
   is a test of code that allocates without limit on the day the bound is
   wrong, and a test that measures afterwards and then fails has nothing to
