@@ -1,5 +1,6 @@
-# Functions nothing in the public API can reach, as scripts/deadcode.sh finds
-# them. The list must match what it finds exactly; see that script.
+# Functions nothing in the public API can reach, and functions and methods no
+# file of the library refers to, as the two passes of scripts/deadcode.sh find
+# them. The list must match what they find exactly; see that script.
 #
 #   held <path>: <Func>  # reason     kept on purpose; the reason is required
 #   delete <path>: <Func>            on its way out; refused by a release
@@ -19,3 +20,12 @@ held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmet
 
 # Marked for deletion: nothing. A "delete" line is for staging a removal
 # across branches that touch the same files, and a release refuses any.
+
+# Held: called only through an interface. scripts/unreferenced reports a
+# method no file of the library refers to, and a method the standard library
+# calls through an interface has no reference it can see. Each names the
+# interface; if a method here stops being reached that way, it is dead.
+held internal/box/box.go: byteReader.Read  # io.Reader: ParseJP2Header reads the boxes inside the JP2 header box through it
+held internal/codestream/markers.go: Marker.String  # fmt.Stringer: the parser's errors name a marker by formatting it
+held unsupported.go: unsupportedError.Error  # error: it is the text of every refusal
+held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature

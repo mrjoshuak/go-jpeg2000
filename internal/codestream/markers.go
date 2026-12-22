@@ -129,16 +129,6 @@ func (m Marker) IsReserved() bool {
 	return m >= 0xFF30 && m <= 0xFF3F
 }
 
-// IsDelimiter returns true if this is a delimiting marker.
-func (m Marker) IsDelimiter() bool {
-	switch m {
-	case SOC, SOT, SOD, EOC:
-		return true
-	default:
-		return false
-	}
-}
-
 // Coding style flags (from COD/COC markers).
 const (
 	// CodingStylePrecincts indicates custom precinct sizes are used.

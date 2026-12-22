@@ -506,7 +506,9 @@ ends with the output either right or refused.
   Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
   `deadcode` finds, in three build configurations, with a list that has to be
   exact, and `scripts/release-check.sh` refuses to pass while anything on that
-  list is marked for deletion.
+  list is marked for deletion. That was true only of what `deadcode` can see,
+  and the script has a second pass since; see "What the gate could not see"
+  below.
 
   *Done, on `refactor/delete-unreachable`:* the code no production path
   reached is deleted, with its tests. `deadcode` found 122 such functions when
@@ -520,9 +522,9 @@ ends with the output either right or refused.
   `IsHTJ2K` helpers of `internal/codestream`, whose one caller filled a field
   only deleted code read; `TileDecoder.SetQualityLayerLimit`, which set a
   field only a deleted accessor read; and the function that filled a
-  sign-context table nothing read. internal/bio no longer exists. The list
-  holds the five raw-coder functions and nothing else, and
-  `scripts/deadcode.sh --release` passes.
+  sign-context table nothing read. internal/bio no longer exists. With that
+  the list held the five raw-coder functions and nothing else, and
+  `scripts/deadcode.sh --release` passed.
 
   197 tests and 19 benchmarks existed only to execute that code, or asserted
   something of it that the standard does not say, and went with it. What a
@@ -544,18 +546,51 @@ ends with the output either right or refused.
   test was added to hold a number. Raising the floor above 90% is not
   proposed: every defect in this document sat on a covered line.
 
-  `deadcode` does not see everything. It keeps every exported method of a
-  type that reaches an interface, since reflection could call it, and it
-  looks at functions only. One case of the first kind is dealt with: the
-  block coder, which goes through a pool, still held and allocated a
-  standalone MQ encoder that nothing drove once the plain passes were gone.
-  That encoder is in a test file now, with the MQ decoder's tests that use
-  it. `internal/tcd` still builds a tree of resolutions,
-  bands and code-blocks in `InitTile` that nothing on the decode path reads
-  (the part of defect 9 that is left), and a sweep for declarations no
-  non-test file uses lists about ninety more across the module, most of
-  them constants and struct fields of the marker and box parsers. Those are
-  not deleted here.
+  *What the gate could not see.* "Unreachable code fails the gate" was not
+  true as written. `deadcode` follows calls, and to be sound it assumes
+  reflection: once a value of a type is converted to an interface, every
+  exported method of that type, and of the types its fields reach, counts as
+  called. Putting a value in a `sync.Pool` is such a conversion, and the
+  Part 1 block coder goes through one. So the gate's list never could hold a
+  dead exported method of `T1`, or of anything `T1` holds. `EncodeSafe`, a
+  whole second block encoder with eleven functions only it called, sat
+  there; so did the standalone `MQEncoder`, which every block coder
+  allocated, with an 8 KB buffer, and nothing drove once the plain passes
+  were gone.
+
+  `scripts/deadcode.sh` now runs a second pass, `scripts/unreferenced`, which
+  follows nothing and assumes nothing: it type-checks the library without
+  its tests, for the same configurations, and reports every function and
+  method no file of the library refers to. The public API is its root set as
+  it is the first pass's. Run on `main` as it stood before any of this
+  (f8872c4, six configurations), it reports 100 functions: 89 of the 131 then
+  on the list, and 11 the list could not have held. Four of the 11 are
+  methods called only through an interface (`Error` and `Unwrap` on the
+  refusal error, a `Read`, and the `String` that names a marker in an error);
+  they are held on the list with the interface as the reason, which is the
+  price of a pass that assumes nothing. Seven were dead: `T1.EncodeSafe`,
+  `T1.Reset`, `T1.Resize`, `MQEncoder.Bytes`, `MQEncoder.Flush`,
+  `MQDecoder.ResetContext` and `Marker.IsDelimiter`. All seven came with the
+  first release. Five never had a caller outside a test at any commit;
+  `T1.Resize` had one until 5e3fbe2 in August, and `EncodeSafe` got its one,
+  the `purego` stub, in February. `EncodeSafe`, `Reset`, `Resize`,
+  `ResetContext` and `IsDelimiter` are deleted, with a test each that only
+  executed them; `MQEncoder` is in a test file, where the MQ decoder's tests
+  use it. The other 42 on the old list the second pass does not report,
+  because another dead function refers to each: it is one level deep, and
+  the first pass is not. The gate needs both.
+
+  The list holds nine functions, each with a reason: the five of the raw
+  coder and the four called through an interface. Planted in a copy of the
+  tree, an exported method of `T1` with no caller fails the gate's row and
+  passes the script as it was.
+
+  Neither pass looks at anything but functions. `internal/tcd` still builds
+  a tree of resolutions, bands and code-blocks in `InitTile` that nothing on
+  the decode path reads (the part of defect 9 that is left), and a sweep for
+  declarations no non-test file uses lists about ninety constants and struct
+  fields across the module, most of them in the marker and box parsers.
+  Those are not deleted here.
 
 ### Where the unreachable code came from
 

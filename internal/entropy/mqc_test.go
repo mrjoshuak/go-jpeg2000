@@ -81,17 +81,6 @@ func TestMQEncoder_Reset(t *testing.T) {
 	}
 }
 
-func TestMQDecoder_ResetContext(t *testing.T) {
-	data := []byte{0x00, 0x01, 0x02, 0x03}
-	dec := NewMQDecoder(data)
-
-	dec.ResetContext(0)
-	dec.ResetContext(CtxUni)
-
-	// Should not panic
-	dec.Decode(0)
-}
-
 func TestMQDecoder_ResetAllContexts(t *testing.T) {
 	data := []byte{0x00, 0x01, 0x02, 0x03}
 	dec := NewMQDecoder(data)

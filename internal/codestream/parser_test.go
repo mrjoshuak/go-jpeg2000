@@ -103,27 +103,6 @@ func TestMarker_HasLength(t *testing.T) {
 	}
 }
 
-func TestMarker_IsDelimiter(t *testing.T) {
-	tests := []struct {
-		marker Marker
-		want   bool
-	}{
-		{SOC, true},
-		{SOT, true},
-		{SOD, true},
-		{EOC, true},
-		{SIZ, false},
-		{COD, false},
-	}
-
-	for _, tt := range tests {
-		got := tt.marker.IsDelimiter()
-		if got != tt.want {
-			t.Errorf("Marker(%s).IsDelimiter() = %v, want %v", tt.marker, got, tt.want)
-		}
-	}
-}
-
 func TestComponentInfo_Precision(t *testing.T) {
 	tests := []struct {
 		bitDepth uint8

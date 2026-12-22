@@ -187,9 +187,17 @@ each from something that happened here:
   does not.
 - **A change removes what it supersedes, in the same change.** The gate runs
   `scripts/deadcode.sh`, which fails on any function the public API cannot
-  reach. A third of the functions in the first release had no caller, and
-  still had none eleven months later; about 230 tests existed only to cover
-  them. A helper only tests use belongs in a `_test.go` file.
+  reach, and on any function or method no file of the library refers to. A
+  third of the functions in the first release had no caller, and still had
+  none eleven months later; about 230 tests existed only to cover them. A
+  helper only tests use belongs in a `_test.go` file. The second check is
+  there because the first follows calls and has to take every exported
+  method of a type that reaches an interface as called: a value put in a
+  `sync.Pool` is enough. A second block encoder was an exported method of
+  such a type, superseded and never removed, and the gate passed. A method
+  that really is called only through an interface, an `Error` or a `Read`,
+  goes on `scripts/deadcode-known.txt` as held, with the interface as its
+  reason.
 - **A capability has a record, and the record has a measured grade.**
   `capabilities/` lists everything the standards define and the reference
   tools offer, and [CAPABILITIES.md](CAPABILITIES.md) is generated from it. A

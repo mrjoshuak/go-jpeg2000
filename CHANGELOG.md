@@ -215,9 +215,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says which rule was broken (mutation `packet-header-no-bit-stuffing`).
   Coverage is
   above the 90% floor in every package without a test written for the
-  number. `scripts/deadcode-known.txt` holds five functions kept for the
-  bypass code-block style and nothing marked for deletion, which is what
-  `scripts/release-check.sh` requires.
+  number. `scripts/deadcode-known.txt` holds nothing marked for deletion,
+  which is what `scripts/release-check.sh` requires.
 - **The standalone MQ encoder is out of the block coder.** Once the plain
   coding passes were gone nothing in the library drove it, but every Part 1
   block coder still allocated one, with an 8 KB buffer, and the decoder takes
@@ -226,8 +225,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   called, went too. A Part 1 decode of a 512x512 gray image allocates 5.78 MB
   where it allocated 6.90, in 2871 allocations where it made 3140, and
   returns the same samples. The unreachable-code check could not have shown
-  this: it keeps every exported method of a type that reaches an interface,
-  and the block coder goes through a pool.
+  this as it was: see Gate.
+- **Two more methods nothing called**, which the second pass of the
+  unreachable-code check found and the first could not: `Marker.IsDelimiter`
+  in `internal/codestream` and `MQDecoder.ResetContext` in
+  `internal/entropy`, each with the one test that executed it. Neither had a
+  caller outside a test at any commit.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
@@ -721,8 +724,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a release does not. Each group was traced through the history first
   (`design/PLAN-test-rigor.md`): 114 of the 124 unreachable functions in the
   default build were never reachable at any commit. What was marked has since
-  been deleted (see Removed), and the list holds five functions, each with
-  its reason.
+  been deleted (see Removed).
+- **The unreachable-code check has a second pass, for what the first cannot
+  see.** `cmd/deadcode` follows calls and assumes reflection: once a value of
+  a type is converted to an interface, every exported method of that type and
+  of the types its fields reach counts as called. The Part 1 block coder goes
+  through a `sync.Pool`, which is such a conversion, so the check never could
+  report a dead exported method of it. `EncodeSafe`, a second block encoder
+  with eleven functions only it called, passed for as long as the check
+  existed. `scripts/unreferenced` follows nothing: it type-checks the library
+  without its tests and reports every function and method no file of the
+  library refers to, for the same configurations and against the same list.
+  On the tree as it was before this work it finds 11 functions the list of
+  131 could not have held: seven dead, all from the first release, five of
+  them never called outside a test at any commit, and four methods called
+  only through an interface. Those four are on the list as held with the
+  interface as the reason, beside the five of the raw coder. An exported
+  method with no caller, planted on the block coder in a copy of the tree,
+  fails the gate's row and passes the script as it was.
 - **Documents are checked.** `scripts/checkdocs.py` fails if a tracked
   Markdown file names a test, a file or a field or method of an exported type
   that does not exist, or if the README and the roadmap state a conformance

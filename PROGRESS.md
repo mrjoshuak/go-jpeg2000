@@ -26,14 +26,29 @@ Branch `refactor/delete-unreachable` opened from the head of
 - [x] Coverage holds without a test added for it: every package is at or
       above 90% (root 92.8, box 97.4, codestream 95.4, tcd 96.9, dwt 98.0,
       entropy 93.6, mct 100).
-- [x] `scripts/deadcode.sh --release` passes: 5 held with a reason, none
-      marked for deletion. No assembly is left, and the gate's list of
-      assembly files is empty.
+- [x] `scripts/deadcode.sh --release` passes with nothing marked for
+      deletion. No assembly is left, and the gate's list of assembly files
+      is empty.
 - [x] The standalone MQ encoder, which nothing in the library drove once the
       plain passes were gone, is out of `T1` and in a test file; `T1.Reset`
       and `T1.Resize`, which only tests called, are deleted. A Part 1 decode
-      allocates 16% less for it. This is the last commit, on its own, since
-      `deadcode` does not ask for it.
+      allocates 16% less for it. `deadcode` did not ask for this, and could
+      not have.
+- [x] A second pass in `scripts/deadcode.sh`, `scripts/unreferenced`, for
+      what `deadcode` cannot see: it keeps every exported method of a type
+      that reaches an interface, and the block coder goes through a pool, so
+      a second block encoder sat there unreported. The pass reports every
+      function and method no file of the library refers to. On `main` before
+      this work it finds 11 the list of 131 could not hold: seven dead (five
+      already gone by then, and `Marker.IsDelimiter` and
+      `MQDecoder.ResetContext`, deleted here) and four called only through an
+      interface, held with the interface as the reason. The list holds nine
+      functions. Shown to fail on a planted method that the one-pass script
+      passes.
+- [x] Three mutation entries planted a call to `Header.IsHTJ2K`, deleted
+      above; they spell the same condition out now, and all three behave as
+      they did. With the helper gone the mutant did not build, which the
+      harness reads as killed.
 
 ## One block encoder, no `unsafe`, 2026-12-19
 

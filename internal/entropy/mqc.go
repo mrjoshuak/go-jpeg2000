@@ -325,20 +325,6 @@ func (d *MQDecoder) renormDec() {
 	}
 }
 
-// ResetContext resets a specific context to its initial state.
-func (d *MQDecoder) ResetContext(ctx int) {
-	switch ctx {
-	case CtxUni:
-		d.contexts[ctx] = 2 * 46
-	case CtxRL:
-		d.contexts[ctx] = 2 * 3
-	case CtxZC0:
-		d.contexts[ctx] = 2 * 4
-	default:
-		d.contexts[ctx] = 0
-	}
-}
-
 // ResetAllContexts resets all contexts to their initial states.
 func (d *MQDecoder) ResetAllContexts() {
 	resetContexts(&d.contexts)

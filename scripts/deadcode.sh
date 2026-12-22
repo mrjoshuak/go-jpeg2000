@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Fail if the library holds a function its own public API cannot reach.
+# Fail if the library holds a function its own public API cannot reach, or
+# one that nothing in the library refers to.
 #
 #   scripts/deadcode.sh            the gate's check
 #   scripts/deadcode.sh --release  also refuses anything still marked for deletion
-#   scripts/deadcode.sh --list     print what is unreachable now, and stop
+#   scripts/deadcode.sh --list     print what both passes find now, and stop
 #
 # In December 2026 this library had 649 functions and 124 of them could not be
 # reached from anything it exports. 108 had been that way since the first
@@ -13,22 +14,41 @@
 # function nothing had ever called. Unreachable code is not harmless: it is
 # read, maintained, tested and reasoned about as if it mattered.
 #
-# golang.org/x/tools/cmd/deadcode does the analysis. It needs a main to start
-# from, so scripts/deadroots writes one that calls every exported function and
-# method of the root package. The analysis is repeated for each build
-# configuration, because a function is only dead if no configuration that
-# compiles it can reach it.
+# Two passes, because neither sees everything.
 #
-# What it finds is compared with scripts/deadcode-known.txt, and the two must
+# The first is golang.org/x/tools/cmd/deadcode, which follows calls. It needs
+# a main to start from, so scripts/deadroots writes one that calls every
+# exported function and method of the root package.
+#
+# deadcode has to assume reflection: once a value of a type is converted to an
+# interface, every exported method of that type, and of the types its fields
+# reach, counts as called. A sync.Pool is such a conversion, and the block
+# coder goes through one. So a second block encoder sat on it as an exported
+# method that nothing called, with eleven functions only it used, and this
+# script passed for as long as it had existed. The second pass is
+# scripts/unreferenced, which follows nothing and assumes nothing: it reports
+# every function and method that no file of the library refers to. It is one
+# level deep, which is what the first pass is not, and the first is blind to
+# exported methods, which the second is not.
+#
+# Both are repeated for each build configuration, because a function is only
+# dead if no configuration that compiles it can reach it.
+#
+# What they find is compared with scripts/deadcode-known.txt, and the two must
 # match exactly:
 #
-#   - unreachable and not listed: delete it, call it, or (for a helper only
-#     tests use) move it into a _test.go file;
-#   - listed and no longer unreachable, or gone: take it off the list.
+#   - found and not listed: delete it, call it, or (for a helper only tests
+#     use) move it into a _test.go file;
+#   - listed and no longer found, or gone: take it off the list.
 #
 # The list has two kinds of entry. "held" needs a reason and is code kept on
 # purpose. "delete" is code on its way out; the gate tolerates it so that a
 # removal can be staged, and --release does not, so nothing ships with it.
+#
+# A method that is only ever called through an interface (an Error, a Read, a
+# String that fmt calls) has no reference the second pass can see. It is held,
+# and its reason names the interface. That is the price of a pass that assumes
+# nothing, and it is paid where it can be read.
 
 set -uo pipefail
 
@@ -73,15 +93,21 @@ if [ -s "$WORK/roots.err" ]; then
 fi
 printf 'module roots\n\ngo 1.21\n\nrequire %s v0.0.0\n\nreplace %s => %s\n' "$MODULE" "$MODULE" "$REPO" >"$WORK/roots/go.mod"
 
-# Build the tool for this machine once. Setting GOARCH below is about the code
-# being analysed, and must not reach the build of the analyser.
+# Build both tools for this machine once. Setting GOARCH below is about the
+# code being analysed, and must not reach the build of the analysers.
 if ! GOBIN="$WORK/bin" go install "$DEADCODE" 2>"$WORK/install.err"; then
 	echo "deadcode: could not build $DEADCODE:"
 	head -5 "$WORK/install.err"
 	exit 1
 fi
+if ! go build -o "$WORK/bin/unreferenced" ./scripts/unreferenced 2>"$WORK/unreferenced.err"; then
+	echo "deadcode: could not build scripts/unreferenced:"
+	head -5 "$WORK/unreferenced.err"
+	exit 1
+fi
 
-: >"$WORK/found.all"
+: >"$WORK/dead.all"
+: >"$WORK/unref.all"
 for cfg in $CONFIGS; do
 	arch=${cfg%%:*}
 	tags=${cfg#*:}
@@ -94,9 +120,20 @@ for cfg in $CONFIGS; do
 	# "<path>:<line>:<col>: unreachable func: <Name>" becomes "<path>: <Name>",
 	# so an entry survives the function moving within its file.
 	sed -E "s|^.*$REPO/||; s|:[0-9]+:[0-9]+: unreachable func: |: |" "$WORK/out.$arch.$tags" |
-		grep -v '^scripts/' >>"$WORK/found.all"
+		grep -v '^scripts/' >>"$WORK/dead.all"
+
+	# The second pass prints "<path>: <Name>" itself.
+	if ! "$WORK/bin/unreferenced" -goarch "$arch" ${tags:+-tags "$tags"} \
+		>"$WORK/unref.$arch.$tags" 2>"$WORK/unreferr.$arch.$tags"; then
+		echo "deadcode: scripts/unreferenced failed for linux/$arch ${tags:+with -tags $tags}:"
+		head -5 "$WORK/unreferr.$arch.$tags"
+		exit 1
+	fi
+	cat "$WORK/unref.$arch.$tags" >>"$WORK/unref.all"
 done
-sort -u "$WORK/found.all" >"$WORK/found"
+sort -u "$WORK/dead.all" >"$WORK/dead"
+sort -u "$WORK/unref.all" >"$WORK/unref"
+sort -u "$WORK/dead" "$WORK/unref" >"$WORK/found"
 
 if [ "$MODE" = "--list" ]; then
 	cat "$WORK/found"
@@ -118,15 +155,25 @@ if grep -E '^held ' "$WORK/known.raw" | grep -vE ' # .{10,}$' >"$WORK/noreason";
 fi
 sed -E 's/^(held|delete) //; s/ +# .*$//' "$WORK/known.raw" | sort -u >"$WORK/known"
 
-comm -23 "$WORK/found" "$WORK/known" >"$WORK/new"
+# What is found and not listed, said once for each pass that found it: a
+# function the first pass reports is unreachable whatever refers to it, and
+# one only the second reports is reachable as far as deadcode can tell and
+# has no reference all the same.
+comm -23 "$WORK/dead" "$WORK/known" >"$WORK/new.dead"
+comm -23 "$WORK/unref" "$WORK/known" | comm -23 - "$WORK/dead" >"$WORK/new.unref"
 comm -13 "$WORK/found" "$WORK/known" >"$WORK/stale"
-if [ -s "$WORK/new" ]; then
-	echo "deadcode: $(wc -l <"$WORK/new" | tr -d ' ') function(s) nothing in the public API can reach. Delete each, call it, or move a test-only helper into a _test.go file:"
-	sed 's/^/  /' "$WORK/new"
+if [ -s "$WORK/new.dead" ]; then
+	echo "deadcode: $(wc -l <"$WORK/new.dead" | tr -d ' ') function(s) nothing in the public API can reach. Delete each, call it, or move a test-only helper into a _test.go file:"
+	sed 's/^/  /' "$WORK/new.dead"
+	bad=1
+fi
+if [ -s "$WORK/new.unref" ]; then
+	echo "deadcode: $(wc -l <"$WORK/new.unref" | tr -d ' ') function(s) no file of the library refers to. Delete each, call it, move a test-only helper into a _test.go file, or, for a method called only through an interface, hold it in scripts/deadcode-known.txt with the interface as the reason:"
+	sed 's/^/  /' "$WORK/new.unref"
 	bad=1
 fi
 if [ -s "$WORK/stale" ]; then
-	echo "deadcode: $(wc -l <"$WORK/stale" | tr -d ' ') entry(ies) in scripts/deadcode-known.txt are no longer unreachable, or are gone. Remove them from the list:"
+	echo "deadcode: $(wc -l <"$WORK/stale" | tr -d ' ') entry(ies) in scripts/deadcode-known.txt are found by neither pass any more, or are gone. Remove them from the list:"
 	sed 's/^/  /' "$WORK/stale"
 	bad=1
 fi
@@ -138,4 +185,4 @@ if [ "$MODE" = "--release" ] && [ "$todelete" -gt 0 ]; then
 	bad=1
 fi
 [ $bad -ne 0 ] && exit 1
-echo "deadcode: $(wc -l <"$WORK/found" | tr -d ' ') unreachable function(s), all listed: $held held with a reason, $todelete marked for deletion"
+echo "deadcode: $(wc -l <"$WORK/found" | tr -d ' ') unreachable or unreferenced function(s), all listed: $held held with a reason, $todelete marked for deletion"
