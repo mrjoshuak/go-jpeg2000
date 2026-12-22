@@ -95,13 +95,13 @@ read: exact
 read-note: 4608 samples
 write-probe: go ycbcr444@64x48 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
     PrecinctSizes=4,4 *ProgressionOrder=PCRL ; expect cod.prog=3
-write: wrong
-write-note: OpenJPEG decodes 3623 of 4608 samples differently from the source, the largest by 232
-defect: 50
-remark: Reading OpenJPEG's file is exact. Writing is wrong for RPCL and PCRL when components are
-    subsampled and a resolution has more than one precinct: OpenJPEG decodes the file to a different
-    image. LRCP, RLCP and CPRL, and any order with one precinct per resolution, are read back
-    exactly.
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPositionOrdersAreWrittenOnTheSubsampledGrid
+remark: Writing was wrong until defect 50 was fixed: the packet writer walked the three positional
+    orders as if no component were subsampled, and OpenJPEG decoded 3623 of these 4608 samples
+    differently from the source. LRCP and RLCP were never affected, nor any order with one precinct
+    per resolution. CPRL has its own record, because an image this size did not show it.
 
 id: progression.subsampled.rpcl
 what: RPCL over subsampled components, where the position loop runs in image coordinates
@@ -112,9 +112,49 @@ read: exact
 read-note: 4608 samples
 write-probe: go ycbcr444@64x48 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
     PrecinctSizes=4,4 *ProgressionOrder=RPCL ; expect cod.prog=2
-write: wrong
-write-note: OpenJPEG decodes 3426 of 4608 samples differently from the source, the largest by 196
-defect: 50
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPositionOrdersAreWrittenOnTheSubsampledGrid
+
+id: progression.subsampled.cprl
+what: CPRL over subsampled components, with two rows of chroma precincts below the highest resolution
+source: T.800 B.12.1.5; pi.c opj_pi_next_cprl
+basis: source
+read-probe: opj c420@128x128 -n 3 -c [16,16] -p CPRL ; expect cod.prog=4 siz.sub=1x1,2x2,2x2
+read: exact
+read-note: 24576 samples
+write-probe: go ycbcr444@128x128 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
+    PrecinctSizes=4,4 *ProgressionOrder=CPRL ; expect cod.prog=4
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPositionOrdersAreWrittenOnTheSubsampledGrid
+remark: Defect 50 reached CPRL too. CPRL keeps a component's packets together, so at 64x48, where a
+    4:2:0 chroma component has one row of precincts below its highest resolution, the defect wrote
+    the right sequence by coincidence and the same probe at that size measured verified. At this
+    size OpenJPEG decoded 6078 of the 24576 samples differently from the source.
+
+id: progression.subsampled.corner
+what: Position-first progressions over subsampled components, in tiles that begin short of a precinct
+source: T.800 B.12.1.3 (where a precinct starts at a tile's corner); pi.c opj_pi_next_rpcl
+basis: source
+read-probe: opj c420@128x128 -n 3 -c [16,16],[16,16],[16,16] -p RPCL -t 63,63 ; expect cod.prog=2
+    siz.sub=1x1,2x2,2x2 cod.precincts=4x4,4x4,4x4 tiles>1
+read: exact
+read-note: 24576 samples
+write-probe: go ycbcr444@128x128 Lossless=true ComponentSubsampling=1,1/2,2/2,2 NumResolutions=3
+    PrecinctSizes=4,4 TileSize=63,63 *ProgressionOrder=RPCL ; expect cod.prog=2
+    cod.precincts=4x4,4x4,4x4 tiles>1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct
+    TestPositionOrdersDecodeOverSubsampledComponents TestPacketIndexFollowsTheSubsampledGrid
+remark: Both directions were wrong until defect 52 was fixed: the walk tested the tile's corner
+    against the precincts' spacing on the reference grid, where the standard tests the resolution's
+    own first column against the precinct size, and visited a precinct twice. This library decoded
+    17601 of the 24576 samples of OpenJPEG's file differently from OpenJPEG, with no error, and
+    OpenJPEG refused what this library wrote. The precincts are 16x16 at every resolution on
+    purpose: with opj_compress's default of halving them at each lower resolution, these tiles do
+    not reach it.
 
 id: layers.one
 what: A single quality layer

@@ -88,15 +88,17 @@ read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out conv
     expect colr.enumcs=18
 read: wrong
 read-note: 6922 of 10492 samples differ from the oracle's decode, the largest by 51
-write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; via none ; expect
-    colr.enumcs=18
-write: wrong
-write-note: the file this library wrote does not hold it: expected colr.enumcs=18, the file has
-    colr.enumcs=1
-defect: 17, 46
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; out converted ;
+    expect colr.enumcs=18
+write: verified
+write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 18
+defect: 17
+evidence: TestColorSpaceOptionWritesTheStandardsEnumeration TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt
 remark: Reading: the samples differ from OpenJPEG's conversion (defect 17: BT.709 coefficients where
-    OpenJPEG uses BT.601). Writing: asking for sYCC writes enumeration 1, which the standard's table
-    does not define, where sYCC is 18; the samples themselves are untouched.
+    OpenJPEG uses BT.601). Writing: the box holds 18 and the samples are stored as given. Until
+    defect 46 was fixed it held 1, which is YCbCr(1) of T.801 and no colorspace of a JP2 file, and
+    OpenJPEG returned the samples unconverted. A file that holds 1 is still read as
+    ColorSpaceSYCC.
 
 id: jp2.colr.eycc
 what: Color specification: enumerated e-sYCC (24)
@@ -147,7 +149,11 @@ write: offered, unverified
 write-note: 9945 bytes written; no oracle here reads it
 remark: Decode converts each of these to sRGB with this package's own arithmetic, and the README
     calls that full colorspace support. No outside implementation has been asked whether the
-    results are right. Writing only labels the file: the samples are stored as given.
+    results are right. Writing only labels the file: the samples are stored as given. None of
+    these numbers is among the three T.800 I.5.3.3 gives a JP2 file (16, 17, 18), and the file's
+    brand is jp2 all the same. OpenJPEG reads each of them, takes the colorspace for unknown and
+    returns the samples as stored, which the gate holds ("write JP2 colorspace"); CIELab is the
+    exception, converted where OpenJPEG was built with lcms2.
 
 id: jp2.colr.icc
 what: Color specification by ICC profile (method 2, restricted)

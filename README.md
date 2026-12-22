@@ -463,13 +463,13 @@ the format.
 | ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
 | Codestream markers and marker segments                                 | 30                             | 6       |            | 4                  | 14                   |               | 24          |
 | Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
-| Coding style: progression, layers, resolutions, code-blocks, precincts | 30                             | 5       |            | 1                  | 26                   | 2             | 7           |
+| Coding style: progression, layers, resolutions, code-blocks, precincts | 32                             | 5       |            | 1                  | 30                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 8                              | 4       |            | 1                  | 1                    |               | 12          |
 | Block coding, Part 15 (HTJ2K)                                          | 6                              | 1       |            | 5                  | 7                    |               | 5           |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 1       |            | 1                  | 4                    |               | 6           |
-| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 5                    | 2             | 19          |
+| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 6                    | 1             | 19          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                |         |            | 12                 |                      |               | 12          |
 | Decoder controls                                                       | 15                             | 1       | 1          | 7                  |                      |               |             |

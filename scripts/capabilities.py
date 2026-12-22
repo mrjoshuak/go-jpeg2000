@@ -1050,7 +1050,10 @@ def capprobe(tools, *args):
 #   out jp2          have opj_compress write a JP2 file
 #   out converted    the oracle's decode of a derived JP2 file is meant to
 #                    differ from the codestream's: it applies a palette, a
-#                    channel definition or a colorspace
+#                    channel definition or a colorspace. On a write probe:
+#                    OpenJPEG converts the file's colorspace on the way out,
+#                    so its decode is held to its decode of a file of its own
+#                    that names the same one (see measure_converted)
 #   via opj|ojph|both|none   which oracle reads what this library wrote
 #   baseline K=V ... options the unstarred comparison encode uses instead
 
@@ -1619,18 +1622,13 @@ def measure_fixture(tools, probe, stem):
     return cls, note
 
 
-def measure_read(tools, probe, stem):
-    """Grade this library reading a file someone else wrote. Returns (grade, note)."""
+def oracle_file(tools, probe, stem):
+    """Have an oracle write a probe's file, run its controls and apply its derivations.
+
+    Returns (path, facts, raster, full, kind): the file, what the parser sees
+    in it, the raster it was coded from, the oracle's decode of the whole file,
+    and which oracle that decode is."""
     kind = probe["kind"]
-    if kind == "conf":
-        return measure_conf(tools, probe, stem)
-    opts = dict(probe["decode"])
-    if kind == "file":
-        return measure_file(tools, probe, stem)
-    if kind == "fixture":
-        return measure_fixture(tools, probe, stem)
-    if kind not in ("opj", "ojph"):
-        raise Broken(f"a read probe starts with opj, ojph, conf, file or fixture, not {kind!r}")
     path, raster = oracle_encode(tools, probe, stem)
     with open(path, "rb") as fh:
         data = fh.read()
@@ -1681,6 +1679,22 @@ def measure_read(tools, probe, stem):
             raise Gap("control: OpenJPEG decodes the derived file to different samples than the file it came from")
         full = again
         kind = "opj"
+    return path, facts, raster, full, kind
+
+
+def measure_read(tools, probe, stem):
+    """Grade this library reading a file someone else wrote. Returns (grade, note)."""
+    kind = probe["kind"]
+    if kind == "conf":
+        return measure_conf(tools, probe, stem)
+    opts = dict(probe["decode"])
+    if kind == "file":
+        return measure_file(tools, probe, stem)
+    if kind == "fixture":
+        return measure_fixture(tools, probe, stem)
+    if kind not in ("opj", "ojph"):
+        raise Broken(f"a read probe starts with opj, ojph, conf, file or fixture, not {kind!r}")
+    path, facts, raster, full, kind = oracle_file(tools, probe, stem)
     check_expect(probe["expect"], facts, "the oracle's file")
     if opts.get("api") == "meta":
         return check_meta(tools, path, probe)
@@ -1802,6 +1816,51 @@ def quantization_bound(facts):
     return bound
 
 
+def measure_converted(tools, out, stem, facts, fixture):
+    """Grade a JP2 file this library wrote whose colorspace OpenJPEG converts on the way out.
+
+    What opj_decompress returns from such a file is not what is stored in it,
+    so the source is nothing to compare its decode with. The file is held to
+    one OpenJPEG coded from the same planes, wrapped as a JP2 file that names
+    the same enumerated colorspace: opj_decompress has to return the same
+    samples from both.
+
+    Two controls. OpenJPEG returns the planes from its own codestream before it
+    is wrapped (oracle_file). And what it returns from the wrapped file is not
+    those planes: that it converts them is what shows it knows the colorspace.
+    Without the second, two files it did not understand would come back alike,
+    unconverted, and read as verified."""
+    enumcs = facts.get("colr.enumcs")
+    if enumcs is None:
+        raise Broken("'out converted' on a write probe is for a JP2 file with an enumerated colorspace")
+    ref = parse_probe(f"opj {fixture} -mct 0 ; derive jp2 enumcs={enumcs} ; out converted")
+    _, _, raster, want, _ = oracle_file(tools, ref, stem + ".ref")
+    if [p.data for p in want] == [p.data for p in raster.comps]:
+        raise Gap(f"OpenJPEG returns the stored samples of its own file with EnumCS {enumcs}: it converts nothing, "
+                  "so nothing shows what it takes this library's file for")
+    try:
+        got, text = opj_decode(tools, out, stem + ".opj")
+    except Refused as e:
+        return "wrong", f"OpenJPEG refuses it: {e}"
+    diag = [ln.strip() for ln in text.split("\n") if re.search(r"WARNING|ERROR", ln)]
+    if diag:
+        return "wrong", f"OpenJPEG reads it with a diagnostic: {diag[0][:140]}"
+    if [(p.w, p.h, p.depth, p.signed) for p in got] != [(p.w, p.h, p.depth, p.signed) for p in want]:
+        return "wrong", (f"OpenJPEG decodes {len(got)} components and {len(want)} from its own file "
+                         f"with EnumCS {enumcs}, or not of the same size and depth")
+    peak = differ = total = 0
+    for g, w in zip(got, want):
+        total += len(w.data)
+        for a, b in zip(g.data, w.data):
+            if a != b:
+                differ += 1
+                peak = max(peak, abs(a - b))
+    if differ:
+        return "wrong", (f"OpenJPEG decodes {differ} of {total} samples differently from its own file of the same "
+                         f"planes with EnumCS {enumcs}, the largest by {peak}")
+    return "verified", f"OpenJPEG converts it exactly as it converts its own file with EnumCS {enumcs}"
+
+
 def measure_write(tools, probe, stem):
     """Grade an oracle reading a file this library wrote. Returns (grade, note)."""
     if probe["kind"] != "go":
@@ -1854,6 +1913,8 @@ def measure_write(tools, probe, stem):
     via = probe["via"] or "opj"
     if via == "none":
         return "offered, unverified", f"{len(data)} bytes written; no oracle here reads it"
+    if probe["out"] == "converted":
+        return measure_converted(tools, out, stem, facts, fixture + ("@" + size if size else ""))
     want = written_planes(kind, raster, options)
     lossless = options.get("Lossless") == "true" or raster.isfloat or kind.startswith("int16") or kind == "advint16"
     bound = 0
