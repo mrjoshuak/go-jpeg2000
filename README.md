@@ -30,11 +30,10 @@ offset (defect 19). Most of what it does not implement it refuses with an error
 that names the feature; what it gets wrong without an error is a numbered
 defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
 
-No cgo, no `unsafe` and no `//go:linkname`: the gate fails on any of them
-outside a test file. The codec, both wavelets, the MQ arithmetic coder, the HT
-block coder and the packet layer are all Go. Two assembly files are left, in
-`internal/dwt`; nothing calls what is in them, and the gate holds the list to
-those two.
+No cgo, no `unsafe`, no `//go:linkname` and no assembly: the gate fails on
+any of the first three outside a test file, and on an assembly file or a
+prebuilt object anywhere. The codec, both wavelets, the MQ arithmetic coder,
+the HT block coder and the packet layer are all Go.
 
 That claim is the point of the project rather than a footnote, because it is the
 one a round-trip test cannot make — and this library passed its own tests for
@@ -44,7 +43,7 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 
 ## Features
 
-- **Pure Go**: no cgo and no `unsafe`. CI runs the tests on Linux, macOS and Windows and the gate on linux/amd64 and linux/arm64; linux/386 is type-checked and not run
+- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and the gate on linux/amd64 and linux/arm64; linux/386 is type-checked and not run
 - **Format Support**: JP2 file format and raw J2K codestream
 - **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name
 - **Interoperable Output**: HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release

@@ -8,7 +8,6 @@
 package dwt
 
 import (
-	"math"
 	"sync"
 )
 
@@ -361,12 +360,6 @@ func putFloatBuf(buf []float64) {
 	floatBufPool.Put(bp)
 }
 
-// Forward2D53 performs a 2D forward 5-3 wavelet transform.
-// data is a row-major 2D array with the given dimensions.
-func Forward2D53(data []int32, width, height int) {
-	forward2D53Stride(data, width, width, height)
-}
-
 // forward2D53Stride transforms the top-left width x height sub-rectangle of a
 // row-major array whose rows are stride samples apart. Multi-level
 // decomposition needs this: the LL subband of level N is a sub-rectangle of
@@ -431,12 +424,8 @@ func forward2D53Stride(data []int32, stride, width, height int) {
 	}
 }
 
-// Inverse2D53 performs a 2D inverse 5-3 wavelet transform.
-func Inverse2D53(data []int32, width, height int) {
-	inverse2D53Stride(data, width, width, height)
-}
-
-// inverse2D53Stride is Inverse2D53 over a sub-rectangle with an explicit stride.
+// inverse2D53Stride is the inverse of forward2D53Stride: one level of the 2D
+// inverse 5-3 transform over a sub-rectangle with an explicit stride.
 // Rows first, then columns: 2D_SR in ISO/IEC 15444-1 F.3.8.1 is HOR_SR followed
 // by VER_SR, the reverse of the forward pass order.
 func inverse2D53Stride(data []int32, stride, width, height int) {
@@ -459,12 +448,8 @@ func inverse2D53Stride(data []int32, stride, width, height int) {
 	putIntBuf(col)
 }
 
-// Forward2D97 performs a 2D forward 9-7 wavelet transform.
-func Forward2D97(data []float64, width, height int) {
-	forward2D97Stride(data, width, width, height)
-}
-
-// forward2D97Stride is Forward2D97 over a sub-rectangle with an explicit stride.
+// forward2D97Stride is one level of the 2D forward 9-7 transform over a
+// sub-rectangle with an explicit stride.
 // Columns first, then rows: ISO/IEC 15444-1 F.4.8 orders the forward 2D pass
 // VER_SD before HOR_SD.
 func forward2D97Stride(data []float64, stride, width, height int) {
@@ -487,12 +472,8 @@ func forward2D97Stride(data []float64, stride, width, height int) {
 	}
 }
 
-// Inverse2D97 performs a 2D inverse 9-7 wavelet transform.
-func Inverse2D97(data []float64, width, height int) {
-	inverse2D97Stride(data, width, width, height)
-}
-
-// inverse2D97Stride is Inverse2D97 over a sub-rectangle with an explicit stride.
+// inverse2D97Stride is one level of the 2D inverse 9-7 transform over a
+// sub-rectangle with an explicit stride.
 // Rows first, then columns: ISO/IEC 15444-1 F.3.8.1 orders the inverse 2D pass
 // HOR_SR before VER_SR.
 func inverse2D97Stride(data []float64, stride, width, height int) {
@@ -569,14 +550,8 @@ func Inverse53_32bit(data []int32, length int) {
 	}
 }
 
-// Forward2D53_32bit performs a 2D forward 5-3 wavelet transform
-// with overflow-safe arithmetic for 32-bit data.
-func Forward2D53_32bit(data []int32, width, height int) {
-	forward2D53Stride32bit(data, width, width, height)
-}
-
-// forward2D53Stride32bit is Forward2D53_32bit over a sub-rectangle with an
-// explicit stride.
+// forward2D53Stride32bit is forward2D53Stride with arithmetic that cannot
+// overflow on 32-bit data.
 // Columns first, then rows, matching forward2D53Stride and ISO/IEC 15444-1
 // F.4.8 (VER_SD before HOR_SD).
 func forward2D53Stride32bit(data []int32, stride, width, height int) {
@@ -599,14 +574,8 @@ func forward2D53Stride32bit(data []int32, stride, width, height int) {
 	}
 }
 
-// Inverse2D53_32bit performs a 2D inverse 5-3 wavelet transform
-// with overflow-safe arithmetic for 32-bit data.
-func Inverse2D53_32bit(data []int32, width, height int) {
-	inverse2D53Stride32bit(data, width, width, height)
-}
-
-// inverse2D53Stride32bit is Inverse2D53_32bit over a sub-rectangle with an
-// explicit stride.
+// inverse2D53Stride32bit is inverse2D53Stride with arithmetic that cannot
+// overflow on 32-bit data.
 // Rows first, then columns, matching inverse2D53Stride and ISO/IEC 15444-1
 // F.3.8.1 (HOR_SR before VER_SR).
 func inverse2D53Stride32bit(data []int32, stride, width, height int) {
@@ -654,53 +623,6 @@ func ReconstructMultiLevel53_32bit(data []int32, width, height, levels int) {
 	for level := levels - 1; level >= 0; level-- {
 		inverse2D53Stride32bit(data, width, dims[level].w, dims[level].h)
 	}
-}
-
-// SubbandBounds calculates the bounds for each subband at a resolution level.
-// Returns the x0, y0, x1, y1 for LL, HL, LH, HH subbands.
-type SubbandBounds struct {
-	X0, Y0, X1, Y1 int
-}
-
-// CalculateSubbands calculates subband bounds for a given resolution level.
-// level 0 is the finest resolution.
-func CalculateSubbands(width, height, level int) (ll, hl, lh, hh SubbandBounds) {
-	// At each level, dimensions are halved
-	w := width >> level
-	h := height >> level
-
-	halfW := (w + 1) / 2
-	halfH := (h + 1) / 2
-
-	ll = SubbandBounds{0, 0, halfW, halfH}
-	hl = SubbandBounds{halfW, 0, w, halfH}
-	lh = SubbandBounds{0, halfH, halfW, h}
-	hh = SubbandBounds{halfW, halfH, w, h}
-
-	return
-}
-
-// Quantize quantizes wavelet coefficients with the given step size.
-func Quantize(data []float64, stepSize float64) []int32 {
-	result := make([]int32, len(data))
-	invStep := 1.0 / stepSize
-	for i, v := range data {
-		if v >= 0 {
-			result[i] = int32(math.Floor(v*invStep + 0.5))
-		} else {
-			result[i] = int32(math.Ceil(v*invStep - 0.5))
-		}
-	}
-	return result
-}
-
-// Dequantize reconstructs floating-point values from quantized coefficients.
-func Dequantize(data []int32, stepSize float64) []float64 {
-	result := make([]float64, len(data))
-	for i, v := range data {
-		result[i] = float64(v) * stepSize
-	}
-	return result
 }
 
 // DecomposeMultiLevel53 performs multi-level 2D 5/3 wavelet decomposition in-place.

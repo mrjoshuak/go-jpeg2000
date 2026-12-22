@@ -78,7 +78,7 @@ func TestForward97_Inverse97_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestForward2D53_Inverse2D53_Roundtrip(t *testing.T) {
+func Test2D53SingleLevelRoundtrip(t *testing.T) {
 	tests := []struct {
 		name   string
 		width  int
@@ -103,8 +103,8 @@ func TestForward2D53_Inverse2D53_Roundtrip(t *testing.T) {
 			data := make([]int32, size)
 			copy(data, original)
 
-			Forward2D53(data, tt.width, tt.height)
-			Inverse2D53(data, tt.width, tt.height)
+			forward2D53Stride(data, tt.width, tt.width, tt.height)
+			inverse2D53Stride(data, tt.width, tt.width, tt.height)
 
 			for i := range original {
 				if data[i] != original[i] {
@@ -115,7 +115,7 @@ func TestForward2D53_Inverse2D53_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestForward2D97_Inverse2D97_Roundtrip(t *testing.T) {
+func Test2D97SingleLevelRoundtrip(t *testing.T) {
 	tests := []struct {
 		name   string
 		width  int
@@ -137,8 +137,8 @@ func TestForward2D97_Inverse2D97_Roundtrip(t *testing.T) {
 			data := make([]float64, size)
 			copy(data, original)
 
-			Forward2D97(data, tt.width, tt.height)
-			Inverse2D97(data, tt.width, tt.height)
+			forward2D97Stride(data, tt.width, tt.width, tt.height)
+			inverse2D97Stride(data, tt.width, tt.width, tt.height)
 
 			for i := range original {
 				if math.Abs(data[i]-original[i]) > 1e-9 {
@@ -201,44 +201,6 @@ func TestDeinterleave_Interleave_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestQuantize_Dequantize(t *testing.T) {
-	data := []float64{0.0, 1.5, -2.3, 100.7, -50.2}
-	stepSize := 0.5
-
-	quantized := Quantize(data, stepSize)
-	dequantized := Dequantize(quantized, stepSize)
-
-	for i := range data {
-		// Check quantized values are integers of original/stepSize
-		expected := int32(math.Round(data[i] / stepSize))
-		if quantized[i] != expected {
-			t.Errorf("quantize position %d: got %d, want %d", i, quantized[i], expected)
-		}
-
-		// Dequantized should be quantized * stepSize
-		if dequantized[i] != float64(quantized[i])*stepSize {
-			t.Errorf("dequantize position %d: got %v, want %v", i, dequantized[i], float64(quantized[i])*stepSize)
-		}
-	}
-}
-
-func TestCalculateSubbands(t *testing.T) {
-	ll, hl, lh, hh := CalculateSubbands(16, 16, 0)
-
-	if ll.X1-ll.X0 != 8 || ll.Y1-ll.Y0 != 8 {
-		t.Errorf("LL band size wrong: got %dx%d, want 8x8", ll.X1-ll.X0, ll.Y1-ll.Y0)
-	}
-	if hl.X1-hl.X0 != 8 || hl.Y1-hl.Y0 != 8 {
-		t.Errorf("HL band size wrong: got %dx%d, want 8x8", hl.X1-hl.X0, hl.Y1-hl.Y0)
-	}
-	if lh.X1-lh.X0 != 8 || lh.Y1-lh.Y0 != 8 {
-		t.Errorf("LH band size wrong: got %dx%d, want 8x8", lh.X1-lh.X0, lh.Y1-lh.Y0)
-	}
-	if hh.X1-hh.X0 != 8 || hh.Y1-hh.Y0 != 8 {
-		t.Errorf("HH band size wrong: got %dx%d, want 8x8", hh.X1-hh.X0, hh.Y1-hh.Y0)
-	}
-}
-
 func BenchmarkForward53(b *testing.B) {
 	data := make([]int32, 1024)
 	for i := range data {
@@ -250,14 +212,14 @@ func BenchmarkForward53(b *testing.B) {
 	}
 }
 
-func BenchmarkForward2D53(b *testing.B) {
+func Benchmark2D53SingleLevel(b *testing.B) {
 	data := make([]int32, 64*64)
 	for i := range data {
 		data[i] = int32(i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Forward2D53(data, 64, 64)
+		forward2D53Stride(data, 64, 64, 64)
 	}
 }
 
@@ -388,70 +350,6 @@ func TestInterleaveFloat_SmallLength(t *testing.T) {
 	interleaveFloat(emptyData, 0)
 }
 
-func TestForward53Fast(t *testing.T) {
-	tests := []struct {
-		name string
-		data []int32
-	}{
-		{"single", []int32{42}},
-		{"two", []int32{10, 20}},
-		{"four", []int32{1, 2, 3, 4}},
-		{"eight", []int32{1, 2, 3, 4, 5, 6, 7, 8}},
-		{"sixteen", []int32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Test that Forward53Fast produces consistent results
-			data := make([]int32, len(tt.data))
-			copy(data, tt.data)
-
-			Forward53Fast(data, len(data))
-
-			// Verify it matches standard Forward53
-			standard := make([]int32, len(tt.data))
-			copy(standard, tt.data)
-			Forward53(standard, len(standard))
-
-			for i := range data {
-				if data[i] != standard[i] {
-					t.Errorf("position %d: Forward53Fast got %d, Forward53 got %d", i, data[i], standard[i])
-				}
-			}
-		})
-	}
-}
-
-func TestClearInt32SliceFast(t *testing.T) {
-	tests := []struct {
-		name string
-		size int
-	}{
-		{"empty", 0},
-		{"single", 1},
-		{"small", 8},
-		{"medium", 64},
-		{"large", 1024},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			data := make([]int32, tt.size)
-			for i := range data {
-				data[i] = int32(i + 1)
-			}
-
-			clearInt32SliceFast(data)
-
-			for i := range data {
-				if data[i] != 0 {
-					t.Errorf("position %d: got %d, want 0", i, data[i])
-				}
-			}
-		})
-	}
-}
-
 // --- 32-bit overflow-safe DWT tests ---
 
 func TestForward53_32bit_Inverse53_32bit_Roundtrip(t *testing.T) {
@@ -543,7 +441,7 @@ func TestForward53_32bit_LargeValues(t *testing.T) {
 	}
 }
 
-func TestForward2D53_32bit_Inverse2D53_32bit_Roundtrip(t *testing.T) {
+func Test2D53SingleLevel32bitRoundtrip(t *testing.T) {
 	tests := []struct {
 		name   string
 		width  int
@@ -568,8 +466,8 @@ func TestForward2D53_32bit_Inverse2D53_32bit_Roundtrip(t *testing.T) {
 			data := make([]int32, size)
 			copy(data, original)
 
-			Forward2D53_32bit(data, tt.width, tt.height)
-			Inverse2D53_32bit(data, tt.width, tt.height)
+			forward2D53Stride32bit(data, tt.width, tt.width, tt.height)
+			inverse2D53Stride32bit(data, tt.width, tt.width, tt.height)
 
 			for i := range original {
 				if data[i] != original[i] {
@@ -640,58 +538,6 @@ func TestDecomposeMultiLevel53_32bit_LargeValues(t *testing.T) {
 		if data[i] != original[i] {
 			t.Errorf("position %d: got %d, want %d", i, data[i], original[i])
 		}
-	}
-}
-
-func TestCalculateSubbands_MultipleLevels(t *testing.T) {
-	tests := []struct {
-		name         string
-		width        int
-		height       int
-		level        int
-		expectLLSize [2]int // width, height of LL band
-	}{
-		{"32x32_level0", 32, 32, 0, [2]int{16, 16}},
-		{"32x32_level1", 32, 32, 1, [2]int{8, 8}},
-		{"32x32_level2", 32, 32, 2, [2]int{4, 4}},
-		{"7x7_level0", 7, 7, 0, [2]int{4, 4}},
-		{"13x11_level0", 13, 11, 0, [2]int{7, 6}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Scale input dimensions to the given decomposition level
-			w := tt.width >> tt.level
-			h := tt.height >> tt.level
-			if tt.level > 0 {
-				w = (tt.width + (1 << tt.level) - 1) >> tt.level
-				h = (tt.height + (1 << tt.level) - 1) >> tt.level
-			}
-
-			ll, hl, lh, hh := CalculateSubbands(w, h, 0)
-
-			llW := ll.X1 - ll.X0
-			llH := ll.Y1 - ll.Y0
-
-			if llW != tt.expectLLSize[0] || llH != tt.expectLLSize[1] {
-				t.Errorf("LL size: got %dx%d, want %dx%d", llW, llH, tt.expectLLSize[0], tt.expectLLSize[1])
-			}
-
-			// Verify HL, LH, HH have sensible sizes
-			hlW := hl.X1 - hl.X0
-			lhH := lh.Y1 - lh.Y0
-			if hlW <= 0 || lhH <= 0 {
-				t.Errorf("detail bands have zero/negative size: HL width=%d, LH height=%d", hlW, lhH)
-			}
-
-			// Verify subbands tile the space: LL+HL cover full width, LL+LH cover full height
-			if llW+hlW != w {
-				t.Errorf("LL+HL width %d+%d != %d", llW, hlW, w)
-			}
-			if llH+(hh.Y1-hh.Y0) != h {
-				t.Errorf("LL+HH height %d+%d != %d", llH, hh.Y1-hh.Y0, h)
-			}
-		})
 	}
 }
 

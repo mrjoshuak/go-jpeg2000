@@ -121,12 +121,15 @@ fi
 # Assembly is held to an exact list for the same reason, and a prebuilt
 # object with it, which the linker takes without anything having read it. A
 # file that joins the list is a decision someone made here, and one that
-# leaves has to be taken off. The two on it have no caller:
-# scripts/deadcode-known.txt marks what is in them for deletion.
-ASSEMBLY="internal/dwt/dwt_amd64.s internal/dwt/dwt_arm64.s"
+# leaves has to be taken off. The list is empty: the last four files went in
+# December 2026, two that cleared an array no faster than the builtin does and
+# two that nothing called.
+ASSEMBLY=""
 found=$(find . \( -path './.*' -o -path ./reference \) -prune -o \
 	-type f \( -name '*.s' -o -name '*.S' -o -name '*.syso' \) -print | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
-if [ "${found% }" = "$ASSEMBLY" ]; then
+if [ "${found% }" = "$ASSEMBLY" ] && [ -z "$ASSEMBLY" ]; then
+	pass "no assembly and no prebuilt object anywhere in the tree"
+elif [ "${found% }" = "$ASSEMBLY" ]; then
 	pass "assembly and prebuilt objects: the $(echo "$ASSEMBLY" | wc -w | tr -d ' ') files listed here and no other"
 else
 	fail "assembly and prebuilt objects are not the files listed here: found ${found:-none}"

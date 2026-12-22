@@ -69,10 +69,10 @@ func referenceDecompose53_32bit(data []int32, width, height, levels int) {
 	w, h := width, height
 	for level := 0; level < levels; level++ {
 		if level == 0 {
-			Forward2D53_32bit(data, w, h)
+			forward2D53Stride32bit(data, w, w, h)
 		} else {
 			sub := llRect(data, width, w, h)
-			Forward2D53_32bit(sub, w, h)
+			forward2D53Stride32bit(sub, w, w, h)
 			putLLRect(data, width, sub, w, h)
 		}
 		w = (w + 1) / 2
@@ -84,10 +84,10 @@ func referenceDecompose53(data []int32, width, height, levels int) {
 	w, h := width, height
 	for level := 0; level < levels; level++ {
 		if level == 0 {
-			Forward2D53(data, w, h)
+			forward2D53Stride(data, w, w, h)
 		} else {
 			sub := llRect(data, width, w, h)
-			Forward2D53(sub, w, h)
+			forward2D53Stride(sub, w, w, h)
 			putLLRect(data, width, sub, w, h)
 		}
 		w = (w + 1) / 2
@@ -99,10 +99,10 @@ func referenceDecompose97(data []float64, width, height, levels int) {
 	w, h := width, height
 	for level := 0; level < levels; level++ {
 		if level == 0 {
-			Forward2D97(data, w, h)
+			forward2D97Stride(data, w, w, h)
 		} else {
 			sub := llRectF(data, width, w, h)
-			Forward2D97(sub, w, h)
+			forward2D97Stride(sub, w, w, h)
 			putLLRectF(data, width, sub, w, h)
 		}
 		w = (w + 1) / 2
@@ -206,7 +206,7 @@ func TestLLOfLLIsLLAfterTwoLevels(t *testing.T) {
 	one := testImage(w, h)
 	DecomposeMultiLevel53_32bit(one, w, h, 1)
 	sub := llRect(one, w, w1, h1) // LL of level 1, compactly packed
-	Forward2D53_32bit(sub, w1, h1)
+	forward2D53Stride32bit(sub, w1, w1, h1)
 
 	wrong, first := 0, -1
 	for y := 0; y < h2; y++ {
