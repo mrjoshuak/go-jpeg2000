@@ -567,12 +567,18 @@ This implementation aims to conform to:
 - Progression order changes (POC), quantization declared per tile, and the
   reset, vertically causal and segmentation-symbol code-block styles are read
 - What a small or hostile file can make a reader build is bounded in the
-  samples of a decode (2^28), in the precincts of a codestream that cannot
-  be complete (2^19) and in the packets such a codestream describes to the
-  index (2^22). It is not bounded in the code-blocks set up by
-  `BuildPacketIndex` and `ExtractPackets`, or by a decode given
-  `Config.ReduceResolution`: a header of about a hundred bytes can make
-  those allocate gigabytes (defect 59 in the plan)
+  samples of a decode (2^28), and in the tiles of a codestream that cannot
+  be complete (2^19 resolutions of their components); precincts are set up
+  as their packets are read, and the packet index does not store the
+  packets a codestream does not reach. It is not bounded in the code-blocks
+  of a precinct that a packet has named, in `BuildPacketIndex` and
+  `ExtractPackets` or in a decode given `Config.ReduceResolution`: a header
+  with nothing behind it costs its samples, but six bytes after a header of
+  about a hundred can make those allocate 72 MiB, and one byte that names
+  the largest precinct there can be makes the index allocate 6 GiB (defect
+  59 in the plan). `AllAddresses`
+  returns an address for every packet the headers describe, whatever the
+  codestream holds
 - A codestream cut inside a packet, as opposed to between packets, is read
   on from inside that packet (defect 63): an HT codestream cut that way is
   often refused, and the packet index misplaces what follows the cut

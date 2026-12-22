@@ -227,6 +227,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   coefficients of all its tiles are held at once, and each component's plane
   is released when it has been cut into tiles.
 
+- **What is refused for its size, and by what.** A codestream that was cut
+  short is no longer refused for the precincts or the packets its header
+  describes: precincts are set up as their packets are read, and the index
+  does not store the packets a codestream does not reach. What a reader
+  still sets up from a header is the tile, every resolution of every
+  component of each tile that has data, from 74 to 320 bytes each. A
+  codestream with fewer bytes than its headers describe packets cannot be
+  complete, and is refused when its tiles have more than 2^19 of those
+  between them, with the counts in the error; a complete codestream is read
+  whatever it declares. `ProgressiveDecoder`, which is fed packets and holds
+  no codestream to measure, applies that number to every reconstruction: it
+  is 29,000 tiles of three components in six resolutions. `ExtractPackets`
+  returns a `Packet` for every packet the headers describe, and refuses a
+  codestream that cannot be complete and describes more than 2^22;
+  `BuildPacketIndex` indexes what `ExtractPackets` refuses.
+
 ### Removed
 - **The code nothing reached.** Every function the public API could not reach
   is deleted, 125 that the gate's list had marked and four the deletion left
@@ -648,46 +664,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is not subsampled, in an image at the origin, was right, and that is
   what every region test decoded.
 - **`BuildPacketIndex` could be made to allocate without limit, or to stop
-  the program, by a small file** (defect 56). The index has a record for
+  the program, by a small file** (defect 56). The index had a record for
   every packet a file's headers describe, whether the file holds it or not,
-  and sets up every precinct. It held the packets to the file's length, since
+  and set up every precinct. It held the packets to the file's length, since
   a packet is at least a byte (B.10.3), but counted one precinct to a
   resolution and each tile by itself. A 3,901-byte file declaring 16384x16384
   under 16x16 precincts was given an index of 2,064,384 packets and 4.7 GiB
   to build it in, and declaring 2^31-1 square it panicked in `make`; a
   19,717-byte file of 1,400 empty tile-parts under 2,000 declared layers was
-  given 9,800,000 packets and 5.5 GiB. The precincts and the packets are now
-  counted from the headers over all the tiles opened (B.6). A codestream with
-  a byte or more for each packet may be complete and is indexed whatever it
-  declares; one with fewer is held to 2^19 precincts and 2^22 packet
-  records, by the rule and the function the decoders use for defect 57.
-  `ExtractPackets` goes through the same index. No file or prefix that was
-  indexed before is refused: the whole index of every prefix of 98
-  codestreams is unchanged. What a hostile header can still cost is the
-  budget, about 1 GiB of precincts (996 MiB measured for 516,096 of them)
-  and 2.3 GiB of packet records; the planned change to build a precinct when
-  its first packet is read is what brings that down to the size of the
-  input. `Decode` of these particular files was refused already by its
-  sample limit. The precinct count dates from v1.5.1.
+  given 9,800,000 packets and 5.5 GiB. The index now sets up a precinct when
+  a packet names it, and keeps the packets a codestream does not reach as a
+  count taken from the header: `Len` counts them, `AllAddresses` and
+  `ExtractPackets` list them, and `GetPacket` returns no bytes for one, as
+  before. Those three files are indexed for 41 KiB, 41 KiB and 1.6 MiB, and
+  `Len` is the header's number: 2,064,384, 2^54 + 3*2^52 + 3*2^50 + 2^49
+  and 9,800,000. No file or
+  prefix that was indexed before is indexed differently: the whole index of
+  every prefix of 98 codestreams is unchanged. `Decode` of these particular
+  files was refused already by its sample limit. The precinct count dates
+  from v1.5.1.
 - **A header with nothing behind it could make any decode allocate
-  gigabytes** (defect 57). A decode sets up every precinct a tile's header
-  describes before it reads a packet, about 1.9 KB each, and a header may
+  gigabytes** (defect 57). A decode set up every precinct a tile's header
+  describes before it read a packet, about 1.9 KB each, and a header may
   declare a precinct for every 2x2 samples. The sample limit bounds the
   samples and not this. A 210-byte file declaring 4096x4096, a sixteenth of
   the sample limit, cost `Decode`, `DecodeFloat`, `DecodeInt16` and
   `ProgressiveDecoder` 10.5 GiB each, 72 times what the same header costs
   with one precinct to a resolution, and four times that for each doubling;
-  OpenJPEG does as much with the same files. A codestream with fewer bytes
-  than its tiles have packets cannot be complete, and one that is not
-  complete is now held to 2^19 precincts, about a gigabyte, counted from the
-  header before anything is allocated: the refusal names the precinct
-  partition, the count and the budget. A complete codestream is decoded
-  whatever its partition, and one cut short is refused only past the
-  budget. The progressive decoder is fed packets and holds no codestream to
-  measure, so it applies the budget to every reconstruction. This bounds the
-  cost and does not remove it; setting a precinct up when its first packet
-  is read is the lasting fix and is not in this release. In every release
-  from v1.5.1.
+  OpenJPEG does as much with the same files. A precinct is now built when a
+  packet that is not empty is read for it, in every decode, in the packet
+  index and in the progressive decoder, so a header with no packets sets up
+  none and costs its samples: a 102-byte header declaring 1280x1280 under
+  the smallest precincts, 547,200 of them, cost each entry point 850 MiB and
+  costs `Decode` 14 and `DecodeFloat` 31, which is its planes. An empty
+  packet is one zero bit and changes nothing a
+  later packet is read against (B.10.3), so a precinct built at its first
+  other packet is as it would have been built from the header; every
+  codestream in the test data, whole and cut, is read both ways and gives
+  the same samples, errors and index. In every release from v1.5.1.
+- **A tile-part that runs to the end of the codestream was given the EOC
+  marker as data** (defect 66). A tile-part with a Psot of 0 holds all the
+  data until the EOC marker (A.4.2), and one whose Psot runs past the end
+  holds what there is. Both were handed the marker's two bytes with the
+  rest, and 0xFFD9 read as a packet is a packet that is not empty. A whole
+  codestream is not affected: its walk has ended before it reaches them. A
+  header with nothing after SOD had the first precinct of its lowest
+  resolution named and built, 24 MiB of code-blocks in the packet index of
+  the largest image. A file given a Psot of 0, with its EOC and without,
+  reads as it did.
+- **A walk under progression order changes looked at every precinct a
+  progression names before it asked whether there were too many.** The
+  number of precincts is the header's: 2^31-1 square under the smallest
+  precincts has 2^60 at its highest resolution, and with a POC marker
+  segment the index of that header did not return. It is refused at once.
+  No release could reach it, since each set every precinct up first.
 - **`ProgressiveDecoder.Reconstruct` took the square of the time a
   resolution's precincts should** (defect 58). It built the table of every
   precinct of a resolution again for each precinct it decoded. The samples
@@ -1149,31 +1179,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist and whose subtest matches nothing, the last three of which have to
   come out as errors. Run that way, no entry was passing for any of those
   reasons, on this branch or on `main`.
-- **Twenty-two mutations.** Twelve put defect 54 back a piece at a time and
-  are pinned to `GOARCH=386`, where the amd64 runner kills each of them; on
-  a 64-bit host the same tests survive them, which the manifest also
-  records. Two put back defect 55, one for the subsampling and one for the
-  offset; three defect 56, the precincts counted one to a resolution, the
-  tiles counted each by itself, and the budget left out of the index; three
-  defect 57, the budget not applied in the decoder, applied to complete
-  codestreams as well, and not applied in the progressive decoder; and one
-  each defects 58 and 60.
+- **Thirty-four mutations for the two branches that end here.** Twelve put
+  defect 54 back a piece at a time and are pinned to `GOARCH=386`, where the
+  amd64 runner kills each of them; on a 64-bit host the same tests survive
+  them, which the manifest also records. Two put back defect 55, one for the
+  subsampling and one for the offset. One each defects 58, 60 and 64. Five
+  are a reader that builds what a header describes: every precinct of a
+  tile in the tile decoder, in the index and in the progressive decoder,
+  every precinct of a resolution when one is named, and the precincts kept
+  in the order they were reached and not at their own index. Five are the
+  budget of what is still set up from a header: not applied in the decoder,
+  in the progressive decoder and in the index, applied to complete
+  codestreams, and counted a tile at a time. Five are the index's packets
+  past the end of a codestream: left out, not known to `GetPacket`, counted
+  one precinct to a resolution, counted for one tile, and counted for every
+  layer where a progression reaches fewer. One is the progression budget
+  asked after the precincts, and one the two tag-tree nodes of a one-block
+  band taken for each other.
 - **Every entry point is held to what a header declares.**
-  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 55 headers field by
-  field, with a tile-part that holds a byte or nothing, each field at the
-  most the header checks admit, alone and in the pairs that multiply
+  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 59 headers field by
+  field, with a tile-part that holds a few bytes or nothing, each field at
+  the most the header checks admit, alone and in the pairs that multiply
   (dimensions, components, tiles, subsampling and the top of the reference
   grid, each with the precinct exponents, the code-block size, the
   resolutions and the layers). Each goes through eight entry points, which
   may refuse it or decode it and may not panic, nor allocate more than a
-  fixed 16 MiB, 64 bytes for each sample of the planes they return within
-  the sample limit and 2,560 for each precinct within the budget. 48 run in
-  the suite and so on every platform CI has; seven declare as much as the
-  limits allow and run on request. It found defects 59 and 60. 59 is open: a
-  code-block's state is set up with its precinct and nothing bounds the
-  count in a reduced decode or in the packet index (6 GiB each from a
-  96-byte header for 32768x32768 in 4x4 code-blocks). One header in the
-  suite is marked as that defect and fails when it stops showing it. Every
+  fixed 16 MiB and 64 bytes for each sample of the planes they return
+  within the sample limit. The allowance had a term for each precinct while
+  every reader built them all; a header is held to its samples now. 52 run
+  in the suite and so on every platform CI has; seven declare as much as the
+  limits allow and run on request. It found defects 59, 60 and 64, and with
+  the precinct budget gone it found what the budget had been bounding
+  besides: the tile itself, which is the budget that remains. 59 is open at
+  one precinct where it was at all of them: a code-block's state is set up
+  with its precinct, so one byte that names a precinct of 512x512
+  code-blocks costs the index 24 MiB, six bytes that reach the highest
+  resolution of 4096x4096 in 4x4 code-blocks cost 72, and one byte that
+  names the largest precinct there can be, 2^26 code-blocks, costs 6 GiB.
+  Four headers are marked as that defect, two of them in the suite, and
+  fail when they stop showing it. Every
   call in it runs under a heap guard that ends the test binary, naming the
   header, once the heap has grown by a gigabyte, so a bound that
   stops holding fails the test in seconds and does not take the machine:
@@ -1182,11 +1226,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test, `TestTheHeapGuardStopsARunaway`, which runs the test binary again as
   a child that allocates without end and requires the guard to have ended
   it.
-- **A component count refused before the work.** The header-only row also
-  runs `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork`: 2, 5
-  and 16 components through `Decode` and `DecodeConfig` are each refused
-  within a megabyte, the counts an image holds decode, and `DecodeFloat`
-  returns the 16. One mutation puts the late refusal back.
+- **A reader that builds a precinct on its first packet is held to one that
+  builds them all: 2 rows.** `eagerPrecincts`, a hook nothing but a test
+  sets, has every reader build every precinct from the header as before.
+  `TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader` reads
+  every codestream in the test data both ways, whole and cut to eighths,
+  and the headers of the sweep an eager build can afford, through ten entry
+  points, and
+  `TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut`
+  reads eight codestreams cut after and inside every packet. The case the
+  equivalence turns on is a precinct whose packet in the first layer is
+  empty and whose first packet that is not comes later, and no encoder here
+  writes one: OpenJPEG never writes an empty packet, this package's encoder
+  puts something of every code-block in the first layer, and OpenJPH writes
+  one layer. The test builds a codestream with ten such precincts of 16,
+  and the second row has OpenJPEG decode it to its source. A reader that
+  keeps the precincts it builds in the order they were reached survives
+  every other codestream in the test data and all their cuts.
+- **Seven layered fixtures from OpenJPEG**, in four layers under 16x16
+  precincts with and without SOP and EPH, in tile-parts a layer and a
+  resolution, and in three layers over 4:2:0 components in each positional
+  order. `opj_compress -TP` fails whenever `-c` gives a precinct partition,
+  and with SOP and EPH it fails for more than one layer over the 4:2:0
+  partition, so the fixtures are the ones it would write.
+- **A component count refused before the work.**
+  `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork`: 2, 5 and 16
+  components through `Decode` and `DecodeConfig` are each refused within a
+  megabyte, the counts an image holds decode, and `DecodeFloat` returns the
+  16.
 - **A decode area where the grids differ: 2 rows.** Five rectangles of a
   128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
   with an image offset of (97,61), each held to the source after OpenJPEG has
@@ -1197,16 +1264,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   oracles, untiled, at the three partitions of the position block beside
   them. They were measured exact once and held by nothing; they pass before
   and after.
-- **The packet index's budgets: 1 row**, which runs
-  `TestPacketIndexIsHeldToItsBudgets` and `TestAPrefixIndexesWhatItHolds`.
-  A header within the budgets is indexed with exactly the packets B.6
-  counts, though it describes more packets than the file has bytes; one past
-  the precinct budget or the ceiling on packet records is refused with the
-  counts and nothing built, 2^31-1 square among them, through
-  `BuildPacketIndex` and `ExtractPackets`; and every prefix of the oracles'
-  files under the smallest precincts is indexed, each packet it holds where
-  the whole file's index has it. The first fails against the code before
-  defect 56 was fixed.
+- **The packet index: 1 row**, which runs
+  `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`,
+  `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`,
+  `TestTheIndexCountsWhatAProgressionOrderChangeReaches` and
+  `TestAPrefixIndexesWhatItHolds`. A header that describes more than its
+  file holds is indexed for megabytes at the most and `Len` is the count B.6
+  gives, 2^31-1 square among them; a codestream cut at the end of a packet
+  answers for every packet past the cut by each way of asking; a header
+  whose one progression reaches two of three layers and four of six
+  resolutions has eight packets; and every prefix of the oracles' files
+  under the smallest precincts is indexed, each packet it holds where the
+  whole file's index has it. The first fails against the code before defect
+  56 was fixed.
+- **Header-only codestreams: 1 row**, which runs
+  `TestAHeaderWithNoPacketsSetsUpNoPrecinct`,
+  `TestAPacketSetsUpItsOwnPrecinctAndNoOther`,
+  `TestAnIncompleteCodestreamIsHeldToTheResolutionBudget`,
+  `TestACompleteCodestreamIsNotHeldToTheResolutionBudget`,
+  `TestTheTileWalkEndsWhereTheDataDoes`, the sweep,
+  `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork` and
+  `TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce`.
 - **The capability inventory has three more rows**: a decode area over
   subsampled components, one over an image offset, and 33 resolutions in a
   positional order over subsampled components. A probe's decode area is now
@@ -1592,27 +1670,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   HT.
 
 ### Known limitations
-- **What a header alone can still make a reader build.** Three limits hold
-  when a file is small or hostile. The planes a decode returns may hold 2^28
-  samples. A codestream with fewer bytes than its headers describe packets,
-  which cannot be complete, may declare 2^19 precincts, a little under a
-  gigabyte of state, in any decode and in the packet index; the progressive
-  decoder, which is fed packets and holds no codestream, applies that to
-  every reconstruction. And such a codestream may describe 2^22 packets to
-  the index, about 2.3 GiB of records. One thing is not bounded (defect 59):
-  the state of the code-blocks, about 70 bytes each, wherever the sample
-  limit does not reach. That is `BuildPacketIndex` and `ExtractPackets`,
-  which have no sample limit because an index of an image too large to
-  decode is what they are for, and every decode given a `Config` with
-  `ReduceResolution` above zero, whose sample limit is applied to the reduced
-  planes: `DecodeConfig`, `DecodeFloatConfig` and `DecodeInt16Config` as
-  measured, and `DecodeHalfConfig` by the same path. A 96-byte header
-  declaring 16384x16384 in 4x4 code-blocks, with one precinct to a
-  resolution, costs the index 1,536 MiB and a decode at a reduction of four
-  1,545 MiB; 32768x32768 costs them 6,144 and 6,180, and each doubling four
-  times as much. A decode at full resolution is bounded by its samples.
-  Setting a precinct and its code-blocks up when its first packet is read is
-  the planned fix for this and for what the two budgets still allow.
+- **What a header alone can still make a reader build.** The planes a decode
+  returns may hold 2^28 samples. A precinct is set up when a packet names
+  it, and costs under a kilobyte where its bands are one code-block each. A
+  tile is set up when it has data, every resolution of every component, and
+  a codestream with fewer bytes than its headers describe packets, which
+  cannot be complete, may give its tiles 2^19 of those between them: from 38
+  MiB in a decode, for one tile of 16,384 components in 33 resolutions, to
+  166 for 33 tiles of 16,384 components. One thing is not bounded (defect
+  59): the state of the code-blocks of a precinct that a packet has named,
+  about 70 bytes each, wherever the sample limit does not reach. That is
+  `BuildPacketIndex` and `ExtractPackets`, which have no sample limit
+  because an index of an image too large to decode is what they are for,
+  and every decode given a `Config` with `ReduceResolution` above zero,
+  whose sample limit is applied to the reduced planes. It takes a packet
+  now, where it took only the header, and a header with nothing behind it
+  costs its samples and no more at every entry point. A file that carries a
+  few bytes into one large precinct can still have that precinct's
+  code-blocks set up, 96 bytes each: one byte that names a precinct of
+  512x512 code-blocks costs the index 24 MiB; six bytes that reach the
+  highest resolution of 4096x4096 in 4x4 code-blocks cost it, and a decode
+  at a reduction of four, 72 MiB, and of 16384x16384, 1,152 and 1,161; and
+  one byte after an 81-byte header for 32768x32768 in one resolution of 4x4
+  code-blocks costs the index 6,144 MiB. That last is the most one precinct
+  can hold, 2^26 code-blocks: a precinct is at most 32768x32768 samples. A
+  decode at full resolution is bounded by its samples. `AllAddresses` returns an address for every packet
+  the headers describe and has no error to refuse with: see its
+  documentation before calling it on an index of input that was not
+  written by the caller.
 - **A codestream cut inside a packet is read on from inside that packet's
   body** (defect 63). The packets before the cut are read as they are. What
   follows it is taken to begin where the cut packet's header ended: the

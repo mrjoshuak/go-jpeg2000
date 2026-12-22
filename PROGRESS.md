@@ -10,9 +10,32 @@ Branch `refactor/lazy-precincts` opened from the head of
       hold only after it had decoded the image, 2.2 GiB for one header of
       the sweep. Refused from the header now; a test, a mutation, and the
       header-only gate row runs the test.
-- [ ] Set a precinct up when its first packet that is not empty is read,
-      and not from the header (`design/PLAN-test-rigor.md`, defects 57 and
-      59), with a test that decodes every fixture both ways.
+- [x] Set a precinct up when its first packet that is not empty is read,
+      and not from the header (`design/PLAN-test-rigor.md`, defects 56, 57
+      and 59), in the tile decoder, the progressive decoder and the packet
+      index, which also stops storing the packets a codestream does not
+      reach. Every codestream in the test data is read both ways, whole and
+      cut, and held to the same samples, errors and index; the case the
+      equivalence turns on, a precinct whose first packet is in a late
+      layer, no encoder here writes, so the test builds one and OpenJPEG is
+      its control. The precinct budget and the index's ceiling on packet
+      records are gone. What is still set up from a header is the tile, and
+      an incomplete codestream is held to 2^19 resolutions of tile-components
+      (defect 65). A precinct of three one-block bands went from 1,690 bytes
+      to 876.
+- [x] Defect 66: a tile-part that runs to the end of the codestream was
+      given the EOC marker as its last two bytes of data, which read as a
+      packet that is not empty. It ends at the marker (A.4.2).
+- [x] Under POC the walk asked its budget after looking at a progression's
+      precincts, which for a header with 2^60 of them never came. It asks
+      first.
+- [ ] Defect 59, what is left of it: the code-blocks of a precinct that a
+      packet has named are all set up, and every packet that is not empty
+      walks all of them. Needs block state and tag-tree nodes on first
+      touch and a packet header read that skips what a tag tree has ruled
+      out.
+- [ ] Defect 65: set a tile's components up as their packets arrive
+      (`internal/tcd`), which is what would let the resolution budget go.
 
 ## PLT lengths and the packet index, 2026-12-22
 
