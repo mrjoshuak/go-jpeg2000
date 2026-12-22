@@ -143,12 +143,13 @@ are the contributor's.
 | 43  | `ProgressiveDecoder` returns a subsampled component in a corner of its plane, and a binary32 codestream untransformed                                                                                                                                                                               | a constant binary32 image comes back as its LL band in one corner                             | refused by name                                 |
 | 44  | `ProgressiveDecoder.Reconstruct` takes a resolution a narrow tile does not have for packets that have not arrived                                                                                                                                                                                   | "empty bounds 0x2" with every packet of an OpenJPH 40x30 file in 19x13 tiles fed              | open                                            |
 | 45  | Integer samples deeper than 24 bits come back through float32 and lose their low bits; no entry point returns them whole                                                                                                                                                                            | `ojph_compress -bit_depth 31`: 2,590 of 2,623 samples differ, by up to 64                     | open                                            |
-| 46  | `Options.ColorSpace = ColorSpaceSYCC` writes enumerated colorspace 1, a Part 2 value; sYCC is 18                                                                                                                                                                                                    | the colr box holds 1; OpenJPEG reads the file as of unknown colorspace                        | open                                            |
+| 46  | `Options.ColorSpace = ColorSpaceSYCC` wrote enumerated colorspace 1, a Part 2 value; sYCC is 18                                                                                                                                                                                                     | the colr box held 1; OpenJPEG returned the samples unconverted, where it converts sYCC        | fixed                                           |
 | 47  | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                                                                                                                                                                                                                               | 6,600 of 10,492 samples differ from OpenJPEG's RGB                                            | open                                            |
 | 48  | The palette and component mapping boxes are ignored: an indexed JP2 file decodes to its indices, as grayscale                                                                                                                                                                                       | `*image.Gray` where OpenJPEG returns three components                                         | open                                            |
 | 49  | The channel definition box is ignored: color channels stored in another order come back in stored order                                                                                                                                                                                             | 5,188 of 10,492 samples differ from OpenJPEG's decode                                         | open                                            |
-| 50  | RPCL and PCRL with subsampled components and more than one precinct are written in an order OpenJPEG reads as another image. The encoder gives the packet walk a subsampling of 1 for every component (`t2_encode.go`, where it fills `posInfo`), so it is not defect 40, which was the walk itself | 3,624 of 4,608 samples differ; LRCP, RLCP and CPRL are exact                                  | open                                            |
+| 50  | RPCL, PCRL and CPRL with subsampled components and more than one precinct were written in an order OpenJPEG reads as another image. The encoder gave the packet walk a subsampling of 1 for every component (`t2_encode.go`, where it filled `posInfo`), so it was not defect 40, the walk itself   | 3,623 of 4,608 samples differed (PCRL); CPRL 6,078 of 24,576 at 128x128; LRCP, RLCP exact     | fixed                                           |
 | 51  | An irreversible file with an odd image offset decoded wrong, on both block coders: the wavelet was run as if the image began at the origin, which is defect 9's cause                                                                                                                               | `opj_compress -d 7,5 -I`: 2,516 of 2,623 samples differed, by up to 52; within one count now  | fixed with 9                                    |
+| 52  | The position walk decided whether a precinct starts at a tile's corner against the precincts' spacing on the reference grid, where B.12.1.3 tests the resolution's own first column. With subsampled components it could visit a precinct twice, reading and writing                                | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong             | fixed                                           |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -166,6 +167,45 @@ that is found joins it:
 - **19**, `decode.reduce.offset` (read): component 0 decoded as 31x22, the oracle's is 30x21. `scripts/capabilities.py --try read 'opj gray8 -d 7,5 ; decode reduce=1 ; expect siz.x0=7'`
 - **15**, `api.decode.signed` (read): 2621 of 2623 samples differ from the oracle's decode, the largest by 32776. `scripts/capabilities.py --try read 'opj sgray12 ; decode api=image'`
 <!-- /capabilities:wrong -->
+
+Defects 50, 52 and 46 were fixed together. 50 was recorded as RPCL and PCRL,
+with CPRL exact. CPRL had the same fault: it keeps a component's packets
+together, so with one row of chroma precincts below the highest resolution,
+which is what a 64x48 image with 4:2:0 chroma has, the wrong walk gave the
+right sequence, and the inventory's probe at that size would have graded it
+verified. `progression.subsampled.cprl` is the row that reaches it. The order
+is asserted from the bytes: an image of zeros with one sample set changes
+exactly the packets that hold that sample's coefficients, which the
+standard's own transform gives, and each has to be where the loops of
+B.12.1.3 to B.12.1.5 put its precinct
+(`TestPositionOrdersAreWrittenOnTheSubsampledGrid`). The packet index was not
+wrong: it lists the standard's sequence for OpenJPEG's files in all three
+orders, each packet at the length OpenJPEG recorded in PLT
+(`TestPacketIndexFollowsTheSubsampledGrid`), on the code before the fix as
+after it.
+
+Defect 52 was found by reading the walk against B.12.1.3 while 50 was being
+fixed, and is in the reader as much as the writer, because they share the
+walk. The gate's tiles did not reach it. It needs a tile whose corner falls
+short of a precinct boundary of a subsampled component, by less than one
+sample of that component's resolution, and for chroma subsampled by two only
+every other boundary will do; 30x30, 62x62 and 63x63 tiles have such a
+corner and 80x80 tiles have none. A round trip through this library did not
+pass either (196 of 35,344 samples came back different from a 94x94 image in
+62x62 tiles), so this one was not self-inverse; nothing had tried it.
+
+For defect 46 the oracle says less than was hoped. `opj_dump` prints nothing
+about a file's colorspace. What shows which one OpenJPEG took a file to be in
+is whether `opj_decompress` converts it, so a file this library labels is
+held to OpenJPEG's decode of its own file with the same label, and the decode
+has to differ from the stored samples. That reaches sYCC, e-sYCC and CMYK.
+sRGB and grayscale have nothing to convert. Twelve constants write numbers
+that are not among Part 1's three and that OpenJPEG does not know (CIELab it
+converts only in a build with lcms2), into a file whose brand is still jp2,
+and all the gate can say of those is that OpenJPEG returns the stored
+samples. They are left as they were. So is reading: a file that holds 1 is
+still reported as `ColorSpaceSYCC`, because it is what this library wrote
+and no constant names YCbCr(1).
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived

@@ -264,6 +264,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   31 bit-planes, and the mutation `t1-mq-buffer-never-grows` puts the fixed
   buffer back. Every codestream in a corpus of 4351 encodes is byte-identical
   to the one written before.
+- **RPCL, PCRL and CPRL over subsampled components were written in an order
+  no other decoder reads** (defect 50). The three orders walk positions on
+  the reference grid, where a component's precincts are spaced by its
+  subsampling (ISO/IEC 15444-1 B.12.1.3 to B.12.1.5). The packet writer
+  walked them as if no component were subsampled, so with 4:2:0 or 4:2:2
+  components and more than one precinct at a resolution the packets came out
+  in another sequence, and OpenJPEG decoded the file to another image with no
+  error: 3,623 of 4,608 samples of a 64x48 PCRL file, 3,426 for RPCL, and
+  6,078 of 24,576 for CPRL at 128x128. CPRL was first thought exact, because
+  on the smaller image the wrong walk happens to give the right sequence.
+  LRCP and RLCP, and any order with one precinct per resolution, were not
+  affected, and reading was already right. The writer, the tile decoder and
+  the packet index now take the walk's geometry from one constructor.
+  `TestPositionOrdersAreWrittenOnTheSubsampledGrid` checks the order from the
+  bytes this library writes, against the standard's loops.
+- **A precinct at the corner of a tile could be walked twice when components
+  are subsampled, reading and writing** (defect 52). The same three orders
+  ask whether a precinct starts at a tile's own corner, and the standard's
+  test for that is on the resolution's first column and the precinct size. The
+  walk tested against the precincts' spacing on the reference grid, which has
+  the component's subsampling in it. The two agree unless a subsampled
+  component begins on a multiple of the precinct size that is not also a
+  multiple of XRsiz times it, with the tile's corner short of that boundary;
+  then a precinct was taken to start at the corner and again at the boundary.
+  With 4:2:0 chroma, 30x30 tiles under 8x8 precincts and 62x62 or 63x63
+  tiles under 16x16 ones have such a corner. This library decoded 9,972 of the 16,384 luma samples of an RPCL
+  file OpenJPEG wrote in 30x30 tiles wrong, with no error; OpenJPEG refused
+  most of what this library wrote in such tiles; and the packet index listed
+  186 packets where the file has 176. Tiles that begin on the precinct grid,
+  and components that are not subsampled, were not affected.
+- **`Options.ColorSpace = ColorSpaceSYCC` wrote enumerated colorspace 1**
+  (defect 46). sYCC is 18 (I.5.3.3); 1 is YCbCr(1) of ISO/IEC 15444-2, a
+  different colorspace and not one a JP2 file names. This library reads both
+  as `ColorSpaceSYCC`, so its own round trip passed, while OpenJPEG took the
+  file for one of unknown colorspace and returned Y, Cb and Cr as stored
+  where it converts an sYCC file to RGB. It writes 18 now, and OpenJPEG
+  converts the file exactly as it converts its own. A file that holds 1 is
+  still read as `ColorSpaceSYCC`. The other constants are unchanged: sRGB and
+  grayscale write 16 and 17, e-sYCC and CMYK write 24 and 12, which OpenJPEG
+  also converts, and the remaining twelve write numbers that are not among
+  Part 1's three and that OpenJPEG reads as an unknown colorspace (CIELab
+  aside, which it converts where it was built with lcms2).
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
   is pooled, and `HTDecoder.Decode` returns a view of the decoder's own buffer.
   `decodeStandardTileData` put the decoder back in the pool before it read the
@@ -564,6 +606,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   planted in it: an import of `unsafe` plain, renamed in a group and behind a
   build tag, a `//go:linkname`, an import of `C`, a new assembly file, a
   `.syso`, and a listed file removed.
+- **The positional progression orders over subsampled components, in both
+  directions: 90 rows.** One group for each of 4:2:0 and 4:2:2, RPCL, PCRL and
+  CPRL, untiled, in 80x80 tiles and in 63x63 tiles, each at three precinct
+  partitions (16x16, 32x16, and 8, 16 and 32 by resolution) on a 128x128
+  image. In a group OpenJPEG writes the file and this library decodes it;
+  this library writes it with each block coder and OpenJPEG decodes it; and
+  for the HT coder OpenJPH writes and reads as well, on three components,
+  since `ojph_expand` writes no raster of four. An oracle's file is a control
+  before it is a fixture: it has to declare the order, the partition, the
+  subsampling and the tiles that were asked for, and the oracle has to return
+  its source from it, or the group is a gap. This library's file has to
+  declare them too. Against the code before these fixes 66 of the 90 fail:
+  every writing row, and the reading rows in 63x63 tiles. Reading RPCL over
+  4:2:0 components already had a row, from defect 40.
+- **The colorspace a JP2 file names: 5 rows.** `opj_dump` prints nothing
+  about a file's colorspace, so what shows which one OpenJPEG took a file to
+  be in is what `opj_decompress` does with the samples. A file this library
+  labels sYCC, e-sYCC or CMYK is held to a file OpenJPEG coded from the same
+  planes with the same label: OpenJPEG has to return the same samples from
+  both, and they have to differ from the stored ones. The sYCC reference is
+  OpenJPEG's own (`opj_compress` labels raw planes coded without the
+  component transform sYCC); for the other two its EnumCS is replaced. A
+  fourth row holds the number each remaining constant writes and that
+  OpenJPEG returns its samples as stored, and a fifth that `DecodeMetadata`
+  reports OpenJPEG's sRGB, grayscale, sYCC, e-sYCC and CMYK files by name.
+  Against the code before the fix the sYCC row fails: 2,291 of 2,304 samples
+  differ from OpenJPEG's decode of its own file.
+- **Four mutations put the three defects back**, each with the test that
+  survived it and the tests that do not: the writer and the readers walking
+  positions without the subsampling, the tile-corner test with the
+  subsampling in it, and sYCC written as 1.
+- **The capability inventory records the three writing grades as verified**
+  and has two more rows: CPRL over subsampled components on an image large
+  enough to show defect 50, which the row at 64x48 was not, and the
+  tile-corner case in both directions. A write probe can now say
+  `out converted`: OpenJPEG converts the file's colorspace on the way out,
+  so its decode is compared with its decode of its own file of the same
+  planes and label, and counts only if that differs from the stored samples.
+  The e-sYCC and CMYK labels, which had no oracle, are verified the same way.
 - **A gate row that runs a named test now requires the test to have run.**
   `go test -run` exits 0 when the name matches nothing, so seven rows would
   have kept passing with their tests renamed or deleted: the decoder options,

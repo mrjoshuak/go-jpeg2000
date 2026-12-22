@@ -253,12 +253,18 @@ truncation: a file with the color transform, and tiles away from the image
 origin (`design/PLAN-test-rigor.md`, defects 14 and 9). Both are fixed, and
 the fixture that waited for each now holds the decoder to one count.
 
-### ~~Progression orders~~ — done, all five, both directions, with one write defect
+### ~~Progression orders~~ — done, all five, both directions
 
-One combination is written wrong, measured after this section was closed: RPCL
-and PCRL over subsampled components with more than one precinct per resolution
-(defect 50 in `design/PLAN-test-rigor.md`). OpenJPEG reads such a file as a
-different image. Reading it from OpenJPEG is exact.
+Two defects were measured after this section was first closed, and both are
+fixed (50 and 52 in `design/PLAN-test-rigor.md`). RPCL, PCRL and CPRL over
+subsampled components with more than one precinct per resolution were written
+in an order OpenJPEG read as a different image, because the encoder walked
+positions as if no component were subsampled. And where a tile began just
+short of a precinct of a subsampled component, the walk itself visited that
+precinct twice, in what was written and in what was read. The gate holds the
+three orders against OpenJPEG and OpenJPH in both directions with 4:2:0 and
+4:2:2 components, three precinct partitions and both block coders, untiled
+and in tiles of 80 and of 63.
 
 The standard defines five (LRCP, RLCP, RPCL, PCRL, CPRL). This library used to
 emit and expect one packet walk, which agrees with all five only in the
@@ -267,16 +273,18 @@ what it always wrote, so nothing ever disagreed.
 
 All five are now gated in both directions, crossed with precincts, components
 and layers, because the orders differ only when all three have more than one
-value. PCRL and CPRL needed the coordinate walk of B.12.1.4 rather than a
-precinct-index walk; the other three are index walks with the precinct
-dimension in the right place.
+value. RPCL, PCRL and CPRL need the coordinate walk of B.12.1.3 to B.12.1.5
+rather than a precinct-index walk; LRCP and RLCP are index walks with the
+precinct dimension in the right place.
 
-### ~~Component subsampling~~ — done, read and written, gated both ways, with one write defect
+### ~~Component subsampling~~ — done, read and written, gated both ways
 
-Writing subsampled components is exact in LRCP, RLCP and CPRL and with one
-precinct per resolution. In RPCL and PCRL with a precinct partition it is
-wrong (defect 50): the encoder walks positions as if no component were
-subsampled.
+Writing subsampled components is gated in LRCP with one precinct per
+resolution and in RPCL, PCRL and CPRL with a precinct partition. In those
+three with a partition it was wrong until defects 50 and 52 were fixed; see
+the section above. LRCP and RLCP with a partition were measured once and are
+not in the gate: OpenJPEG decoded all of them exactly, 4:2:0 and 4:2:2, both
+block coders, untiled and in 63x63 tiles.
 
 `XRsiz`/`YRsiz` above 1 put each component on its own grid, where one sample
 covers `XRsiz` by `YRsiz` samples of the reference grid (A.5.1). This library
@@ -491,9 +499,13 @@ this library does not produce, so they were never candidates.
 That was about writing. Reading them was not measured until the capability
 inventory, and is wrong: a palette is ignored and the indices come back as a
 grayscale image (defect 48), a channel definition that reorders the color
-channels is ignored (defect 49), a CMYK file comes back with K as its alpha
-(defect 47), and `ColorSpaceSYCC` is written as enumeration 1 where sYCC is 18
-(defect 46).
+channels is ignored (defect 49), and a CMYK file comes back with K as its
+alpha (defect 47). One thing about writing was wrong after all, and is fixed:
+`ColorSpaceSYCC` was written as enumeration 1 where sYCC is 18 (defect 46).
+OpenJPEG now converts a file this library labels sYCC, e-sYCC or CMYK exactly
+as it converts its own, which is how the gate checks a label; the other
+constants write numbers that are not Part 1's and that OpenJPEG takes for an
+unknown colorspace.
 
 What the exercise did add is the check that can see the class. Mutation 63
 swaps the colr box's enumerated colourspace — sRGB for greyscale and back —

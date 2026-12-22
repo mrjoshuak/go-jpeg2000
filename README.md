@@ -16,17 +16,17 @@ float, one and three components, tiled and untiled, across resolution levels
 and quality layers, wherever the coding is lossless. An irreversible 9/7 file is lossy and is held to its own markers
 instead: OpenJPEG and OpenJPH decode this library's inside the error the
 file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. `scripts/validate.sh` runs 472 checks in CI, most of
+of their own decode. `scripts/validate.sh` runs 567 checks in CI, most of
 them against those two implementations, and fails the build on any regression.
 
 [CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
 row for each capability of the format and of the two reference
 implementations, graded by measurement. Today this library writes one thing
-wrong, RPCL and PCRL over subsampled components with a precinct partition
-(defect 50), and reads several wrong, among them a JP2 palette, channel
-definition or CMYK colorspace (defects 48, 49 and 47), integer samples deeper
-than 24 bits (defect 45), and a reduced-resolution decode of an image with an
-offset (defect 19). Most of what it does not implement it refuses with an error
+wrong, a JP2 file with an alpha channel and no channel definition box to say
+what it is (defect 18), and reads several wrong, among them a JP2 palette,
+channel definition or CMYK colorspace (defects 48, 49 and 47), integer samples
+deeper than 24 bits (defect 45), and a reduced-resolution decode of an image
+with an offset (defect 19). Most of what it does not implement it refuses with an error
 that names the feature; what it gets wrong without an error is a numbered
 defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
 
@@ -318,7 +318,7 @@ been verified: see [CAPABILITIES.md](CAPABILITIES.md), "The JP2 file format".
 ### Colorspace Handling
 
 - **Automatic Conversion**: `Decode` converts each of these to sRGB; `DecodeFloat` and the other planar decodes return the components as stored
-- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples. Asking for `ColorSpaceSYCC` writes enumeration 1 where sYCC is 18 (defect 46)
+- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples. `ColorSpaceSYCC` writes 18; it wrote 1 until defect 46 was fixed, and a file that holds 1 is still read as `ColorSpaceSYCC`. Each of the other constants writes the number in the table. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written: OpenJPEG converts an sYCC, e-sYCC or CMYK file this library labels exactly as it converts its own, and reads a file with any of the remaining numbers as of unknown colorspace, returning the samples as stored (CIELab aside, which it converts where it was built with lcms2)
 - **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum
 - **Unspecified vs Unknown**:
   - `ColorSpaceUnspecified` (0): Returned for raw J2K codestreams without JP2 container
@@ -410,22 +410,29 @@ tools and fails the build if any regresses.
 | Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, color, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and, at two or more resolutions, 8-bit RGB                                                                                                                                                                                      |
 
 
-The table is about the settings the gate asks for. Outside them one of these
-directions has a measured exception, a row of
-[CAPABILITIES.md](CAPABILITIES.md): writing RPCL or PCRL over subsampled
-components with a precinct partition is wrong (defect 50).
+The table is about the settings the gate asks for. Outside them
+[CAPABILITIES.md](CAPABILITIES.md) has a row for each thing measured. Neither
+writing direction has a row graded wrong: RPCL, PCRL and CPRL over subsampled
+components with a precinct partition were written in an order no other decoder
+reads until defects 50 and 52 were fixed, and the gate now holds them against
+OpenJPEG and OpenJPH in both directions, with 4:2:0 and 4:2:2 components, three
+precinct partitions, both block coders, untiled and in two tilings. Reading
+has three: integer samples deeper than 24 bits (defect 45), a
+reduced-resolution decode of an image with an offset (defect 19), and signed
+samples through `Decode`, which clamps the negative ones (defect 15).
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 472 checks in CI, most of them against OpenJPEG
+`scripts/validate.sh` runs 567 checks in CI, most of them against OpenJPEG
 and OpenJPH, and fails the build on any regression. The matrix spans both block
 coders, 8- and 16-bit integer greyscale, three-component colour, binary32
 float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
 sizes that both do and do not divide the image, irreversible coding in such
 tiles in both directions, lossless coding of samples at both ends of their
-range, 2 to 8 quality layers, all five progression orders, SOP/EPH packet
-markers, and rate- and quality-limited files decoded whole and at each prefix
-of their quality layers.
+range, 2 to 8 quality layers, all five progression orders, precinct
+partitions, 4:2:0 and 4:2:2 components in the three orders that walk
+positions, SOP/EPH packet markers, and rate- and quality-limited files decoded
+whole and at each prefix of their quality layers.
 
 Float cases are compared through PFM: `ojph_expand` cannot write a 32-bit
 component to PGM or PPM — it emits an all-zero raster with maxval 0, for its own
@@ -441,10 +448,6 @@ the 33rd magnitude bit.
 Still exercised only by this library's own tests, and so unverified rather than
 known-good. [ROADMAP.md](ROADMAP.md) tracks all of it:
 
-- precinct partitions: a codestream declaring more than one precinct per
-  resolution is currently mis-read, and the gate measures this rather than
-  hiding it
-- component subsampling
 - the HT SPP/MRP refinement passes: `HTEncoder.Encode` emits the cleanup pass
   only, which is conformant but leaves no room for quality-layer truncation
 

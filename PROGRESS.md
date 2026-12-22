@@ -259,6 +259,17 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       never compiled there. The README's count of gate checks is compared
       with the gate's own on a strict run. Branch `gate/named-tests-and-386`,
       merged f8872c4, closed.
+- [x] Three defects in which a file came out or went in wrong with no error
+      (46, 50 and 52 in the plan). RPCL, PCRL and CPRL over subsampled
+      components were written in an order no other decoder reads; CPRL too,
+      which the plan and the inventory had as exact. A precinct at a tile's
+      corner could be walked twice with subsampled components, reading and
+      writing, found while fixing the first. And `ColorSpaceSYCC` wrote
+      enumerated colorspace 1 where sYCC is 18. Each has a test anchored to
+      the standard or to an OpenJPEG file, gate rows in both directions (95
+      in all) and a mutation; the inventory records the three writing grades
+      as verified and has rows that reach CPRL and the tile corner. Branch
+      `fix/written-wrong`, opened 2026-12-19 from f8872c4, open.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
