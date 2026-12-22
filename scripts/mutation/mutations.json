@@ -3565,82 +3565,35 @@
     {
       "id": "index-counts-one-precinct-a-resolution",
       "codec": "T2",
-      "description": "A tile's precincts are counted as if every resolution were one precinct",
-      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. Counted that way a header is free to declare a large image under small precincts and be past no budget: OpenJPH's 3,901-byte file with 16x16 precincts, its SIZ rewritten to declare 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1 square it stopped the program in make. The tests that survive index files that are within the budget however they are counted.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "subband.go",
-          "count": 1,
-          "old": "\treturn uint64(pw) * uint64(ph)\n}",
-          "new": "\treturn min(uint64(pw)*uint64(ph), 1)\n}"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestPOCProgressionsAreBounded"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPacketsForRegionCoversTheRegion"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
-      "id": "index-counts-each-tile-by-itself",
-      "codec": "T2",
-      "description": "The packet index holds each tile's packets to its ceiling, and not the tiles' together",
-      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. A tile-part can be 14 bytes, SOT and SOD with nothing after them, and each tile it opens brings every packet the header describes for it. Counted a tile at a time, a 19,717-byte file of 1,400 empty tile-parts under a header declaring 2,000 layers was given an index of 9,800,000 packets and 5.5 GiB. The tests that survive index files whose tiles hold what their headers say.",
+      "description": "The packets a codestream does not reach are counted as if every resolution were one precinct",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10: a tile has a packet for each layer of each precinct of each resolution of each component, and a resolution of trx0 <= x < trx1 has ceil(trx1/2^PPx) - floor(trx0/2^PPx) precincts across. The index counts the packets a codestream does not reach from the header, and Len is that count. One precinct to a resolution is the number it used to hold a file to (defect 56), and is right for every file with no precinct partition, and for every whole file whatever its partition, since a whole file has no packets past its end.",
       "symmetric": false,
       "edits": [
         {
           "file": "packets.go",
           "count": 1,
-          "old": "\t\tidx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))",
-          "new": "\t\tidx.described = mulSat(precincts, uint64(numLayers))"
+          "old": "\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))",
+          "new": "\t\t\ttotal = addSat(total, mulSat(min(uint64(numPrec(r, c)), 1), uint64(layersOf(h, numRes, numComp, r, c))))"
         }
       ],
       "existing_tests": [
         {
           "pkg": "./",
-          "run": "TestPOCProgressionsAreBounded"
+          "run": "TestPacketIndexFollowsTheSubsampledGrid"
         },
         {
           "pkg": "./",
-          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPacketsForRegionCoversTheRegion"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
+          "run": "TestTheLayeredFixturesAreWhatTheyAreKeptFor"
         }
       ],
       "added_tests": [
         {
           "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/precincts"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
         }
       ],
       "expect": {
@@ -3757,123 +3710,6 @@
       }
     },
     {
-      "id": "decode-precinct-budget-not-applied",
-      "codec": "decoder",
-      "description": "The decode entry points set up every precinct a header describes, whatever the codestream holds",
-      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. A packet is at least one byte (B.10.3), so a codestream with fewer bytes than its tiles have packets cannot be complete, and one that is not complete is held to 2^19 precincts. The tests that survive bound what a damaged copy of a small real file allocates, and no such file declares precincts this small under an image this large.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "decoder.go",
-          "count": 1,
-          "old": "\tif err := d.checkPrecincts(); err != nil {\n\t\treturn 0, 0, 0, err\n\t}",
-          "new": "\tif err := error(nil); err != nil {\n\t\treturn 0, 0, 0, err\n\t}"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestDecodeCorruptedHalfBoundedAllocation"
-        },
-        {
-          "pkg": "./",
-          "run": "TestDecodeRejectsOversizedImage"
-        },
-        {
-          "pkg": "./",
-          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/Decode/psot0"
-        },
-        {
-          "pkg": "./",
-          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/DecodeInt16/one-byte"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
-      "id": "decode-precinct-budget-holds-complete-codestreams",
-      "codec": "decoder",
-      "description": "A reader refuses any codestream past the precinct budget, complete or not",
-      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. The budget is for a codestream that cannot be complete. One that holds a byte or more for each packet is a file some encoder wrote whole, and B.6 lets it be partitioned as finely as this; refusing it by a count would refuse valid files. The test that survives decodes a header with nothing behind it, which is refused either way.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "decoder.go",
-          "count": 1,
-          "old": "\tif packets <= uint64(held) {\n\t\treturn nil\n\t}",
-          "new": "\tif packets <= uint64(held) && precincts == 0 {\n\t\treturn nil\n\t}"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/Decode/psot0"
-        },
-        {
-          "pkg": "./",
-          "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
-      "id": "progressive-precinct-budget-not-applied",
-      "codec": "progressive",
-      "description": "The progressive decoder sets up every precinct of each resolution it has a packet for",
-      "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. The progressive decoder is fed packets and does not hold the codestream, so it cannot tell a complete one, and the budget stands alone for it: six one-byte packets and a 102-byte header were enough for 2.6 GiB at 2048x2048. The tests that survive reconstruct real images, which are within the budget.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "progressive.go",
-          "count": 1,
-          "old": "\tif err := d.checkPrecincts(reduce); err != nil {\n\t\treturn nil, err\n\t}",
-          "new": "\tif err := error(nil); err != nil {\n\t\treturn nil, err\n\t}"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
-        },
-        {
-          "pkg": "./",
-          "run": "TestTruncatedPassesThroughProgressiveDecoder"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/ProgressiveDecoder/psot0"
-        },
-        {
-          "pkg": "./",
-          "run": "TestACompleteCodestreamIsNotHeldToThePrecinctBudget"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
       "id": "progressive-rebuilds-a-resolutions-precincts",
       "codec": "progressive",
       "description": "The progressive decoder builds a whole resolution's precincts again for each precinct it decodes",
@@ -3916,7 +3752,7 @@
       "id": "tile-walk-goes-on-past-the-data",
       "codec": "T2",
       "description": "The tile decoder visits every packet the header describes after the data has run out",
-      "spec": "ISO/IEC 15444-1 B.10 and A.6.1: a tile has a packet for each layer of each precinct, and the number of layers is 16 bits of the header. A packet past the end of the data is absent and reading it does nothing, so the walk may end where the data does; going on is harmless to the answer and costs a visit for every packet the header describes. A 103-byte file declaring 65,535 layers over the 5,472 precincts of a 128x128 image, with one empty packet of data, took a decode six seconds, and the precinct budget admits a hundred times the precincts. The tests that survive decode real files, whose packets are all there, and a header with nothing behind it, whose first packet already runs past the data.",
+      "spec": "ISO/IEC 15444-1 B.10 and A.6.1: a tile has a packet for each layer of each precinct, and the number of layers is 16 bits of the header. A packet past the end of the data is absent and reading it does nothing, so the walk may end where the data does; going on is harmless to the answer and costs a visit for every packet the header describes. A 103-byte file declaring 65,535 layers over the 5,472 precincts of a 128x128 image, with one empty packet of data, took a decode six seconds, and a header may describe a hundred thousand times the precincts. The tests that survive decode real files, whose packets are all there, and a header with nothing behind it, whose first packet already runs past the data.",
       "symmetric": false,
       "edits": [
         {
@@ -3933,7 +3769,7 @@
         },
         {
           "pkg": "./",
-          "run": "TestAnIncompleteCodestreamIsHeldToThePrecinctBudget/within-the-budget"
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
         },
         {
           "pkg": "./",
@@ -3944,45 +3780,6 @@
         {
           "pkg": "./",
           "run": "TestTheTileWalkEndsWhereTheDataDoes"
-        }
-      ],
-      "expect": {
-        "added": "killed",
-        "existing": "survived"
-      }
-    },
-    {
-      "id": "index-precinct-budget-not-applied",
-      "codec": "T2",
-      "description": "The packet index sets up every precinct a header describes, whatever the codestream holds",
-      "spec": "ISO/IEC 15444-1 B.6 and B.10.3. The index sets up every precinct the headers describe and records a packet for each layer of each, present or not. A codestream with a byte or more for each packet may be complete and is indexed whatever it declares; one with fewer is held to the precinct budget the decoders use, by the one function that decides for all of them. Without it a 3,901-byte file declaring 16384x16384 under 16x16 precincts was given 2,064,384 precincts and 4.7 GiB. The test that survives is about the packet records of many empty tiles, which have a ceiling of their own.",
-      "symmetric": false,
-      "edits": [
-        {
-          "file": "packets.go",
-          "count": 1,
-          "old": "\t\tif err := precinctRefusal(idx.tiles, idx.precincts, idx.described, len(cs)); err != nil {\n\t\t\treturn err\n\t\t}",
-          "new": "\t\tif err := error(nil); err != nil {\n\t\t\treturn err\n\t\t}"
-        }
-      ],
-      "existing_tests": [
-        {
-          "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
-        },
-        {
-          "pkg": "./",
-          "run": "TestAPrefixIndexesWhatItHolds"
-        },
-        {
-          "pkg": "./",
-          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
-        }
-      ],
-      "added_tests": [
-        {
-          "pkg": "./",
-          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
         }
       ],
       "expect": {
@@ -4637,6 +4434,407 @@
         {
           "pkg": "./",
           "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-counts-one-tile-past-the-end",
+      "codec": "index",
+      "description": "Len counts the packets past the end of one tile and not of every tile",
+      "spec": "ISO/IEC 15444-1 B.10: every tile has its own packets. The index keeps, for each tile the codestream opens, how many of its packets the codestream does not reach, and Len is the packets it holds and all of those. Counting each tile by itself is what let 1,400 empty tile-parts under 2,000 declared layers describe 9,800,000 packets to an index that held each tile to the file's length (defect 56); the count of one tile is right for every file of one tile.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tn += t.n\n\t}\n\treturn n\n}",
+          "new": "\t\tn = len(idx.entries) + t.n\n\t}\n\treturn n\n}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+        },
+        {
+          "pkg": "./",
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/precincts"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/tiles"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-decoder-builds-every-precinct-from-the-header",
+      "codec": "T2",
+      "description": "The tile decoder builds every precinct a tile's header describes before it reads a packet",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The test that reads every file both ways cannot see this: it is the eager build, which is what that test compares against.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif eagerPrecincts {\n\t\tgrid.buildAll()\n\t}",
+          "new": "\tif true {\n\t\tgrid.buildAll()\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/DecodeInt16/one-byte"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-builds-every-precinct-from-the-header",
+      "codec": "index",
+      "description": "The packet index builds every precinct a tile's header describes when it opens the tile",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The index has no sample limit, so for it the header's count was the whole cost: a 96-byte header with a grid of 2^31-1 took 36 GB of the machine the sweep was run on.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tif eagerPrecincts {\n\t\t\twalk.grid.buildAll()\n\t\t}",
+          "new": "\t\tif true {\n\t\t\twalk.grid.buildAll()\n\t\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/BuildPacketIndex/psot0"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-builds-every-precinct-of-a-resolution",
+      "codec": "progressive",
+      "description": "The progressive decoder builds every precinct of a resolution it has a packet for",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The progressive decoder is fed packets and builds for the resolutions it has one for; a packet for one precinct of 409,600 is one precinct.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tif eagerPrecincts {\n\t\tset.buildAll()\n\t}",
+          "new": "\tif true {\n\t\tset.buildAll()\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReadsLayersInOrder"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed$"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/ProgressiveDecoder/psot0"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "a-packet-builds-its-resolutions-precincts",
+      "codec": "T2",
+      "description": "The first packet that names a precinct of a resolution has every precinct of that resolution built",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. Building a resolution's precincts when its first packet arrives is the same cost a packet later: one byte for one precinct of 409,600 is then 650 MiB. A header with no packets cannot show it, since nothing is named.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\ts.built[p] = s.build(p)\n\treturn s.built[p]",
+          "new": "\tfor q, n := 0, s.count(); q < n; q++ {\n\t\tif q >= len(s.built) {\n\t\t\ts.built = append(s.built, nil)\n\t\t}\n\t\tif s.built[q] == nil {\n\t\t\ts.built[q] = s.build(q)\n\t\t}\n\t}\n\treturn s.built[p]"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/Decode"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/BuildPacketIndex"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/ProgressiveDecoder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decode-resolution-budget-not-applied",
+      "codec": "decoder",
+      "description": "The decode entry points set up every tile a header describes, whatever the codestream holds",
+      "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, about 74 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. Without it 33 tiles of 16,384 components, in a codestream of 50 KB that holds one packet for each tile, cost DecodeFloat 80 MiB.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif err := d.checkResolutions(); err != nil {\n\t\treturn 0, 0, 0, err\n\t}",
+          "new": "\tif err := error(nil); err != nil {\n\t\treturn 0, 0, 0, err\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToTheResolutionBudget"
+        },
+        {
+          "pkg": "./",
+          "run": "TestDecodeRejectsOversizedImage"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/Decode"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/DecodeInt16"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "decode-resolution-budget-holds-complete-codestreams",
+      "codec": "decoder",
+      "description": "A codestream that holds a byte for each of its packets is held to the resolution budget as if it were cut short",
+      "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, about 74 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. The other half of the rule is what keeps it from refusing a valid file: an image of many tiles and components that is all there is decoded whatever the count.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif packets <= uint64(held) {\n\t\treturn nil\n\t}",
+          "new": "\tif false {\n\t\treturn nil\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTiledRoundTripExact"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToTheResolutionBudget"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-resolution-budget-not-applied",
+      "codec": "progressive",
+      "description": "The progressive decoder sets up every tile it has a packet for, however many resolutions of components they have",
+      "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, about 74 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. The progressive decoder is fed packets and holds no codestream to measure, so the budget alone applies to it: one packet a tile is enough to have 33 tiles of 16,384 components set up.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\tif err := d.checkResolutions(); err != nil {\n\t\treturn nil, err\n\t}",
+          "new": "\tif err := error(nil); err != nil {\n\t\treturn nil, err\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReadsLayersInOrder"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed$"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/ProgressiveDecoder"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-resolution-budget-not-applied",
+      "codec": "index",
+      "description": "The packet index opens every tile a codestream names, however many resolutions of components they have",
+      "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, about 74 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. The index keeps every tile it has opened until it is built, two words and more for each resolution of each component, so for it the count is over all the tiles opened.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tif err := resolutionRefusal(idx.tiles, idx.resolutions, idx.described, len(cs)); err != nil {\n\t\t\treturn err\n\t\t}",
+          "new": "\t\tif err := error(nil); err != nil {\n\t\t\treturn err\n\t\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds"
+        },
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToTheResolutionBudget"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/BuildPacketIndex"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-counts-each-tiles-resolutions-by-itself",
+      "codec": "index",
+      "description": "The packet index holds each tile's resolutions to the budget, and not the tiles' together",
+      "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, about 74 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. No one tile can pass the budget by itself: 16,384 components in 33 resolutions is 540,672, and the index refuses a tile of more packets than the codestream has bytes before it counts anything. The count that matters is over the tiles.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tidx.resolutions = addSat(idx.resolutions, resolutions)",
+          "new": "\t\tidx.resolutions = resolutions"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds"
+        },
+        {
+          "pkg": "./",
+          "run": "TestACompleteCodestreamIsNotHeldToTheResolutionBudget"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/BuildPacketIndex"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "poc-budget-asked-after-the-precincts",
+      "codec": "T2",
+      "description": "A walk under POC looks at every precinct a progression names before it asks whether there are too many",
+      "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a progression order change names resolutions, components and layers, and the packets it adds are those of its precincts that earlier progressions did not reach. To learn what an entry adds the walk looks at each precinct of each resolution it names, and it is held to a number of precincts and revisited packets the tile's data could hold. The number of precincts is the header's: 2^31-1 square under the smallest precincts has 2^60 at its highest resolution. Asked after the precincts have been looked at, the budget never comes to be asked. Every POC file there is has few precincts.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\t\tif n >= budget-skipped {\n\t\t\t\t\tskipped = budget + 1\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t\tskipped += n + 1",
+          "new": "\t\t\t\tskipped += n + 1"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCProgressionsAreBounded"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce"
         }
       ],
       "expect": {
