@@ -887,8 +887,10 @@ func TestMQDecoder_ByteIn_AllBranches(t *testing.T) {
 		CT:   0,
 	}
 	dec2.byteIn()
-	if dec2.endCounter != 1 {
-		t.Errorf("endCounter should be 1, got %d", dec2.endCounter)
+	// Past the end the decoder is fed 1-bits, as BYTEIN does at a marker
+	// (ISO/IEC 15444-1 C.3.4): C gains 0xFF00 and eight bits are due.
+	if dec2.C != 0xFF00 || dec2.CT != 8 || dec2.bp != 10 {
+		t.Errorf("past the end: C %#x, CT %d, bp %d; want 0xff00, 8 and the position unmoved at 10", dec2.C, dec2.CT, dec2.bp)
 	}
 }
 

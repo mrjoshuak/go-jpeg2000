@@ -87,9 +87,6 @@ func TestTileDecoderInitTile(t *testing.T) {
 	}
 
 	// Check tile bounds
-	if tile.Index != 0 {
-		t.Errorf("Tile.Index = %d; want 0", tile.Index)
-	}
 	if tile.X0 != 0 || tile.Y0 != 0 {
 		t.Errorf("Tile origin = (%d, %d); want (0, 0)", tile.X0, tile.Y0)
 	}

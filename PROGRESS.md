@@ -23,6 +23,7 @@ item is a commit of its own and can be dropped alone.
     band list for a resolution, five on each entry of the subband list, and
     three of the tag tree;
   - the codestream parser's state, with its type and seven constants;
+  - the MQ decoder's end counter and the tile's index;
 
 ## Delete what nothing reaches, 2026-12-22
 

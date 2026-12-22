@@ -143,8 +143,8 @@ func TestInitTile_BoundsOnTheReferenceGrid(t *testing.T) {
 	d := NewTileDecoder(h)
 	for _, c := range cases {
 		tl := initTile(t, d, c.index)
-		if tl.Index != c.index || tileRect(tl) != c.tile {
-			t.Errorf("%s: tile %d bounds %+v, want tile %d bounds %+v", c.name, tl.Index, tileRect(tl), c.index, c.tile)
+		if tileRect(tl) != c.tile {
+			t.Errorf("%s: tile %d bounds %+v, want %+v", c.name, c.index, tileRect(tl), c.tile)
 		}
 		if len(tl.Components) != 3 {
 			t.Fatalf("%s: %d components, want 3", c.name, len(tl.Components))

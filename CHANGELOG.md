@@ -298,6 +298,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing read. The field, its type and the seven constants are deleted: four
   were only ever assigned to the field, and in the library the other three
   of the seven were never used at all.
+- **Two more fields written and never read:** the MQ decoder's count of the
+  times it ran past the end of its bytes, and the index a tile kept of
+  itself. One test looked at the count; it asserts what the decoder does
+  there by C.3.4, which is feed itself 1-bits, and fails if either number of
+  that step is changed.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

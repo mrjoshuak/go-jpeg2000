@@ -18,9 +18,6 @@ import (
 
 // Tile represents a single tile in the image.
 type Tile struct {
-	// Tile index
-	Index int
-
 	// Tile bounds in image coordinates
 	X0, Y0, X1, Y1 int
 
@@ -204,7 +201,6 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 	// with nil components.
 	d.tile = nil
 	tile := &Tile{
-		Index:      tileIndex,
 		X0:         x0,
 		Y0:         y0,
 		X1:         x1,

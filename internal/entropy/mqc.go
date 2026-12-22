@@ -196,8 +196,6 @@ type MQDecoder struct {
 	data []byte
 	// Context states - each context holds an index into mqStates
 	contexts [NumContexts]uint8
-	// End of byte stream counter
-	endCounter int
 }
 
 // NewMQDecoder creates a new MQ decoder.
@@ -237,7 +235,6 @@ func (d *MQDecoder) byteIn() {
 	if d.bp >= len(d.data) {
 		d.C += 0xFF00
 		d.CT = 8
-		d.endCounter++
 		return
 	}
 
@@ -254,7 +251,6 @@ func (d *MQDecoder) byteIn() {
 			// Marker - don't advance
 			d.C += 0xFF00
 			d.CT = 8
-			d.endCounter++
 		} else {
 			d.bp++
 			d.C += uint32(nextByte) << 9
