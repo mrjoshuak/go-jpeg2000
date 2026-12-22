@@ -270,12 +270,35 @@ read-probe: opj gray8 -PLT -t 32,32 -n 3 ; expect tph.PLT=4
 read: exact
 read-note: 2623 samples
 write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *WritePacketLengths=true ;
-    expect tph.PLT=4 main.TLM=1
+    expect tph.PLT=4 main.TLM=1 plt.short=0
 write: verified
 write-note: OpenJPEG decodes it exactly
-defect: 24, 25
+defect: 24
 remark: OpenJPEG accepts the file and decodes it, which does not check the lengths: it does not use
-    them. Two defects are recorded against them (24 and 25), read from the source.
+    them, and neither does OpenJPH. What holds them here is that they add up to the packet data
+    of each tile-part. One defect is recorded against them (24), read from the source.
+
+id: marker.plt.sop
+what: PLT where the packets have SOP segments in front of them: a length counts the segment
+source: T.800 A.7 (the lengths of the packets, a pointer into the codestream), A.7.3, A.8.1 (SOP
+    marks the beginning of a packet); opj_compress -SOP -PLT
+basis: tool
+read-probe: opj gray8 -SOP -PLT -t 32,32 -n 3 ; decode api=index ; expect tph.PLT=4 n.SOP>=4
+    plt.short=0 plt.offsop=0
+read: exact
+read-note: 12 packets, each the length the file's PLT segments give
+write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 EnableSOP=true
+    *WritePacketLengths=true ; expect tph.PLT=4 n.SOP>=4 plt.short=0 plt.offsop=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPLTLengthsLeadFromSOPToSOP, TestPacketIndexOfSOPAndPLTFilesIsThePackets
+remark: The standard does not say in so many words that a length counts the SOP segment. Lengths
+    that leave it out do not add up to where the packets are, and OpenJPEG, the one reference that
+    writes PLT, counts it: in its file the lengths add up to each tile-part's data and every packet
+    they lead to begins on an SOP, which is what the two expectations say. This library left the
+    segment out in v1.5.9 to v1.5.12 (defect 25), six bytes short for every packet, and its index of
+    its own files had the packets in the wrong places. It writes OpenJPEG's form now. A file of
+    those releases is still indexed as it was. Neither reference's decoder uses the lengths.
 
 id: marker.ppm
 what: PPM: packet headers packed into the main header

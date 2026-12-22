@@ -629,14 +629,19 @@ func (e *encoder) buildStandardTileData(layout *tileLayout, jobs []codeBlockJob,
 		// before it.
 		openTileParts(res)
 		pkt := encodePacket(precincts[prec], layer, e.options.EnableEPH)
+		from := len(out)
 		if e.options.EnableSOP {
-			// SOP precedes the packet and is not part of it: the packet
-			// lengths recorded here feed PLT, which measures packets.
 			out = appendSOP(out, sopCount)
 			sopCount++
 		}
 		out = append(out, pkt...)
-		pktLens = append(pktLens, len(pkt))
+		// The length recorded here feeds PLT, and it counts the SOP segment:
+		// the segment "marks the beginning of a packet" (A.8.1), and a list
+		// of lengths is a pointer into the codestream (A.7) only if the
+		// lengths add up to where each packet is. OpenJPEG writes it so. This
+		// left the segment out, and every packet after the first was found
+		// six bytes early for each SOP before it.
+		pktLens = append(pktLens, len(out)-from)
 		return true
 	})
 	return out, pktLens, breaks

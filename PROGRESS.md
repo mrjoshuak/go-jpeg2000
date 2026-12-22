@@ -1,5 +1,23 @@
 # go-jpeg2000 Progress
 
+## PLT lengths and the packet index, 2026-12-22
+
+Branch `fix/plt-and-index` opened from the head of `fix/reduced-geometry`
+(7b499f4), in the worktree `.worktrees/plt-index`. Not merged by the session
+that wrote it. One commit for each defect, and two for defect 25: the
+writer first, and last the reading of files of the old form, which goes
+through the packet index and is kept apart so that it can be made again on
+the index as `refactor/lazy-precincts` leaves it.
+
+- [x] Defect 25: PLT lengths left out the SOP segment in front of each
+      packet, so they did not add up to where the packets are. The writer
+      counts it, as OpenJPEG does. Files of v1.5.9 to v1.5.12 are read as
+      they were, wrongly; reading them is a commit of its own. Two tests,
+      on a reference file and eight layouts of this library's; a mutation;
+      one gate row (602 checks); an
+      inventory record with two new facts about a file's PLT. The two audit
+      tests that stepped around the SOP and PLT case are back on it.
+
 ## Reduced-resolution geometry and an empty code-block, 2026-12-22
 
 Branch `fix/reduced-geometry` opened from the head of

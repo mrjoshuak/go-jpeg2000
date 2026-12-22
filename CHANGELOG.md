@@ -81,6 +81,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **A file written with `EnableSOP` and `WritePacketLengths` has other PLT
+  lengths.** Each length now counts the six bytes of the SOP segment in
+  front of its packet, where v1.5.9 to v1.5.12 left them out. Nothing else
+  in the file differs, and the image is the same. A reader that adds the
+  lengths up finds the packets of a new file where they are; of an old one
+  it finds each six bytes early for every SOP before it, unless it knows the
+  old form. This library's packet index does not know it yet: it reads a
+  file of those four releases as it always has, with the packets in the
+  wrong places. OpenJPEG and OpenJPH do not use the lengths and decode
+  both. The reason is under Fixed.
 - **`Options.Precision` writes other samples at a depth below the image's.**
   It scales a sample down by a shift now, v >> (n - p), where it divided, v
   * (2^p - 1) / (2^n - 1) truncated. A file written from the same image with
@@ -353,6 +363,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **PLT lengths count the SOP segment.** A PLT lists the lengths of a
+  tile-part's packets so that a reader can find one without reading those
+  before it, by adding the lengths up. With `EnableSOP` each packet has a
+  six-byte SOP segment in front of it, which "marks the beginning of a
+  packet" (A.8.1), and the lengths this library wrote left it out: they
+  fell short of the tile-part's data by six bytes a packet, and added up
+  they put every packet after the first in the wrong place. OpenJPEG, the
+  one reference that writes PLT, counts the segment; neither reference's
+  decoder uses the lengths, so their decodes of such a file were right and
+  nothing showed. This library's own packet index does use them: on a file
+  v1.5.12 wrote with both options it had 4 of 17 packets in place, and
+  `ProgressiveDecoder`, fed the packets it handed out, returned 1,912 of
+  1,920 samples other than the full decode's, or, for an HT file, an error
+  about something else. The writer counts the segment now, and the index of
+  a file it writes is the packets' own boundaries; a file of the old form
+  is still read as it was (see Changed). Held by
+  `TestPLTLengthsLeadFromSOPToSOP` on OpenJPEG's file and eight layouts of
+  this library's, `TestPacketIndexOfSOPAndPLTFilesIsThePackets`, a
+  mutation, a gate row and inventory record `marker.plt.sop` (defect 25).
 - **Decode, then Encode at the file's depth, returns the file's samples.**
   `Decode` returns an 8-bit image, or a 16-bit one, whatever depth a file
   has, each sample scaled up as OpenJPEG scales it. `Options.Precision`

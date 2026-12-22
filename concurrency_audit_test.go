@@ -38,8 +38,8 @@ type auditVariant struct {
 type auditCase struct {
 	name     string
 	lossless bool
-	// sopAndPLT marks the configuration the progressive decoder does not
-	// reconstruct correctly even alone; see
+	// sopAndPLT marks a case written with SOP segments and PLT lengths both,
+	// which the packet index once cut in the wrong places; see
 	// TestAuditProgressiveMatchesFullDecode.
 	sopAndPLT bool
 	source    []byte // canonical bytes of the source, when a lossless decode must equal it
@@ -900,23 +900,27 @@ func TestAuditConcurrentEncodeAndDecode(t *testing.T) {
 // decoders that share one parsed header, at once. The header is read-only to
 // every decoder; this pins that.
 //
-// The case is one the progressive decoder reconstructs correctly. It used to
-// be the first tiled gray8 HT case, which is written with SOP and PLT, where
-// the packet index is six bytes early for each SOP (defect 25): the decoders
-// here were sharing a header over packets cut in the wrong places, and
-// agreeing with each other about the garbage. That stopped passing when a
-// code-block cut that way began to be refused (checkHTPlacement), which is
-// how it was noticed.
+// The case is the first tiled gray8 HT one, which is written with SOP and
+// PLT. While the PLT lengths left the SOP segments out (defect 25) the packet
+// index was six bytes early for each SOP, and the decoders here were sharing
+// a header over packets cut in the wrong places and agreeing with each other
+// about the garbage; when a code-block cut that way began to be refused
+// (checkHTPlacement) the test moved to another case. With the lengths right
+// it is back on this one, and TestAuditProgressiveMatchesFullDecode holds
+// what it reconstructs to the full decode.
 func TestAuditSharedProgressiveHeader(t *testing.T) {
 	var c *auditCase
 	for _, k := range auditCorpus(t) {
-		if bytes.Contains([]byte(k.name), []byte("gray16/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) && !k.sopAndPLT {
+		if bytes.Contains([]byte(k.name), []byte("gray8/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) {
 			c = k
 			break
 		}
 	}
 	if c == nil {
 		t.Fatal("no suitable case")
+	}
+	if !c.sopAndPLT {
+		t.Fatalf("%s is not written with SOP and PLT, which is the case this test is meant to share a header over", c.name)
 	}
 	header, _, err := parseMainHeader(c.code)
 	if err != nil {
@@ -1245,28 +1249,21 @@ func TestAuditProgressiveMatchesFullDecode(t *testing.T) {
 		i := bytes.IndexByte(b, '\n')
 		return string(b[:i]), b[i+1:]
 	}
-	compared, ht, known := 0, 0, 0
+	compared, ht, both := 0, 0, 0
 	for _, c := range auditCorpus(t) {
 		prog, full := find(c, "progressive"), find(c, "float")
 		if prog == nil || full == nil || bytes.HasPrefix(prog, []byte(auditErrPrefix)) || bytes.HasPrefix(full, []byte(auditErrPrefix)) {
 			continue
 		}
+		// Two kinds of case used to be left out here and are compared now.
+		// With SOP and PLT both written the packet index was six bytes early
+		// for each SOP (defect 25): the reconstruction of the two such cases
+		// of this corpus differed from the full decode in 4,084 of 4,096
+		// samples and in 7,679. And under an explicit precinct partition the
+		// progressive decoder misplaced code-blocks (defect 32, held by
+		// TestProgressiveDecoderPlacesClippedCodeBlocks).
 		if c.sopAndPLT {
-			// Not a concurrency defect and not this audit's to fix: the packet
-			// index is six bytes early for each SOP when SOP and PLT are both
-			// written (defect 25 in design/PLAN-test-rigor.md, open). It fails
-			// alone, and no test holds it: measured on the two such cases of
-			// this corpus, the reconstruction differs from the full decode in
-			// 4,084 of 4,096 samples and in 7,679, and the HT one of the two is
-			// refused since a code-block cut that way is (checkHTPlacement).
-			//
-			// An explicit precinct partition used to be left out here as well.
-			// The progressive decoder misplaced code-blocks under one (defect
-			// 32), which is fixed and held by
-			// TestProgressiveDecoderPlacesClippedCodeBlocks, and those cases are
-			// compared now.
-			known++
-			continue
+			both++
 		}
 		ph, pp := payload(prog)
 		_, fp := payload(full)
@@ -1284,9 +1281,9 @@ func TestAuditProgressiveMatchesFullDecode(t *testing.T) {
 			t.Errorf("%s: progressive reconstruction differs from DecodeFloat: %s", c.name, auditDiff(pp, fp))
 		}
 	}
-	t.Logf("%d cases compared, %d of them HT; %d left out for the known defect in the packet index", compared, ht, known)
-	if compared < 10 || ht < 5 {
-		t.Errorf("only %d cases (%d HT) were comparable; the progressive reference is not anchored", compared, ht)
+	t.Logf("%d cases compared, %d of them HT, %d written with SOP and PLT", compared, ht, both)
+	if compared < 10 || ht < 5 || both < 2 {
+		t.Errorf("only %d cases (%d HT, %d with SOP and PLT) were comparable; the progressive reference is not anchored", compared, ht, both)
 	}
 }
 

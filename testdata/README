@@ -314,6 +314,17 @@ oracle/
       both, as above.
       Read by TestPart1CodeBlockLeftNoBitPlaneIsZeros.
 
+  sop-plt.j2k                           mixed48x40.pgm with an SOP in front
+                                        of every packet and PLT lengths
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/sop-plt.j2k -SOP -EPH -PLT -t 32,32 -n 3 -c "[16,16],[16,16],[16,16]" -r 4,1
+      Four tiles, three resolutions, two layers: 34 packets. The second
+      layer keeps everything, so opj_decompress returns the source. In each
+      tile-part the PLT lengths add up to the packet data and every packet
+      they lead to begins on the SOP segment that carries its number in its
+      tile, which is what a length that counts the segment looks like.
+      Read by TestPLTLengthsLeadFromSOPToSOP and
+      TestPacketIndexOfSOPAndPLTFilesIsThePackets.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

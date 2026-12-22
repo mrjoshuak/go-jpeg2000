@@ -759,6 +759,35 @@ def facts_of(data):
         sop += body.count(b"\xff\x91\x00\x04")
         eph += body.count(b"\xff\x92")
     f["n.SOP"], f["n.EPH"] = sop, eph
+    # What the PLT lengths of a tile-part add up to, against the packet data
+    # it holds, and how many of the places they lead to are not the first
+    # byte of an SOP segment. A list of lengths is how a reader finds a packet
+    # without reading the ones before it (A.7), so it has to add up to where
+    # the packets are: both numbers are zero in a file that has an SOP in
+    # front of every packet and counts it. A writer that leaves the segment
+    # out of each length is six bytes short for every packet.
+    short = offsop = 0
+    for tp in c.tileparts:
+        lens = []
+        for s in tp["header"]:
+            if s.name != "PLT":
+                continue
+            v = 0
+            for b in s.body[1:]:
+                v = (v << 7) | (b & 0x7F)
+                if not b & 0x80:
+                    lens.append(v)
+                    v = 0
+        if not lens:
+            continue
+        body = cs[tp["sod"] + 2:tp["end"]]
+        short += len(body) - sum(lens)
+        pos = 0
+        for n in lens:
+            if body[pos:pos + 4] != b"\xff\x91\x00\x04":
+                offsop += 1
+            pos += n
+    f["plt.short"], f["plt.offsop"] = short, offsop
     siz = c.segment("SIZ")
     if siz and len(siz.body) >= 36:
         b = siz.body

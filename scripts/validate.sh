@@ -2365,6 +2365,24 @@ PYEOF
 		fail "PLT index: $(printf '%s\n' "$out" | grep -E 'lengthmarkers_index_test' | head -1 | cut -c1-110)"
 	fi
 
+	# The same with SOP segments in front of the packets, which the check
+	# above never had. A PLT length has to count the segment, or the lengths do
+	# not add up to where the packets are: OpenJPEG counts it, and this library
+	# left it out in v1.5.9 to v1.5.12, so that the index of its own file had
+	# every packet after the first six bytes early for each SOP before it.
+	# Neither reference decoder uses the lengths, so nothing else noticed.
+	#
+	# The first test reads the bytes of OpenJPEG's file and of this library's:
+	# the lengths lead from one SOP to the next and add up to the data. The
+	# second holds the index to the SOP segments and to the packets as found
+	# by parsing them, and the progressive decoder to the full decode. The
+	# inventory measures the same two properties on files written on the spot.
+	if named_tests TestPLTLengthsLeadFromSOPToSOP TestPacketIndexOfSOPAndPLTFilesIsThePackets; then
+		pass "PLT with SOP: the lengths count the SOP segment as OpenJPEG's do, and the index is the packets' own boundaries"
+	else
+		fail "PLT with SOP: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# Explicit precinct partitions, written by us and read by OpenJPEG.
 	#
 	# The read direction is checked further down; this is the other half. A
