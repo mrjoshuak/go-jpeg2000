@@ -66,7 +66,9 @@ type extreme struct {
 // The allowance. A plain header costs Decode about 10 bytes a sample,
 // DecodeFloat 20 and the progressive decoder 12; 64 leaves room for the
 // 64-bit planes of a deep component. A resolution of a tile's component
-// costs from 74 to 320 bytes to set up, as measured for defect 65.
+// costs from 74 to 320 bytes to set up, as measured for defect 65, and that
+// term goes when 65 is closed: a tile's components set up as their packets
+// arrive cost a header with nothing behind it nothing.
 const (
 	extremeFixed         = 16 << 20
 	extremePerSample     = 64
