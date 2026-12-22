@@ -219,6 +219,13 @@ type Config struct {
 	// DecodeArea limits the decode to a region, in full-resolution image
 	// coordinates, and is clipped to the image. Nil decodes all of it.
 	//
+	// The coordinates are counted from the image's own top left sample, in
+	// samples of the reference grid: (0, 0) is the first sample of the image
+	// wherever the codestream places it (XOsiz, YOsiz), and a component
+	// subsampled by two has one sample for every two columns of the region.
+	// opj_decompress -d counts from the reference grid's origin instead, so
+	// the two differ by the image's offset.
+	//
 	// The returned image covers the region and is allocated for it, so a band
 	// of a large image costs a band-sized buffer. Precincts that fall outside
 	// the region are not entropy-decoded, and with an explicit precinct

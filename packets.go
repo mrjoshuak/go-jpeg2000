@@ -103,6 +103,13 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // packets are or what their headers hold: an index built past it would name
 // the wrong bytes. A feature that only changes the decoded samples is not
 // refused here, so such a codestream can be indexed though not decoded.
+//
+// The index has an entry for every packet the headers describe, including
+// those a codestream that ends early does not reach, which it records with no
+// bytes. It returns an error for a codestream whose headers describe more
+// packets than it has bytes: a packet is at least one byte, so no complete
+// codestream is refused, and the index of a hostile one stays in proportion
+// to its length. A prefix shorter than its own packet count is refused too.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	if len(cs) < 2 {
 		return nil, fmt.Errorf("codestream too short")
