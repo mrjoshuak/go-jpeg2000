@@ -269,7 +269,8 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       the standard or to an OpenJPEG file, gate rows in both directions (95
       in all) and a mutation; the inventory records the three writing grades
       as verified and has rows that reach CPRL and the tile corner. Branch
-      `fix/written-wrong`, opened 2026-12-19 from f8872c4, open.
+      `fix/written-wrong`, opened 2026-12-19 from f8872c4 and rebased onto
+      f84ec57 on 2026-12-22, open.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
