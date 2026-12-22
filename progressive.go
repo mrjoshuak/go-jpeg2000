@@ -29,7 +29,7 @@ type DecoderOption func(*ProgressiveDecoder)
 // reconstruction is produced at.
 //
 // A reconstruction sets up every precinct of each resolution that has a
-// packet, about 2 KB a precinct, and is refused when those pass 2^19. The
+// packet, about 1.6 KB a precinct, and is refused when those pass 2^19. The
 // decode entry points hold only an incomplete codestream to that number; this
 // decoder is fed packets, cannot tell whether a codestream was complete, and
 // applies it to all.

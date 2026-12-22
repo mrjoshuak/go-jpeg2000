@@ -328,13 +328,14 @@ const maxDecodedSamples = 1 << 28
 // trees to a band, and a header may declare precincts of one sample at the
 // lowest resolution and of 2x2 samples above it (B.6). Measured on a header
 // with nothing behind it, SIZ for 1024x1024 in one component and COD with
-// those precincts, Decode allocated 657 MiB where the same header with one
-// precinct to a resolution allocated 9: 648 MiB for 349,548 precincts, about
-// 1.9 KB each. At 4096x4096, a sixteenth of the sample limit, it was 10.5
-// GiB, for a file of 210 bytes.
+// six resolutions under those precincts, Decode allocates 545 MiB where the
+// same header with one precinct to a resolution allocates 9: 536 MiB for
+// 350,208 precincts, about 1.6 KB each. When this was found a precinct cost
+// 1.9 KB, and a file of 210 bytes declaring 4096x4096, a sixteenth of the
+// sample limit, cost 10.5 GiB.
 //
 // So the precincts have a budget of their own, sized as the sample limit is:
-// 2^19 of them is about 1 GiB. It applies only to a codestream that cannot be
+// 2^19 of them is a little under 1 GiB. It applies only to a codestream that cannot be
 // complete. A packet is at least one byte, so a codestream with fewer bytes
 // than its tiles have packets was cut short, or never was one, and that is
 // the codestream held to the budget. A complete one is decoded whatever its

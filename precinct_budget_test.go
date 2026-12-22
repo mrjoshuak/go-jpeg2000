@@ -9,11 +9,11 @@ import (
 )
 
 // A decode sets up every precinct a tile's header describes before it reads a
-// packet, about 2 KB each, and the header may declare a precinct for every
-// 2x2 samples (B.6). The sample limit does not bound that. A header of 102
+// packet, about 1.6 KB each, and the header may declare a precinct for every
+// 2x2 samples (B.6). The sample limit does not bound that. A header of 210
 // bytes for a 4096x4096 image under the smallest precincts cost 10.5 GiB in
-// every decode entry point, where the same header with one precinct to a
-// resolution costs 145 MiB.
+// every decode entry point when it was measured, where the same header with
+// one precinct to a resolution cost 145 MiB.
 //
 // The precincts have a budget, maxDecodedPrecincts, and the tests here hold
 // both halves of the rule it is applied by. A codestream with fewer bytes
@@ -29,8 +29,8 @@ import (
 // (B.6), which is over the budget, in a codestream of about a hundred bytes.
 //
 // Each has to refuse it, saying what did it and by how much, and to have
-// allocated next to nothing by then. Before the budget each allocated about
-// a gigabyte here.
+// allocated next to nothing by then. Without the budget each allocates about
+// 850 MiB here.
 func TestAnIncompleteCodestreamIsHeldToThePrecinctBudget(t *testing.T) {
 	const side, levels = 1280, 5
 	const precincts = 640*640 + 320*320 + 160*160 + 80*80 + 40*40 + 40*40

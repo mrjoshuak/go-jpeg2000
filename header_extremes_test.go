@@ -50,10 +50,10 @@ type extreme struct {
 	reduce int
 }
 
-// The allowance. A plain 1024x1024 header costs Decode about 9 bytes a
-// sample, DecodeFloat 20 and the progressive decoder 12; 64 leaves room for
-// the 64-bit planes of a deep component and for 4x4 code-blocks, which add
-// about 12. A precinct is about 1.9 KB.
+// The allowance. A plain header costs Decode about 10 bytes a sample,
+// DecodeFloat 20 and the progressive decoder 12; 64 leaves room for the
+// 64-bit planes of a deep component and for 4x4 code-blocks, which add about
+// 6. A precinct is about 1.6 KB.
 const (
 	extremeFixed       = 16 << 20
 	extremePerSample   = 64

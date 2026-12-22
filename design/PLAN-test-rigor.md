@@ -409,7 +409,9 @@ the same, and the code came in with 1ae0464, so every release from v1.5.1
 has it. OpenJPEG 2.5.4 does as much with these files (541 MiB at 1024 and
 2,156 MiB at 2048 before it gives up on the tile), so this is how a decoder
 that builds its precincts first behaves, and not a slip peculiar to this
-one.
+one. These figures are from `main` at 73c89d8 and the releases; 5a406ff then
+deleted a tree of resolutions that the tile decoder built and nothing read,
+and a precinct has cost about 1.6 KB since: 545 MiB at 1024.
 
 Input length cannot bound a decode as it bounds the index, because a decode
 has to go on reading a file that was cut short. What it can do is tell
@@ -423,7 +425,7 @@ decoded whatever its partition; a truncated one is refused only if it is
 also past the budget; a header with nothing behind it is held to the budget.
 The refusal names the precinct partition, the count and the budget, and
 allocates nothing: under a megabyte in each entry point for the 1280x1280
-header of the test, which cost each of them about a gigabyte before. The
+header of the test, which costs each of them about 850 MiB without it. The
 progressive decoder is fed packets and holds no codestream to measure, so
 for it the budget stands alone, and its documentation says so. The sample
 limit is a constant with no public setting, and the budget is another beside
