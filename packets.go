@@ -57,6 +57,10 @@ type PacketIndex struct {
 	headerBytes int
 	totalBytes  int
 	fromPLT     bool
+
+	// described is how many packets the tiles indexed so far have between
+	// them, by their headers. See indexTilePackets, which bounds it.
+	described uint64
 }
 
 // IndexCost reports how this index was built: how many bytes of the codestream
@@ -392,14 +396,6 @@ func (idx *PacketIndex) indexTilePackets(
 		return fmt.Errorf("tile grid is %dx%d, must be at least 1x1",
 			header.NumTilesX, header.NumTilesY)
 	}
-	// numComp, numRes and numLayers are three independent header fields whose
-	// product is the number of packet records appended below.
-	// Bound by the codestream's own length: a packet costs at least one byte on
-	// the wire, so a file cannot describe more packets than it has bytes.
-	if n := uint64(numComp) * uint64(numRes) * uint64(numLayers); n > maxPacketsForInput(len(cs)) {
-		return fmt.Errorf("tile describes %d packets, more than the %d a %d-byte codestream can carry",
-			n, maxPacketsForInput(len(cs)), len(cs))
-	}
 	if dataStart < 0 || dataEnd > len(cs) || dataStart > dataEnd {
 		return fmt.Errorf("tile data range [%d,%d) is outside the %d-byte codestream",
 			dataStart, dataEnd, len(cs))
@@ -430,17 +426,60 @@ func (idx *PacketIndex) indexTilePackets(
 	// The tag trees are built on a tile's first tile-part and carried into
 	// the rest: see tileWalk.
 	if walk.grids == nil {
+		// The subband partition is derived from the tile component's absolute
+		// coordinates, so subsampling is applied to the tile's corners rather
+		// than to its size. See tileBands in subband.go, which the encoder and
+		// the tile decoder walk as well.
+		compRect := func(c int) (int, int, int, int) {
+			comp := header.ComponentInfo[c]
+			return ceilDivInt(tx0, int(comp.SubsamplingX)), ceilDivInt(ty0, int(comp.SubsamplingY)),
+				ceilDivInt(tx1, int(comp.SubsamplingX)), ceilDivInt(ty1, int(comp.SubsamplingY))
+		}
+
+		// How many packets this tile has by its header: one for each layer
+		// of each precinct of each resolution of each component (B.10). The
+		// index gets a record for every one of them, and the geometry below
+		// a structure for every precinct, whether or not the codestream goes
+		// on to hold the packet, because one it does not hold is recorded as
+		// absent. So the count is taken from the header before anything is
+		// built, and held to the codestream's length: a packet is at least
+		// one byte, so a file cannot hold more packets than it has bytes,
+		// over all its tiles together.
+		//
+		// This used to count components, resolutions and layers, one precinct
+		// to a resolution, and to count each tile by itself. A header is free
+		// to declare a large image under small precincts, and a file to open
+		// many tiles and put nothing in them. A file of 3,901 bytes that
+		// declared 16384x16384 under 16x16 precincts was given an index of
+		// 2,064,384 packets and 4.7 GiB to build it in, and one that declared
+		// 2^31-1 square stopped the program in make. A file of 19,717 bytes,
+		// 1,400 empty tile-parts with 2,000 layers declared, was given
+		// 9,800,000 packets and 5.5 GiB.
+		//
+		// The count is in 64 bits and checked as it grows. A grid is below
+		// 2^31 precincts each way, so one product fits, and the sum never
+		// passes the limit by more than one of them.
+		limit := maxPacketsForInput(len(cs))
+		var precincts uint64
+		for c := 0; c < numComp && precincts <= limit; c++ {
+			cx0, cy0, cx1, cy1 := compRect(c)
+			for r := 0; r < numRes && precincts <= limit; r++ {
+				ppx, ppy := precinctExps(header.CodingStyle, r)
+				pw, ph := precinctGridDims(cx0, cy0, cx1, cy1, numRes, r, ppx, ppy)
+				precincts += uint64(pw) * uint64(ph)
+			}
+		}
+		if precincts <= limit {
+			idx.described += precincts * uint64(numLayers)
+		}
+		if precincts > limit || idx.described > limit {
+			return fmt.Errorf("the tiles up to this one describe more packets than the %d a %d-byte codestream can carry",
+				limit, len(cs))
+		}
+
 		walk.grids = make(map[crKey][][]*bandGeometry, numComp*numRes)
 		for c := 0; c < numComp; c++ {
-			comp := header.ComponentInfo[c]
-			// The subband partition is derived from the tile component's absolute
-			// coordinates, so subsampling is applied to the tile's corners rather
-			// than to its size. See tileBands in subband.go, which the encoder and
-			// the tile decoder walk as well.
-			cx0 := ceilDivInt(tx0, int(comp.SubsamplingX))
-			cy0 := ceilDivInt(ty0, int(comp.SubsamplingY))
-			cx1 := ceilDivInt(tx1, int(comp.SubsamplingX))
-			cy1 := ceilDivInt(ty1, int(comp.SubsamplingY))
+			cx0, cy0, cx1, cy1 := compRect(c)
 			for r := 0; r < numRes; r++ {
 				ppx, ppy := precinctExps(header.CodingStyle, r)
 				walk.grids[crKey{c, r}] = precinctsFor(cx0, cy0, cx1, cy1, numRes, r,
