@@ -22,16 +22,21 @@ import (
 // What is held is the cost, not the answer. An entry point may refuse a
 // header or decode it to an image of nothing; it may not panic, and it may
 // not allocate or take more than what the header declares accounts for. The
-// allowance is what a decode needs by right: a fixed amount, and so many
-// bytes for each sample of the planes it returns where those are within the
-// sample limit. That limit, maxDecodedSamples, is what makes the allowance
-// finite, and a header that costs more than it has found a second thing that
-// needs one.
+// allowance is what a decode needs by right: a fixed amount, so many bytes
+// for each sample of the planes it returns where those are within the sample
+// limit, and so many for each resolution of a component of a tile it opens,
+// which a reader sets up with the tile. The limits that make it finite are
+// maxDecodedSamples and maxDecodedResolutions, and a header that costs more
+// than it has found another thing that needs one.
 //
 // The allowance used to have a term for each precinct a header describes,
 // because every reader built them all, and a budget of precincts to make
 // that term finite. A reader builds a precinct when a packet names it, and a
-// header with nothing behind it is allowed its samples and no more.
+// header with nothing behind it is allowed its samples and its tiles'
+// resolutions and no more. The precinct term had been covering the
+// resolutions without saying so: with it gone and nothing in its place, the
+// 16,384 components below passed in an ordinary build, inside the fixed
+// amount, and failed under the race detector.
 
 // An extreme is one header.
 type extreme struct {
@@ -59,11 +64,13 @@ type extreme struct {
 
 // The allowance. A plain header costs Decode about 10 bytes a sample,
 // DecodeFloat 20 and the progressive decoder 12; 64 leaves room for the
-// 64-bit planes of a deep component.
+// 64-bit planes of a deep component. A resolution of a tile's component
+// costs from 74 to 320 bytes to set up, as measured for defect 65.
 const (
-	extremeFixed     = 16 << 20
-	extremePerSample = 64
-	extremeTime      = 20 * time.Second
+	extremeFixed         = 16 << 20
+	extremePerSample     = 64
+	extremePerResolution = 320
+	extremeTime          = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
 	// marked heavy. The most any of them allocates by right is 151 MiB in
 	// all, the reduced decode of an image one column past the sample limit,
@@ -118,6 +125,13 @@ func (s headerSpec) declares(reduce int) (samples, precincts uint64) {
 	return samples, precincts
 }
 
+// resolutions returns how many resolutions of tile-components a header
+// declares for the tiles its codestream opens: each component of each has
+// one more than its decomposition levels (B.5).
+func (s headerSpec) resolutions() uint64 {
+	return uint64(max(s.tiles, 1)) * uint64(s.comps) * uint64(s.levels+1)
+}
+
 // extremes returns the headers. Each starts from baseHeader at 512x512, with
 // a tile-part that holds one byte, an empty packet, so that a reader sets
 // the tile up and begins its walk, and says what it pushes. A tile-part with
@@ -160,8 +174,11 @@ func extremes() []extreme {
 	add("a tile offset of 2^32-1", false, func(s *headerSpec) { s.xtosiz, s.ytosiz = 1<<32-1, 1<<32-1 })
 	add("tiles of one sample", false, func(s *headerSpec) { s.xtsiz, s.ytsiz = 1, 1 })
 	add("65,025 tiles declared and one present", false, func(s *headerSpec) { size(s, 255, 255); s.xtsiz, s.ytsiz = 1, 1 })
-	// Each component costs about 12 KB whatever it holds, so these two are
-	// 200 MiB a decode, and are run through the entry points that differ.
+	// Each component costs about 700 bytes whatever it holds, 11 MiB a
+	// decode. Under the race detector it is 20 KB and 335 MiB: sync.Pool
+	// drops at random what is put back there, and the wavelet's pool makes a
+	// scratch buffer of 16 KB anew about once a component. These two are run
+	// through the entry points that differ.
 	add("16,384 components", false, func(s *headerSpec) { size(s, 1, 1); s.comps = 16384 })
 	out[len(out)-1].only = []string{"Decode", "DecodeFloat", "DecodeMetadata", "BuildPacketIndex", "ProgressiveDecoder"}
 	add("38 bits", false, func(s *headerSpec) { s.depth = 38 })
@@ -437,15 +454,16 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			if reduce > 0 && e.reduce != 0 {
 				reduce = e.reduce
 			}
-			samples, precincts := spec.declares(max(reduce, 0))
+			samples, _ := spec.declares(max(reduce, 0))
 			if reduce < 0 {
 				samples = 0
 			}
+			resolutions := spec.resolutions()
 			// The race detector makes a decode allocate several times as
 			// much, so the ceiling is scaled for it as the other allocation
 			// tests are. Whether a known defect still shows is asked of the
 			// allowance as it is written.
-			unscaled := uint64(extremeFixed + extremePerSample*samples)
+			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerResolution*resolutions)
 			allowed := unscaled * allocBudgetScale
 			if testing.Verbose() {
 				// Said before the call, so that a run killed for its memory
@@ -503,14 +521,14 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				t.Errorf("%s, %s: cost %d MiB, within the %d it is allowed; it is marked as %s and no longer shows it",
 					e.name, entry.name, grew>>20, unscaled>>20, known)
 			case grew > allowed:
-				t.Errorf("%s, %s: a %d-byte codestream cost %d MiB; the %d samples and %d precincts it declares allow %d (%s %s)",
-					e.name, entry.name, len(cs), grew>>20, samples, precincts, allowed>>20, outcome, why)
+				t.Errorf("%s, %s: a %d-byte codestream cost %d MiB; the %d samples and %d resolutions of tile-components it declares allow %d (%s %s)",
+					e.name, entry.name, len(cs), grew>>20, samples, resolutions, allowed>>20, outcome, why)
 			}
 			if took > extremeTime*allocBudgetScale {
 				t.Errorf("%s, %s: a %d-byte codestream took %v (%s %s)", e.name, entry.name, len(cs), took, outcome, why)
 			}
 			table = append(table, fmt.Sprintf("%s\t%s\t%d\t%s\t%d\t%.3f\t%d\t%d\t%d\t%s",
-				e.name, entry.name, len(cs), outcome, grew, took.Seconds(), samples, precincts, allowed, why))
+				e.name, entry.name, len(cs), outcome, grew, took.Seconds(), samples, resolutions, allowed, why))
 		}
 	}
 	if path := os.Getenv("J2K_HEADER_EXTREMES_TABLE"); path != "" {
