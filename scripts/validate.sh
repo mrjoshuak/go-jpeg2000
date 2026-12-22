@@ -2930,42 +2930,47 @@ GOEOF
 			fail "precinct byte ranges: $(printf '%s\n' "$out" | grep -E '^\s+packets_region_test' | head -1 | cut -c1-110)"
 		fi
 
-		# The index has a record for every packet a file's headers describe,
-		# present or not, and sets up every precinct. The count was taken
-		# with one precinct to a resolution and for each tile by itself
-		# (defect 56): OpenJPH's 3,901-byte file, its SIZ rewritten to declare
-		# 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB,
-		# and declaring 2^31-1 square it stopped the program. A codestream
-		# with a byte or more for each packet may be complete and is indexed
-		# whatever it declares; one with fewer is held to the precinct
-		# budget and to a ceiling on packet records. A prefix of a real file
-		# is within both: every prefix of the oracles' files under the
-		# smallest precincts is indexed, with the packets it holds where the
-		# whole file's index has them.
-		if named_tests TestPacketIndexIsHeldToItsBudgets TestAPrefixIndexesWhatItHolds; then
-			pass "packet index: a codestream that cannot be complete is held to the precinct budget and a ceiling on packet records, and every prefix of the smallest-precinct files is indexed"
+		# The index answers for every packet a file's headers describe,
+		# present or not. It used to make a record for each and set up every
+		# precinct, with the count taken one precinct to a resolution and for
+		# each tile by itself (defect 56): OpenJPH's 3,901-byte file, its SIZ
+		# rewritten to declare 16384x16384, was given an index of 2,064,384
+		# packets and 4.7 GiB, and declaring 2^31-1 square it stopped the
+		# program. It builds a precinct when a packet names it and keeps the
+		# packets a codestream does not reach as a count, so such a header is
+		# indexed for what the codestream costs, Len is the header's count,
+		# and a codestream cut short answers for the packets past the cut.
+		if named_tests TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds \
+			TestTheIndexAnswersForThePacketsACodestreamDoesNotReach \
+			TestTheIndexCountsWhatAProgressionOrderChangeReaches TestAPrefixIndexesWhatItHolds; then
+			pass "packet index: a header that describes more than its codestream holds is counted from the header and costs what the codestream holds, a cut codestream's index answers for the packets past the cut, and every prefix of the smallest-precinct files is indexed"
 		else
-			fail "packet index: $(printf '%s\n' "$out" | grep -E '^\s+packets_bound_test|^panic:' | head -1 | cut -c1-140)"
+			fail "packet index: $(printf '%s\n' "$out" | grep -E '^\s+(packets_bound|lazy_precincts)_test|^panic:|^heap guard' | head -1 | cut -c1-160)"
 		fi
 
-		# What a header alone can make a decode build. A decode sets up
-		# every precinct a tile's header describes before it reads a packet,
-		# and the sample limit does not bound that (defect 57): a 210-byte
-		# file declaring 4096x4096 under the smallest precincts cost every
-		# decode entry point 10.5 GiB. A codestream that cannot be complete
-		# is held to a budget of precincts, a complete one is decoded
-		# whatever its partition, the walk ends where the data does (defect
-		# 60), and 48 headers that push each field to the most the checks
-		# admit are each held, at every entry point, to what they declare.
-		# A component count an image.Image cannot hold is refused from the
-		# header, where it used to be refused after the decode (defect 64).
-		if named_tests TestAnIncompleteCodestreamIsHeldToThePrecinctBudget \
-			TestACompleteCodestreamIsNotHeldToThePrecinctBudget \
+		# What a header alone can make a reader build. Every reader used to
+		# set up every precinct a tile's header describes before it read a
+		# packet, and the sample limit does not bound that (defect 57): a
+		# 210-byte file declaring 4096x4096 under the smallest precincts cost
+		# every decode entry point 10.5 GiB. A precinct is built when a
+		# packet names it: a header with no packets sets up none, a packet
+		# sets up its own and no other, the walk ends where the data does
+		# (defect 60), and the headers that push each field to the most the
+		# checks admit are each held, at every entry point, to their samples.
+		# What is still set up from a header is a tile's resolutions, and an
+		# incomplete codestream is held to a budget of those, a complete one
+		# not. A component count an image.Image cannot hold is refused from
+		# the header, where it used to be refused after the decode (defect
+		# 64), and a progression order change over a huge partition is
+		# refused before its precincts are looked at.
+		if named_tests TestAHeaderWithNoPacketsSetsUpNoPrecinct TestAPacketSetsUpItsOwnPrecinctAndNoOther \
+			TestAnIncompleteCodestreamIsHeldToTheResolutionBudget TestACompleteCodestreamIsNotHeldToTheResolutionBudget \
 			TestTheTileWalkEndsWhereTheDataDoes TestHeaderExtremesCostNoMoreThanTheyDeclare \
-			TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork; then
-			pass "header-only codestreams: an incomplete one is held to the precinct budget, a complete one is not, 48 extreme headers cost each entry point no more than they declare, and a component count an image cannot hold is refused before the work"
+			TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork \
+			TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce; then
+			pass "header-only codestreams: a header with no packets sets up no precinct, a packet sets up its own and no other, an incomplete codestream is held to the resolution budget and a complete one is not, the extreme headers cost each entry point no more than their samples, and a component count an image cannot hold is refused before the work"
 		else
-			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_budget|walk_end|header_extremes|component_count)_test|^panic:' | head -1 | cut -c1-160)"
+			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_cost|walk_end|header_extremes|component_count|lazy_precincts)_test|^panic:|^heap guard' | head -1 | cut -c1-160)"
 		fi
 
 		# A reader builds a precinct when it first reads a packet for it
