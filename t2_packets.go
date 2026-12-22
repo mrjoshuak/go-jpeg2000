@@ -1331,12 +1331,37 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 	// The margin covers the 5/3 and 9/7 synthesis support at every level this
 	// band still passes through: four samples a level is more than either
 	// filter reaches.
-	margin := 4 << shift
-	x0 := (bx0 << shift) - margin
-	y0 := (by0 << shift) - margin
-	x1 := (bx1 << shift) + margin
-	y1 := (by1 << shift) + margin
+	margin := int64(4) << shift
+	x0 := int64(bx0)<<shift - margin
+	y0 := int64(by0)<<shift - margin
+	x1 := int64(bx1)<<shift + margin
+	y1 := int64(by1)<<shift + margin
+
+	// That rectangle is on the component's own grid, in the codestream's
+	// coordinates. The region is on the reference grid and counted from the
+	// image's corner (decodeRegion), so the rectangle is taken there before
+	// the two are compared: a sample of the component covers XRsiz columns
+	// and YRsiz rows of the reference grid from its own coordinate times
+	// those (A.5.1), and the image's corner is at XOsiz, YOsiz.
+	//
+	// The two used to be compared as they stood. With a component subsampled
+	// by two, a block that reaches reference column 240 was taken to end at
+	// 120, and a region to the right of that lost it: OpenJPEG's 128x128 file
+	// with 4:2:0 chroma came back with 772 and 784 of the 784 chroma samples
+	// of its bottom right 28x28 different from a full decode. With an image
+	// offset every block was displaced by the offset: 1,592 of the 1,600
+	// samples of the top left 40x40 of a file written with -d 97,61. No
+	// error in either case, and nothing wrong at the origin of an image
+	// that has none of the two.
+	sx, sy := int64(1), int64(1)
+	if tc.Index < len(d.header.ComponentInfo) {
+		ci := d.header.ComponentInfo[tc.Index]
+		sx, sy = max(int64(ci.SubsamplingX), 1), max(int64(ci.SubsamplingY), 1)
+	}
+	ox, oy := int64(d.header.ImageXOffset), int64(d.header.ImageYOffset)
+	x0, x1 = x0*sx-ox, x1*sx-ox
+	y0, y1 = y0*sy-oy, y1*sy-oy
 
 	r := *d.region
-	return x1 <= r.Min.X || x0 >= r.Max.X || y1 <= r.Min.Y || y0 >= r.Max.Y
+	return x1 <= int64(r.Min.X) || x0 >= int64(r.Max.X) || y1 <= int64(r.Min.Y) || y0 >= int64(r.Max.Y)
 }

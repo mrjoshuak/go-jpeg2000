@@ -129,6 +129,15 @@ oracle/
       Read by TestNLTTypesOtherThanThreeAreRefused, which holds both decodes
       to the source and then changes the segment a byte at a time.
 
+  offset-97-61.j2k                      an image whose corner is at (97, 61)
+                                        on the reference grid
+      python3 -c "import sys; w, h = 64, 48; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)))" > g.pgm
+      opj_compress -i g.pgm -o oracle/offset-97-61.j2k -n 3 -d 97,61
+      SIZ has XOsiz 97, YOsiz 61, Xsiz 161 and Ysiz 109, and one tile from the
+      origin. opj_decompress returns the 64x48 source exactly. Read by
+      TestRegionDecodeOfAnImageWithAnOffset, which decodes rectangles of it,
+      each asked for from the image's corner, and recomputes the source.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.
