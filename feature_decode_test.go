@@ -164,7 +164,7 @@ func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !hdr.IsHTJ2K() || hdr.CodingStyle.UsesHT() {
+			if hdr.Capabilities == nil || hdr.Capabilities.Pcap&codestream.CapPcapHTJ2K == 0 || hdr.CodingStyle.UsesHT() {
 				t.Fatalf("%s: the edit did not make a codestream that declares HTJ2K and codes with the Part 1 coder", file)
 			}
 			what := file + " with CAP"

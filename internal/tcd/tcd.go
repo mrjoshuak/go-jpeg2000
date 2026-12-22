@@ -1,11 +1,11 @@
-// Package tcd implements the Tile Coder/Decoder for JPEG 2000.
+// Package tcd holds a tile while it is decoded: the geometry of the tile and
+// of each of its components, the arrays the block decoder fills, and the
+// dequantization and inverse wavelet transform that turn those coefficients
+// into samples.
 //
-// The TCD orchestrates the encoding and decoding of individual tiles,
-// including:
-// - Wavelet transform (DWT)
-// - Quantization
-// - Code-block entropy coding (T1)
-// - Packet assembly (T2)
+// It does not code blocks or read packets. The root package does both, for
+// decoding and for encoding; the tile encoder, packet layer and tag tree this
+// package once held were never called and were deleted in December 2026.
 package tcd
 
 import (
@@ -95,12 +95,6 @@ type Resolution struct {
 
 	// Bands at this resolution
 	Bands []*Band
-
-	// Precincts
-	Precincts []*Precinct
-
-	// Precinct grid dimensions
-	PrecinctsX, PrecinctsY int
 }
 
 // Band represents a subband within a resolution level.
@@ -111,30 +105,11 @@ type Band struct {
 	// Band bounds
 	X0, Y0, X1, Y1 int
 
-	// Quantization step size
-	StepSize float64
-
 	// Code-blocks
 	CodeBlocks []*CodeBlock
 
 	// Code-block grid dimensions
 	CodeBlocksX, CodeBlocksY int
-}
-
-// Precinct represents a precinct for packet organization.
-type Precinct struct {
-	// Precinct index
-	Index int
-
-	// Bounds
-	X0, Y0, X1, Y1 int
-
-	// Code-blocks in this precinct, per band
-	CodeBlocks [][]*CodeBlock
-
-	// Tag trees for inclusion and IMSB
-	InclusionTree *TagTree
-	IMSBTree      *TagTree
 }
 
 // CodeBlock represents a code-block for entropy coding.
@@ -144,112 +119,6 @@ type CodeBlock struct {
 
 	// Bounds
 	X0, Y0, X1, Y1 int
-
-	// Encoded data
-	Data []byte
-
-	// Coding passes
-	Passes []CodingPass
-
-	// Number of zero bit-planes
-	ZeroBitPlanes int
-
-	// Total number of bit-planes
-	TotalBitPlanes int
-
-	// Included in previous layers
-	IncludedInLayers int
-
-	// Decoded coefficient data
-	Coefficients []int32
-
-	// Decoded coefficient data for a wide tile-component.
-	Coefficients64 []int64
-}
-
-// CodingPass represents a single coding pass.
-type CodingPass struct {
-	// Pass type (significance, refinement, cleanup)
-	Type int
-
-	// Length in bytes
-	Length int
-
-	// Cumulative length
-	CumulativeLength int
-
-	// Rate-distortion slope
-	Slope float64
-
-	// Terminated flag
-	Terminated bool
-}
-
-// Pass type constants.
-const (
-	PassSignificance = iota
-	PassRefinement
-	PassCleanup
-)
-
-// TagTree implements a tag tree for incremental coding.
-type TagTree struct {
-	width  int
-	height int
-	levels int
-	nodes  [][]tagNode
-}
-
-type tagNode struct {
-	value int
-	low   int
-	known bool
-}
-
-// NewTagTree creates a new tag tree.
-func NewTagTree(width, height int) *TagTree {
-	t := &TagTree{
-		width:  width,
-		height: height,
-	}
-
-	// Calculate number of levels
-	w, h := width, height
-	for w > 1 || h > 1 {
-		t.levels++
-		w = (w + 1) / 2
-		h = (h + 1) / 2
-	}
-	t.levels++
-
-	// Allocate nodes
-	t.nodes = make([][]tagNode, t.levels)
-	w, h = width, height
-	for level := 0; level < t.levels; level++ {
-		t.nodes[level] = make([]tagNode, w*h)
-		for i := range t.nodes[level] {
-			t.nodes[level][i].value = int(^uint(0) >> 1) // MaxInt
-		}
-		w = (w + 1) / 2
-		h = (h + 1) / 2
-	}
-
-	return t
-}
-
-// SetValue sets the value at a leaf node.
-func (t *TagTree) SetValue(x, y, value int) {
-	t.nodes[0][y*t.width+x].value = value
-}
-
-// Reset resets the tree for a new encoding/decoding session.
-func (t *TagTree) Reset() {
-	for level := range t.nodes {
-		for i := range t.nodes[level] {
-			t.nodes[level][i].low = 0
-			t.nodes[level][i].known = false
-		}
-	}
 }
 
 // DefaultSampleLimit is the ceiling on the number of coefficient samples a
@@ -260,20 +129,17 @@ const DefaultSampleLimit = 1 << 28 // 256M samples = 1 GiB of int32
 
 // TileDecoder decodes a single tile.
 type TileDecoder struct {
-	header            *codestream.Header
-	tile              *Tile
-	htj2k             bool // True if using High-Throughput mode
-	qualityLayerLimit int  // 0 means all layers
-	reduceResolution  int  // number of finest resolution levels to skip
-	sampleLimit       int  // ceiling on samples allocated for one tile
-	wide              bool // coefficients need 64-bit words; see Header.WideSamples
+	header           *codestream.Header
+	tile             *Tile
+	reduceResolution int  // number of finest resolution levels to skip
+	sampleLimit      int  // ceiling on samples allocated for one tile
+	wide             bool // coefficients need 64-bit words; see Header.WideSamples
 }
 
 // NewTileDecoder creates a new tile decoder.
 func NewTileDecoder(header *codestream.Header) *TileDecoder {
 	return &TileDecoder{
 		header:      header,
-		htj2k:       header.IsHTJ2K(),
 		sampleLimit: DefaultSampleLimit,
 		wide:        header.WideSamples(),
 	}
@@ -298,17 +164,6 @@ func (d *TileDecoder) SampleLimit() int {
 	return d.sampleLimit
 }
 
-// SetQualityLayerLimit sets the maximum number of quality layers to decode.
-// 0 means decode all layers.
-func (d *TileDecoder) SetQualityLayerLimit(limit int) {
-	d.qualityLayerLimit = limit
-}
-
-// QualityLayerLimit returns the current quality layer limit.
-func (d *TileDecoder) QualityLayerLimit() int {
-	return d.qualityLayerLimit
-}
-
 // SetReduceResolution sets the number of finest resolution levels to skip.
 // 0 means full resolution. N means skip the N finest levels.
 func (d *TileDecoder) SetReduceResolution(n int) {
@@ -319,14 +174,6 @@ func (d *TileDecoder) SetReduceResolution(n int) {
 func (d *TileDecoder) ReduceResolution() int {
 	return d.reduceResolution
 }
-
-// SetHTJ2K sets whether this decoder uses High-Throughput mode.
-func (d *TileDecoder) SetHTJ2K(htj2k bool) {
-	d.htj2k = htj2k
-}
-
-// Wide reports whether this codestream's coefficients need 64-bit words.
-func (d *TileDecoder) Wide() bool { return d.wide }
 
 // Tile returns the current tile being decoded.
 func (d *TileDecoder) Tile() *Tile {
@@ -601,53 +448,6 @@ func (d *TileDecoder) initBand(res *Resolution, bandType int) *Band {
 	return band
 }
 
-// DecodeCodeBlock decodes a single code-block.
-func (d *TileDecoder) DecodeCodeBlock(cb *CodeBlock, bandType int) error {
-	if len(cb.Data) == 0 {
-		return nil
-	}
-
-	width := cb.X1 - cb.X0
-	height := cb.Y1 - cb.Y0
-	if width <= 0 || height <= 0 {
-		return fmt.Errorf("tcd: code-block %d has empty bounds %dx%d", cb.Index, width, height)
-	}
-	if width > codestream.MaxCodeBlockArea || height > codestream.MaxCodeBlockArea ||
-		width*height > codestream.MaxCodeBlockArea {
-		return fmt.Errorf("tcd: code-block %d is %dx%d, above the %d sample limit",
-			cb.Index, width, height, codestream.MaxCodeBlockArea)
-	}
-	// Coefficients are int32, so bit-plane 31 is the last one that can carry a
-	// magnitude bit. A larger count only multiplies decode time.
-	numBitPlanes := cb.TotalBitPlanes
-	if numBitPlanes < 0 {
-		numBitPlanes = 0
-	}
-	if limit := codestream.BitPlaneLimit(d.wide); numBitPlanes > limit {
-		numBitPlanes = limit
-	}
-
-	if d.htj2k {
-		// Use HTJ2K decoder
-		htDec := entropy.GetHTDecoder(width, height)
-		if d.wide {
-			decoded := htDec.Decode64(cb.Data, numBitPlanes, bandType)
-			cb.Coefficients64 = append(cb.Coefficients64[:0], decoded...)
-		} else {
-			decoded := htDec.Decode(cb.Data, numBitPlanes, bandType)
-			cb.Coefficients = append(cb.Coefficients[:0], decoded...)
-		}
-		entropy.PutHTDecoder(htDec)
-	} else {
-		// Use standard EBCOT decoder
-		t1 := entropy.NewT1(width, height)
-		cb.Coefficients, _ = t1.DecodePasses(cb.Data, numBitPlanes,
-			entropy.NumPasses(numBitPlanes), bandType, d.header.CodingStyle.CodeBlockStyle)
-	}
-
-	return nil
-}
-
 // ApplyInverseDWT applies the inverse wavelet transform.
 func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 	h := d.header.CodingStyle
@@ -815,126 +615,6 @@ func (d *TileDecoder) needs32BitDWT() bool {
 		}
 	}
 	return false
-}
-
-// TileEncoder encodes a single tile.
-type TileEncoder struct {
-	header *codestream.Header
-	tile   *Tile
-	htj2k  bool // True if using High-Throughput mode
-}
-
-// NewTileEncoder creates a new tile encoder.
-func NewTileEncoder(header *codestream.Header) *TileEncoder {
-	return &TileEncoder{
-		header: header,
-		htj2k:  header.IsHTJ2K(),
-	}
-}
-
-// SetHTJ2K sets whether this encoder uses High-Throughput mode.
-func (e *TileEncoder) SetHTJ2K(htj2k bool) {
-	e.htj2k = htj2k
-}
-
-// InitTile initializes a tile for encoding.
-func (e *TileEncoder) InitTile(tileIndex int, componentData [][]int32) {
-	h := e.header
-
-	// Calculate tile bounds (same as decoder)
-	tileX := tileIndex % int(h.NumTilesX)
-	tileY := tileIndex / int(h.NumTilesX)
-
-	x0 := max(int(h.TileXOffset)+tileX*int(h.TileWidth), int(h.ImageXOffset))
-	y0 := max(int(h.TileYOffset)+tileY*int(h.TileHeight), int(h.ImageYOffset))
-	x1 := min(int(h.TileXOffset)+(tileX+1)*int(h.TileWidth), int(h.ImageWidth))
-	y1 := min(int(h.TileYOffset)+(tileY+1)*int(h.TileHeight), int(h.ImageHeight))
-
-	e.tile = &Tile{
-		Index:      tileIndex,
-		X0:         x0,
-		Y0:         y0,
-		X1:         x1,
-		Y1:         y1,
-		Components: make([]*TileComponent, h.NumComponents),
-	}
-
-	// Initialize components with provided data
-	for c := 0; c < int(h.NumComponents); c++ {
-		comp := h.ComponentInfo[c]
-
-		cx0 := ceilDiv(x0, int(comp.SubsamplingX))
-		cy0 := ceilDiv(y0, int(comp.SubsamplingY))
-		cx1 := ceilDiv(x1, int(comp.SubsamplingX))
-		cy1 := ceilDiv(y1, int(comp.SubsamplingY))
-
-		tc := &TileComponent{
-			Index:  c,
-			X0:     cx0,
-			Y0:     cy0,
-			X1:     cx1,
-			Y1:     cy1,
-			FullX0: cx0,
-			FullY0: cy0,
-			FullX1: cx1,
-			FullY1: cy1,
-			Data:   componentData[c],
-		}
-
-		// Initialize resolutions (similar to decoder)
-		numRes := int(h.CodingStyle.NumDecompositions) + 1
-		tc.Resolutions = make([]*Resolution, numRes)
-
-		e.tile.Components[c] = tc
-	}
-}
-
-// ApplyForwardDWT applies the forward wavelet transform.
-func (e *TileEncoder) ApplyForwardDWT(tc *TileComponent) {
-	h := e.header.CodingStyle
-	numLevels := int(h.NumDecompositions)
-
-	width := tc.X1 - tc.X0
-	height := tc.Y1 - tc.Y0
-
-	if h.WaveletTransform == 1 {
-		// 5-3 reversible
-		dwt.DecomposeMultiLevel53(tc.Data, width, height, numLevels)
-	} else {
-		// 9-7 irreversible
-		tc.DataFloat = make([]float64, len(tc.Data))
-		for i, v := range tc.Data {
-			tc.DataFloat[i] = float64(v)
-		}
-		dwt.DecomposeMultiLevel97(tc.DataFloat, width, height, numLevels)
-		// Quantize back to integers
-		for i, v := range tc.DataFloat {
-			if v >= 0 {
-				tc.Data[i] = int32(v + 0.5)
-			} else {
-				tc.Data[i] = int32(v - 0.5)
-			}
-		}
-	}
-}
-
-// EncodeCodeBlock encodes a single code-block.
-func (e *TileEncoder) EncodeCodeBlock(cb *CodeBlock, data []int32, bandType int) {
-	width := cb.X1 - cb.X0
-	height := cb.Y1 - cb.Y0
-
-	if e.htj2k {
-		// Use HTJ2K encoder
-		htEnc := entropy.GetHTEncoder(width, height)
-		htEnc.SetData(data)
-		cb.Data = htEnc.Encode(bandType)
-		entropy.PutHTEncoder(htEnc)
-	} else {
-		// Use standard EBCOT encoder
-		t1 := entropy.NewT1(width, height)
-		t1.SetData(data)
-		cb.Data = t1.Encode(bandType)
-	}
 }
 
 // Helper functions

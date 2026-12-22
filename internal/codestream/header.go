@@ -305,14 +305,6 @@ const CapPcapHTJ2K uint32 = 0x00020000 // Bit 15, i.e. 1<<(32-15)
 // 8-bit image, 0x000a for 16-bit and 0x0015 for binary32.
 const CapCcapHTDefault uint16 = 0x0000
 
-// IsHTJ2K returns true if the CAP marker indicates HTJ2K mode.
-func (c *CapabilitiesMarker) IsHTJ2K() bool {
-	if c == nil {
-		return false
-	}
-	return c.Pcap&CapPcapHTJ2K != 0
-}
-
 // NLTMarker holds data from an NLT (Non-Linearity point Transform) marker.
 // NLT Type 3 is used for IEEE 754 float data encoded as int32 bit patterns,
 // applying a sign-magnitude to two's complement transform.
@@ -491,26 +483,6 @@ func (h *Header) MaxPrecision() int {
 		m = 8
 	}
 	return m
-}
-
-// IsHTJ2K returns true if this header indicates HTJ2K (High-Throughput) mode.
-// HTJ2K is detected via the CAP marker or the CodeBlockHT flag in COD/COC.
-func (h *Header) IsHTJ2K() bool {
-	// Check CAP marker
-	if h.Capabilities != nil && h.Capabilities.IsHTJ2K() {
-		return true
-	}
-	// Check CodeBlockHT flag in default coding style
-	if h.CodingStyle.CodeBlockStyle&CodeBlockHT != 0 {
-		return true
-	}
-	// Check per-component coding styles
-	for _, coc := range h.ComponentCodingStyles {
-		if coc.CodeBlockStyle&CodeBlockHT != 0 {
-			return true
-		}
-	}
-	return false
 }
 
 // Validate checks the header for consistency.

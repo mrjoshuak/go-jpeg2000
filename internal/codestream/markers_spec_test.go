@@ -138,7 +138,7 @@ func TestMainHeader_OpenJPEGLossy(t *testing.T) {
 	}
 
 	// Nothing else was in the header.
-	if h.IsHTJ2K() || h.Capabilities != nil || len(h.NLTMarkers) != 0 || len(h.ROIShift) != 0 ||
+	if declaresHT(h) || h.Capabilities != nil || len(h.NLTMarkers) != 0 || len(h.ROIShift) != 0 ||
 		len(h.ComponentCodingStyles) != 0 || len(h.ComponentQuantization) != 0 ||
 		len(h.ProgressionOrderChanges) != 0 {
 		t.Errorf("header carries markers the stream does not have: %+v", *h)
@@ -211,8 +211,8 @@ func TestMainHeader_OpenJPH(t *testing.T) {
 		!reflect.DeepEqual(h.Capabilities.CCAPi, []uint16{0x0015}) {
 		t.Errorf("CAP = %+v, want Pcap 0x00020000 and one Ccap 0x0015", h.Capabilities)
 	}
-	if !h.Capabilities.IsHTJ2K() || !h.IsHTJ2K() {
-		t.Error("IsHTJ2K = false for a stream whose Pcap has bit 15, Part 15, set")
+	if !declaresHT(h) {
+		t.Error("the header does not declare HT for a stream whose Pcap has bit 15, Part 15, set")
 	}
 	wantCOD := CodingStyleDefault{
 		ProgressionOrder:   2,
@@ -267,8 +267,8 @@ func TestMainHeader_OpenJPH(t *testing.T) {
 	if len(h.NLTMarkers) != 0 || h.HasNLT(0) {
 		t.Errorf("NLT = %+v for a stream without one", h.NLTMarkers)
 	}
-	if !h.IsHTJ2K() || h.CodingStyle.CodeBlockStyle != 0x40 {
-		t.Errorf("IsHTJ2K %v, code-block style %#x; want true, 0x40", h.IsHTJ2K(), h.CodingStyle.CodeBlockStyle)
+	if !declaresHT(h) || h.CodingStyle.CodeBlockStyle != 0x40 {
+		t.Errorf("declares HT %v, code-block style %#x; want true, 0x40", declaresHT(h), h.CodingStyle.CodeBlockStyle)
 	}
 }
 
@@ -791,8 +791,8 @@ func TestCAP_HandAssembled(t *testing.T) {
 		if h.Capabilities.Pcap != c.wantPcap || !reflect.DeepEqual(h.Capabilities.CCAPi, c.wantCcap) {
 			t.Errorf("%s: Pcap %#x Ccap %#x, want %#x %#x", c.name, h.Capabilities.Pcap, h.Capabilities.CCAPi, c.wantPcap, c.wantCcap)
 		}
-		if h.Capabilities.IsHTJ2K() != c.wantHT || h.IsHTJ2K() != c.wantHT {
-			t.Errorf("%s: IsHTJ2K = %v, want %v", c.name, h.IsHTJ2K(), c.wantHT)
+		if declaresHT(h) != c.wantHT {
+			t.Errorf("%s: declares HT = %v, want %v", c.name, declaresHT(h), c.wantHT)
 		}
 		if h.CodingStyle.NumDecompositions != 1 {
 			t.Errorf("%s: the COD segment after CAP was not read: %+v", c.name, h.CodingStyle)
@@ -1103,4 +1103,26 @@ func TestTruncatedMainHeader(t *testing.T) {
 			}
 		}
 	}
+}
+
+// declaresHT reports whether a parsed header says its code-blocks are HT
+// ones, in either place a codestream can say so: bit 15 of Pcap in a CAP
+// marker, which stands for Part 15 (ISO/IEC 15444-1 A.5.2), or the HT bit of
+// a code-block style in COD or COC (ISO/IEC 15444-15 A.6). The library asks
+// the coding style alone, through UsesHT, since that is what says which
+// coder a code-block went through; this is for the tests that check both
+// were read.
+func declaresHT(h *Header) bool {
+	if h.Capabilities != nil && h.Capabilities.Pcap&CapPcapHTJ2K != 0 {
+		return true
+	}
+	if h.CodingStyle.UsesHT() {
+		return true
+	}
+	for _, coc := range h.ComponentCodingStyles {
+		if coc.CodeBlockStyle&CodeBlockHT != 0 {
+			return true
+		}
+	}
+	return false
 }

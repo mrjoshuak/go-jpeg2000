@@ -3458,9 +3458,6 @@ func TestParser_ReadCAP(t *testing.T) {
 	if header.Capabilities.Pcap != CapPcapHTJ2K {
 		t.Errorf("Pcap = 0x%08X, want 0x%08X", header.Capabilities.Pcap, CapPcapHTJ2K)
 	}
-	if !header.Capabilities.IsHTJ2K() {
-		t.Error("IsHTJ2K() should be true with HTJ2K bit set")
-	}
 }
 
 func TestParser_ReadCAP_WithCCAPi(t *testing.T) {
@@ -3632,77 +3629,5 @@ func TestHeader_HasNLT_Empty(t *testing.T) {
 	h := &Header{}
 	if h.HasNLT(0) {
 		t.Error("HasNLT(0) should be false with no NLT markers")
-	}
-}
-
-// --- CapabilitiesMarker.IsHTJ2K tests ---
-
-func TestCapabilitiesMarker_IsHTJ2K(t *testing.T) {
-	// nil marker
-	var cap *CapabilitiesMarker
-	if cap.IsHTJ2K() {
-		t.Error("nil CapabilitiesMarker should not report HTJ2K")
-	}
-
-	// Non-HTJ2K capabilities
-	cap = &CapabilitiesMarker{Pcap: 0x00000001}
-	if cap.IsHTJ2K() {
-		t.Error("Pcap without HTJ2K bit should not report HTJ2K")
-	}
-
-	// HTJ2K capability set
-	cap = &CapabilitiesMarker{Pcap: CapPcapHTJ2K}
-	if !cap.IsHTJ2K() {
-		t.Error("Pcap with HTJ2K bit should report HTJ2K")
-	}
-
-	// HTJ2K plus other bits
-	cap = &CapabilitiesMarker{Pcap: CapPcapHTJ2K | 0x00010001}
-	if !cap.IsHTJ2K() {
-		t.Error("Pcap with HTJ2K and other bits should report HTJ2K")
-	}
-}
-
-// --- Header.IsHTJ2K tests ---
-
-func TestHeader_IsHTJ2K_ViaCAPMarker(t *testing.T) {
-	h := &Header{
-		Capabilities: &CapabilitiesMarker{Pcap: CapPcapHTJ2K},
-	}
-	if !h.IsHTJ2K() {
-		t.Error("IsHTJ2K should be true with CAP marker HTJ2K bit set")
-	}
-}
-
-func TestHeader_IsHTJ2K_ViaCodeBlockStyle(t *testing.T) {
-	h := &Header{
-		CodingStyle: CodingStyleDefault{
-			CodeBlockStyle: CodeBlockHT,
-		},
-	}
-	if !h.IsHTJ2K() {
-		t.Error("IsHTJ2K should be true with CodeBlockHT in default coding style")
-	}
-}
-
-func TestHeader_IsHTJ2K_ViaComponentCodingStyle(t *testing.T) {
-	h := &Header{
-		ComponentCodingStyles: map[uint16]CodingStyleComponent{
-			0: {CodeBlockStyle: CodeBlockHT},
-		},
-	}
-	if !h.IsHTJ2K() {
-		t.Error("IsHTJ2K should be true with CodeBlockHT in component coding style")
-	}
-}
-
-func TestHeader_IsHTJ2K_False(t *testing.T) {
-	h := &Header{
-		CodingStyle: CodingStyleDefault{
-			CodeBlockStyle: 0,
-		},
-	}
-	if h.IsHTJ2K() {
-		t.Error("IsHTJ2K should be false with no HTJ2K indicators")
 	}
 }

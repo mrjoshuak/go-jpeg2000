@@ -819,15 +819,11 @@ func TestDequantize_ComponentBitDepth(t *testing.T) {
 }
 
 // TestNewTileDecoder_ReadsTheHeader checks what the constructor derives from
-// the header: the block coder in use and whether coefficients need 64 bits.
+// the header: whether coefficients need 64 bits.
 func TestNewTileDecoder_ReadsTheHeader(t *testing.T) {
 	h := specGridHeader()
-	if d := NewTileDecoder(h); d.htj2k || d.wide {
-		t.Errorf("Part 1, 8-bit: htj2k %v wide %v, want false false", d.htj2k, d.wide)
-	}
-	h.CodingStyle.CodeBlockStyle = codestream.CodeBlockHT
-	if d := NewTileDecoder(h); !d.htj2k {
-		t.Error("code-block style 0x40: htj2k = false")
+	if d := NewTileDecoder(h); d.wide {
+		t.Error("8-bit samples on the reversible path: wide = true")
 	}
 	// Four guard bits and exponent 31: M_b = 34, more than an int32 holds.
 	h.Quantization.NumGuardBits = 0x80

@@ -433,13 +433,10 @@ func (d *decoder) numTiles() (int, error) {
 }
 
 // newTileDecoder builds a tile decoder configured with this input's allocation
-// budget and the caller's decode options.
-func (d *decoder) newTileDecoder(h *codestream.Header, cfg *Config, reduce int) *tcd.TileDecoder {
+// budget and the resolution reduction asked for.
+func (d *decoder) newTileDecoder(h *codestream.Header, reduce int) *tcd.TileDecoder {
 	td := tcd.NewTileDecoder(h)
 	td.SetSampleLimit(d.sampleLimit())
-	if cfg != nil && cfg.QualityLayers > 0 {
-		td.SetQualityLayerLimit(cfg.QualityLayers)
-	}
 	if reduce > 0 {
 		td.SetReduceResolution(reduce)
 	}
@@ -503,7 +500,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	ict := newICTDecode(h, numComp, width*height)
 
 	// Decode each tile
-	tileDecoder := d.newTileDecoder(h, cfg, reduce)
+	tileDecoder := d.newTileDecoder(h, reduce)
 	numTiles, err := d.numTiles()
 	if err != nil {
 		return nil, err
@@ -586,7 +583,7 @@ func (d *decoder) decodeTile(
 	h := d.header
 	if th := d.tileHeaders[tileIdx]; th != nil {
 		h = th
-		tileDecoder = d.newTileDecoder(th, cfg, tileDecoder.ReduceResolution())
+		tileDecoder = d.newTileDecoder(th, tileDecoder.ReduceResolution())
 	}
 
 	// Initialize tile (TileDecoder handles resolution reduction internally)
@@ -1323,7 +1320,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
 
-	tileDecoder := d.newTileDecoder(h, cfg, reduce)
+	tileDecoder := d.newTileDecoder(h, reduce)
 	numTiles, err := d.numTiles()
 	if err != nil {
 		return nil, 0, 0, err
