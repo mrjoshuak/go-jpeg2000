@@ -2650,6 +2650,23 @@ GOEOF
 			fail "packet index: $(printf '%s\n' "$out" | grep -E '^\s+packets_bound_test|^panic:' | head -1 | cut -c1-140)"
 		fi
 
+		# What a header alone can make a decode build. A decode sets up
+		# every precinct a tile's header describes before it reads a packet,
+		# and the sample limit does not bound that (defect 57): a 210-byte
+		# file declaring 4096x4096 under the smallest precincts cost every
+		# decode entry point 10.5 GiB. A codestream that cannot be complete
+		# is held to a budget of precincts, a complete one is decoded
+		# whatever its partition, the walk ends where the data does (defect
+		# 60), and 48 headers that push each field to the most the checks
+		# admit are each held, at every entry point, to what they declare.
+		if named_tests TestAnIncompleteCodestreamIsHeldToThePrecinctBudget \
+			TestACompleteCodestreamIsNotHeldToThePrecinctBudget \
+			TestTheTileWalkEndsWhereTheDataDoes TestHeaderExtremesCostNoMoreThanTheyDeclare; then
+			pass "header-only codestreams: an incomplete one is held to the precinct budget, a complete one is not, and 48 extreme headers cost each entry point no more than they declare"
+		else
+			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_budget|walk_end|header_extremes)_test|^panic:' | head -1 | cut -c1-160)"
+		fi
+
 		# Signal: the comparison must be able to report a difference. The
 		# reference here is the same size as the real one and differs in a
 		# single sample, so what is proved is that values are compared rather
