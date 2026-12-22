@@ -26,17 +26,14 @@ import (
 
 // lossyOracleFixtures lists the codestreams and what each one isolates.
 //
-// noProgressive marks a fixture the ProgressiveDecoder cannot reconstruct at
-// full resolution, for a reason that has nothing to do with quantization: it
-// takes a tile with an empty resolution — one too narrow to have any samples
-// left after a few halvings, and therefore no packet there — for a tile whose
-// packets have not arrived yet, and falls back to a reduction the tile cannot
-// be reduced by. The fixture whose last column of tiles is two samples wide is
-// the one affected.
+// The last one has a last column of tiles two samples wide, which has no
+// samples left after a few halvings and so no packet at its coarsest
+// resolutions. The ProgressiveDecoder used to take such a tile for one whose
+// packets had not arrived (defect 44), and that fixture was left out of its
+// half of the test below. It is read there now like the others.
 var lossyOracleFixtures = []struct {
 	codestream, raster string
 	what               string
-	noProgressive      bool
 }{
 	// 19x13 tiles on 50x38: tile origins 19 and 38 across, 13 and 26 down, so
 	// odd at the first level or the second. Nine of the twelve tiles have
@@ -64,7 +61,7 @@ var lossyOracleFixtures = []struct {
 	{codestream: "ojph_rgb8_36x28_t20x12.j2c", raster: "ojph_rgb8_36x28_t20x12.ppm",
 		what: "HT, ICT, tiled"},
 	{codestream: "ojph_gray16_40x30_t19x13.j2c", raster: "ojph_gray16_40x30_t19x13.pgm",
-		what: "HT, 16-bit, tiled", noProgressive: true},
+		what: "HT, 16-bit, tiled"},
 }
 
 // The bounds every fixture is held to, and where they come from.
@@ -273,9 +270,6 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 			}
 			checkAgainstOracle(t, fx.codestream+" via DecodeFloat", floatImageSamples(fimg, chans, maxv), want)
 
-			if fx.noProgressive {
-				return
-			}
 			pd, err := NewProgressiveDecoderFromCodestream(cs)
 			if err != nil {
 				t.Fatalf("NewProgressiveDecoderFromCodestream: %v", err)

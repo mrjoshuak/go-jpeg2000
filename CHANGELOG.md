@@ -377,6 +377,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a first row of tiles that component does not sample, and every entry
   point refused it at full resolution ("tile 0 component 0 has empty bounds
   75x0"). It decodes now, to the 54,237 samples OpenJPEG decodes it to.
+- **`ProgressiveDecoder` no longer waits for packets that do not exist.**
+  It reconstructs at the lowest resolution every tile has the first packet
+  of. A resolution of a tile-component with no samples has no precinct and
+  so no packet (B.6), and the decoder counted that packet as one that had
+  not arrived: an image with a tile too narrow to reach its coarsest
+  resolution never left the lowest one, whatever was fed. With every packet
+  of an OpenJPH 40 by 30 file in 19 by 13 tiles fed, `Reconstruct` failed
+  ("tile 2 component 0 has empty bounds 0x2"), and returned 5 by 4 once the
+  refusal above was gone. Such a resolution is passed over now.
+  Held by `TestProgressiveDecoderReconstructsNarrowTilesInFull` on a file
+  OpenJPH wrote, by
+  `TestProgressiveDecoderReconstructsWhereATileReducesToNothing`, which
+  holds back one resolution of one tile of an OpenJPEG file and wants what
+  `opj_decompress -r 1` returns, by the lossy fixture that used to be left
+  out of the progressive decoder for this, mutation
+  `progressive-resolution-without-precincts-awaited`, a gate row and two
+  inventory records (defect 44).
 - **An NLT segment's type and depth are read.** A float codestream carries an
   NLT marker segment (ISO/IEC 15444-2 A.3.10) that names a non-linearity in
   Tnlt and the depth and sign it is defined over in BDnlt. The decoder stored

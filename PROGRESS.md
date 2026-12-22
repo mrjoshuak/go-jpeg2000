@@ -18,6 +18,13 @@ commit for each defect.
       a file OpenJPEG wrote and one worked by hand from the tile grid. The
       conformance codestream b2_mono.j2c, refused at full resolution for the
       same reason, decodes as OpenJPEG decodes it.
+- [x] Defect 44: `ProgressiveDecoder` waited for the first packet of a
+      resolution that has no precinct, and so reconstructed an image with a
+      narrow tile at its lowest resolution or failed there. It passes over
+      such a resolution. One more gate row (593 checks), a mutation, two
+      tests on reference files, and the lossy fixture that was left out of
+      the progressive decoder for this is read by it again. Defects 31 and
+      44 are two faults, not one: the plan says how each test needs each.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 

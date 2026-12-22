@@ -440,11 +440,18 @@ func (d *ProgressiveDecoder) checkPrecincts(reduce int) error {
 
 // bestReduction returns the number of resolution levels to skip based on
 // which resolutions have complete data across all components and tiles.
+//
+// A resolution of a tile-component that holds no samples has no precinct and
+// so no packet (ISO/IEC 15444-1 B.6): there is nothing of it to arrive, and
+// it is complete as it stands. A narrow tile has such resolutions, the
+// coarsest ones, and counting them as missing sent every image with a narrow
+// tile down to its lowest resolution with all of its packets fed.
 func (d *ProgressiveDecoder) bestReduction() int {
 	h := d.header
 	numComp := int(h.NumComponents)
 	numRes := int(h.CodingStyle.NumDecompositions) + 1
 	numTiles := int(h.NumTilesX * h.NumTilesY)
+	nx := max(int(h.NumTilesX), 1)
 
 	bestRes := 0
 	for r := 0; r < numRes; r++ {
@@ -453,7 +460,11 @@ func (d *ProgressiveDecoder) bestReduction() int {
 			if !d.hasTileData(uint16(tileIdx)) {
 				continue
 			}
+			tx0, ty0, tx1, ty1 := h.TileBounds(tileIdx%nx, tileIdx/nx)
 			for c := 0; c < numComp; c++ {
+				if precinctCount(h, tx0, ty0, tx1, ty1, c, r) == 0 {
+					continue
+				}
 				addr := PacketAddress{
 					Tile:       uint16(tileIdx),
 					Resolution: uint8(r),

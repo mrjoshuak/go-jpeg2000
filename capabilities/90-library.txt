@@ -222,6 +222,33 @@ read: exact
 read-note: 16384 samples
 write: -
 
+id: api.progressive.narrow-tiles
+what: Progressive reconstruction where a tile has no samples at its coarsest resolutions
+source: progressive.go; T.800 B.6 (a resolution with no samples has no precinct and no packet)
+basis: library
+read-probe: ojph gray8@40x30 -reversible true -tile_size {19,13} ; decode api=progressive ; expect
+    tiles=9
+read: exact
+read-note: 1200 samples
+write: -
+evidence: TestProgressiveDecoderReconstructsNarrowTilesInFull
+remark: Was defect 44: with every packet fed, Reconstruct failed ("tile 2 component 0 has empty
+    bounds 0x1"). The last column of tiles is two samples wide and has nothing at the coarsest
+    resolutions; the decoder took the packet that does not exist for one that had not arrived,
+    reduced to the lowest resolution, and the tile decoder refused the empty tile there.
+
+id: api.progressive.narrow-tiles.part1
+what: The same from an OpenJPEG file, with the Part 1 block coder
+source: progressive.go; T.800 B.6
+basis: library
+read-probe: opj gray8@160x112 -t 51,27 -n 4 ; decode api=progressive ; expect tiles>1
+read: exact
+read-note: 17920 samples
+write: -
+remark: Was refused with defect 44 ("tile 3 component 0 has empty bounds 0x4"): the last column of
+    tiles is x = 153 to 159, which is nothing at the lowest of four resolutions: ceil(153/8) =
+    ceil(160/8).
+
 id: api.progressive.subsampled
 what: Progressive reconstruction of subsampled components
 source: progressive.go

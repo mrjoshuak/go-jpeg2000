@@ -1393,6 +1393,23 @@ GOEOF
 		rg_row "reduced resolution, a row of tiles one line high" 61x33 1 -d 0,1 -T 0,1 -t 32,32 -n 3
 	fi
 
+	# The progressive decoder chooses its own reduction, the lowest resolution
+	# every tile has the first packet of. A resolution of a tile-component with
+	# no samples has no precinct and so no packet (B.6), and the decoder waited
+	# for it: an image with a tile too narrow to reach its coarsest resolution
+	# never left the lowest one, however many packets were fed, and failed
+	# there on the tile that held nothing. The first test feeds every packet
+	# of an OpenJPH file in 19x13 tiles and wants the source back; the second
+	# holds back one tile's highest resolution of an OpenJPEG file whose last
+	# row of tiles is nothing one level down, and wants what opj_decompress -r 1
+	# returns; the third reads the committed fixture that used to be left out
+	# for this.
+	if named_tests TestProgressiveDecoderReconstructsNarrowTilesInFull TestProgressiveDecoderReconstructsWhereATileReducesToNothing TestLossyOracleFixturesOtherEntryPoints; then
+		pass "progressive decoder, narrow tiles: it reconstructs the whole image with every packet fed, and OpenJPEG's reduced decode with one resolution of one tile held back, where a tile has no samples at its coarsest resolutions"
+	else
+		fail "progressive decoder, narrow tiles: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# A reduced decode of content that uses the extremes of the NLT word has no
 	# answer in the sample domain: the LL coefficient leaves the range the point
 	# transform maps from. It must say so. Before this it narrowed with a plain

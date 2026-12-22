@@ -4049,6 +4049,49 @@
         {
           "pkg": "./internal/tcd",
           "run": "TestInitTile_ComponentWithNoSamples"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReconstructsWhereATileReducesToNothing"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "progressive-resolution-without-precincts-awaited",
+      "codec": "decode",
+      "description": "The progressive decoder waits for the first packet of a resolution that has no precinct, as it did, and so never leaves the lowest resolution of an image with a narrow tile",
+      "spec": "ISO/IEC 15444-1 B.6: a resolution of a tile-component that holds no samples has no precinct, and a packet is the contribution of one precinct, so that resolution has no packet. Measured on testdata/oracle/narrow-tiles.j2c, which ojph_compress 0.33.0 wrote from a 45x35 image in 19x13 tiles with five decomposition levels: its last column of tiles is x = 38 to 44, which is ceil(38/32) = 2 to ceil(45/32) = 2 at the coarsest resolution. With every packet ExtractPackets returns fed, Reconstruct has to return the 45x35 source; counting the absent packet as one not yet arrived, it reconstructed at the lowest resolution, where the tile decoder then refused the empty tile (\"empty bounds 0x1\") and, with that refusal gone, returns 2x2.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "progressive.go",
+          "count": 1,
+          "old": "\t\t\t\tif precinctCount(h, tx0, ty0, tx1, ty1, c, r) == 0 {\n",
+          "new": "\t\t\t\tif precinctCount(h, tx0, ty0, tx1, ty1, c, r) == 1<<63 {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoder_FullFeed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReconstructsNarrowTilesInFull"
+        },
+        {
+          "pkg": "./",
+          "run": "TestLossyOracleFixturesOtherEntryPoints"
+        },
+        {
+          "pkg": "./",
+          "run": "TestProgressiveDecoderReconstructsWhereATileReducesToNothing"
         }
       ],
       "expect": {

@@ -16,7 +16,7 @@ float, one and three components, tiled and untiled, across resolution levels
 and quality layers, wherever the coding is lossless. An irreversible 9/7 file is lossy and is held to its own markers
 instead: OpenJPEG and OpenJPH decode this library's inside the error the
 file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. `scripts/validate.sh` runs 592 checks in CI, most of
+of their own decode. `scripts/validate.sh` runs 593 checks in CI, most of
 them against those two implementations, and fails the build on any regression.
 
 [CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
@@ -421,7 +421,7 @@ through `Decode`, which clamps the negative ones (defect 15).
 
 ### What these measurements cover
 
-`scripts/validate.sh` runs 592 checks in CI, most of them against OpenJPEG
+`scripts/validate.sh` runs 593 checks in CI, most of them against OpenJPEG
 and OpenJPH, and fails the build on any regression. The matrix spans both block
 coders, 8- and 16-bit integer greyscale, three-component colour, binary32
 float, reversible and irreversible transforms, 1 to 6 resolution levels, tile
@@ -475,7 +475,7 @@ the format.
 | Other parts of the standard                                            |                                | 1       |            | 11                 |                      |               | 12          |
 | Decoder controls                                                       | 22                             |         |            | 7                  |                      |               |             |
 | Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
-| This package's decode entry points                                     | 14                             | 5       | 1          | 1                  |                      |               |             |
+| This package's decode entry points                                     | 16                             | 5       | 1          | 1                  |                      |               |             |
 <!-- /capabilities:status -->
 
 "Read wrong" and "written wrong" are defects, each numbered in

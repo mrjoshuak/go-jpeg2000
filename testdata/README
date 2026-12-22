@@ -242,7 +242,19 @@ oracle/
       level down: ceil(35/2) = ceil(36/2). opj_decompress returns the source
       exactly from the file, and 23x17 one level down. The header comment
       is taken out of the reduced decode, as above.
-      Read by TestReducedDecodeWhereATileReducesToNothing.
+      Read by TestReducedDecodeWhereATileReducesToNothing, and by
+      TestProgressiveDecoderReconstructsWhereATileReducesToNothing, which
+      feeds the progressive decoder every packet but the highest resolution
+      of the first tile and wants the decode one level down.
+
+  narrow-tiles.j2c                      the same source in tiles of 19x13,
+                                        from OpenJPH, lossless
+      ojph_compress -i crop.pgm -o oracle/narrow-tiles.j2c -reversible true -tile_size '{19,13}'
+      Five decomposition levels, OpenJPH's default, in nine tiles. The
+      last column of tiles is x = 38 to 44, which is nothing at the coarsest
+      resolution, ceil(38/32) = ceil(45/32), so those tiles have no packet
+      there. ojph_expand and opj_decompress both return the source from it.
+      Read by TestProgressiveDecoderReconstructsNarrowTilesInFull.
 
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
