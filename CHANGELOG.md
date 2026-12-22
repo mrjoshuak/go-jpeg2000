@@ -87,7 +87,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   EPYC 9V74 and an Arm Neoverse-N2, the encoder with Go's bounds checks is
   within -0.2% to +2.4% of the one without them on amd64 and 0.8% to 3.6%
   faster on arm64. An image codec is where an attacker looks first, and a
-  bounds check that cannot be skipped is worth more than that.
+  bounds check that cannot be skipped is worth more than that. With the
+  growing output buffer and the builtin clear described below as well, the
+  block encoder was measured against the released one on CI's runners on
+  2026-12-22 (AMD EPYC 7763 and Arm Neoverse-N2), each built at six
+  randomized link layouts and compared by the mean of every layout's best
+  time: 6.5% faster over seven block shapes on amd64, faster at every
+  layout, and 0.07% slower on arm64, where six shapes are within 1% and the
+  4x4 block is 2.3% slower. Two builds of one source that differ only in
+  link layout differ by more than that, which is why a plain comparison of
+  two binaries gave 3% faster on amd64 and 3% slower on arm64 for the buffer
+  change alone.
   **The `purego` build tag is gone.** It chose a second encoder, `EncodeSafe`,
   which kept the coder's state in struct fields and measured 9% to 14% slower
   on amd64 and 35% to 39% slower on arm64. The library built with the tag,
@@ -107,12 +117,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   three round-trip tests pass and these do not.
 - **The block encoder's flag array is cleared by Go's `clear`**, and the
   assembly that cleared it on amd64 and arm64 is deleted (`clearFlags_avx`,
-  `clearFlags_neon`, 111 lines). On arm64, an Apple M3 Max, a whole block
-  encode measured the same either way: no difference in six of seven block
-  shapes, and the 4x4 block 5% faster with the builtin. Alone, the builtin is
-  faster on the two smallest arrays and slower on the rest, at worst 34 ns
-  against 5 for the 324 flags of a 16x16 block, which is under 0.2% of that
-  block's encode. The decoder never called the routine: it takes a new coder
+  `clearFlags_neon`, 111 lines). Measured on CI's runners on 2026-12-22, an
+  Intel Xeon Platinum 8573C and an Arm Neoverse-N2, with both ways in one
+  binary: a whole block encode shows no significant difference in any of
+  seven block shapes on amd64, and on arm64 none in five and 0.05% and 0.2%
+  in favor of the builtin in the other two. Alone, the builtin clears 47% to
+  64% faster at every size on amd64, and 27% to 39% faster at six of seven
+  sizes on arm64, where the 324 flags of a 16x16 block take 17% longer. The
+  decoder never called the routine: it takes a new coder
   for each block and clears the flags itself. What holds the clear is the
   reuse tests (`TestAuditT1Reuse` and the two pool tests), which fail without
   it.
