@@ -576,7 +576,7 @@ This implementation aims to conform to:
   `Config.ReduceResolution`: a header of about a hundred bytes can make
   those allocate gigabytes (defect 59 in the plan)
 - A codestream cut inside a packet, as opposed to between packets, is read
-  on from inside that packet (defect 62): an HT codestream cut that way is
+  on from inside that packet (defect 63): an HT codestream cut that way is
   often refused, and the packet index misplaces what follows the cut
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect, and

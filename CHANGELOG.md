@@ -953,7 +953,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code-block's state is set up with its precinct and nothing bounds the
   count in a reduced decode or in the packet index (6 GiB each from a
   96-byte header for 32768x32768 in 4x4 code-blocks). One header in the
-  suite is marked as that defect and fails when it stops showing it.
+  suite is marked as that defect and fails when it stops showing it. Every
+  call in it runs under a heap guard that ends the test binary, naming the
+  header, once the heap has grown by a gigabyte, so a bound that
+  stops holding fails the test in seconds and does not take the machine:
+  with the precinct budget taken out under a 6 GiB container cap, it stopped
+  itself in 4 seconds with the container at 2.4 GiB.
 - **A decode area where the grids differ: 2 rows.** Five rectangles of a
   128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
   with an image offset of (97,61), each held to the source after OpenJPEG has
@@ -1381,7 +1386,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Setting a precinct and its code-blocks up when its first packet is read is
   the planned fix for this and for what the two budgets still allow.
 - **A codestream cut inside a packet is read on from inside that packet's
-  body** (defect 62). The packets before the cut are read as they are. What
+  body** (defect 63). The packets before the cut are read as they are. What
   follows it is taken to begin where the cut packet's header ended: the
   packet index lists those packets at places the file's are not, and a
   decode reads the leftover bytes as packet headers. For an HT codestream

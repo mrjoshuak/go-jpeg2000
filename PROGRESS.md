@@ -381,7 +381,7 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       decoder walked every packet a header describes after the data ended.
       Open: nothing bounds the code-blocks set up by a reduced decode or by
       the packet index (59), and a codestream cut inside a packet is read on
-      from inside that packet's body (62). A test writes 55 headers field by
+      from inside that packet's body (63). A test writes 55 headers field by
       field and holds every entry point to what each declares. Branch
       `fix/position-walk-32bit`,
       opened 2026-12-22 from the head of `fix/written-wrong` and rebased with

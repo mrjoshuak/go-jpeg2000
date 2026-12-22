@@ -159,6 +159,17 @@ So when you touch the codec:
   round-trips its own output first. Two failures this project spent real time on
   were a broken oracle and a fixture with no signal, both of which look exactly
   like a genuine defect.
+- **A test built to show a resource bound runs under a cap of its own.** It
+  is a test of code that allocates without limit on the day the bound is
+  wrong, and a test that measures afterwards and then fails has nothing to
+  say on that day, because the call does not come back. The header sweep was
+  once run with no cap after a bound had been loosened, and a 96-byte header
+  took 36 GB of the machine before it was stopped by hand. Run the call
+  inside `underHeapGuard` (`heapguard_test.go`), which ends the test binary,
+  naming what was running, once the heap grows past a figure the test
+  chooses; and run anything new of this kind in a container with a memory
+  limit before it is ever run on a machine that matters. The same goes for a
+  measurement made by hand.
 - Prove a new test can fail. `scripts/mutation/` in the sibling go-openexr
   repository shows the pattern: break the subject deliberately and confirm the
   test dies. A test that cannot fail is not coverage.
