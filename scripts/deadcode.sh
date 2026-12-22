@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Fail if the library holds a function its own public API cannot reach, or
-# one that nothing in the library refers to.
+# Fail if the library holds a function its own public API cannot reach, one
+# that nothing in the library refers to, or a struct field nothing in it reads.
 #
 #   scripts/deadcode.sh            the gate's check
 #   scripts/deadcode.sh --release  also refuses anything still marked for deletion
-#   scripts/deadcode.sh --list     print what both passes find now, and stop
+#   scripts/deadcode.sh --list     print what the passes find now, and stop
 #
 # In December 2026 this library had 649 functions and 124 of them could not be
 # reached from anything it exports. 108 had been that way since the first
@@ -36,14 +36,21 @@
 # functions the first pass had listed when the second was written, the second
 # reports 89, because something dead calls each of the other 42.
 #
-# Both are repeated for each build configuration, because a function is only
-# dead if no configuration that compiles it can reach it.
+# A third pass, scripts/unreadfields, is for what those two cannot hold at
+# all: a struct field nothing in the library reads. With every function
+# accounted for, the library still built a tree of records for every tile of
+# every decode that nothing read, and stored a marker segment's type without
+# reading it, which made a defect. That program's header says what counts as a
+# read and what it cannot see.
+#
+# All three are repeated for each build configuration, because a function is
+# only dead if no configuration that compiles it can reach it.
 #
 # What they find is compared with scripts/deadcode-known.txt, and the two must
 # match exactly:
 #
-#   - found and not listed: delete it, call it, or (for a helper only tests
-#     use) move it into a _test.go file;
+#   - found and not listed: delete it, call it or read it, or (for a helper
+#     only tests use) move it into a _test.go file;
 #   - listed and no longer found, or gone: take it off the list.
 #
 # The list has two kinds of entry. "held" needs a reason and is code kept on
@@ -110,9 +117,15 @@ if ! go build -o "$WORK/bin/unreferenced" ./scripts/unreferenced 2>"$WORK/unrefe
 	head -5 "$WORK/unreferenced.err"
 	exit 1
 fi
+if ! go build -o "$WORK/bin/unreadfields" ./scripts/unreadfields 2>"$WORK/unreadfields.err"; then
+	echo "deadcode: could not build scripts/unreadfields:"
+	head -5 "$WORK/unreadfields.err"
+	exit 1
+fi
 
 : >"$WORK/dead.all"
 : >"$WORK/unref.all"
+: >"$WORK/fields.all"
 for cfg in $CONFIGS; do
 	arch=${cfg%%:*}
 	tags=${cfg#*:}
@@ -135,21 +148,33 @@ for cfg in $CONFIGS; do
 		exit 1
 	fi
 	cat "$WORK/unref.$arch.$tags" >>"$WORK/unref.all"
+
+	# The third pass prints "<path>: <Type>.<field>".
+	if ! "$WORK/bin/unreadfields" -goarch "$arch" ${tags:+-tags "$tags"} \
+		>"$WORK/fields.$arch.$tags" 2>"$WORK/fieldserr.$arch.$tags"; then
+		echo "deadcode: scripts/unreadfields failed for linux/$arch ${tags:+with -tags $tags}:"
+		head -5 "$WORK/fieldserr.$arch.$tags"
+		exit 1
+	fi
+	cat "$WORK/fields.$arch.$tags" >>"$WORK/fields.all"
 done
 sort -u "$WORK/dead.all" >"$WORK/dead"
 sort -u "$WORK/unref.all" >"$WORK/unref"
-sort -u "$WORK/dead" "$WORK/unref" >"$WORK/found"
+sort -u "$WORK/fields.all" >"$WORK/fields"
+sort -u "$WORK/dead" "$WORK/unref" >"$WORK/funcs"
+sort -u "$WORK/funcs" "$WORK/fields" >"$WORK/found"
 
 if [ "$MODE" = "--list" ]; then
 	cat "$WORK/found"
 	exit 0
 fi
 
-# The list: "held <path>: <Func>  # reason" or "delete <path>: <Func>".
+# The list: "held <path>: <Name>  # reason" or "delete <path>: <Name>", where
+# a name is a function, a Type.Method or a Type.field.
 grep -vE '^[[:space:]]*(#|$)' "$KNOWN" >"$WORK/known.raw"
 bad=0
 if grep -vnE '^(held|delete) [^ ]+: [^ ]+( +# .+)?$' "$WORK/known.raw" >"$WORK/malformed"; then
-	echo "deadcode: scripts/deadcode-known.txt has lines that are neither 'held <path>: <Func>  # reason' nor 'delete <path>: <Func>':"
+	echo "deadcode: scripts/deadcode-known.txt has lines that are neither 'held <path>: <Name>  # reason' nor 'delete <path>: <Name>':"
 	head -5 "$WORK/malformed"
 	bad=1
 fi
@@ -163,9 +188,10 @@ sed -E 's/^(held|delete) //; s/ +# .*$//' "$WORK/known.raw" | sort -u >"$WORK/kn
 # What is found and not listed, said once for each pass that found it: a
 # function the first pass reports is unreachable whatever refers to it, and
 # one only the second reports is reachable as far as deadcode can tell and
-# has no reference all the same.
+# has no reference all the same. A field is the third pass's alone.
 comm -23 "$WORK/dead" "$WORK/known" >"$WORK/new.dead"
 comm -23 "$WORK/unref" "$WORK/known" | comm -23 - "$WORK/dead" >"$WORK/new.unref"
+comm -23 "$WORK/fields" "$WORK/known" >"$WORK/new.fields"
 comm -13 "$WORK/found" "$WORK/known" >"$WORK/stale"
 if [ -s "$WORK/new.dead" ]; then
 	echo "deadcode: $(wc -l <"$WORK/new.dead" | tr -d ' ') function(s) nothing in the public API can reach. Delete each, call it, or move a test-only helper into a _test.go file:"
@@ -177,17 +203,22 @@ if [ -s "$WORK/new.unref" ]; then
 	sed 's/^/  /' "$WORK/new.unref"
 	bad=1
 fi
+if [ -s "$WORK/new.fields" ]; then
+	echo "deadcode: $(wc -l <"$WORK/new.fields" | tr -d ' ') struct field(s) nothing in the library reads. Delete each with whatever only fills it, or give it the reader it was written for. A field read only by a test, or one that is a slice of another's memory, can be held in scripts/deadcode-known.txt with that as the reason:"
+	sed 's/^/  /' "$WORK/new.fields"
+	bad=1
+fi
 if [ -s "$WORK/stale" ]; then
-	echo "deadcode: $(wc -l <"$WORK/stale" | tr -d ' ') entry(ies) in scripts/deadcode-known.txt are found by neither pass any more, or are gone. Remove them from the list:"
+	echo "deadcode: $(wc -l <"$WORK/stale" | tr -d ' ') entry(ies) in scripts/deadcode-known.txt are found by no pass any more, or are gone. Remove them from the list:"
 	sed 's/^/  /' "$WORK/stale"
 	bad=1
 fi
 held=$(grep -cE '^held ' "$WORK/known.raw")
 todelete=$(grep -cE '^delete ' "$WORK/known.raw")
 if [ "$MODE" = "--release" ] && [ "$todelete" -gt 0 ]; then
-	echo "deadcode: $todelete function(s) are still marked for deletion. A release does not ship them:"
+	echo "deadcode: $todelete entry(ies) are still marked for deletion. A release does not ship them:"
 	grep -E '^delete ' "$WORK/known.raw" | head -10 | sed 's/^/  /'
 	bad=1
 fi
 [ $bad -ne 0 ] && exit 1
-echo "deadcode: $(wc -l <"$WORK/found" | tr -d ' ') unreachable or unreferenced function(s), all listed: $held held with a reason, $todelete marked for deletion"
+echo "deadcode: $(wc -l <"$WORK/funcs" | tr -d ' ') unreachable or unreferenced function(s) and $(wc -l <"$WORK/fields" | tr -d ' ') unread field(s), all listed: $held held with a reason, $todelete marked for deletion"

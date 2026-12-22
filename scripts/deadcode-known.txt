@@ -1,9 +1,12 @@
-# Functions nothing in the public API can reach, and functions and methods no
-# file of the library refers to, as the two passes of scripts/deadcode.sh find
-# them. The list must match what they find exactly; see that script.
+# Functions nothing in the public API can reach, functions and methods no
+# file of the library refers to, and struct fields nothing in the library
+# reads, as the three passes of scripts/deadcode.sh find them. The list must
+# match what they find exactly; see that script.
 #
-#   held <path>: <Func>  # reason     kept on purpose; the reason is required
-#   delete <path>: <Func>            on its way out; refused by a release
+#   held <path>: <Name>  # reason     kept on purpose; the reason is required
+#   delete <path>: <Name>            on its way out; refused by a release
+#
+# A name is a function, a Type.Method or a Type.field.
 #
 # design/PLAN-test-rigor.md, "Where the unreachable code came from", traces
 # what was here through the history. The list held 126 functions marked for
@@ -29,3 +32,31 @@ held internal/box/box.go: byteReader.Read  # io.Reader: ParseJP2Header reads the
 held internal/codestream/markers.go: Marker.String  # fmt.Stringer: the parser's errors name a marker by formatting it
 held unsupported.go: unsupportedError.Error  # error: it is the text of every refusal
 held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature
+
+# Held: fields the codestream parser stores from a marker segment and nothing
+# but its tests reads (design/PLAN-test-rigor.md, B4). For each, the field is
+# the one place the tests that hold its parse to a hand-assembled segment can
+# see the result, and taking it out means taking out the parse or keeping one
+# that discards what it read. Each goes with a reader, or with its parse, when
+# what is to be done with its marker is decided.
+held internal/codestream/header.go: Header.Capabilities  # CAP: only the tests of readCAP read it; the block coder is chosen from the COD code-block style since defect 41, and no plan step reads it
+held internal/codestream/header.go: CapabilitiesMarker.Pcap  # CAP: only the tests of readCAP read it; no plan step reads it
+held internal/codestream/header.go: CapabilitiesMarker.CCAPi  # CAP: only the tests of readCAP read it; no plan step reads it
+held internal/codestream/header.go: Header.TileLengths  # TLM: only the tests of readTLM read it; the decoder finds tile-parts by Psot, and no plan step reads it
+held internal/codestream/header.go: TileLength.TileIndex  # TLM: only the tests of readTLM read it; no plan step reads it
+held internal/codestream/header.go: TileLength.Length  # TLM: only the tests of readTLM read it; no plan step reads it
+held internal/codestream/header.go: Header.PacketLengths  # PLM: only the tests of readPLM read it, one of them the skipped test for defect 37; no plan step reads it
+held internal/codestream/header.go: Header.PackedPacketHeaders  # PPM: only the tests of readPPM read it; plan step C5 is its reader, and until then the decoder refuses the marker
+held internal/codestream/header.go: TilePartHeader.PackedPacketHeaders  # PPT: only the tests of readTilePartSegment read it; plan step C5 is its reader, and until then the decoder refuses the marker
+held internal/codestream/header.go: Header.CommentType  # COM: Rcom, which only the tests of readCOM read; the comment's text is returned, and no plan step reads its type
+held internal/codestream/header.go: CodingStyleComponent.ComponentIndex  # COC: only the tests of readCOCInto read it; plan step C3 may, or it goes, since the index is the key of the map the value is kept in
+held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC: only the tests of readQCC and readQCCInto read it; plan step C3 may, or it goes, since the index is the key of the map the value is kept in
+
+# Held: read by a test on purpose. The tests are not the library, so the
+# third pass reports a field only they read.
+held decoder.go: decoder.mqBlocks  # TestTruncatedFixturesAreTruncated reads it to prove each fixture reaches Part 1 code-blocks at all
+held decoder.go: decoder.truncatedBlocks  # TestTruncatedFixturesAreTruncated reads it to prove each fixture holds a code-block with passes left out, and each control none
+
+# Held: a slice that is another's memory. Storing through it is the effect,
+# and the third pass counts a store as a write.
+held encoder.go: irrevPart.indices  # the component plane of an untiled image, or a tile's plane kept in irrevTiles: quantizing stores each index through it, and the block coder reads the plane under its other name

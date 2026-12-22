@@ -201,6 +201,33 @@ each from something that happened here:
   code that only other dead code refers to. A method that really is called
   only through an interface, an `Error` or a `Read`, goes on
   `scripts/deadcode-known.txt` as held, with the interface as its reason.
+
+  A third check in the same script, `scripts/unreadfields`, is for what the
+  first two cannot hold: a struct field nothing in the library reads. A field
+  that is filled and never read is the same thing as a function that is
+  never called, and it costs more to find. One was a tree of records built
+  for every tile of every decode; one was a marker segment's type, stored
+  and not read, so that the decoder applied one transform to a file that
+  asked for another. So a field has to have a reader in the same change that
+  adds it. What the check sees and does not:
+  - It counts every use of a field in the library, without its tests, as a
+    write or a read. An assignment, an increment, an element stored through
+    the field, an `append` back into it and a composite literal, by name or
+    by position, are writes. Everything else is a read. A struct compared
+    with `==`, used as a map key or converted to an interface (handed to
+    `fmt`, `reflect`, `encoding/binary`) is a read of every field it has.
+    Putting a value in a `sync.Pool` is the one conversion that is not, or
+    the block coders would be out of its sight.
+  - An exported field of an exported type of the root package is the public
+    API and is never reported.
+  - It is one level deep, like the second check: a field read only by dead
+    code, or copied only into another field nothing reads, counts as read.
+    So does a read with no effect.
+  - A field only a test reads is reported, since the tests are not the
+    library, and so is a slice that is another's memory, where storing
+    through it is the point. Either can be held on the list, with the test
+    or the memory it shares as the reason. A field the parser stores for a
+    feature not built yet is held with the plan step that will read it.
 - **A capability has a record, and the record has a measured grade.**
   `capabilities/` lists everything the standards define and the reference
   tools offer, and [CAPABILITIES.md](CAPABILITIES.md) is generated from it. A

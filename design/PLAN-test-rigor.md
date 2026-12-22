@@ -741,36 +741,60 @@ ends with the output either right or refused.
   `internal/codestream/tilepart_stream_test.go`, and read only by a test of
   it. The decoder takes those four from the bytes it holds. They are deleted.
 
-  The check is not in the gate, and the tool behind the list is not fit to
-  be one yet. It classes every use of a struct field in the library, without
-  its tests, as a read or a write, and lists the fields with no read. Of the
-  55 it listed, a person had to settle these kinds before anything could be
-  deleted:
+  Done, and wider than the parser: the check is in the gate as the third
+  pass of `scripts/deadcode.sh`, `scripts/unreadfields`, over every struct
+  field of the library. It classes every use of a field in the library,
+  without its tests, as a read or a write, and reports the fields with no
+  read. The first sweep, read by hand, listed 55, and a person had to settle
+  four kinds before anything could be deleted. Each is handled now:
 
-  - A slice that is only written through. `irrevPart.indices` is the
-    component plane's own memory under another name; storing into it is the
-    effect, and nothing needs to read the field again. The tool would have
-    to know when a slice is another's memory.
   - A struct that is only ever used whole. `crKey` is built without naming
     its fields and used as a map key, so neither field is ever written or
-    read by name. The tool would have to count a struct used as a key,
-    compared, printed, or handed to `reflect` or `encoding/binary` as a
-    read of every field.
+    read by name. A struct compared with `==`, used as a map key, or
+    converted to an interface, which is what handing it to `fmt`, `reflect`
+    or `encoding/binary` does, is now a read of every field it has and of
+    the fields those reach. Nine types are used that way; `-v` names them.
+    One conversion is left out: a value put into a `sync.Pool`, which looks
+    at none of it. Counting that would have put the block coders out of
+    sight, as it does for the first pass.
   - A table written without field names. The 94 rows of the MQ state table
-    each gave a value for `mqState.MPS`, and the tool saw no write at all
-    and called the field never touched. This one was a true finding (nothing
-    read the column, which repeated whether the row's index is odd, and it
-    is deleted), but the tool described it wrongly, and it would have to
-    count a literal that does not name its fields as a write to each.
+    each gave a value for `mqState.MPS`, and the sweep saw no write at all.
+    A literal that gives its values by position is now a write to each.
   - A field a test reads on purpose. The decoder counts the Part 1
     code-blocks it decodes and those it was given short, so that the
-    truncated-passes test can prove its fixtures reach what it is about. A
-    gate needs a list of held findings with a reason for each, as the two
-    function passes have.
+    truncated-passes test can prove its fixtures reach what it is about.
+    Those two are held on `scripts/deadcode-known.txt`, with the test as the
+    reason.
+  - A slice that is only written through. `irrevPart.indices` is the
+    component plane's own memory under another name; storing into it is the
+    effect. This one is not solved, and does not need to be: the field is
+    held, with what it aliases as the reason. It is the only one.
 
-  It also sees one level only, as the second function pass does: a field
-  read only by code that is itself dead, or copied only into another field
-  nothing reads, counts as read.
+  The twelve parser fields above are held on the same list, each with its
+  marker and what would give it a reader. So the list holds fifteen fields
+  beside its nine functions, and the gate's line reads "9 unreachable or
+  unreferenced function(s) and 15 unread field(s), all listed".
+
+  How far it can be trusted, measured. Run on the tree as it was before any
+  field was deleted (f84ec57), it reports 64: the 37 that were then deleted
+  by hand, 11 of the tree `InitTile` built, the 13 parser fields, the two
+  counters and the aliased slice, and nothing else. The two fields of
+  `crKey`, which the first sweep had wrong, are not among them. Run on the
+  tree as it is, it reports the fifteen that are held, the same for amd64,
+  arm64, riscv64 and 386. Planted in a copy of the tree, a field of the
+  decoder that is assigned and incremented and never read, and a field of
+  the pooled block coder that nothing touches, each fail the script, in the
+  gate's mode and the release's, while the copy builds and all its tests
+  pass.
+
+  What it does not see: an exported field of an exported type of the root
+  package, which is the public API; a field read only by code that is itself
+  dead, or copied only into another field nothing reads, since it is one
+  level deep as the second pass is; a read that has no effect; and the fields
+  of a struct type declared inside a function or without a name. A
+  conversion to an interface in a place the program does not look (it looks
+  at calls, assignments, returns, sends, literals and conversions) would
+  make it report a field that reflection reads; none is known.
 
   A fifth check of the kind was run once, on 2026-12-22, and is not a gate:
   a parameter its function never reads. Over the type-checked library, the
@@ -955,10 +979,10 @@ ends with the output either right or refused.
   Four more box types joined the 29 when the empty cases that named them
   went.
 
-  The sweep is not in the gate. It was read by a person, finding by finding:
-  three of its 55 were wrong and one it described wrongly. What it would
-  have to handle before it could fail a build is under B4, with the thirteen
-  fields.
+  That sweep was read by a person, finding by finding: three of its 55 were
+  wrong and one it described wrongly. With those kinds handled it is in the
+  gate since, as the third pass of the script; B4 says how, with the fields
+  it holds.
 
 ### Where the unreachable code came from
 

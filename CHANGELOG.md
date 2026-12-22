@@ -755,6 +755,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A struct field nothing reads fails the gate.** `scripts/deadcode.sh` has
+  a third pass, `scripts/unreadfields`, beside the two that look at
+  functions. It type-checks the library without its tests and counts every
+  use of a struct field as a write or a read: an assignment, an increment,
+  an element stored through the field, an `append` back into it and a
+  composite literal, by name or by position, are writes, and anything else
+  is a read. A struct compared with `==`, used as a map key or converted to
+  an interface is a read of every field it has, except where the interface
+  is a `sync.Pool`'s, which looks at nothing. A field with no read fails the
+  script, in the gate and in the release check, unless
+  `scripts/deadcode-known.txt` holds it with a reason. Fifteen are held:
+  twelve the codestream parser stores from a marker and only its tests
+  read, each with the plan step that would read it; two counters a test
+  reads to prove its fixtures; and one slice that is another's memory, which
+  is the one kind of use the pass cannot tell from a write. Run on the tree
+  as it was before the fields were deleted by hand this month, it reports
+  the 37 deleted then, 11 of the tree `InitTile` built, and the sixteen that
+  were left, and nothing else. Planted in a copy of the tree, a field that is
+  assigned and never read, and one nothing touches on the pooled block
+  coder, each fail it while the copy builds and passes its tests. It is one
+  level deep, as the second pass is, and an exported field of an exported
+  type of the root package is the public API and outside it; `CONTRIBUTING.md`
+  and the program's header say the rest.
 - **NLT type and depth.** Five rows hold the decoder to what OpenJPH does
   with its own float file once one byte of the NLT segment is changed: Tnlt
   0, 1, 2 and 4, and a BDnlt that is not Ssiz. Each row first checks that

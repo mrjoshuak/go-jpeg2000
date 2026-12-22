@@ -27,6 +27,13 @@ Branch `fix/nlt-and-leftovers` opened from the head of
     in the plan and not built;
   - whether a component is signed, in the function that builds an image:
     defect 15, open, left with a comment.
+- [x] The unread-field check is in the gate: `scripts/unreadfields`, the
+      third pass of `scripts/deadcode.sh`. A positional literal is a write
+      to every field, and a struct compared, used as a map key or converted
+      to an interface is a read of every field. Fifteen fields are held on
+      the list with reasons (twelve parser fields, two test counters, one
+      aliased slice). On the tree before the field deletions it reports the
+      64 it should and nothing else; a planted field fails it.
 - [ ] `ProgressiveDecoder` on an HT file this library wrote with SOP and
       PLT together: refused since defect 62's check, where it reconstructed
       garbage. The cause is defect 25, which is open.

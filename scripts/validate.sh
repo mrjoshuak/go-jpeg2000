@@ -197,12 +197,13 @@ fi
 
 echo
 echo "=== unreachable code ==="
-# Nothing the public API cannot reach and nothing the library does not refer
-# to, except what scripts/deadcode-known.txt lists, and that list has to be
-# exact. In December 2026 a third of the functions in the first release were
-# found never to have had a caller, eleven months on. See scripts/deadcode.sh,
-# which also says why it takes two passes. The analyser is fetched and built
-# on first use; if that cannot be done the check is a gap, not a pass.
+# Nothing the public API cannot reach, nothing the library does not refer to
+# and no struct field it does not read, except what scripts/deadcode-known.txt
+# lists, and that list has to be exact. In December 2026 a third of the
+# functions in the first release were found never to have had a caller,
+# eleven months on. See scripts/deadcode.sh, which also says why it takes
+# three passes. The analyser is fetched and built on first use; if that
+# cannot be done the check is a gap, not a pass.
 if out=$(bash scripts/deadcode.sh 2>&1); then
 	pass "$(echo "$out" | tail -1)"
 elif echo "$out" | grep -q 'could not build'; then
