@@ -1542,7 +1542,6 @@ type precLayout struct {
 // empty, and a decoder that reads a packet for it desynchronises.
 type resLayout struct {
 	present   bool
-	bands     []bandLayout
 	precincts []precLayout
 }
 
@@ -1666,11 +1665,6 @@ func (e *encoder) collectJobs(comps [][]int32, comps64 [][]int64, x0, y0, x1, y1
 						}
 					}
 				}
-			}
-			// Kept for callers that still read rl.bands: the whole-resolution
-			// view is the first precinct's when there is only one.
-			if len(rl.precincts) > 0 {
-				rl.bands = rl.precincts[0].bands
 			}
 		}
 	}

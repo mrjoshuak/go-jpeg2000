@@ -211,12 +211,11 @@ func (e *encoder) setWideMagnitudeBudget() error {
 // tile.
 func (e *encoder) measureWideBands(numBands int) []int {
 	out := make([]int, numBands)
-	cbWidth, cbHeight := e.codeBlockExponents()
 	numRes := e.numResolutions()
 
 	visit := func(comps [][]int64, x0, y0, x1, y1 int) {
 		stride := x1 - x0
-		for _, bd := range tileBands(x0, y0, x1, y1, numRes, 1<<cbWidth, 1<<cbHeight) {
+		for _, bd := range tileBands(x0, y0, x1, y1, numRes) {
 			idx := 0
 			if bd.res > 0 {
 				idx = 1 + (bd.res-1)*3 + bd.band

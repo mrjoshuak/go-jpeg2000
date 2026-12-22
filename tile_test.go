@@ -286,7 +286,7 @@ func TestCodeBlockRangeAnchoredAtZero(t *testing.T) {
 func TestEmptyResolutionCarriesNoBand(t *testing.T) {
 	// A tile spanning [31,32) with two decomposition levels: resolution 0
 	// spans ceil(31/4)=8 .. ceil(32/4)=8, which is empty.
-	bands := tileBands(31, 0, 32, 32, 3, 64, 64)
+	bands := tileBands(31, 0, 32, 32, 3)
 	for _, b := range bands {
 		if b.res == 0 {
 			t.Fatalf("resolution 0 is empty but produced a band %+v", b)

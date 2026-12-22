@@ -169,12 +169,10 @@ func (r *pktReader) align() {
 // across queries, so a fresh unary decode per leaf is not equivalent except in
 // the degenerate 1x1 case.
 type tagTree struct {
-	w, h   int
 	levels int
 	value  [][]int
 	known  [][]bool
 	dimW   []int
-	dimH   []int
 }
 
 func newTagTree(w, h int) *tagTree {
@@ -184,11 +182,10 @@ func newTagTree(w, h int) *tagTree {
 	if h < 1 {
 		h = 1
 	}
-	t := &tagTree{w: w, h: h}
+	t := &tagTree{}
 	lw, lh := w, h
 	for {
 		t.dimW = append(t.dimW, lw)
-		t.dimH = append(t.dimH, lh)
 		t.value = append(t.value, make([]int, lw*lh))
 		t.known = append(t.known, make([]bool, lw*lh))
 		if lw == 1 && lh == 1 {

@@ -1,9 +1,5 @@
 package jpeg2000
 
-import (
-	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
-)
-
 // Subband geometry.
 //
 // A 5/3 or 9/7 split of a signal of length W produces ceil(W/2) lowpass samples
@@ -111,17 +107,11 @@ func tileBandGeom(x0, y0, x1, y1, numRes, r, band int) subbandGeom {
 	}
 }
 
-// tileBand is one subband of one tile-component together with its code-block
-// partition.
+// tileBand is one subband of one tile-component.
 type tileBand struct {
-	res      int         // resolution level it belongs to
-	band     int         // bandHL, bandLH or bandHH; 0 (LL) at res 0
-	bandType int         // the entropy package's band constant
-	sb       subbandGeom // absolute coordinates and array offset
-	// firstX and firstY are the indices, in the zero-anchored code-block
-	// partition, of the first code-block this band overlaps.
-	firstX, firstY int
-	cbX, cbY       int // code-block grid size
+	res  int         // resolution level it belongs to
+	band int         // bandHL, bandLH or bandHH; 0 (LL) at res 0
+	sb   subbandGeom // absolute coordinates and array offset
 }
 
 // tileBands returns the subbands of one tile-component in the order the
@@ -133,9 +123,10 @@ type tileBand struct {
 // is reachable: a one-pixel-wide column of tiles has empty resolutions at
 // every level above the finest.
 //
-// Encoder and decoder both walk this list, which is what keeps the code-block
-// order they agree on in one place.
-func tileBands(x0, y0, x1, y1, numRes, cbWidth, cbHeight int) []tileBand {
+// The wide path measures each subband's magnitudes over this list. The
+// code-block partition of a band is worked out where packets are laid out,
+// per precinct, and not here.
+func tileBands(x0, y0, x1, y1, numRes int) []tileBand {
 	var out []tileBand
 	for r := 0; r < numRes; r++ {
 		rw, rh := tileResDims(x0, y0, x1, y1, numRes, r)
@@ -147,24 +138,7 @@ func tileBands(x0, y0, x1, y1, numRes, cbWidth, cbHeight int) []tileBand {
 			numBands = 3 // HL, LH, HH
 		}
 		for b := 0; b < numBands; b++ {
-			bt := entropy.BandLL
-			if r > 0 {
-				switch b {
-				case bandHL:
-					bt = entropy.BandHL
-				case bandLH:
-					bt = entropy.BandLH
-				default:
-					bt = entropy.BandHH
-				}
-			}
-			sb := tileBandGeom(x0, y0, x1, y1, numRes, r, b)
-			firstX, nx := codeBlockRange(sb.x0, sb.x1, cbWidth)
-			firstY, ny := codeBlockRange(sb.y0, sb.y1, cbHeight)
-			out = append(out, tileBand{
-				res: r, band: b, bandType: bt, sb: sb,
-				firstX: firstX, firstY: firstY, cbX: nx, cbY: ny,
-			})
+			out = append(out, tileBand{res: r, band: b, sb: tileBandGeom(x0, y0, x1, y1, numRes, r, b)})
 		}
 	}
 	return out

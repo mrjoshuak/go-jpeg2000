@@ -284,6 +284,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back with the parser that fills them and the code that uses them. Read
   eleven ways each, the 105 files of the corpus return the same results as
   they did.
+- **Nine fields of the root package that were set and never read.** The
+  encoder's layout kept a band list for each resolution "for callers that
+  still read" it, and there were none. Each entry of the subband list
+  carried its band type and its code-block grid, which the packet layer
+  works out for itself, precinct by precinct; the one function that walks the
+  list wants the rectangles. The tag tree kept its width, its height and the
+  height of each level. All nine are deleted, with the two code-block
+  parameters of `tileBands` that only fed them. Every codestream written and
+  every file read hashes as it did.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

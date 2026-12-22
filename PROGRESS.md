@@ -19,6 +19,9 @@ item is a commit of its own and can be dropped alone.
 - [x] Struct fields nothing reads, one commit for each group:
   - the six JP2 box types nothing filled or read, with their sixteen fields
     and the four fields of the JP2 header that pointed at them;
+  - nine in the root package that were set and never read: the layout's
+    band list for a resolution, five on each entry of the subband list, and
+    three of the tag tree;
 
 ## Delete what nothing reaches, 2026-12-22
 
