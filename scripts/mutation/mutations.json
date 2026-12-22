@@ -252,8 +252,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps)\n",
-          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data, numbps)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
+          "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data)\n",
+          "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tcoeffs = htDec.Decode(cb.data)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
         }
       ],
       "existing_tests": [
@@ -3116,6 +3116,37 @@
         {
           "pkg": "./",
           "run": "TestNLTTypesOtherThanThreeAreRefused"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ht-cleanup-placement-not-checked",
+      "codec": "HT",
+      "description": "An HT code-block whose cleanup pass ends above the lowest bit-plane is decoded as if it ended at it, as it was while the block decoder ignored the bit-plane count it was handed",
+      "spec": "ISO/IEC 15444-15 clause 7: an HT cleanup pass is coded down to a bit-plane the encoder chooses, and the zero-bit-plane count of the packet header (ISO/IEC 15444-1 B.10.5) with the band's M_b (Equation E-2) says which. Every block ojph_compress 0.33.0 and this library write ends at the lowest. Measured on testdata/oracle/float24x16-depth16.j2c with each QCD exponent raised by one, which leaves every block two bit-planes where it had one: ojph_expand decodes all 384 samples differently from the unedited file, and Decode, DecodeFloat, DecodeHalf and ProgressiveDecoder each returned the unedited file's samples with a nil error.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "func checkHTPlacement(planes int) error {\n\tif planes <= 1 {",
+          "new": "func checkHTPlacement(planes int) error {\n\tif planes <= 64 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeHTConcurrentStable"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsRefused"
         }
       ],
       "expect": {

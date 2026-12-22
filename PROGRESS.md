@@ -21,6 +21,15 @@ Branch `fix/nlt-and-leftovers` opened from the head of
     that returned nil;
   - the subband type the HT block coder took at four entry points and did
     not code by, removed;
+  - the number of bit-planes the HT block decoder took and did not read,
+    which was a defect, 62: a block that stops above its lowest bit-plane
+    decoded as if it did not. Refused by name now; placing it is proposed
+    in the plan and not built;
+  - whether a component is signed, in the function that builds an image:
+    defect 15, open, left with a comment.
+- [ ] `ProgressiveDecoder` on an HT file this library wrote with SOP and
+      PLT together: refused since defect 62's check, where it reconstructed
+      garbage. The cause is defect 25, which is open.
 
 ## Decoder leftovers, 2026-12-22
 

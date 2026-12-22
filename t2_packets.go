@@ -1053,6 +1053,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 									return err
 								}
 							}
+							if ht {
+								if err := checkHTPlacement(mb - cb.zeroPlanes); err != nil {
+									return err
+								}
+							}
 							numbps := clampBitPlanes(mb-cb.zeroPlanes, wide)
 							if numbps < 1 {
 								continue
@@ -1067,11 +1072,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								// 32-bit coefficient word; see wide.go.
 								dec := entropy.GetHTDecoder(w, hh)
 								coeffs64 = append([]int64(nil),
-									dec.Decode64(cb.data, numbps)...)
+									dec.Decode64(cb.data)...)
 								entropy.PutHTDecoder(dec)
 							case ht:
 								htDec = entropy.GetHTDecoder(w, hh)
-								coeffs = htDec.Decode(cb.data, numbps)
+								coeffs = htDec.Decode(cb.data)
 							default:
 								// The Part 1 MQ coder carries int32 coefficients
 								// and nothing wider. A codestream that declares a

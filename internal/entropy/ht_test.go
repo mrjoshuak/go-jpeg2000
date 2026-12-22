@@ -47,8 +47,7 @@ func TestHTEncoderDecoder(t *testing.T) {
 
 			// Decode
 			dec := NewHTDecoder(tt.width, tt.height)
-			numBitplanes := 16 // Use enough bitplanes
-			decoded := dec.Decode(encoded, numBitplanes)
+			decoded := dec.Decode(encoded)
 
 			if len(decoded) != len(data) {
 				t.Fatalf("Decoded length mismatch: got %d, want %d", len(decoded), len(data))
@@ -128,19 +127,19 @@ func TestHTDecoderMinimalData(t *testing.T) {
 	dec := NewHTDecoder(16, 16)
 
 	// Empty data
-	decoded := dec.Decode(nil, 8)
+	decoded := dec.Decode(nil)
 	if decoded == nil {
 		t.Error("Decode returned nil for empty data")
 	}
 
 	// Single byte
-	decoded = dec.Decode([]byte{0x00}, 8)
+	decoded = dec.Decode([]byte{0x00})
 	if decoded == nil {
 		t.Error("Decode returned nil for single byte")
 	}
 
 	// Two bytes (minimal valid size)
-	decoded = dec.Decode([]byte{0x00, 0x02}, 8)
+	decoded = dec.Decode([]byte{0x00, 0x02})
 	if decoded == nil {
 		t.Error("Decode returned nil for two bytes")
 	}
@@ -163,10 +162,10 @@ func TestHTDecodeSegments(t *testing.T) {
 
 	// DecodeSegments with lcup == len(data) should behave same as Decode
 	dec := NewHTDecoder(width, height)
-	decoded := dec.DecodeSegments(encoded, len(encoded), 16)
+	decoded := dec.DecodeSegments(encoded, len(encoded))
 
 	dec2 := NewHTDecoder(width, height)
-	decoded2 := dec2.Decode(encoded, 16)
+	decoded2 := dec2.Decode(encoded)
 
 	for i := range decoded {
 		if decoded[i] != decoded2[i] {
@@ -192,7 +191,7 @@ func TestHTSPPMRPEmptyRefinement(t *testing.T) {
 
 	// Decode with no SPP/MRP (lcup == total length)
 	dec := NewHTDecoder(width, height)
-	decoded := dec.DecodeSegments(encoded, len(encoded), 16)
+	decoded := dec.DecodeSegments(encoded, len(encoded))
 	if decoded == nil {
 		t.Fatal("DecodeSegments returned nil")
 	}
@@ -304,7 +303,7 @@ func BenchmarkHTDecoder(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				dec := GetHTDecoder(size.width, size.height)
-				_ = dec.Decode(encoded, 16)
+				_ = dec.Decode(encoded)
 				PutHTDecoder(dec)
 			}
 		})

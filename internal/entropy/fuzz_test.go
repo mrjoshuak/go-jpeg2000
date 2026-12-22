@@ -37,7 +37,7 @@ func FuzzHTDecode(f *testing.F) {
 		for _, size := range []int{4, 8, 16, 32, 64} {
 			dec := NewHTDecoder(size, size)
 			// The decoder should never panic
-			_ = dec.Decode(data, 8)
+			_ = dec.Decode(data)
 		}
 	})
 }

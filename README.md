@@ -468,7 +468,7 @@ the format.
 | Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 32                             | 5       |            | 1                  | 30                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 8                              | 4       |            | 1                  | 1                    |               | 12          |
-| Block coding, Part 15 (HTJ2K)                                          | 6                              | 1       |            | 5                  | 7                    |               | 5           |
+| Block coding, Part 15 (HTJ2K)                                          | 6                              | 2       |            | 5                  | 7                    |               | 6           |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 1       |            | 1                  | 4                    |               | 6           |
@@ -563,6 +563,7 @@ This implementation aims to conform to:
   - a COD or COC in a tile-part header that changes the tile's coding style
   - an NLT segment of any type but 3, the one float samples use, or of type
     3 with a depth or sign that is not the component's
+  - an HT code-block coded down to a bit-plane above its lowest
 - `Decode` returns an `image.Image`, whose channels share one depth, and
   refuses components of different precisions; `DecodeFloat` returns them
 - Progression order changes (POC), quantization declared per tile, and the

@@ -99,12 +99,17 @@ func NewHTDecoder(width, height int) *HTDecoder {
 }
 
 // Decode decodes an HTJ2K code block with a single cleanup pass segment.
-// data contains the code block data and numBitplanes is the number of
-// bitplanes. The subband the block belongs to is not an argument: the HT
-// block coder forms its contexts from the neighboring quads alone, and codes
-// a block of any subband the same way.
-func (d *HTDecoder) Decode(data []byte, numBitplanes int) []int32 {
-	return d.DecodeSegments(data, len(data), numBitplanes)
+// data contains the code block data. The subband the block belongs to is not
+// an argument: the HT block coder forms its contexts from the neighboring
+// quads alone, and codes a block of any subband the same way.
+//
+// Nor is the number of bit-planes. The coefficients come back as the cleanup
+// pass holds them, which are their values only for a block coded to its
+// lowest bit-plane. A block that stops above it needs each value put in its
+// place, and that is not done here or anywhere: the caller has to refuse such
+// a block, which the root package does (checkHTPlacement).
+func (d *HTDecoder) Decode(data []byte) []int32 {
+	return d.DecodeSegments(data, len(data))
 }
 
 // Decode64 decodes a code-block whose coefficients need more than 32 bits,
@@ -119,7 +124,7 @@ func (d *HTDecoder) Decode(data []byte, numBitplanes int) []int32 {
 // The whole segment is the cleanup pass, as it is for Decode: there is no wide
 // entry point taking an explicit Lcup, so decodeSPPMRP — which writes the 32-bit
 // buffer — is never reached from here.
-func (d *HTDecoder) Decode64(data []byte, numBitplanes int) []int64 {
+func (d *HTDecoder) Decode64(data []byte) []int64 {
 	if cap(d.data64) < d.width*d.height {
 		d.data64 = make([]int64, d.width*d.height)
 	} else {
@@ -127,7 +132,7 @@ func (d *HTDecoder) Decode64(data []byte, numBitplanes int) []int64 {
 	}
 	d.wide = true
 	defer func() { d.wide = false }()
-	d.DecodeSegments(data, len(data), numBitplanes)
+	d.DecodeSegments(data, len(data))
 	return d.data64
 }
 
@@ -145,11 +150,10 @@ func (d *HTDecoder) clearOutput() {
 }
 
 // DecodeSegments decodes an HTJ2K code block with optional SPP/MRP segments.
-// data contains all segments concatenated, lcup is the cleanup pass segment length,
-// and numBitplanes is the number of bitplanes.
+// data contains all segments concatenated and lcup is the cleanup pass segment length.
 // When lcup < len(data), the remaining bytes (len2 = len(data) - lcup) contain
 // the SPP and MRP refinement data.
-func (d *HTDecoder) DecodeSegments(data []byte, lcup, numBitplanes int) []int32 {
+func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
 	if len(data) < 2 {
 		d.clearOutput()
 		return d.data
@@ -206,7 +210,7 @@ func (d *HTDecoder) DecodeSegments(data []byte, lcup, numBitplanes int) []int32 
 	d.clearOutput()
 
 	// Decode the cleanup pass
-	d.decodeCleanup(numBitplanes)
+	d.decodeCleanup()
 
 	// Decode SPP and MRP if present
 	if len2 > 0 {
@@ -620,7 +624,7 @@ func (d *HTDecoder) initSPP(data []byte, lcup, len2 int) {
 // The initial stripe has no stripe above it, so its context comes only from
 // the quad to the left and kappa is 1. Later stripes take context from the
 // line state written by the stripe above and add its exponent to U_q.
-func (d *HTDecoder) decodeCleanup(numBitplanes int) {
+func (d *HTDecoder) decodeCleanup() {
 	width := d.width
 	height := d.height
 

@@ -63,6 +63,26 @@ remark: Read from the source and not measured: the decoder now refuses such a bl
     its pass count is read (defect 39). No installed tool writes one, so nothing reaches the
     refusal; a fixture needs Kakadu, or an encoder that writes the passes.
 
+id: ht.placement
+what: An HT code-block coded down to a bit-plane above the lowest, its low bit-planes left out
+source: T.814 clause 7 (the bit-plane of the cleanup pass); T.800 B.10.5 (zero bit-planes) and
+    Equation E-2 (M_b)
+basis: tool
+read-probe: ojph gray8 -reversible true ; derive qcdexp 1 ; expect cod.sty=0x40 ; names cleanup pass
+    ends above the lowest bit-plane
+read: refused by name
+read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose cleanup pass ends
+    above the lowest bit-plane (1 not coded below it) is not supported
+write: not offered
+defect: 62
+evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsRefused
+remark: No installed encoder leaves bit-planes out of an HT block: every block ojph_compress writes,
+    and every block this library writes, is coded to the lowest. The probe raises each QCD exponent
+    in OpenJPH's file by one, which leaves every block one bit-plane short and changes nothing else.
+    OpenJPH decodes the result to other samples, and OpenJPEG to others again. Until the bit-plane
+    count was read this library returned the unedited image (defect 62). Placing such a block, which
+    is what would read it, is not built.
+
 id: ht.layers
 what: Quality layers in an HT codestream
 source: T.814 (HT sets and placeholder passes); T.800 B.8

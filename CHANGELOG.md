@@ -368,6 +368,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decodes exactly from `EncodeFloat` and from `EncodeHalf` with
   `HighThroughput` (`TestNLTTypesOtherThanThreeAreRefused`, mutations
   `nlt-type-not-checked` and `nlt-parameters-taken-for-the-next-marker`).
+- **An HT code-block that stops above its lowest bit-plane is refused.** The
+  HT block decoder was handed the number of bit-planes the packet header
+  leaves a code-block and did not read it: every block came back as if it
+  were coded to its last bit. For the files of every encoder installed, and
+  of this one, that is what a block is. The number was 1 for each of
+  1,980,794 HT blocks this package's tests decode. Where it is more, the
+  block's low bit-planes were not coded, and what the cleanup pass holds
+  belongs that much higher. On a file of OpenJPH's with each QCD exponent
+  raised by one, which makes it 2 for every block and changes nothing else,
+  OpenJPH decodes all 384 samples differently from the unedited file, and
+  `Decode`, `DecodeFloat`, `DecodeHalf` and `ProgressiveDecoder` returned the
+  unedited file's samples with a nil error. Such a block is now refused by
+  name, with `ErrUnsupportedFeature`
+  (`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
+  `ht-cleanup-placement-not-checked`, inventory record `ht.placement`).
+  Placing the block is not built: the two reference decoders disagree about
+  the derived file, and no installed encoder writes such a block (defect 62
+  in the plan, with what is proposed). The parameter is gone from the block
+  decoder's four signatures. One consequence: `ProgressiveDecoder` now
+  refuses this library's own HT files written with SOP and PLT together. It
+  used to reconstruct them as garbage, without an error, because the packet
+  index is misplaced for such a file (defect 25, still open); 4,084 of 4,096
+  samples of one differed from the full decode.
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
   coder two bytes a coefficient, 16384 at least, and never more, so a
   code-block that coded to more wrote past the end of the buffer and the

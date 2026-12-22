@@ -973,6 +973,12 @@ func clampBitPlanes(n int, wide bool) int {
 }
 
 // createImage creates the output image from component data.
+//
+// signed is not read. A signed component's negative samples are clamped to
+// zero below with every other out-of-range value, where OpenJPEG's raster
+// writers offset them into the unsigned range: defect 15 in
+// design/PLAN-test-rigor.md, which is waiting on a decision about what Decode
+// should return for such a file. The parameter is where that decision lands.
 func (d *decoder) createImage(
 	componentData [][]int32,
 	width, height int,

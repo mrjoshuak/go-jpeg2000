@@ -57,7 +57,7 @@ func TestHTCleanupIsExact(t *testing.T) {
 			}
 
 			dec := NewHTDecoder(tc.width, tc.height)
-			decoded := dec.Decode(encoded, numBitplanes)
+			decoded := dec.Decode(encoded)
 			if len(decoded) != len(data) {
 				t.Fatalf("length: got %d, want %d", len(decoded), len(data))
 			}

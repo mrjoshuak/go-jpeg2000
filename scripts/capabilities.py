@@ -2522,6 +2522,39 @@ def derive_nlt(data, args, ctx=None):
     return parts.build()
 
 
+def derive_qcdexp(data, args, ctx=None):
+    """Every exponent of the main header's QCD raised by the argument (T.800 A.6.4).
+
+    That raises every subband's M_b by as much (Equation E-2) and changes
+    nothing else. In an HT codestream it moves the end of every cleanup pass
+    up by that many bit-planes, which no installed encoder does by itself:
+    ojph_compress codes every block down to the lowest. OpenJPH judges the
+    result (see oracle_file); OpenJPEG decodes it to something else again."""
+    if ctx is not None:
+        ctx["judge"] = "ojph"
+    try:
+        delta = int(args[0], 0)
+    except (IndexError, ValueError):
+        raise Broken("derive qcdexp takes one number, the amount to add to each exponent")
+    parts = Parts(data)
+    i = parts.main_index("QCD")
+    body = bytearray(parts.main[i][4:])
+    style = body[0] & 0x1F
+    if style == 0:
+        fields = [(k, 1) for k in range(1, len(body))]
+    elif style == 2:
+        fields = [(k, 2) for k in range(1, len(body) - 1, 2)]
+    else:
+        raise Broken(f"derive qcdexp: QCD style {style} holds one exponent, not one a subband")
+    for k, size in fields:
+        e = (body[k] >> 3) + delta
+        if not 0 <= e < 32:
+            raise Broken("derive qcdexp: an exponent would leave its five bits")
+        body[k] = (e << 3) | (body[k] & 7)
+    parts.main[i] = marker_segment(0xFF5C, bytes(body))
+    return parts.build()
+
+
 def derive_codsty(data, args, ctx=None):
     """Bits set in the COD's code-block style that the coded data does not depend on.
 
@@ -2614,7 +2647,7 @@ def derive_pocmain(data, args, ctx=None):
 DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
-          "nlt": derive_nlt}
+          "nlt": derive_nlt, "qcdexp": derive_qcdexp}
 
 
 

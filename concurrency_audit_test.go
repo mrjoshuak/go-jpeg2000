@@ -916,10 +916,19 @@ func TestAuditConcurrentEncodeAndDecode(t *testing.T) {
 // TestAuditSharedProgressiveHeader reconstructs from several progressive
 // decoders that share one parsed header, at once. The header is read-only to
 // every decoder; this pins that.
+//
+// The case is one the progressive decoder reconstructs correctly. It used to
+// be the first tiled gray8 HT case, which is written with SOP and PLT, where
+// the packet index is six bytes early for each SOP (defect 25): the decoders
+// here were sharing a header over packets cut in the wrong places, and
+// agreeing with each other about the garbage. That stopped passing when a
+// code-block cut that way began to be refused (checkHTPlacement), which is
+// how it was noticed.
 func TestAuditSharedProgressiveHeader(t *testing.T) {
 	var c *auditCase
 	for _, k := range auditCorpus(t) {
-		if bytes.Contains([]byte(k.name), []byte("gray8/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) {
+		if bytes.Contains([]byte(k.name), []byte("gray16/ht-lossless")) && bytes.Contains([]byte(k.name), []byte("tiled=1")) &&
+			!k.sopAndPLT && !k.precincts {
 			c = k
 			break
 		}

@@ -520,6 +520,11 @@ func decodePacketsIntoTile(
 						return err
 					}
 				}
+				if ht {
+					if err := checkHTPlacement(numbps); err != nil {
+						return err
+					}
+				}
 				if numbps < 1 {
 					continue
 				}
@@ -527,7 +532,7 @@ func decodePacketsIntoTile(
 				var truncated []bool
 				if ht {
 					dec := entropy.GetHTDecoder(w, hh)
-					coeffs = append([]int32(nil), dec.Decode(cb.data, numbps)...)
+					coeffs = append([]int32(nil), dec.Decode(cb.data)...)
 					entropy.PutHTDecoder(dec)
 				} else {
 					// As far as the packets that have arrived carry the

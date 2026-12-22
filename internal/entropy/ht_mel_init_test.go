@@ -28,7 +28,7 @@ func TestHTLastQuadSignificanceSurvives(t *testing.T) {
 				PutHTEncoder(enc)
 
 				dec := GetHTDecoder(w, h)
-				out := dec.Decode(seg, 2)
+				out := dec.Decode(seg)
 				got := append([]int32(nil), out...)
 				PutHTDecoder(dec)
 

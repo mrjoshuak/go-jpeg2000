@@ -152,6 +152,7 @@ are the contributor's.
 | 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
 | 53  | The Part 1 block encoder wrote past the end of the MQ coder's output buffer: it held two bytes a coefficient, 16,384 at least, and never grew, and a code-block can code to more. The encode panicked. Reachability through the public API was not established; see below the table                 | block coder called directly, 64x64 noise in 30 bit-planes: `index out of range [16384]`       | fixed                                           |
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode        | fixed: each is refused by name                  |
+| 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder was handed the number of bit-planes the packet header leaves the block and did not read it. Every block OpenJPH writes, and every block this library writes, ends there     | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise       | refused by name; placing the block is open      |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -481,6 +482,69 @@ that as it is meant: OpenJPH reads only HT codestreams, and OpenJPEG reads
 the file with "Unknown marker" and returns the samples before the inverse
 transform.
 
+Defect 62 was found from a parameter. The HT block decoder took the number
+of bit-planes the packet header leaves a code-block, the band's M_b less the
+header's zero-bit-plane count, and read it nowhere. A sweep of the
+type-checked library for parameters their function never reads found it
+with six others, which were dead or were defect 15 (below, under B4).
+
+*Measured.* That number is 1 for every HT block of every file here: all the
+blocks of four files `ojph_compress` 0.33.0 wrote (reversible, irreversible
+at two step sizes, and float), and 1,980,794 of 1,980,794 HT blocks decoded
+by this package's tests, which read OpenJPH's fixtures and this library's own
+output in every mode. Raising each QCD exponent of one of OpenJPH's files by
+one raises every M_b by one and changes nothing else, so every block then
+has 2. On `testdata/oracle/float24x16-depth16.j2c` so edited, `ojph_expand`
+decodes all 384 samples differently from the unedited file, and `Decode`,
+`DecodeFloat`, `DecodeHalf` and `ProgressiveDecoder` each returned the
+unedited file's samples with no error. On an 8-bit 64x48 image the same
+edit gives three answers: this library the source image, OpenJPH an image
+within 7 of twice the source's distance from mid-gray, and OpenJPEG a third
+that differs from OpenJPH's in 3,048 of 3,072 samples, by up to 115. Lowering
+the exponents by one, which leaves every block no bit-plane, gives three
+again: OpenJPEG refuses the file ("Malformed HT codeblock... 9 zero
+bitplanes in 8 bitplanes"), OpenJPH decodes it, and this library returns
+an image with 3,033 of 3,072 samples changed and no error, having skipped
+every block.
+
+*Read, not measured.* The number places the cleanup pass: 1 is a block coded
+down to its lowest bit-plane, and n is one that stops n - 1 above it, whose
+decoded values have to be moved up to their place and, where the
+coefficient is quantized, set to the middle of what was left out. That is
+what OpenJPH's answer looks like, and the standard's own words (ISO/IEC
+15444-15 clause 7) were not to hand to check it against. Which encoders
+write such blocks was not measured. None installed does.
+
+*Now.* An HT block left more than one bit-plane is refused by name, at
+every entry point that returns samples, before it is decoded
+(`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
+`ht-cleanup-placement-not-checked`, inventory record `ht.placement`). The
+parameter is gone from the block decoder, which now says in its comment
+what its output is. A block left no bit-plane is still skipped, for both
+block coders, and is not this row.
+
+*Proposed, not done.* Placing the block: shift what the cleanup pass
+decodes up by n - 1 and set the half-step below it, as the reference does,
+and hold it to OpenJPH on files derived as above. Two things come first.
+The two references disagree on the derived file, so it has to be known
+whether the edit leaves the file consistent for OpenJPEG (the CAP
+segment's Ccap15 declares a magnitude bound that the edit does not touch)
+or whether one of them is wrong. And a real file is wanted, from an
+encoder that leaves bit-planes out of an HT block on purpose, which needs
+Kakadu or an encoder change here. HT refinement passes (defect 39) refine
+the bit-plane below the one the cleanup pass ends at, so they need the
+same number.
+
+The refusal had one side effect worth recording. `ProgressiveDecoder`
+given this library's own HT file written with both SOP and PLT used to
+reconstruct garbage without an error, because the packet index is six bytes
+early for each SOP (defect 25, open); one of the code-blocks it cuts that
+way has seven bit-planes left, so the file is now refused, for the wrong
+reason and with the right effect. A concurrency test had been using that
+file (`TestAuditSharedProgressiveHeader`) and was moved to one the
+progressive decoder reads correctly. Its reconstruction of the old one
+differed from the full decode in 4,084 of 4,096 samples.
+
 Two claims in this repository's own documents were false and passed review:
 
 - `ROADMAP.md` records the tile-origin case as "Exact". `Options.TileOffset` is
@@ -707,6 +771,24 @@ ends with the output either right or refused.
   It also sees one level only, as the second function pass does: a field
   read only by code that is itself dead, or copied only into another field
   nothing reads, counts as read.
+
+  A fifth check of the kind was run once, on 2026-12-22, and is not a gate:
+  a parameter its function never reads. Over the type-checked library, the
+  same on four architectures, there were seven.
+
+  - Five were dead and are removed: the bit-plane the Part 1 run-length test
+    took; the input length the sample limit took; the configuration
+    `checkConfig` took before returning nil, and the function with it; and
+    the subband type the HT encoder and the HT decoder each took.
+  - One was a defect nobody had measured, 62: the number of bit-planes the
+    HT block decoder took.
+  - One is a defect already in the table, 15: the function that builds an
+    `image.Image` takes whether the component is signed and does not read
+    it, which is where a decision about signed samples in `Decode` would
+    land. It is left, with a comment saying so.
+
+  The sweep reads function bodies only. A parameter that is read and has no
+  effect is not found by it, and it does not look at results nothing uses.
 - **B5. Concurrency.** The audit found no use-after-Put left once #6 was in,
   and three defects of other kinds (28, 29, 34). Done: every pooled buffer is
   overwritten with a sentinel on Put under `-race` or the `j2kpoison` tag,
