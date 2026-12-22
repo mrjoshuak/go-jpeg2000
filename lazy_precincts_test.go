@@ -692,6 +692,7 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(
 			cuts += 2
 		}
 	}
+	t.Logf("%d codestreams, %d cuts, each read both ways", len(names), cuts)
 	if want := 1000; cuts < want && !underRaceDetector {
 		t.Errorf("%d cuts; the eight codestreams have more than 500 packets", cuts)
 	}
