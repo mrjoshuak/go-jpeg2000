@@ -617,6 +617,26 @@ Compressed sizes are equivalent where the algorithms are — ours 263059 bytes
 against OpenJPH's 263082 on the 512x512 fixture — so this is the same work,
 not a faster encoder producing a worse file.
 
+Measured again on 2026-12-22, after the Part 1 block encoder stopped using
+`unsafe` and its output buffer began to grow: the same fixture and rule
+(`scripts/j2kbench` and `scripts/j2kcmp.sh`, best of three, run three times
+for this library and twice for the references and the best kept), an Apple M3
+Max with other work running on it, OpenJPEG 2.5.4 and OpenJPH 0.33.
+
+| implementation       | encode | decode |   bytes |
+| :------------------- | -----: | -----: | ------: |
+| this library, HT     |   49.3 |  105.9 | 4750066 |
+| OpenJPH, HT          |     72 |     62 | 4750089 |
+| this library, Part 1 |   90.4 | 1075.1 | 4558141 |
+| OpenJPEG, Part 1     |    553 |    530 | 4558180 |
+
+`main` before the change measured 92.0 for the Part 1 encode in the same
+session and wrote the same bytes, so the change is inside what one session
+varies by. The August figures differ from these by more than that, in both
+directions, and were taken on another day; the ratios below are from August,
+and from these the encode is 1.5 times faster than OpenJPH's and the decode
+1.7 times slower.
+
 **Against OpenJPH, the only fair HT comparison: encode is about 1.6x faster,
 decode about 1.6x slower.** Against OpenJPEG the encode is roughly six times
 faster, but Part 1 and HT are different algorithms and that number should not

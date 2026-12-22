@@ -30,6 +30,10 @@ either.
 - [x] Two gate rows: no `unsafe`, `//go:linkname` or cgo in any Go file that
       is not a test, and the assembly files held to an exact list. Each was
       shown to fail on a copy of the tree with the thing planted.
+- [x] Documents: the README says what the gate holds (no cgo, no `unsafe`,
+      no `//go:linkname`) and which platforms CI runs, where it had said
+      "works on all Go-supported platforms"; the roadmap's speed table was
+      measured again beside the August one.
 
 ## Capability inventory, 2026-12-19
 
