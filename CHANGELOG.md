@@ -303,6 +303,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   itself. One test looked at the count; it asserts what the decoder does
   there by C.3.4, which is feed itself 1-bits, and fails if either number of
   that step is changed.
+- **Two constants with the standard's values the wrong way round.**
+  `internal/dwt` named the 5-3 transform 0 and the 9-7 transform 1. Table
+  A.20 has 9-7 as 0 and 5-3 as 1, which is how the coding style is read.
+  Nothing used either name. The 33 other constants nothing refers to are
+  left, because each is a line of one of the standard's tables: fourteen box
+  types, four code-block style bits, a comment type, a progression order,
+  twelve context labels and a subband.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

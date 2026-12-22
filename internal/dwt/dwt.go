@@ -60,14 +60,6 @@ func getFloatBuf(n int) []float64 {
 	return buf[:n]
 }
 
-// Transform type constants.
-const (
-	// Reversible53 is the 5-3 reversible wavelet transform (lossless).
-	Reversible53 = iota
-	// Irreversible97 is the 9-7 irreversible wavelet transform (lossy).
-	Irreversible97
-)
-
 // Forward53 performs the forward 5-3 reversible wavelet transform.
 // The input slice is modified in-place.
 // length is the number of samples to transform.

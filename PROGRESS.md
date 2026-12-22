@@ -24,6 +24,9 @@ item is a commit of its own and can be dropped alone.
     three of the tag tree;
   - the codestream parser's state, with its type and seven constants;
   - the MQ decoder's end counter and the tile's index;
+  - two transform constants in `internal/dwt` nothing used, whose values
+    were the reverse of Table A.20's. The 33 other unused constants mirror
+    the standard's tables and stay;
 
 ## Delete what nothing reaches, 2026-12-22
 
