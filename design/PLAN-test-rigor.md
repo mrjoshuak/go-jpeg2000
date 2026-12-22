@@ -1566,6 +1566,17 @@ OpenJPH writes no PLT. This writer refuses now too, and the error reaches
 `plt-stops-at-the-256th-segment-without-a-word`, a gate row). Splitting a
 tile into tile-parts for the purpose is not built.
 
+The split itself is held to a reference at the one size that can be
+reached: 65,536 packets in a tile-part (2048x2048, one resolution, 8x8
+precincts), four more than a segment holds when every length takes one
+byte. OpenJPEG writes Zplt 0 with 65,532 lengths and Zplt 1 with four, each
+ending on a completed length, and this library writes the same two for the
+same image; the index reads both files at the packets' own places, and
+OpenJPEG returns the image from this library's file (a gate row that
+compares the two files' segments count for count, and inventory record
+`marker.plt.segments`). With the writer made to cut at 60,000 bytes the row
+fails, 59,997 and 5,539 against 65,532 and 4.
+
 Defect 25 was in the writer, and the reader was right all along.
 
 *What the standard says.* ISO/IEC 15444-1 does not say in so many words

@@ -405,6 +405,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two tests that hold the three positional orders to the time LRCP takes
   for as many packets, by two headers in the sweep, four mutations and a
   gate row (defect 67).
+- **The PLT writer's split into segments is held to OpenJPEG.** At 65,536
+  packets in one tile-part, four more than a segment holds when every
+  length takes one byte, this library and OpenJPEG write the same two
+  segments for the same image, Zplt 0 with 65,532 lengths and Zplt 1 with
+  four, and the packet index reads both files at the packets' own places
+  (a gate row, inventory record `marker.plt.segments`; defect 24). Nothing
+  in the writer changed: this is the reference check that the error past
+  256 segments could not have, since no encode reaches that count.
 - **TLM segments are joined in the order of their Ztlm.** The parser joined
   the TLM segments of a main header as they came, where the list of
   tile-part lengths is "concatenated, in order of increasing Ztlm" (A.7.1).

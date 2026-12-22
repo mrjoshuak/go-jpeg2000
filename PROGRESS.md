@@ -18,6 +18,10 @@ wrote it. One commit for each item.
       parser (one test, one mutation; nothing reads the list); PLM is
       noted under defect 37; PPM and PPT are refused. OpenJPEG joins TLM
       as it comes and fails its own single-tile decode on a swapped pair.
+- [x] Defect 24, held to a reference at a size that can be reached: at
+      65,536 packets in a tile-part this library and OpenJPEG write the
+      same two PLT segments. One gate row (611 checks) and one inventory
+      record.
 
 ## The time of the positional walk, 2026-12-22
 

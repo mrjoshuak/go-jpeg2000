@@ -2355,6 +2355,63 @@ PYEOF
 		fi
 	done
 
+	# The split of a tile-part's packet lengths into PLT segments, at the
+	# one size where it can be held to a reference: 65,536 packets in one
+	# tile-part, four more than a segment holds when every length takes one
+	# byte (A.7.3: Lplt is at most 65,535). OpenJPEG writes Zplt 0 with as
+	# many lengths as fit and Zplt 1 with the rest, each segment ending on a
+	# completed length, and so must this encoder: the same number in each
+	# segment, the lengths adding up to the packet data, and OpenJPEG
+	# returning the image from the file. Past 256 segments, which no encode
+	# here reaches, the writer is held where the segments are made.
+	f="$WORK/plt2.j2k"
+	if ! ref=$(go run "$WORK/p1enc.go" "$f" 2048 1 0 1 8 1 0 0 3 1 2>&1); then
+		fail "PLT in two segments: our encoder failed: $(echo "$ref" | head -1)"
+	elif ! opj_compress -i "$ref" -o "$WORK/plt2_opj.j2k" -n 1 -c "[8,8]" -PLT >/dev/null 2>&1; then
+		gap "PLT in two segments: OpenJPEG could not write the control"
+	elif ! out=$(
+		python3 - "$f" "$WORK/plt2_opj.j2k" 2>&1 <<'PYEOF'
+import struct, sys
+
+def segments(path):
+    d = open(path, 'rb').read()
+    p = 2
+    while d[p:p+2] != b'\xff\x90':
+        p += 2 + struct.unpack('>H', d[p+2:p+4])[0]
+    psot = struct.unpack('>I', d[p+6:p+10])[0]
+    end = p + psot if psot else len(d) - 2
+    q, segs, total = p + 12, [], 0
+    while d[q:q+2] != b'\xff\x93':
+        n = struct.unpack('>H', d[q+2:q+4])[0]
+        if d[q:q+2] == b'\xff\x58':
+            body, count, v = d[q+5:q+2+n], 0, 0
+            if body[-1] & 0x80:
+                sys.exit("%s: a PLT segment ends inside a length" % path)
+            for b in body:
+                v = v << 7 | (b & 0x7F)
+                if not b & 0x80:
+                    count, total, v = count + 1, total + v, 0
+            segs.append((d[q+4], count))
+        q += 2 + n
+    if total != end - q - 2:
+        sys.exit("%s: the lengths add up to %d and the tile-part holds %d bytes of packets" % (path, total, end - q - 2))
+    return segs
+
+ours, theirs = segments(sys.argv[1]), segments(sys.argv[2])
+if sum(n for _, n in theirs) != 65536 or len(theirs) < 2:
+    sys.exit("the control lists %s, which is not 65,536 packets in several segments" % theirs)
+if ours != theirs:
+    sys.exit("our segments are %s (Zplt, lengths) and OpenJPEG's %s" % (ours, theirs))
+print(", ".join("Zplt %d with %d lengths" % s for s in ours))
+PYEOF
+	); then
+		fail "PLT in two segments: $(echo "$out" | head -1 | cut -c1-120)"
+	elif ! opj_decompress -i "$f" -o "$f.out.pgm" >/dev/null 2>&1 || [ "$(cmp_raster "$f.out.pgm" "$ref")" != exact ]; then
+		fail "PLT in two segments: OpenJPEG does not return the image from our file"
+	else
+		pass "PLT in two segments: 65,536 packets in a tile-part are listed as OpenJPEG lists them ($out), and OpenJPEG returns the image"
+	fi
+
 	# An index built from the markers must name the same packets, at the same
 	# byte ranges, as one built by parsing every packet header; and it must
 	# cost the headers rather than the file.

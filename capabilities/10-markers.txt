@@ -283,6 +283,26 @@ remark: OpenJPEG accepts the file and decodes it, which does not check the lengt
     here builds a tile-part that large, so that is held where the segments are written and not
     measured through a file.
 
+id: marker.plt.segments
+what: A tile-part with more packets than one PLT segment holds
+source: T.800 A.7.3 (Lplt is at most 65,535; Zplt numbers the segments of a header; each ends on a
+    completed length); j2k.c opj_j2k_write_plt_in_memory
+basis: tool
+read-probe: opj gray8@2048x2048 -n 1 -c [8,8] -SOP -PLT ; decode api=index ; expect tph.PLT=2
+    plt.short=0 plt.offsop=0
+read: exact
+read-note: 65536 packets, each the length the file's PLT segments give
+write-probe: go gray8@2048x2048 Lossless=true NumResolutions=1 PrecinctSizes=3,3 EnableSOP=true
+    *WritePacketLengths=true ; expect tph.PLT=2 plt.short=0 plt.offsop=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestPLTSegmentsSplit, TestGeneratePLTRefusesWhatItCannotWrite
+remark: 65,536 packets in one tile-part, four more than a segment holds when every length takes one
+    byte. OpenJPEG writes Zplt 0 with 65,532 lengths and Zplt 1 with four, and so does this library;
+    the index reads both files at the packets' own places. This is the one size at which the
+    writer's split is held to a reference. A gate row compares the two files' segments count for
+    count. The limit of 256 segments is held where they are made, since no encode here reaches it.
+
 id: marker.plt.sop
 what: PLT where the packets have SOP segments in front of them: a length counts the segment
 source: T.800 A.7 (the lengths of the packets, a pointer into the codestream), A.7.3, A.8.1 (SOP
