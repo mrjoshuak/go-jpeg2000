@@ -1805,6 +1805,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that often ends in a refusal for something the file does not have,
   refinement passes: 47 of the 168 cuts, to eighths, of 24 HT files, where
   112 return samples. A codestream cut between packets is not affected.
+- **A file of v1.5.9 to v1.5.12 with SOP and PLT that is cut short just
+  after a tile-part's first packet is indexed as written.** Those four
+  releases wrote each PLT length without its packet's SOP segment, and such
+  a file is known by the second packet's SOP six bytes past where the first
+  length ends; cut fewer than twelve bytes after that length, the segment is
+  not all there, and the lengths are read as they stand, six bytes short.
 
 ## [1.5.12] - 2026-08-22
 

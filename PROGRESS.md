@@ -29,6 +29,8 @@ wrote it. One commit for each item.
       some packets, two tests, two mutations, one gate row (612 checks),
       four inventory records. The corruption test recovers as before, with
       one resynchronization.
+- [x] The changelog's known limitations say what happens to a file of
+      v1.5.9 to v1.5.12 cut short just after a tile-part's first packet.
 
 ## The time of the positional walk, 2026-12-22
 
