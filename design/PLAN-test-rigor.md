@@ -163,6 +163,8 @@ are the contributor's.
 | 63  | A codestream cut inside a packet is read on from inside that packet's body, as if the next packet began there. The packet index lists what follows the cut at places the file's packets are not. A decode reads the leftover bytes as packet headers, so a truncated HT codestream is at present often refused for something it does not have: "refinement passes", or a cleanup pass that ends above the lowest bit-plane (defect 62's check). Part of the open decision on truncated codestreams, row 30 | of the 140 cuts, to eighths, of 20 HT files, 43 are refused for refinement passes and 13 for the cleanup pass; OpenJPEG refuses every cut inside a packet (25 of 25)       | open, with row 30                                                                                                                                                                             |
 | 70  | A code-block the packet header leaves no bit-plane, as many missing as its subband has or more, was skipped with no error by both block coders. Part 1: zeros, as OpenJPEG decodes it. HT: OpenJPEG stops ("Malformed HT codeblock"), OpenJPH decodes every coefficient at half magnitude; refused                                                                                                                                                                                                         | OpenJPH file, each exponent lowered by one: 1,901 of 1,920 samples other than OpenJPH's                                                                                    | HT refused by name; Part 1 held to OpenJPEG                                                                                                                                                   |
 | 71  | A decode area with a reduction, in an image with an offset, comes back as the wrong rectangle. `decodeRegion` reduces the area's corners as counted from the image's corner, where each reduces on the reference grid: the fault of defect 19, on the path that sizes the output from the area                                                                                                                                                                                                             | `-d 97,61`, area (130,130)-(180,180), two levels down: 12x12 for 13x13; see below                                                                                          | fixed: the area's corners reduce on the reference grid                                                                                                                                        |
+| 72  | The packet index joins the PLT segments of a tile-part header in the order they are written. They are one list in the order of Zplt (A.7.3: "concatenated, in the order of increasing Zplt"), so a header with segment 1 written before segment 0 is indexed at the lengths of the wrong packets, with no error                                                                                                                                                                                            | a file of 4 packets, its PLT cut in two and swapped: 1 of 4 where it is, ProgressiveDecoder 4,076 of 4,096 samples wrong; in order, all 4 and none                         | open: a fix and a test are drafted, to be made on the index as `refactor/lazy-precincts` leaves it                                                                                            |
+| 73  | Once a tile has shown an SOP segment, the decoder takes a packet with none in front of it for a lost position and scans on to the next segment. A.8.1 lets each packet have one or not, so a file with a segment in front of some packets and not others is decoded to other samples, with no error; the packet index and `ProgressiveDecoder` read it right                                                                                                                                               | OpenJPEG's file with an SOP on every other packet: 1,914 of 1,920 samples wrong, 13 resyncs; with the rule off, none; opj_decompress returns the source                    | open: the rule is in `decodeStandardTileData`, which `refactor/lazy-precincts` is changing                                                                                                    |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -1070,6 +1072,50 @@ ends, on one component and three, with OpenJPEG's own pair as the control
 and `Decode`'s scaling up held to `opj_decompress -p 8S` and `-p 16S`.
 The two round-trip rows fail on 6800631 and on 9405cc8 at the eleven depths
 above; the two for the scaling up pass there.
+
+Defects 72 and 73 were found while the reading of PLT was being measured
+for defect 25, and are not fixed here.
+
+Defect 72: the PLT segments of a tile-part header are one list. "The
+sequence of (Iplt) parameters from this marker segment is concatenated, in
+the order of increasing Zplt, with the sequences of parameters from other
+marker segments" (A.7.3), so the order they are written in is not the order
+of the list. `BuildPacketIndex` drops Zplt and joins them as they come.
+Measured on a file of this library's with SOP and PLT, four packets, its
+PLT cut into two segments after a completed length: with Zplt 0 written
+first, all four packets begin on their SOP and the progressive decoder
+returns the full decode; with Zplt 1 written first, one of four does, 4,076
+of 4,096 samples differ, and there is no error. `opj_decompress` decodes
+both, since it does not use the lengths. No writer here writes them out of
+order: at 65,536 packets in a tile-part OpenJPEG and this library both
+write Zplt 0 with 65,532 lengths and then Zplt 1 with four. A fix and a
+test on OpenJPEG's file are drafted and wait for the index as
+`refactor/lazy-precincts` leaves it. PPM and PPT, which are joined the same
+way by Zppm and Zppt, are refused by name (defect 13), so the same reading
+of them does no harm yet.
+
+Defect 73: "If SOP marker segments are allowed (by signalling in the COD
+marker segment, see A.6.1), each packet in any given tile-part may or may
+not be appended with an SOP marker segment. However, whether or not the SOP
+marker segment is used, the count in the Nsop is incremented for each
+packet" (A.8.1). The decoder's packet walk (`decodeStandardTileData`) takes
+a packet with no segment in front of it, once the tile has shown one, as
+evidence that the position is wrong, and scans forward to the next segment.
+That rule was written to recover from damage, and it holds for a writer
+that puts a segment in front of every packet, as OpenJPEG and this library
+do. Measured on OpenJPEG's file `testdata/oracle/sop-plt.j2k` made over,
+its packets and the numbers of the segments that stay unchanged: with a
+segment in front of every other packet, `DecodeConfigCost` returns 1,914 of
+1,920 samples other than the source and reports 13 resynchronizations, with
+no error; with a segment in front of the first packet of each tile-part
+only, or in every other tile-part, the decode is exact, because there is no
+later segment to scan to. With the rule switched off in a scratch copy the
+first file decodes exactly too. `opj_decompress` 2.5.4 returns the source
+from all three, warning "Expected SOP marker"; the packet index, with PLT
+and without, and `ProgressiveDecoder` read all three right. Not fixed here:
+the walk is being rewritten in `refactor/lazy-precincts`. What the rule is
+for, a damaged packet, would have to be told from a packet that has no
+segment by something else, the number in the next segment for one.
 
 Defect 23 had two halves, and the first was the cause of the second. The
 packet index never looked at TPsot. A.4.2: "The tile-parts of a given tile

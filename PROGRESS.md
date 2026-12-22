@@ -29,6 +29,14 @@ the index as `refactor/lazy-precincts` leaves it.
       0.7 s, and allocates a gigabyte, which is the precinct budget of
       defects 56 and 57 and not this branch's. One gate row (604 checks), a
       mutation, two inventory records and a derive that swaps tile-parts.
+- [ ] Defect 72, found here and open: the packet index joins a header's PLT
+      segments in the order written, where the list is in the order of
+      Zplt. A fix and a test are drafted for after the index's rewrite.
+- [ ] Defect 73, found here and open: a decode takes a packet with no SOP,
+      after one with, for a lost position, and returns other samples for a
+      file with SOP on some packets. The decoder's packet walk, not this
+      branch's ground. Both are in the plan with what was measured and in
+      the changelog's known limitations.
 
 ## Reduced-resolution geometry and an empty code-block, 2026-12-22
 

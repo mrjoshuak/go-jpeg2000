@@ -1596,6 +1596,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refinement passes or a cleanup pass that ends above the lowest bit-plane:
   43 and 13 of the 140 cuts, to eighths, of 20 HT files. A codestream cut
   between packets is not affected.
+- **PLT segments written out of the order of their Zplt are indexed in the
+  order written** (defect 72). A tile-part header's PLT segments are one
+  list in the order of Zplt (A.7.3). `BuildPacketIndex` and `ExtractPackets`
+  join them as they come, so a header with segment 1 before segment 0 gives
+  packets at the wrong places, with no error. Neither OpenJPEG nor this
+  library writes them out of order. A decode does not use the lengths and
+  is not affected.
+- **A decode goes wrong on a file with SOP segments in front of some
+  packets and not others** (defect 73). A.8.1 lets each packet have one or
+  not. Once a tile has shown one, the decoder takes a packet without one
+  for a lost position and scans to the next segment: OpenJPEG's own file
+  made over with a segment on every other packet decodes to 1,914 of 1,920
+  wrong samples, with no error and a `DecodeCost.Resyncs` of 13. A file
+  with a segment in front of every packet, which is what OpenJPEG and this
+  library write, or of none, is not affected; nor are the packet index and
+  `ProgressiveDecoder`.
 
 ## [1.5.12] - 2026-08-22
 
