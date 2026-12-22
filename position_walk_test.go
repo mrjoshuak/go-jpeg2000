@@ -158,9 +158,31 @@ func latticeWalk(order codestream.ProgressionOrder, rg packetRange, g walkTile, 
 		}
 		return end
 	}
+	// The test the lattice walk made at each point, as it was: whether a
+	// precinct of resolution r of component c starts at (x, y), and which.
+	precAt := func(x, y, r, c int) (int, bool) {
+		if c >= len(pos.dx) || r >= len(pos.ppx) {
+			return 0, false
+		}
+		dx, dy := pos.refSpan(r, c)
+		trx0, try0 := ceilDiv64(int64(pos.tx0), dx), ceilDiv64(int64(pos.ty0), dy)
+		ppx, ppy := uint(pos.ppx[r]), uint(pos.ppy[r])
+		okX := int64(x)%(dx<<ppx) == 0 || (x == pos.tx0 && trx0%(1<<ppx) != 0)
+		okY := int64(y)%(dy<<ppy) == 0 || (y == pos.ty0 && try0%(1<<ppy) != 0)
+		w := pos.pw(r, c)
+		if !okX || !okY || w <= 0 {
+			return 0, false
+		}
+		i := ceilDiv64(int64(x), dx)>>ppx - trx0>>ppx
+		j := ceilDiv64(int64(y), dy)>>ppy - try0>>ppy
+		if i < 0 || j < 0 || i >= int64(w) {
+			return 0, false
+		}
+		return int(j*int64(w) + i), true
+	}
 	var out []walked
 	at := func(x, y, r, c int) {
-		pn, ok := pos.precAt(x, y, r, c)
+		pn, ok := precAt(x, y, r, c)
 		if !ok || pn >= numPrec(r, c) {
 			return
 		}
@@ -386,9 +408,9 @@ func within(limit time.Duration, f func()) (time.Duration, bool) {
 	return least, false
 }
 
-// TestThePositionWalkTakesTheTimeOfWhatItVisits holds the walk of PCRL and
-// CPRL to the time the same packets take in RPCL, on tiles where the
-// lattice it used to step is almost empty: the precincts of one resolution
+// TestThePositionWalkTakesTheTimeOfWhatItVisits holds the walk of the three
+// positional orders to the time as many packets take in LRCP, on tiles
+// where the lattice PCRL and CPRL used to step is almost empty: the precincts of one resolution
 // are two samples across and the full height, and those of the other the
 // full width and two samples down, so a lattice fine enough for both has
 // 8,192 points to a row and, after the first row, one precinct on each.
@@ -400,9 +422,11 @@ func within(limit time.Duration, f func()) (time.Duration, bool) {
 // of two resolutions, which is the same shape from the other of the two
 // things a precinct's spacing is made of.
 //
-// The limit is twenty times what RPCL takes for as many packets of the same
-// tile, and 50 ms. RPCL was never slow here: its lattice is one
-// resolution's, which for one component is that resolution's own grid.
+// The limit is twenty times what LRCP takes for as many packets of the same
+// tile, and 50 ms. LRCP has no position in it, so nothing that goes wrong
+// with the walk of positions slows the measure it is held to; RPCL, which
+// was never slow here, is walked by the same code now and is held with the
+// other two.
 func TestThePositionWalkTakesTheTimeOfWhatItVisits(t *testing.T) {
 	const packets = 16384
 	tiles := []walkTile{
@@ -418,19 +442,19 @@ func TestThePositionWalkTakesTheTimeOfWhatItVisits(t *testing.T) {
 				n = len(got)
 			}
 		}
-		control := timeOf(walk(codestream.RPCL))
+		control := timeOf(walk(codestream.LRCP))
 		if n != packets {
-			t.Fatalf("%v: RPCL has %d packets, and the test is built on %d", g, n, packets)
+			t.Fatalf("%v: LRCP has %d packets, and the test is built on %d", g, n, packets)
 		}
 		limit := 20*control + 50*time.Millisecond
-		for _, order := range []codestream.ProgressionOrder{codestream.PCRL, codestream.CPRL} {
+		for _, order := range []codestream.ProgressionOrder{codestream.RPCL, codestream.PCRL, codestream.CPRL} {
 			took, ok := within(limit, walk(order))
 			if n != packets {
 				t.Fatalf("%v: order %d has %d packets, and the test is built on %d", g, order, n, packets)
 			}
-			t.Logf("order %d: %d packets in %v; RPCL %v", order, n, took, control)
+			t.Logf("order %d: %d packets in %v; LRCP %v", order, n, took, control)
 			if !ok {
-				t.Fatalf("%v: the first %d packets in order %d took %v and in RPCL %v: the walk is looking at more than it visits",
+				t.Fatalf("%v: the first %d packets in order %d took %v and in LRCP %v: the walk is looking at more than it visits",
 					g, packets, order, took, control)
 			}
 		}
@@ -439,17 +463,17 @@ func TestThePositionWalkTakesTheTimeOfWhatItVisits(t *testing.T) {
 
 // TestAPositionalOrderIsReadInTheTimeOfItsPackets holds the entry points
 // that walk a tile's packets to the time they take for the same header in
-// RPCL, on three codestreams of PCRL and of CPRL whose precincts leave the
-// old walk's lattice nearly empty (defect 67). Each is a header and empty
+// LRCP, on three codestreams in each positional order whose precincts
+// leave the old walk's lattice nearly empty (defect 67). Each is a header and empty
 // packets, a zero byte apiece (B.10.3).
 //
 // Listing the packets a codestream describes walks them all, so it needs no
 // data to be slow: 86 bytes took ExtractPackets and AllAddresses 1.1 s
 // each. An index and a decode walk as far as their data goes: 16,384 empty
 // packets took BuildPacketIndex 1.2 s, and 12,288 took a decode at a
-// reduction of five 0.8 s. Each takes a few milliseconds now, as it always
-// did in RPCL, which is the control and the limit: twenty times its time,
-// and 100 ms.
+// reduction of five 0.8 s, in PCRL and CPRL. Each takes a few milliseconds
+// now, as it always did in LRCP, which has no position in it and is the
+// control and the limit: twenty times its time, and 100 ms.
 func TestAPositionalOrderIsReadInTheTimeOfItsPackets(t *testing.T) {
 	type file struct {
 		name string
@@ -512,13 +536,13 @@ func TestAPositionalOrderIsReadInTheTimeOfItsPackets(t *testing.T) {
 				})
 			}
 		}
-		control := timeOf(under(2)) // RPCL
+		control := timeOf(under(0)) // LRCP
 		limit := 20*control + 100*time.Millisecond
-		for _, order := range []byte{3, 4} { // PCRL, CPRL
+		for _, order := range []byte{2, 3, 4} { // RPCL, PCRL, CPRL
 			took, ok := within(limit, under(order))
-			t.Logf("%s, order %d: %v; RPCL %v", f.name, order, took, control)
+			t.Logf("%s, order %d: %v; LRCP %v", f.name, order, took, control)
 			if !ok {
-				t.Fatalf("%s: %v in order %d and %v in RPCL: the walk is looking at more than it visits", f.name, took, order, control)
+				t.Fatalf("%s: %v in order %d and %v in LRCP: the walk is looking at more than it visits", f.name, took, order, control)
 			}
 		}
 	}

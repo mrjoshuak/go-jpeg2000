@@ -721,49 +721,23 @@ func (pi *posInfo) refSpan(res, comp int) (int64, int64) {
 	return int64(pi.dx[comp]) << n, int64(pi.dy[comp]) << n
 }
 
-// precAt returns the precinct index that covers image coordinate (x, y) at one
-// resolution of one component, and whether a precinct actually starts there.
-func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
-	if pi == nil || comp >= len(pi.dx) || res >= len(pi.ppx) {
+// precinctAt returns the index of the precinct of one resolution of one
+// component that starts at image coordinate (x, y), which the caller has
+// from that resolution's startGrid, and false where the grid has a start
+// the resolution has no precinct for.
+func (pi *posInfo) precinctAt(x, y int64, res, comp int) (int, bool) {
+	w := pi.pw(res, comp)
+	if w <= 0 {
 		return 0, false
 	}
 	dx, dy := pi.refSpan(res, comp)
 	trx0 := ceilDiv64(int64(pi.tx0), dx)
 	try0 := ceilDiv64(int64(pi.ty0), dy)
 	ppx, ppy := uint(pi.ppx[res]), uint(pi.ppy[res])
-
-	// A precinct starts here when the coordinate is on the precinct grid, or
-	// when it is the tile's own first coordinate and the grid does not start
-	// on it.
-	//
-	// The two halves are in different units (B.12.1.3). The first is on the
-	// reference grid, where this component's precincts are XRsiz*2^(PPx+NL-r)
-	// apart. The second asks whether the resolution's own first column is on
-	// its precinct grid: whether trx0*2^(NL-r) is divisible by 2^(PPx+NL-r),
-	// which is trx0 by 2^PPx, with no subsampling in it. This used to divide
-	// by the reference grid spacing in both. For a component that is not
-	// subsampled the two are the same test. For one that is they part where
-	// trx0 is a multiple of 2^PPx and not of XRsiz*2^PPx: the resolution
-	// begins on its precinct grid, so the standard has no precinct start at
-	// the tile's corner, and this had one start there. Unless the corner was
-	// itself a multiple of the spacing, the walk then came to the same
-	// precinct again at the next one: a packet too many, in what was written
-	// and in what was expected of a file. With 4:2:0 chroma and 30x30 tiles,
-	// 9,972 of the 16,384 luma samples of an RPCL file OpenJPEG wrote were
-	// decoded wrong, with no error.
-	okX := int64(x)%(dx<<ppx) == 0 || (x == pi.tx0 && trx0%(1<<ppx) != 0)
-	okY := int64(y)%(dy<<ppy) == 0 || (y == pi.ty0 && try0%(1<<ppy) != 0)
-	if !okX || !okY {
-		return 0, false
-	}
-	w := pi.pw(res, comp)
-	if w <= 0 {
-		return 0, false
-	}
 	// A column and a row of the precinct grid. Both are below the grid's own
 	// size, which is an int, whenever the caller's bound on the index holds.
-	i := ceilDiv64(int64(x), dx)>>ppx - trx0>>ppx
-	j := ceilDiv64(int64(y), dy)>>ppy - try0>>ppy
+	i := ceilDiv64(x, dx)>>ppx - trx0>>ppx
+	j := ceilDiv64(y, dy)>>ppy - try0>>ppy
 	if i < 0 || j < 0 || i >= int64(w) {
 		return 0, false
 	}
@@ -772,24 +746,42 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 
 // startGrid is where the precincts of a resolution of a component start on
 // the reference grid: every sx across and every sy down, and at the tile's
-// own corner where the resolution does not begin on its precinct grid. It is
-// the test precAt makes of a coordinate, and resolutions of components with
-// the same spans and exponents share one.
+// own corner where the resolution does not begin on its precinct grid.
+// Resolutions of components with the same spans and exponents share one.
 type startGrid struct {
 	sx, sy           int64
 	cornerX, cornerY bool
 }
 
-// startGridOf returns the grid of one resolution of one component. The spans
-// reach 2^55 (see refSpan), so they are 64-bit like everything formed from
-// them.
+// startGridOf returns the grid of one resolution of one component: the one
+// place that says where its precincts start. The spans reach 2^55 (see
+// refSpan), so they are 64-bit like everything formed from them.
+//
+// A precinct starts at a coordinate that is on the precinct grid, or at the
+// tile's own first coordinate where the grid does not start on it. The two
+// halves are in different units (B.12.1.3). The first is on the reference
+// grid, where this component's precincts are XRsiz*2^(PPx+NL-r) apart. The
+// second asks whether the resolution's own first column is on its precinct
+// grid: whether trx0*2^(NL-r) is divisible by 2^(PPx+NL-r), which is trx0
+// by 2^PPx, with no subsampling in it. This used to divide by the reference
+// grid spacing in both. For a component that is not subsampled the two are
+// the same test. For one that is they part where trx0 is a multiple of
+// 2^PPx and not of XRsiz*2^PPx: the resolution begins on its precinct grid,
+// so the standard has no precinct start at the tile's corner, and this had
+// one start there. Unless the corner was itself a multiple of the spacing,
+// the walk then came to the same precinct again at the next one: a packet
+// too many, in what was written and in what was expected of a file. With
+// 4:2:0 chroma and 30x30 tiles, 9,972 of the 16,384 luma samples of an RPCL
+// file OpenJPEG wrote were decoded wrong, with no error.
 func (pi *posInfo) startGridOf(res, comp int) startGrid {
 	dx, dy := pi.refSpan(res, comp)
+	trx0 := ceilDiv64(int64(pi.tx0), dx)
+	try0 := ceilDiv64(int64(pi.ty0), dy)
 	ppx, ppy := uint(pi.ppx[res]), uint(pi.ppy[res])
 	return startGrid{
 		sx: dx << ppx, sy: dy << ppy,
-		cornerX: ceilDiv64(int64(pi.tx0), dx)%(1<<ppx) != 0,
-		cornerY: ceilDiv64(int64(pi.ty0), dy)%(1<<ppy) != 0,
+		cornerX: trx0%(1<<ppx) != 0,
+		cornerY: try0%(1<<ppy) != 0,
 	}
 }
 
@@ -870,8 +862,8 @@ func (q *startQueue) pop() startEvent {
 // queue of the grids by the next row each has starts on, and for a row a
 // queue of its grids by their next column. What it visits is what the
 // lattice walk visited, in the same order, since a point that is on no
-// grid's row or no such grid's column was one where precAt said no for
-// every resolution of every component.
+// grid's row or no such grid's column was one where the test of a start
+// failed for every resolution of every component.
 func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) bool) bool {
 	type pair struct{ comp, res int }
 	var grids []startGrid
@@ -935,7 +927,7 @@ func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) boo
 				})
 			}
 			for _, p := range here {
-				pn, ok := pi.precAt(int(x), int(y), p.res, p.comp)
+				pn, ok := pi.precinctAt(x, y, p.res, p.comp)
 				if !ok {
 					continue
 				}

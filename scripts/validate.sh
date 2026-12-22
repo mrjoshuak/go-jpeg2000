@@ -3007,12 +3007,13 @@ GOEOF
 		# every position of a tile, with a test at each of whether a precinct
 		# starts there (B.12.1.3 to B.12.1.5). The walk goes from one start to
 		# the next, and these hold it to those loops written out, on 607
-		# tiles, and to the time RPCL takes for the same packets on tiles
-		# where the lattice it used to step is nearly empty (defect 67): 87
+		# tiles, and to the time LRCP, which has no position in it, takes for
+		# as many packets on tiles where the lattice PCRL and CPRL used to
+		# step is nearly empty (defect 67): 87
 		# bytes kept ExtractPackets 4.3 s, and 131 KB the index 8.7.
 		if named_tests TestThePositionWalkVisitsWhatTheStandardsLoopsVisit TestThePositionWalkStopsWhenItIsTold \
 			TestThePositionWalkTakesTheTimeOfWhatItVisits TestAPositionalOrderIsReadInTheTimeOfItsPackets; then
-			pass "positional orders: the walk visits what the loops of B.12.1.3 to B.12.1.5 visit, and PCRL and CPRL take the time RPCL takes for the same packets"
+			pass "positional orders: the walk visits what the loops of B.12.1.3 to B.12.1.5 visit, and RPCL, PCRL and CPRL take the time LRCP takes for as many packets"
 		else
 			fail "positional orders: $(printf '%s\n' "$out" | grep -E '^\s+position_walk_test|^panic:|^heap guard' | head -1 | cut -c1-200)"
 		fi
