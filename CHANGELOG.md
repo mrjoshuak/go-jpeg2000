@@ -369,17 +369,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tile decoder refused it ("tile 2 component 0 has empty bounds 16x0"), so a
   reduced decode failed on files OpenJPEG reads, at any reduction that
   emptied a tile at the edge. Such a tile-component is initialized with no
-  data now, its packets are read like any other's, and nothing of it is
+  planes now, its packets are read like any other's, and nothing of it is
   copied out. Held to `opj_decompress -r` on a file OpenJPEG wrote
   (`TestReducedDecodeWhereATileReducesToNothing`, and
   `TestInitTile_ComponentWithNoSamples` for the two ways to get there, worked
   by hand), mutation `tile-component-with-no-samples-refused`, three gate
   rows with an image offset, a tile offset and a one-line row of tiles, and
-  three inventory records (defect 31). It was not only reduced decodes. A
-  conformance codestream, b2_mono.j2c, has one component subsampled 5 by 3
-  and a first row of tiles that component does not sample, and every entry
-  point refused it at full resolution ("tile 0 component 0 has empty bounds
-  75x0"). It decodes now, to the 54,237 samples OpenJPEG decodes it to.
+  four inventory records, one of them a float file of OpenJPH's, whose
+  coefficients are carried in 64 bits (defect 31). It was not only reduced
+  decodes. A conformance codestream, b2_mono.j2c, has one component
+  subsampled 5 by 3 and a first row of tiles that component does not
+  sample, and every entry point refused it at full resolution ("tile 0
+  component 0 has empty bounds 75x0"). It decodes now, to the 54,237
+  samples OpenJPEG decodes it to.
 - **`ProgressiveDecoder` no longer waits for packets that do not exist.**
   It reconstructs at the lowest resolution every tile has the first packet
   of. A resolution of a tile-component with no samples has no precinct and

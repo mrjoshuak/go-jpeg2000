@@ -69,6 +69,18 @@ write: -
 remark: Was refused with defect 31 ("tile 2 component 0 has empty bounds 0x7"): the first column of
     tiles is one sample wide, x = 7, which is nothing two levels down.
 
+id: decode.reduce.empty-tile.float
+what: Reduced resolution from a float (NLT) file where a tile reduces to no samples
+source: ojph_expand -skip_res on a .pfm codestream; T.800 B.5
+basis: tool
+read-probe: ojph float1 -reversible true -tile_size {19,13} -num_decomps 3 ; decode reduce=3 ;
+    expect tiles>1
+read: exact
+read-note: 48 samples
+write: -
+remark: The same on the path that carries coefficients in 64 bits. Was refused with defect 31 ("tile
+    3 component 0 has empty bounds 0x2").
+
 id: decode.reduce.conformance
 what: Reduced resolution of a conformance codestream whose image and tiles start far from the origin
 source: opj_decompress -r; conformance codestream b1_mono.j2c, the image at (3097, 41) in 15 tiles

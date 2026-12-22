@@ -17,7 +17,9 @@ commit for each defect.
       with no data. Three more gate rows (592 checks), a mutation, a test on
       a file OpenJPEG wrote and one worked by hand from the tile grid. The
       conformance codestream b2_mono.j2c, refused at full resolution for the
-      same reason, decodes as OpenJPEG decodes it.
+      same reason, decodes as OpenJPEG decodes it. Such a tile-component
+      gets no planes; it had two empty ones, one of them on the 64-bit
+      path, which no test reached and an OpenJPH float file now does.
 - [x] Defect 44: `ProgressiveDecoder` waited for the first packet of a
       resolution that has no precinct, and so reconstructed an image with a
       narrow tile at its lowest resolution or failed there. It passes over

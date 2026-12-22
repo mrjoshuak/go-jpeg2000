@@ -250,16 +250,12 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 		// meet: a tile one sample wide at an odd position has nothing of a
 		// component subsampled by two, and a tile a few rows high has nothing
 		// left a few resolutions down. Such a tile-component is initialized
-		// with no data, its packets are read like any other's, and nothing of
-		// it is copied out. Refusing it made a reduced decode fail on files
+		// with no planes, its packets are read like any other's, and nothing
+		// of it is copied out. Refusing it made a reduced decode fail on files
 		// OpenJPEG reads, whenever a tile at the edge reduced to nothing.
 		width := cx1 - cx0
 		height := cy1 - cy0
 		if width <= 0 || height <= 0 {
-			tc.Data = []int32{}
-			if d.wide {
-				tc.Data64 = []int64{}
-			}
 			tile.Components[c] = tc
 			continue
 		}
