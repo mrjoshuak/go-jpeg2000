@@ -3127,8 +3127,8 @@
         {
           "file": "unsupported.go",
           "count": 1,
-          "old": "func checkHTPlacement(planes int) error {\n\tif planes <= 1 {",
-          "new": "func checkHTPlacement(planes int) error {\n\tif planes <= 64 {"
+          "old": "\tif planes <= 1 {\n\t\treturn nil\n\t}\n",
+          "new": "\tif planes <= 64 {\n\t\treturn nil\n\t}\n"
         }
       ],
       "existing_tests": [
@@ -4092,6 +4092,68 @@
         {
           "pkg": "./",
           "run": "TestProgressiveDecoderReconstructsWhereATileReducesToNothing"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "ht-block-with-no-bit-plane-not-refused",
+      "codec": "HT",
+      "description": "An HT code-block the packet header leaves no bit-plane is passed on to be skipped, as it was, and the image comes back with its coefficients zero and no error",
+      "spec": "ISO/IEC 15444-15 B.3 and 7.6: with S_blk bit-planes skipped, which for a block's first HT set is the zero-bit-plane count P of the packet header, the cleanup pass yields N_b = S_blk + 1 magnitude bits. ISO/IEC 15444-1 B.10.5 and Equation E-1: a subband has M_b bit-planes at most, and the i-th bit weighs 2^(M_b - i). With P = M_b that is M_b + 1 bits, the last weighing a half, and neither text has a rule for it. Measured on testdata/oracle/blocks16-ht.j2c, which ojph_compress 0.33.0 wrote, with every QCD exponent lowered by one: opj_decompress 2.5.4 stops (\"Malformed HT codeblock. Decoding this codeblock is stopped. There are 9 zero bitplanes in 8 bitplanes.\"), ojph_expand decodes every coefficient at half its magnitude, and this decoder returned an image 1,901 of whose 1,920 samples are not OpenJPH's, with no error. Lowered by two, both references stop.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "unsupported.go",
+          "count": 1,
+          "old": "func checkHTPlacement(planes int) error {\n\tif planes < 1 {",
+          "new": "func checkHTPlacement(planes int) error {\n\tif planes < -64 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsRefused"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestHTCodeBlockLeftNoBitPlaneIsRefused"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "part1-block-past-its-last-bit-plane-given-one",
+      "codec": "decode",
+      "description": "A Part 1 code-block whose packet header counts more missing bit-planes than its subband has is decoded as if it had one, where it is a block of zeros",
+      "spec": "ISO/IEC 15444-1 B.10.5: a code-block has M_b - P bit-planes for which coding passes are generated, P being its missing most significant bit-planes, and \"these missing bit-planes are all taken to be zero\". With P at M_b or past it every bit-plane the subband has is missing and zero. Measured on testdata/oracle/blocks16.j2k, which opj_compress 2.5.4 wrote, with the exponent of its highest HH band lowered by 9 and by 10, which leaves its four code-blocks at P = M_b and past it: opj_decompress decodes both to the same image and reports nothing, and this decoder returns that image. OpenJPH does not read a Part 1 file.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "func clampBitPlanes(n int, wide bool) int {\n\tif n < 0 {\n\t\treturn 0\n\t}",
+          "new": "func clampBitPlanes(n int, wide bool) int {\n\tif n < 0 {\n\t\treturn 1\n\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestCodeBlockStylesDecodeExactly"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPart1CodeBlockLeftNoBitPlaneIsZeros"
         }
       ],
       "expect": {

@@ -420,6 +420,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decodes exactly from `EncodeFloat` and from `EncodeHalf` with
   `HighThroughput` (`TestNLTTypesOtherThanThreeAreRefused`, mutations
   `nlt-type-not-checked` and `nlt-parameters-taken-for-the-next-marker`).
+- **An HT code-block left no bit-plane is refused, and a Part 1 one is held
+  to OpenJPEG.** A packet header gives a code-block the number of its
+  missing most significant bit-planes, and the block has its subband's M_b
+  less that. A block left none, with data to decode, was skipped by both
+  block coders with no error. For Part 1 that returns the right image: the
+  missing bit-planes "are all taken to be zero" (B.10.5), which is all of
+  them, and `opj_decompress` decodes such a file to the same samples and
+  reports nothing. That is now held, at the count that is exactly M_b and
+  past it, from every entry point (`TestPart1CodeBlockLeftNoBitPlaneIsZeros`
+  on an OpenJPEG file with one exponent lowered, mutation
+  `part1-block-past-its-last-bit-plane-given-one`, inventory record
+  `mq.no-bit-plane`). For an HT block it does not. Its cleanup pass always
+  carries a bit-plane, which with none left lies one below the lowest and
+  weighs half a step (ISO/IEC 15444-15 B.3 and 7.6, with Equation E-1 of
+  Part 1), and neither standard has a rule for it. `opj_decompress` stops
+  ("Malformed HT codeblock"), `ojph_expand` decodes every coefficient at
+  half its magnitude, and this library returned a third image, 1,901 of
+  1,920 samples other than OpenJPH's on a file of its own with each
+  exponent lowered by one. Such a block is refused by name now, as is one
+  with more missing than the subband has, which both references refuse
+  (`TestHTCodeBlockLeftNoBitPlaneIsRefused`, mutation
+  `ht-block-with-no-bit-plane-not-refused`, inventory records
+  `ht.placement.below` and `ht.placement.below.more`; defect 70).
 - **An HT code-block that stops above its lowest bit-plane is refused.** The
   HT block decoder was handed the number of bit-planes the packet header
   leaves a code-block and did not read it: every block came back as if it

@@ -161,6 +161,7 @@ are the contributor's.
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error                                                                                                                                                                                                        | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode                                                                                     | fixed: each is refused by name                                                                                                                                                                |
 | 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Those files are refused now                                                                                                                                                                                                          | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise                                                                                    | refused by name; needs a third decoder to fix                                                                                                                                                 |
 | 63  | A codestream cut inside a packet is read on from inside that packet's body, as if the next packet began there. The packet index lists what follows the cut at places the file's packets are not. A decode reads the leftover bytes as packet headers, so a truncated HT codestream is at present often refused for something it does not have: "refinement passes", or a cleanup pass that ends above the lowest bit-plane (defect 62's check). Part of the open decision on truncated codestreams, row 30 | of the 140 cuts, to eighths, of 20 HT files, 43 are refused for refinement passes and 13 for the cleanup pass; OpenJPEG refuses every cut inside a packet (25 of 25)       | open, with row 30                                                                                                                                                                             |
+| 70  | A code-block the packet header leaves no bit-plane, as many missing as its subband has or more, was skipped with no error whichever block coder it was. For Part 1 that is the right image, zeros, as OpenJPEG decodes it. For HT the references disagree, and the block is refused now                                                                                                                                                                                                                    | OpenJPH file, each exponent lowered by one: 1,901 of 1,920 samples other than OpenJPH's                                                                                    | HT refused by name; Part 1 held to OpenJPEG                                                                                                                                                   |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -854,7 +855,8 @@ down to its lowest bit-plane, and n is one that stops n - 1 above it, whose
 decoded values have to be moved up to their place and, where the
 coefficient is quantized, set to the middle of what was left out. That is
 what OpenJPH's answer looks like, and the standard's own words (ISO/IEC
-15444-15 clause 7) were not to hand to check it against.
+15444-15 clause 7) were not to hand to check it against. They have been
+read since, for defect 70, and say so: see there.
 
 What this refuses, then, is not a curiosity. An HT encoder that meets a rate
 by ending a block's cleanup pass above bit-plane zero writes such blocks, so
@@ -869,8 +871,8 @@ every entry point that returns samples, before it is decoded
 (`TestHTCleanupPassAboveTheLowestBitPlaneIsRefused`, mutation
 `ht-cleanup-placement-not-checked`, inventory record `ht.placement`). The
 parameter is gone from the block decoder, which now says in its comment
-what its output is. A block left no bit-plane is still skipped, for both
-block coders, and is not this row.
+what its output is. A block left no bit-plane was still skipped, for both
+block coders; that is defect 70, below.
 
 *Proposed, not done.* Placing the block: shift what the cleanup pass
 decodes up by n - 1 and set the half-step below it, as the reference does,
@@ -898,6 +900,75 @@ fixes 25 has two things to check on the HT file: that this refusal goes
 away, and that the samples then equal the full decode's. No test holds
 either yet; the audit leaves the case out
 (`TestAuditProgressiveMatchesFullDecode`).
+
+Defect 70 is the other end of defect 62: a code-block the packet header
+leaves no bit-plane, its count of missing most significant bit-planes P at
+the band's M_b or past it, with data to decode. Both block coders skipped
+it and said nothing.
+
+*What the standards say.* Read from ITU-T T.800 (06/2019) and T.814
+(06/2019), fetched from itu.int for this row. For Part 1, B.10.5: a block
+has M_b - P bit-planes "for which coding passes are generated", and "these
+missing bit-planes are all taken to be zero". At P = M_b that is every
+bit-plane the subband has, so the block is zeros. The packet still gives it
+a coding pass, since the count in Table B.4 starts at one, and D.3 says
+where a block's passes begin: "The first bit-plane within the current block
+with a non-zero element has a cleanup pass only." This block has no such
+bit-plane, so no encoder that follows Annex D writes it, and the text has
+nothing on decoding its passes. For an
+HT block, T.814 B.3 gives the number of skipped magnitude bit-planes as
+"S_blk = P + P0 + S_skip", which is P for a block's first HT set, and 7.6
+says the cleanup pass yields "N_b(x_n, y_n) = S_blk + 1 + z_n" magnitude
+bits, the i-th of them bit S_blk + 1 - i of the magnitude it coded. Part 1
+weighs the i-th bit at 2^(M_b - i) (Equation E-1). So the cleanup pass ends
+at bit-plane M_b - 1 - P: the lowest when P = M_b - 1, which is every block
+OpenJPH writes; above it when P is less, which is defect 62 and confirms
+what was only read there; and one below it when P = M_b, where the block
+has M_b + 1 bits in a subband B.10.5 gives M_b at most, the last weighing
+half a step. T.814 puts no bound on S_blk, and neither text has a rule for
+that bit: Part 1's reversible reconstruction knows N_b = M_b and N_b < M_b
+(E.1.2.2).
+
+*Measured.* The two files are the same 48x40 image in 16x16 code-blocks
+from each encoder, and lowering an exponent in the QCD lowers a subband's
+M_b and leaves each block its P.
+`testdata/oracle/blocks16.j2k`, OpenJPEG's: its highest HH band has four
+blocks, two with P = 2 and two with P = 3 under an M_b of 11. With that
+exponent lowered by 8, 9 and 10, which puts two, four and four of them at
+M_b or past it, `opj_decompress` 2.5.4 decodes each and reports nothing,
+the last two to the same image, 1,090 of 1,920 samples from the unedited
+one; `ojph_expand` reads no Part 1 file ("this is not a JPH file"); and
+this library returns OpenJPEG's image at every one of the ten steps from 1
+to 10, 0 samples differing.
+`testdata/oracle/blocks16-ht.j2c`, OpenJPH's, where every block has
+P = M_b - 1: with every exponent lowered by one, `opj_decompress` stops
+("Malformed HT codeblock. Decoding this codeblock is stopped. There are 9
+zero bitplanes in 8 bitplanes."), and `ojph_expand` 0.33.0 decodes it to an
+image 1,910 of 1,920 samples from the unedited one. This library returned a
+third image with no error, 1,901 samples from OpenJPH's. A scratch build
+that decodes each such block and halves every magnitude toward zero returns
+OpenJPH's image exactly, so that is what OpenJPH does with the extra bit.
+Lowered by two, both stop, OpenJPH with "missing msbs are larger or equal
+to Kmax", and this library returned the same third image. With only the
+highest HH band lowered, both references still decode the file one level
+down, as this library does, to OpenJPEG's reduced image.
+
+*Now.* An HT block left no bit-plane is refused by name at every entry
+point that returns samples, at P = M_b and past it
+(`TestHTCodeBlockLeftNoBitPlaneIsRefused`, mutation
+`ht-block-with-no-bit-plane-not-refused`, inventory records
+`ht.placement.below` and `ht.placement.below.more`). A Part 1 block left
+none is decoded as it was, as zeros, and is now held to OpenJPEG's decode
+of the edited file from every entry point
+(`TestPart1CodeBlockLeftNoBitPlaneIsZeros`, mutation
+`part1-block-past-its-last-bit-plane-given-one`, inventory record
+`mq.no-bit-plane`). A block that is not decoded, for a reduction or a
+region, is not judged, as with defect 62.
+
+*Not done.* Decoding the HT block. It would be choosing OpenJPH's reading
+over OpenJPEG's with nothing to choose by. A third decoder would settle
+what the two disagree on, and no file is known to need it: no encoder here
+writes such a block.
 
 The audit's tests left out two more kinds of case for defects that have
 since been fixed, and named, in their comments, three tests that do not

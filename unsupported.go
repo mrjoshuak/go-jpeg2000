@@ -412,8 +412,8 @@ func checkROIBlock(shift, component, planes, passes int, ht bool) error {
 		shift, component)
 }
 
-// checkHTPlacement refuses an HT code-block whose cleanup pass ends above the
-// lowest bit-plane.
+// checkHTPlacement refuses an HT code-block whose cleanup pass does not end at
+// the lowest bit-plane: above it, or below it.
 //
 // planes is what the packet header leaves the block: the band's M_b less the
 // count the header gives in the field that, for a Part 1 block, counts its
@@ -433,9 +433,34 @@ func checkROIBlock(shift, component, planes, passes int, ht bool) error {
 // decoder returned the unedited image with no error. Until the placement is
 // built and held to a reference, such a block is refused.
 //
-// Fewer than one plane with data to decode is not this: it is a header that
-// declares more missing bit-planes than the band has, which the callers skip.
+// Fewer than one is a header that counts as many missing bit-planes as the
+// band has, or more, for a block that has data. The cleanup pass of an HT
+// block always carries a bit-plane: with S_blk skipped, which is that count
+// for a block's first HT set (ISO/IEC 15444-15 B.3), it yields
+// N_b = S_blk + 1 magnitude bits (7.6), the last of them the lowest bit of
+// what it coded, and Part 1 gives the i-th of them the weight 2^(M_b - i)
+// (Equation E-1). With as many skipped as the band has, N_b is M_b + 1: one
+// more than the bit-planes a subband has at most (ISO/IEC 15444-1 B.10.5),
+// and the last bit weighs a half. Neither text has a rule for that; Part 1's
+// reversible reconstruction knows N_b = M_b and N_b < M_b (E.1.2.2) and no
+// third case. The two decoders disagree: OpenJPEG 2.5.4 stops ("Malformed HT
+// codeblock ... There are 9 zero bitplanes in 8 bitplanes"), and OpenJPH
+// 0.33.0 decodes the block at half its scale, each magnitude halved toward
+// zero. With one more skipped both stop. This decoder skipped the block, at
+// any count, and returned an image with those coefficients zero and no
+// error: 1,901 of the 1,920 samples of a 48x40 image other than OpenJPH's,
+// where every exponent of OpenJPH's file was lowered by one. With no meaning
+// both references give it, such a block is refused.
+//
+// A Part 1 block in the same position is not refused, and the callers skip
+// it. Its missing bit-planes "are all taken to be zero" (B.10.5), that is
+// every bit-plane the band has, and its coding passes have none left to
+// belong to. OpenJPEG returns it as zeros and says nothing, at that count and
+// past it, and so does this decoder.
 func checkHTPlacement(planes int) error {
+	if planes < 1 {
+		return unsupportedf("an HT code-block whose cleanup pass is placed below the lowest bit-plane (by %d)", 1-planes)
+	}
 	if planes <= 1 {
 		return nil
 	}

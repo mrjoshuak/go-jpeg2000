@@ -1719,6 +1719,19 @@ def oracle_file(tools, probe, stem):
             except Refused:
                 full = None
             return path, facts, raster, full, kind
+        if ctx.get("judge") == "writer":
+            # An edit that changes what the coded data means, and so the image.
+            # There is no source to hold the result to: the file's own writer
+            # says what it now is, by decoding it, or says nothing by refusing
+            # it. An edit both decoders read as the image it was is no edit,
+            # and the probe does not test what it claims.
+            try:
+                again = oracle_decode(tools, kind, path, stem + ".dctl", facts)
+            except Refused:
+                again = None
+            if again is not None and [p.data for p in again] == [p.data for p in full]:
+                raise Broken("the derived file decodes to the image it came from, so the edit reached nothing")
+            return path, facts, raster, again, kind
         # The rewritten file is evidence only if the reference still reads it
         # as the same image. OpenJPEG is the judge whoever wrote the original.
         try:
@@ -2565,14 +2578,23 @@ def derive_qcdexp(data, args, ctx=None):
     That raises every subband's M_b by as much (Equation E-2) and changes
     nothing else. In an HT codestream it moves the end of every cleanup pass
     up by that many bit-planes, which no installed encoder does by itself:
-    ojph_compress codes every block down to the lowest. OpenJPH judges the
-    result (see oracle_file); OpenJPEG decodes it to something else again."""
+    ojph_compress codes every block down to the lowest. The file's writer
+    judges the result (see oracle_file): OpenJPH for the file this was first
+    used on, which OpenJPEG decodes to something else again.
+
+    A second argument names one subband, in the QCD's own order (LL, then HL,
+    LH and HH of each resolution from the lowest), and only its exponent is
+    changed. Lowering an exponent takes bit-planes away: a code-block keeps
+    the number of missing ones its packet header gives it, and M_b less that
+    is what it has left (B.10.5), down to none and below. What the file is
+    then is for whoever wrote it to say."""
     if ctx is not None:
-        ctx["judge"] = "ojph"
+        ctx["judge"] = "writer"
     try:
         delta = int(args[0], 0)
+        only = int(args[1], 0) if len(args) > 1 else None
     except (IndexError, ValueError):
-        raise Broken("derive qcdexp takes one number, the amount to add to each exponent")
+        raise Broken("derive qcdexp takes the amount to add to each exponent, and optionally the one subband to add it to")
     parts = Parts(data)
     i = parts.main_index("QCD")
     body = bytearray(parts.main[i][4:])
@@ -2583,6 +2605,10 @@ def derive_qcdexp(data, args, ctx=None):
         fields = [(k, 2) for k in range(1, len(body) - 1, 2)]
     else:
         raise Broken(f"derive qcdexp: QCD style {style} holds one exponent, not one a subband")
+    if only is not None:
+        if not 0 <= only < len(fields):
+            raise Broken(f"derive qcdexp: the QCD has {len(fields)} subbands, not one numbered {only}")
+        fields = [fields[only]]
     for k, size in fields:
         e = (body[k] >> 3) + delta
         if not 0 <= e < 32:

@@ -465,8 +465,8 @@ the format.
 | Codestream markers and marker segments                                 | 31                             | 8       |            | 4                  | 15                   |               | 26          |
 | Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
-| Block coding, Part 1 (the MQ coder)                                    | 8                              | 4       |            | 1                  | 1                    |               | 12          |
-| Block coding, Part 15 (HTJ2K)                                          | 6                              | 2       |            | 5                  | 7                    |               | 6           |
+| Block coding, Part 1 (the MQ coder)                                    | 9                              | 4       |            | 1                  | 1                    |               | 13          |
+| Block coding, Part 15 (HTJ2K)                                          | 6                              | 4       |            | 5                  | 7                    |               | 8           |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 1       |            | 1                  | 4                    |               | 6           |

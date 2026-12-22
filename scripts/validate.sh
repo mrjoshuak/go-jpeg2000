@@ -3686,7 +3686,8 @@ else
 			TestRPCLWalksImagePositions TestDequantizationUsesEachComponentsPrecision
 			TestProgressiveDecoderReadsLayersInOrder TestProgressiveDecoderPlacesClippedCodeBlocks
 			TestBlockCoderFollowsTheCodeBlockStyle TestEditedCodestreamsNeverPanic
-			TestNLTTypesOtherThanThreeAreRefused"
+			TestNLTTypesOtherThanThreeAreRefused TestHTCleanupPassAboveTheLowestBitPlaneIsRefused
+			TestHTCodeBlockLeftNoBitPlaneIsRefused TestPart1CodeBlockLeftNoBitPlaneIsZeros"
 		# shellcheck disable=SC2086  # the list is split into names on purpose
 		feature_want=$(echo $feature_tests | wc -w | tr -d ' ')
 		# shellcheck disable=SC2086

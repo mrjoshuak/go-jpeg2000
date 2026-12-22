@@ -30,6 +30,15 @@ commit for each defect.
       an image and tiles far from the origin, a component subsampled 5x3,
       and three components at (1, 1). All exact; all wrong or refused on the
       base.
+- [x] Defect 70: a code-block the packet header leaves no bit-plane was
+      skipped with no error by both block coders. The standards were
+      fetched and read (T.800 B.10.5, D.3, E.1; T.814 B.3, 7.6) and both
+      references run on edited files of their own. Part 1: zeros, as
+      OpenJPEG decodes it; no change, now held by a test, a mutation and an
+      inventory record. HT: the references disagree (OpenJPEG stops,
+      OpenJPH decodes at half scale), so the block is refused by name, with
+      a test, a mutation and two inventory records. The inventory's
+      exponent edit takes one subband and is judged by the file's writer.
 
 ## The NLT type, ignored parameters and the field check, 2026-12-22
 

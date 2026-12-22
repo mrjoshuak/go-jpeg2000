@@ -139,3 +139,20 @@ basis: source
 read: untested: only float samples reach that many bit-planes, and those are HT (see the HT section)
 write: not offered
 remark: OpenJPEG's Part 1 coder cannot go this deep either.
+
+id: mq.no-bit-plane
+what: A code-block whose packet header leaves it no bit-plane: as many missing as its subband has,
+    or more
+source: T.800 B.10.5 (the missing bit-planes are all taken to be zero); t1.c opj_t1_decode_cblk (no
+    pass is decoded below the lowest bit-plane)
+basis: source
+read-probe: opj gray8 -n 3 ; derive qcdexp -10 6
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestPart1CodeBlockLeftNoBitPlaneIsZeros
+remark: No encoder writes one. The probe lowers the exponent of the highest HH band of OpenJPEG's
+    file to zero, which leaves that band an M_b of 1 where every block of an 8-bit image counts two
+    bit-planes missing or more, and changes nothing else. OpenJPEG decodes the result with no
+    message, the band as zeros, and that decode is the reference; OpenJPH does not read a Part 1
+    file. The test holds the count that is exactly M_b as well, on a committed file.

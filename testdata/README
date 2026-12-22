@@ -256,6 +256,31 @@ oracle/
       there. ojph_expand and opj_decompress both return the source from it.
       Read by TestProgressiveDecoderReconstructsNarrowTilesInFull.
 
+  blocks16.j2k                          mixed48x40.pgm in 16x16 code-blocks,
+  blocks16-ht.j2c                       lossless, from each encoder
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/blocks16.j2k -n 3 -b 16,16
+      ojph_compress -i oracle/mixed48x40.pgm -o oracle/blocks16-ht.j2c -reversible true -num_decomps 2 -block_size '{16,16}'
+      Three resolutions, so seven subbands, the last of them the HH band of
+      the highest resolution, with four code-blocks. In OpenJPEG's file
+      that band has M_b = 11 and its blocks count 2, 2, 3 and 3 missing
+      bit-planes; in OpenJPH's every block of every band counts one fewer
+      than its M_b.
+      Read by TestPart1CodeBlockLeftNoBitPlaneIsZeros and
+      TestHTCodeBlockLeftNoBitPlaneIsRefused, which lower exponents in the
+      QCD to leave blocks no bit-plane.
+
+  blocks16.hh-8.pgm                     OpenJPEG's decode of blocks16.j2k with
+  blocks16.hh-9.pgm                     the last exponent of its QCD lowered
+                                        by 8 and by 9
+      python3 -c "import sys; d = bytearray(open(sys.argv[1],'rb').read()); p = d.index(b'\xff\x5c'); n = int.from_bytes(d[p+2:p+4],'big'); d[p+1+n] -= int(sys.argv[3]) << 3; open(sys.argv[2],'wb').write(d)" oracle/blocks16.j2k hh-8.j2k 8
+      opj_decompress -i hh-8.j2k -o oracle/blocks16.hh-8.pgm
+      and the same with 9. The exponent is in the top five bits of the last
+      byte of the QCD segment (A.6.4, no quantization). opj_decompress
+      reports nothing for either, and decodes the file with it lowered by
+      10 to the same image as by 9. The header comment is taken out of
+      both, as above.
+      Read by TestPart1CodeBlockLeftNoBitPlaneIsZeros.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

@@ -94,6 +94,40 @@ remark: This is how a rate-controlled HT file from another encoder is read: refu
     library returned the unedited image (defect 62). Placing such a block is not built, and needs
     a third implementation as oracle, since the two here disagree.
 
+id: ht.placement.below
+what: An HT code-block whose packet header leaves it no bit-plane, which puts the end of its cleanup
+    pass below the lowest
+source: T.814 B.3 (S_blk) and 7.6 (N_b = S_blk + 1 magnitude bits); T.800 B.10.5 (M_b is the most a
+    subband has) and Equation E-1
+basis: source
+read-probe: ojph gray8 -reversible true ; derive qcdexp -1 ; expect cod.sty=0x40 ; names cleanup
+    pass is placed below the lowest bit-plane
+read: refused by name
+read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose cleanup pass is
+    placed below the lowest bit-plane (by 1) is not supported
+write: not offered
+defect: 70
+evidence: TestHTCodeBlockLeftNoBitPlaneIsRefused
+remark: No encoder writes one. The probe lowers each QCD exponent in OpenJPH's file by one, which
+    leaves every block no bit-plane and changes nothing else. The standards give the last bit of
+    such a block the weight of half a step and no rule for it, and the references disagree: OpenJPEG
+    stops ("Malformed HT codeblock"), and OpenJPH decodes every coefficient at half its magnitude.
+    Until this was refused the library skipped each such block and returned an image with no error
+    (defect 70). Decoding it would be choosing between the two.
+
+id: ht.placement.below.more
+what: An HT code-block whose packet header counts more missing bit-planes than its subband has
+source: T.814 B.3, 7.6; T.800 B.10.5
+basis: source
+read-probe: ojph gray8 -reversible true ; derive qcdexp -2 ; expect cod.sty=0x40 ; names cleanup
+    pass is placed below the lowest bit-plane
+read: refused by name
+read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose cleanup pass is
+    placed below the lowest bit-plane (by 2) is not supported
+write: not offered
+remark: Both references refuse this one: OpenJPEG as above, and OpenJPH with "missing msbs are
+    larger or equal to Kmax". Was decoded with no error, the blocks skipped (defect 70).
+
 id: ht.layers
 what: Quality layers in an HT codestream
 source: T.814 (HT sets and placeholder passes); T.800 B.8
