@@ -315,6 +315,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   coder takes the symbol from whether the state's index is odd, which is
   what all 94 rows said. Every codestream written and every file read
   hashes as it did.
+- **Four fields of the tile-part header no library code touched:** the tile
+  index, tile-part length, tile-part index and tile-part count of the SOT
+  segment. The decoder reads those from the bytes it holds. The one thing
+  that filled the fields was the stream reader that has lived in a test file
+  since nothing but tests called it, and the one thing that read them was a
+  test of that reader.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

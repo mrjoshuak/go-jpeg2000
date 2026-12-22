@@ -28,7 +28,9 @@ item is a commit of its own and can be dropped alone.
     were the reverse of Table A.20's. The 33 other unused constants mirror
     the standard's tables and stay;
   - the column of the MQ state table that repeated whether a row's index
-    is odd.
+    is odd;
+  - the four SOT fields of the tile-part header, which only a reader in a
+    test file filled.
 
 ## Delete what nothing reaches, 2026-12-22
 

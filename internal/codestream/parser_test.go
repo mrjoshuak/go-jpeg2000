@@ -926,22 +926,10 @@ func TestParser_ReadTilePartHeader(t *testing.T) {
 		t.Fatal("Header is nil")
 	}
 
-	tph, err := parser.ReadTilePartHeader()
-	if err != nil {
+	// ReadHeader stops at SOT with the marker consumed, which is where the
+	// tile-part header begins.
+	if _, err := parser.ReadTilePartHeader(); err != nil {
 		t.Fatalf("ReadTilePartHeader() error: %v", err)
-	}
-
-	if tph.TileIndex != 0 {
-		t.Errorf("TileIndex = %d, want 0", tph.TileIndex)
-	}
-	if tph.TilePartLength != 1000 {
-		t.Errorf("TilePartLength = %d, want 1000", tph.TilePartLength)
-	}
-	if tph.TilePartIndex != 0 {
-		t.Errorf("TilePartIndex = %d, want 0", tph.TilePartIndex)
-	}
-	if tph.NumTileParts != 1 {
-		t.Errorf("NumTileParts = %d, want 1", tph.NumTileParts)
 	}
 }
 

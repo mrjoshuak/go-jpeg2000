@@ -320,11 +320,6 @@ func (h *Header) NLTPrecision(component int) (int, bool) {
 
 // TilePartHeader represents a tile-part header.
 type TilePartHeader struct {
-	TileIndex      uint16
-	TilePartLength uint32
-	TilePartIndex  uint8
-	NumTileParts   uint8
-
 	// Optional tile-specific coding parameters
 	CodingStyle             *CodingStyleDefault
 	ComponentCodingStyles   map[uint16]CodingStyleComponent

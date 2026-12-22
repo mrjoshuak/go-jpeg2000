@@ -26,28 +26,18 @@ func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
 		ComponentQuantization: make(map[uint16]QuantizationComponent),
 	}
 
-	// Read tile index
-	tph.TileIndex, err = p.readUint16()
-	if err != nil {
+	// Isot, Psot, TPsot and TNsot are stepped over: the decoder reads them
+	// from the bytes it holds, and a TilePartHeader has no place for them.
+	if _, err = p.readUint16(); err != nil {
 		return nil, err
 	}
-
-	// Read tile-part length
-	tph.TilePartLength, err = p.readUint32()
-	if err != nil {
+	if _, err = p.readUint32(); err != nil {
 		return nil, err
 	}
-
-	// Read tile-part index
-	tph.TilePartIndex, err = p.readByte()
-	if err != nil {
-		return nil, err
-	}
-
-	// Read number of tile-parts
-	tph.NumTileParts, err = p.readByte()
-	if err != nil {
-		return nil, err
+	for i := 0; i < 2; i++ {
+		if _, err = p.readByte(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Read tile-part header markers until SOD
