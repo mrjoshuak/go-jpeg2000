@@ -402,6 +402,22 @@ oracle/
       the header.
       Read by TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced.
 
+  sop-every-other.j2k                   sop-plt.j2k with the SOP segment
+  sop-every-third.j2k                   taken out from in front of some of
+  sop-first-of-part.j2k                 its packets
+  sop-none.j2k
+      Not written by a tool as they stand: no encoder here writes an SOP in
+      front of some packets and not others, which A.8.1 allows ("each packet
+      in any given tile-part may or may not be appended with an SOP marker
+      segment"). They are oracle/sop-plt.j2k with the segment kept in front
+      of every second packet of a tile-part, every third, the first alone,
+      and none, the segments that stay keeping their numbers and each PLT
+      length counting a segment where there is one. The test builds them
+      again from sop-plt.j2k and requires the same bytes. opj_decompress
+      2.5.4 returns the source from each, with 17, 22, 30 and 34 warnings
+      "Expected SOP marker", one for each packet without a segment.
+      Read by TestSOPInFrontOfSomePacketsIsRead.
+
 releases/
   Files written by past releases of this library, in forms of the format
   they wrote and this one does not, kept so that they go on being read.

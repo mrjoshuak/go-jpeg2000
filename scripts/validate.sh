@@ -4335,6 +4335,24 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 		else
 			fail "error resilience markers: the resynchronisation test fails"
 		fi
+
+		# What tells a lost place from a packet that has no SOP. A.8.1 lets
+		# each packet have a segment or not and numbers every packet either
+		# way, so a packet without one says nothing; a segment with the number
+		# of another packet than the walk expects does. The decoder used to
+		# take the first for the second: OpenJPEG's own file with a segment in
+		# front of every other packet came back with 1,914 of 1,920 samples
+		# wrong and no error. The first test reads that file and three more,
+		# every third, the first of each tile-part, and none, at every entry
+		# point; the second takes two packets out of a tile and requires the
+		# decode of the same tile with the two empty, and one
+		# resynchronization. The inventory makes the four files from
+		# OpenJPEG's on the spot and has OpenJPEG decode them.
+		if named_tests TestSOPInFrontOfSomePacketsIsRead TestSOPNumberShowsLostPackets; then
+			pass "SOP on some packets: a packet with no segment is read where the walk stands, and a segment with another packet's number is where the walk goes on"
+		else
+			fail "SOP on some packets: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+		fi
 	fi
 
 	# ---- the JP2 container, read by another implementation ----------------

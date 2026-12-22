@@ -168,7 +168,7 @@ are the contributor's.
 | 70  | A code-block the packet header leaves no bit-plane, as many missing as its subband has or more, was skipped with no error by both block coders. Part 1: zeros, as OpenJPEG decodes it. HT: OpenJPEG stops ("Malformed HT codeblock"), OpenJPH decodes every coefficient at half magnitude; refused                                                                                                                                                                                                                                                                                                                                                                        | OpenJPH file, each exponent lowered by one: 1,901 of 1,920 samples other than OpenJPH's                                                                                                                                                                                                                                                                                                                                                | HT refused by name; Part 1 held to OpenJPEG                                                                                                                                                                                          |
 | 71  | A decode area with a reduction, in an image with an offset, comes back as the wrong rectangle. `decodeRegion` reduces the area's corners as counted from the image's corner, where each reduces on the reference grid: the fault of defect 19, on the path that sizes the output from the area                                                                                                                                                                                                                                                                                                                                                                            | `-d 97,61`, area (130,130)-(180,180), two levels down: 12x12 for 13x13; see below                                                                                                                                                                                                                                                                                                                                                      | fixed: the area's corners reduce on the reference grid                                                                                                                                                                               |
 | 72  | The packet index joins the PLT segments of a tile-part header in the order they are written. They are one list in the order of Zplt (A.7.3: "concatenated, in the order of increasing Zplt"), so a header with segment 1 written before segment 0 is indexed at the lengths of the wrong packets, with no error                                                                                                                                                                                                                                                                                                                                                           | a file of 4 packets, its PLT cut in two and swapped: 1 of 4 where it is, ProgressiveDecoder 4,076 of 4,096 samples wrong; in order, all 4 and none                                                                                                                                                                                                                                                                                     | fixed: the segments are joined in the order of Zplt, and two with one index in a header are an error; held to A.7.3                                                                                                                  |
-| 73  | Once a tile has shown an SOP segment, the decoder takes a packet with none in front of it for a lost position and scans on to the next segment. A.8.1 lets each packet have one or not, so a file with a segment in front of some packets and not others is decoded to other samples, with no error; the packet index and `ProgressiveDecoder` read it right                                                                                                                                                                                                                                                                                                              | OpenJPEG's file with an SOP on every other packet: 1,914 of 1,920 samples wrong, 13 resyncs; with the rule off, none; opj_decompress returns the source                                                                                                                                                                                                                                                                                | open: the rule is in `decodeStandardTileData`, which `refactor/lazy-precincts` is changing                                                                                                                                           |
+| 73  | Once a tile has shown an SOP segment, the decoder takes a packet with none in front of it for a lost position and scans on to the next segment. A.8.1 lets each packet have one or not, so a file with a segment in front of some packets and not others is decoded to other samples, with no error; the packet index and `ProgressiveDecoder` read it right                                                                                                                                                                                                                                                                                                              | OpenJPEG's file with an SOP on every other packet: 1,914 of 1,920 samples wrong, 13 resyncs; with the rule off, none; opj_decompress returns the source                                                                                                                                                                                                                                                                                | fixed: a packet with no SOP is read where the walk stands; the place is lost only on a segment with another packet's number                                                                                                          |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -1430,7 +1430,7 @@ The two round-trip rows fail on 6800631 and on 9405cc8 at the eleven depths
 above; the two for the scaling up pass there.
 
 Defects 72 and 73 were found while the reading of PLT was being measured
-for defect 25. Defect 72 is fixed since; 73 is not.
+for defect 25. Both are fixed since.
 
 Defect 72: the PLT segments of a tile-part header are one list. "The
 sequence of (Iplt) parameters from this marker segment is concatenated, in
@@ -1498,10 +1498,38 @@ only, or in every other tile-part, the decode is exact, because there is no
 later segment to scan to. With the rule switched off in a scratch copy the
 first file decodes exactly too. `opj_decompress` 2.5.4 returns the source
 from all three, warning "Expected SOP marker"; the packet index, with PLT
-and without, and `ProgressiveDecoder` read all three right. Not fixed here:
-the walk is being rewritten in `refactor/lazy-precincts`. What the rule is
-for, a damaged packet, would have to be told from a packet that has no
-segment by something else, the number in the next segment for one.
+and without, and `ProgressiveDecoder` read all three right.
+
+*Fixed.* What the rule is for, a place lost in a damaged tile, is told from
+a packet that has no segment by what a segment carries. Nsop is the "packet
+sequence number. The first packet in a coded tile is assigned the value
+zero. For every successive packet in this coded tile this number is
+incremented by one. When the maximum number is reached, the number rolls
+over to zero" (A.8.1), counted for every packet with a segment or without.
+So a segment numbered n is in front of packet n and no other, and since a
+marker code does not occur inside a packet, the next segment in the data is
+in front of a later packet. The walk (`sopWalk`) reads a packet where it
+stands whether or not a segment is there, and takes its place for lost only
+on a segment with a number it does not expect: this packet's, which it is
+not standing on; a later packet's, which it is standing on; or one the
+packet just read ran across. It goes on at that segment with the packet the
+number names, and the packets between are not read. The old test, a packet
+with no segment after one with, is gone.
+
+Held by `TestSOPInFrontOfSomePacketsIsRead` (OpenJPEG's file with a segment
+in front of every other packet, every third, the first of each tile-part
+and none, four fixtures that `opj_decompress` returns the source from; each
+decodes as the file it was made from at every entry point, with no
+resynchronization), `TestSOPNumberShowsLostPackets` (packets 7 and 8 of a
+tile taken out: the decode of the same tile with the two empty, and one
+resynchronization, where the old walk read the packets that follow as the
+two that are gone and returned 878 of 1,920 samples other than that),
+`TestSOPResynchronisesAfterCorruption` as before, with the
+count it had, one, mutations `sop-absence-taken-for-a-lost-place` and
+`sop-number-not-read`, a gate row, and inventory records `marker.sop.some`,
+`.third`, `.first` and `.none`, which make the files from OpenJPEG's on the
+spot. The four fixtures are read by the test that builds every precinct
+both ways as well.
 
 Defect 23 had two halves, and the first was the cause of the second. The
 packet index never looked at TPsot. A.4.2: "The tile-parts of a given tile

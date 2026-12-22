@@ -5189,6 +5189,72 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "sop-absence-taken-for-a-lost-place",
+      "codec": "decode",
+      "description": "A packet with no SOP segment in front of it, where a later packet has one, is taken for a place lost and the walk goes to the next segment, as it did: a file with a segment in front of every other packet decodes to other samples, with no error",
+      "spec": "ISO/IEC 15444-1 A.8.1: \"If SOP marker segments are allowed (by signalling in the COD marker segment, see A.6.1), each packet in any given tile-part may or may not be appended with an SOP marker segment. However, whether or not the SOP marker segment is used, the count in the Nsop is incremented for each packet.\" Nsop is the \"packet sequence number. The first packet in a coded tile is assigned the value zero. For every successive packet in this coded tile this number is incremented by one. When the maximum number is reached, the number rolls over to zero.\" The files are OpenJPEG's own (testdata/oracle/sop-plt.j2k, opj_compress 2.5.4 -SOP -EPH -PLT) with the segments of some packets taken out and the rest keeping their numbers; opj_decompress returns the source image from each, saying \"Expected SOP marker\" for each packet without one.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "sop_walk.go",
+          "count": 1,
+          "old": "\t\tw.limit = q\n\t\treturn true\n\t}\n\tif q != r.pos || later > 0 {\n",
+          "new": "\t\tw.jump(q, k)\n\t\treturn true\n\t}\n\tif q != r.pos || later > 0 {\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSOPResynchronisesAfterCorruption"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSOPInFrontOfSomePacketsIsRead"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "sop-number-not-read",
+      "codec": "decode",
+      "description": "The number an SOP segment carries is not read: whatever segment comes next is taken for the packet the walk has reached, as it was, so the packets after two that are gone are read as the two",
+      "spec": "ISO/IEC 15444-1 A.8.1: \"If SOP marker segments are allowed (by signalling in the COD marker segment, see A.6.1), each packet in any given tile-part may or may not be appended with an SOP marker segment. However, whether or not the SOP marker segment is used, the count in the Nsop is incremented for each packet.\" Nsop is the \"packet sequence number. The first packet in a coded tile is assigned the value zero. For every successive packet in this coded tile this number is incremented by one. When the maximum number is reached, the number rolls over to zero.\" The files are OpenJPEG's own (testdata/oracle/sop-plt.j2k, opj_compress 2.5.4 -SOP -EPH -PLT) with the segments of some packets taken out and the rest keeping their numbers; opj_decompress returns the source image from each, saying \"Expected SOP marker\" for each packet without one.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "sop_walk.go",
+          "count": 1,
+          "old": "\t\tif d := int(n - uint16(k)); d < 1<<15 {\n\t\t\treturn q, d, passed, true\n",
+          "new": "\t\tif d := int(n - uint16(k)); d < 1<<15 {\n\t\t\treturn q, 0, passed, true\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSOPResynchronisesAfterCorruption"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSOPNumberShowsLostPackets"
+        },
+        {
+          "pkg": "./",
+          "run": "TestSOPInFrontOfSomePacketsIsRead"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

@@ -378,6 +378,56 @@ write-probe: go gray8 Lossless=true *EnableSOP=true ; expect n.SOP>=6 cod.scod=2
 write: verified
 write-note: OpenJPEG decodes it exactly
 
+id: marker.sop.some
+what: SOP in front of some packets and not others: every other packet of a tile-part
+source: T.800 A.8.1 ("each packet in any given tile-part may or may not be appended with an SOP
+    marker segment", and Nsop counts every packet); t2.c opj_t2_read_packet_header
+basis: source
+read-probe: opj gray8 -SOP -EPH -t 32,32 -n 3 -c [16,16],[16,16],[16,16] ; derive sopsome 2 ; expect
+    cod.scod=7
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestSOPInFrontOfSomePacketsIsRead
+remark: The probe takes the segment out of every second packet of OpenJPEG's file and leaves the
+    rest their numbers. OpenJPEG decodes the result to its source, warning "Expected SOP marker".
+    Until defect 73 was fixed this decoder took a packet with no segment, after one with, for a lost
+    place, and returned other samples with no error. Neither encoder here writes such a file: both
+    put a segment in front of every packet.
+
+id: marker.sop.third
+what: The same with a segment in front of every third packet
+source: T.800 A.8.1
+basis: source
+read-probe: opj gray8 -SOP -EPH -t 32,32 -n 3 -c [16,16],[16,16],[16,16] ; derive sopsome 3 ; expect
+    cod.scod=7
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestSOPInFrontOfSomePacketsIsRead
+
+id: marker.sop.first
+what: The same with a segment in front of the first packet of each tile-part only
+source: T.800 A.8.1
+basis: source
+read-probe: opj gray8 -SOP -EPH -t 32,32 -n 3 -c [16,16],[16,16],[16,16] ; derive sopsome first ;
+    expect cod.scod=7
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestSOPInFrontOfSomePacketsIsRead
+
+id: marker.sop.none
+what: SOP allowed by the COD and no segment in the file
+source: T.800 A.8.1 ("Optional")
+basis: source
+read-probe: opj gray8 -SOP -EPH -t 32,32 -n 3 -c [16,16],[16,16],[16,16] ; derive sopsome none ;
+    expect cod.scod=7 n.SOP=0
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestSOPInFrontOfSomePacketsIsRead
+
 id: marker.eph
 what: EPH: a marker after each packet header
 source: T.800 A.8.2; t2.c opj_t2_read_packet_header; opj_compress -EPH

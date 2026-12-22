@@ -405,6 +405,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two tests that hold the three positional orders to the time LRCP takes
   for as many packets, by two headers in the sweep, four mutations and a
   gate row (defect 67).
+- **A packet with no SOP segment in front of it is read where it is.** "Each
+  packet in any given tile-part may or may not be appended with an SOP
+  marker segment" (A.8.1). The tile decoder took a packet without one, once
+  its tile had shown one, for a place lost in a damaged stream, and scanned
+  on to the next segment. OpenJPEG's own file with a segment in front of
+  every other packet came back with 1,914 of its 1,920 samples wrong, 13
+  resynchronizations counted and no error; `opj_decompress` returns the
+  source from it. The decoder now goes by the number a segment carries,
+  which counts every packet of the tile with a segment or without: a packet
+  with none is read where the walk stands, and the place is lost only when
+  a segment has the number of another packet than the one expected, or a
+  packet is read past the next segment. Recovery from a damaged packet
+  header is as it was (`TestSOPResynchronisesAfterCorruption`, one
+  resynchronization), and packets that are gone are now seen to be: with
+  two packets taken out of a tile the rest are read as themselves, where
+  they were read as the two (`TestSOPInFrontOfSomePacketsIsRead`,
+  `TestSOPNumberShowsLostPackets`, mutations
+  `sop-absence-taken-for-a-lost-place` and `sop-number-not-read`, a gate
+  row, four inventory records; defect 73). `DecodeCost.Resyncs` counts
+  places lost and found, which for a file with a segment in front of every
+  packet is what it counted before.
 - **The PLT writer's split into segments is held to OpenJPEG.** At 65,536
   packets in one tile-part, four more than a segment holds when every
   length takes one byte, this library and OpenJPEG write the same two
@@ -1784,15 +1805,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that often ends in a refusal for something the file does not have,
   refinement passes: 47 of the 168 cuts, to eighths, of 24 HT files, where
   112 return samples. A codestream cut between packets is not affected.
-- **A decode goes wrong on a file with SOP segments in front of some
-  packets and not others** (defect 73). A.8.1 lets each packet have one or
-  not. Once a tile has shown one, the decoder takes a packet without one
-  for a lost position and scans to the next segment: OpenJPEG's own file
-  made over with a segment on every other packet decodes to 1,914 of 1,920
-  wrong samples, with no error and a `DecodeCost.Resyncs` of 13. A file
-  with a segment in front of every packet, which is what OpenJPEG and this
-  library write, or of none, is not affected; nor are the packet index and
-  `ProgressiveDecoder`.
 
 ## [1.5.12] - 2026-08-22
 

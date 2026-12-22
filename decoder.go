@@ -49,8 +49,8 @@ type decoder struct {
 	region       *image.Rectangle
 	regionBytes  int
 	skippedBytes int
-	// resyncs counts how many times a damaged packet was recovered from by
-	// scanning to the next SOP marker. It is the only direct evidence that
+	// resyncs counts how many times the packet walk lost its place and found
+	// it again by an SOP marker segment (sopWalk). It is the only direct evidence that
 	// resynchronisation happened rather than that the decode happened to
 	// survive: the entropy coder tolerates a good deal of damage without
 	// losing its place, so "it still decoded" proves nothing on its own.

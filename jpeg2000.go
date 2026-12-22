@@ -490,9 +490,13 @@ func Decode(r io.Reader) (image.Image, error) {
 type DecodeCost struct {
 	Decoded int
 	Skipped int
-	// Resyncs is how many packets were recovered by scanning to the next SOP
-	// marker after a parse failure. Zero for an undamaged stream, and zero for
-	// any stream without SOP markers, where there is nothing to scan to.
+	// Resyncs is how many times the decoder lost its place among a tile's
+	// packets and found it again by an SOP marker segment: after a packet
+	// that could not be read, or one read past the next segment, or at a
+	// segment carrying the number of another packet than the one expected.
+	// Zero for an undamaged stream, whether every packet has a segment, some
+	// have or none has, and zero for any stream without SOP markers, where
+	// there is nothing to go by.
 	Resyncs int
 }
 

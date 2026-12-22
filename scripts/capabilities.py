@@ -2357,6 +2357,33 @@ def split_packets(body):
     return out
 
 
+def derive_sopsome(data, args, ctx=None):
+    """An SOP segment in front of some packets only.
+
+    "If SOP marker segments are allowed (by signalling in the COD marker
+    segment, see A.6.1), each packet in any given tile-part may or may not be
+    appended with an SOP marker segment. However, whether or not the SOP
+    marker segment is used, the count in the Nsop is incremented for each
+    packet" (A.8.1). So the segments that stay keep their numbers and the
+    file says what it said. The argument is 2 or 3 for the segment of every
+    second or third packet of a tile-part, first for that of its first packet
+    alone, none for no segment at all."""
+    rule = args[0] if args else "2"
+    if rule == "first":
+        keep = lambda k: k == 0
+    elif rule == "none":
+        keep = lambda k: False
+    else:
+        keep = lambda k, n=int(rule): k % n == 0
+    parts = Parts(data)
+    if "TLM" in parts.names or any("PLT" in tp["names"] for tp in parts.tileparts):
+        raise Broken("derive sopsome: a TLM or PLT would go stale; write the file without")
+    for tp in parts.tileparts:
+        packets = split_packets(tp["body"])
+        tp["body"] = b"".join((sop if keep(k) else b"") + head + rest for k, (sop, head, rest) in enumerate(packets))
+    return parts.build()
+
+
 def derive_ppt(data, args, ctx=None):
     """Every packet header moved out of the packet stream into PPT segments (A.7.5).
 
@@ -2814,7 +2841,7 @@ def derive_pocmain(data, args, ctx=None):
 DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
-          "tporder": derive_tporder, "pltswap": derive_pltswap,
+          "tporder": derive_tporder, "pltswap": derive_pltswap, "sopsome": derive_sopsome,
           "nlt": derive_nlt, "qcdexp": derive_qcdexp}
 
 

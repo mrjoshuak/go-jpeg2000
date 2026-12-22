@@ -22,6 +22,13 @@ wrote it. One commit for each item.
       65,536 packets in a tile-part this library and OpenJPEG write the
       same two PLT segments. One gate row (611 checks) and one inventory
       record.
+- [x] Defect 73: the tile decoder reads a packet with no SOP segment where
+      the walk stands, and takes its place for lost only on a segment with
+      another packet's number, where it took any packet without a segment
+      for a lost place. Four fixtures of OpenJPEG's file with segments on
+      some packets, two tests, two mutations, one gate row (612 checks),
+      four inventory records. The corruption test recovers as before, with
+      one resynchronization.
 
 ## The time of the positional walk, 2026-12-22
 
