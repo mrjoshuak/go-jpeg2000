@@ -2957,12 +2957,15 @@ GOEOF
 		# whatever its partition, the walk ends where the data does (defect
 		# 60), and 48 headers that push each field to the most the checks
 		# admit are each held, at every entry point, to what they declare.
+		# A component count an image.Image cannot hold is refused from the
+		# header, where it used to be refused after the decode (defect 64).
 		if named_tests TestAnIncompleteCodestreamIsHeldToThePrecinctBudget \
 			TestACompleteCodestreamIsNotHeldToThePrecinctBudget \
-			TestTheTileWalkEndsWhereTheDataDoes TestHeaderExtremesCostNoMoreThanTheyDeclare; then
-			pass "header-only codestreams: an incomplete one is held to the precinct budget, a complete one is not, and 48 extreme headers cost each entry point no more than they declare"
+			TestTheTileWalkEndsWhereTheDataDoes TestHeaderExtremesCostNoMoreThanTheyDeclare \
+			TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork; then
+			pass "header-only codestreams: an incomplete one is held to the precinct budget, a complete one is not, 48 extreme headers cost each entry point no more than they declare, and a component count an image cannot hold is refused before the work"
 		else
-			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_budget|walk_end|header_extremes)_test|^panic:' | head -1 | cut -c1-160)"
+			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_budget|walk_end|header_extremes|component_count)_test|^panic:' | head -1 | cut -c1-160)"
 		fi
 
 		# Signal: the comparison must be able to report a difference. The
