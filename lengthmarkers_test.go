@@ -15,7 +15,10 @@ func TestIpltRoundTrip(t *testing.T) {
 		1 << 20, 1<<21 - 1, 1 << 21, 1<<28 - 1, 1 << 28}
 
 	// Encode them all into one PLT segment and read them back.
-	seg := generatePLT(values)
+	seg, err := generatePLT(values)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(seg) == 0 {
 		t.Fatal("generatePLT returned nothing for a non-empty list")
 	}
@@ -67,7 +70,10 @@ func TestPLTSegmentsSplit(t *testing.T) {
 	for i := range values {
 		values[i] = 1 << 15
 	}
-	seg := generatePLT(values)
+	seg, err := generatePLT(values)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var all []int
 	pos, wantZ := 0, 0
@@ -154,5 +160,70 @@ func TestGenerateTLMShape(t *testing.T) {
 		if got := binary.BigEndian.Uint32(seg[off+1 : off+5]); got != lens[i] {
 			t.Errorf("entry %d has length %d, want %d", i, got, lens[i])
 		}
+	}
+}
+
+// TestGeneratePLTRefusesWhatItCannotWrite: Zplt is one byte and counts the
+// PLT segments of one tile-part header (ISO/IEC 15444-1 A.7.3, Table A.37:
+// 0 to 255), and Lplt is at most 65,535, so a header can list no more
+// lengths than 256 segments hold. A length of 2^28 takes five bytes, 13,106
+// of them fill a segment, and 3,355,136 fill all 256.
+//
+// That many are written, every one read back in its place from segments
+// numbered 0 to 255, each ending on a whole length. One more used to be
+// written the same, without the last length and without a word: the loop
+// stopped at the 256th segment. It is an error now, as it is for OpenJPEG
+// ("More than 255 PLT markers would be needed for current tile-part").
+//
+// No encode here reaches the count: it is millions of packets in one
+// tile-part. The writer is called as the encoder calls it.
+func TestGeneratePLTRefusesWhatItCannotWrite(t *testing.T) {
+	const perSegment = (65535 - 3) / 5
+	const fits = 256 * perSegment
+	lengths := make([]int, fits+1)
+	for i := range lengths {
+		lengths[i] = 1<<28 + i%1000
+	}
+
+	seg, err := generatePLT(lengths[:fits])
+	if err != nil {
+		t.Fatalf("%d lengths, which fill 256 segments exactly: %v", fits, err)
+	}
+	pos, read := 0, 0
+	for z := 0; pos < len(seg); z++ {
+		if binary.BigEndian.Uint16(seg[pos:]) != uint16(codestream.PLT) {
+			t.Fatalf("no PLT marker at %d", pos)
+		}
+		l := int(binary.BigEndian.Uint16(seg[pos+2:]))
+		zplt, part, err := parsePLT(seg[pos+4 : pos+2+l])
+		if err != nil {
+			t.Fatalf("segment %d: %v", z, err)
+		}
+		if zplt != z || z > 255 {
+			t.Fatalf("segment %d is numbered %d", z, zplt)
+		}
+		for _, v := range part {
+			if v != lengths[read] {
+				t.Fatalf("length %d reads back as %d, want %d", read, v, lengths[read])
+			}
+			read++
+		}
+		pos += 2 + l
+	}
+	if read != fits {
+		t.Fatalf("%d lengths read back of %d written", read, fits)
+	}
+
+	if seg, err := generatePLT(lengths); err == nil {
+		t.Fatalf("%d lengths, one more than 256 segments hold: %d bytes of segments and no error", fits+1, len(seg))
+	}
+
+	// And the error reaches whoever asked for the tile-part.
+	e := &encoder{options: &Options{WritePacketLengths: true}}
+	if _, err := e.createTileParts(0, nil, lengths, nil); err == nil {
+		t.Fatal("a tile-part whose packets cannot all be listed was written without an error")
+	}
+	if part, err := e.createTileParts(0, nil, lengths[:3], nil); err != nil || len(part) == 0 {
+		t.Fatalf("a tile-part of three packets: %d bytes, %v", len(part), err)
 	}
 }

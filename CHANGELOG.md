@@ -363,6 +363,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **A tile-part with more packets than its PLT can list is an error.** A
+  tile-part header holds 256 PLT segments, numbered by the one byte of Zplt
+  (A.7.3), which is 16,776,192 packets where every packet is under 128
+  bytes and fewer where they are longer. Past that the writer stopped and
+  returned the segments it had, so the file listed fewer packets than the
+  tile-part held and nothing said so. `Encode` returns an error for it now,
+  as OpenJPEG's encoder does. No image this encoder can build in memory
+  reaches the count, so this is held where the segments are written:
+  3,355,136 five-byte lengths fill 256 segments and read back whole, and one
+  more is refused (`TestGeneratePLTRefusesWhatItCannotWrite`, mutation
+  `plt-stops-at-the-256th-segment-without-a-word`; defect 24). The same
+  fault in the TLM writer was fixed on 2026-12-19.
 - **PLT lengths count the SOP segment.** A PLT lists the lengths of a
   tile-part's packets so that a reader can find one without reading those
   before it, by adding the lengths up. With `EnableSOP` each packet has a

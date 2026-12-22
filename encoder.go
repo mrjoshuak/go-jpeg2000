@@ -1538,7 +1538,7 @@ func (e *encoder) encodeTile(tileIdx int) ([]byte, error) {
 	jobs, layout := e.collectJobs(e.componentData, e.wideData, 0, 0, e.width, e.height)
 	encoded, numBPS, passes := e.encodeJobs(jobs)
 	data, pktLens, breaks := e.assembleTileData(layout, jobs, encoded, numBPS, passes)
-	return e.createTileParts(tileIdx, data, pktLens, breaks), nil
+	return e.createTileParts(tileIdx, data, pktLens, breaks)
 }
 
 // bandLayout is the code-block grid of one subband.
@@ -1801,17 +1801,21 @@ type tilePartBreak struct {
 // Packets never straddle a tile-part: the packet sequence simply continues in
 // the next one (ISO/IEC 15444-1 A.4.2), so each tile-part's PLT lists only the
 // packets it holds.
-func (e *encoder) createTileParts(tileIdx int, data []byte, pktLens []int, breaks []tilePartBreak) []byte {
+func (e *encoder) createTileParts(tileIdx int, data []byte, pktLens []int, breaks []tilePartBreak) ([]byte, error) {
 	cuts := append([]tilePartBreak{{0, 0}}, breaks...)
 	cuts = append(cuts, tilePartBreak{offset: len(data), packet: len(pktLens)})
 	numParts := len(cuts) - 1
 	var out []byte
 	for i := 0; i < numParts; i++ {
 		from, to := cuts[i], cuts[i+1]
-		out = append(out, e.createTileHeader(tileIdx, i, numParts,
-			data[from.offset:to.offset], pktLens[from.packet:to.packet])...)
+		part, err := e.createTileHeader(tileIdx, i, numParts,
+			data[from.offset:to.offset], pktLens[from.packet:to.packet])
+		if err != nil {
+			return nil, fmt.Errorf("tile %d, tile-part %d: %w", tileIdx, i, err)
+		}
+		out = append(out, part...)
 	}
-	return out
+	return out, nil
 }
 
 // createTileHeader creates the tile-part header, optionally carrying the PLT
@@ -1820,10 +1824,13 @@ func (e *encoder) createTileParts(tileIdx int, data []byte, pktLens []int, break
 // PLT sits between the SOT segment and SOD, and its bytes count toward Psot,
 // so the length has to be computed after the segments exist rather than from
 // the tile data alone.
-func (e *encoder) createTileHeader(tileIdx, partIdx, numParts int, tileData []byte, pktLens []int) []byte {
+func (e *encoder) createTileHeader(tileIdx, partIdx, numParts int, tileData []byte, pktLens []int) ([]byte, error) {
 	var plt []byte
 	if e.options.WritePacketLengths {
-		plt = generatePLT(pktLens)
+		var err error
+		if plt, err = generatePLT(pktLens); err != nil {
+			return nil, err
+		}
 	}
 
 	sotLength := 10
@@ -1844,7 +1851,7 @@ func (e *encoder) createTileHeader(tileIdx, partIdx, numParts int, tileData []by
 	e.tilePartIdx = append(e.tilePartIdx, tileIdx)
 	e.tilePartLen = append(e.tilePartLen, tilePartLength)
 
-	return append(header, tileData...)
+	return append(header, tileData...), nil
 }
 
 // writeJP2 writes a JP2 file.

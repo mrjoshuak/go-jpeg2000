@@ -4289,6 +4289,37 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "plt-stops-at-the-256th-segment-without-a-word",
+      "codec": "encode",
+      "description": "The PLT writer stops after 256 segments and returns what it has, as it did, leaving off the lengths of the packets that did not fit",
+      "spec": "ISO/IEC 15444-1 A.7.3 and Table A.37: Zplt is 8 bits, 0 to 255, the \"index of this marker segment relative to all other PLT marker segments present in the current header\", and Lplt is at most 65,535, so one tile-part header lists no more lengths than 256 segments hold. A list that stops there describes a tile-part with fewer packets than it has. OpenJPEG 2.5.4 refuses to write one (j2k.c, opj_j2k_write_plt_in_memory: \"More than 255 PLT markers would be needed for current tile-part !\"), read from its source; OpenJPH writes no PLT. The count is 3,355,136 lengths of five bytes each, written whole and read back, and one more.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "lengthmarkers.go",
+          "count": 1,
+          "old": "\t\tif zplt == maxPLTSegments {\n\t\t\treturn nil, fmt.Errorf(\"jpeg2000: a tile-part of %d packets needs more than %d PLT segments, and a tile-part header holds at most %d\",\n\t\t\t\tlen(lengths), maxPLTSegments, maxPLTSegments)\n\t\t}\n",
+          "new": "\t\tif zplt == maxPLTSegments {\n\t\t\tbreak\n\t\t}\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPLTSegmentsSplit"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestGeneratePLTRefusesWhatItCannotWrite"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

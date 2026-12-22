@@ -2383,6 +2383,19 @@ PYEOF
 		fail "PLT with SOP: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi
 
+	# What one tile-part header can list. Zplt is one byte and counts the PLT
+	# segments of a header, so 256 of them are all there can be, and the
+	# writer used to stop there and return a list short of the packets it was
+	# given. It is an error now, as it is in OpenJPEG's writer. The count is
+	# millions of packets in one tile-part, which no encode here builds, so
+	# the test calls the writer as the encoder does: 256 full segments read
+	# back whole, and one length more refused.
+	if named_tests TestGeneratePLTRefusesWhatItCannotWrite TestPLTSegmentsSplit; then
+		pass "PLT segments: 256 of them are written whole and read back, and a tile-part whose packets need more is an error, not a short list"
+	else
+		fail "PLT segments: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# Explicit precinct partitions, written by us and read by OpenJPEG.
 	#
 	# The read direction is checked further down; this is the other half. A

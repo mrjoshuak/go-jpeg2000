@@ -273,10 +273,14 @@ write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *WritePacket
     expect tph.PLT=4 main.TLM=1 plt.short=0
 write: verified
 write-note: OpenJPEG decodes it exactly
-defect: 24
+evidence: TestGeneratePLTRefusesWhatItCannotWrite
 remark: OpenJPEG accepts the file and decodes it, which does not check the lengths: it does not use
     them, and neither does OpenJPH. What holds them here is that they add up to the packet data
-    of each tile-part. One defect is recorded against them (24), read from the source.
+    of each tile-part. A tile-part header holds 256 PLT segments, numbered by one byte, and a
+    tile-part with more packets than those can list is refused by the writer, as it is by
+    OpenJPEG's; the list used to stop at the 256th segment without a word (defect 24). No encode
+    here builds a tile-part that large, so that is held where the segments are written and not
+    measured through a file.
 
 id: marker.plt.sop
 what: PLT where the packets have SOP segments in front of them: a length counts the segment

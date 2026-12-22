@@ -17,6 +17,11 @@ the index as `refactor/lazy-precincts` leaves it.
       one gate row (602 checks); an
       inventory record with two new facts about a file's PLT. The two audit
       tests that stepped around the SOP and PLT case are back on it.
+- [x] Defect 24: the PLT writer stopped at the 256th segment and left off
+      the lengths that did not fit. It returns an error, which reaches
+      `Encode`. Held where the segments are written, at 256 full segments
+      and one length more; one gate row (603 checks) and a mutation. No
+      encode here builds a tile-part that large.
 
 ## Reduced-resolution geometry and an empty code-block, 2026-12-22
 

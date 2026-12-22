@@ -51,23 +51,43 @@ func ipltLen(n int) int {
 	return c
 }
 
+// maxPLTSegments is how many PLT segments one tile-part header can hold:
+// Zplt, the index of a segment among those of its header, is one byte
+// (A.7.3).
+const maxPLTSegments = 256
+
 // generatePLT returns the PLT marker segments describing lengths, in order.
 //
 // A marker segment carries a 16-bit length, so a tile-part with many packets
-// needs several PLT segments, numbered by Zplt. A single packet's encoded
-// length is never split across two segments: the standard permits it, and a
-// reader that assumes otherwise is a reader this library would then depend on
-// being lenient.
-func generatePLT(lengths []int) []byte {
+// needs several PLT segments, numbered by Zplt. A packet's encoded length is
+// never split across two of them, which the standard requires: "Every marker
+// segment in this series shall end with a completed packet header length"
+// (A.7.3).
+//
+// Zplt counts the segments of one tile-part header, so 256 of them are all a
+// header can hold: 16,776,192 packets where every length is under 128 bytes,
+// and 3,355,136 where every one takes five bytes to write. More than that
+// cannot be listed, and is an error. It used to be a list that stopped at the
+// 256th segment with no word about the packets left off, in a file whose
+// reader would then take the first unlisted packet for the end of the
+// tile-part. OpenJPEG refuses the same way ("More than 255 PLT markers would
+// be needed for current tile-part"). A tile that large would have to be
+// written as several tile-parts, each with its own series, which this
+// encoder does not do for the purpose.
+func generatePLT(lengths []int) ([]byte, error) {
 	if len(lengths) == 0 {
-		return nil
+		return nil, nil
 	}
 	const maxSeg = 65535 // Lplt is 16 bits, counting itself
 
 	var out []byte
 	zplt := 0
 	i := 0
-	for i < len(lengths) && zplt <= 255 {
+	for i < len(lengths) {
+		if zplt == maxPLTSegments {
+			return nil, fmt.Errorf("jpeg2000: a tile-part of %d packets needs more than %d PLT segments, and a tile-part header holds at most %d",
+				len(lengths), maxPLTSegments, maxPLTSegments)
+		}
 		// Lplt + Zplt = 3 bytes of overhead before any Iplt.
 		body := make([]byte, 0, 256)
 		for i < len(lengths) {
@@ -79,11 +99,11 @@ func generatePLT(lengths []int) []byte {
 			i++
 		}
 		if len(body) == 0 {
-			// A single length longer than a whole segment cannot happen —
-			// Iplt for the largest int32 is five bytes — but returning here
-			// rather than looping forever is what keeps that true by
-			// construction.
-			break
+			// A single length longer than a whole segment cannot happen:
+			// Iplt for the largest int is ten bytes. Returning here and not
+			// looping forever is what keeps that true by construction, and
+			// it returns an error, not a list that stops short.
+			return nil, fmt.Errorf("jpeg2000: a packet length of %d does not fit a PLT segment", lengths[i])
 		}
 		seg := make([]byte, 0, 5+len(body))
 		seg = binary.BigEndian.AppendUint16(seg, uint16(codestream.PLT))
@@ -93,7 +113,7 @@ func generatePLT(lengths []int) []byte {
 		out = append(out, seg...)
 		zplt++
 	}
-	return out
+	return out, nil
 }
 
 // parsePLT reads the packet lengths from one PLT marker segment body, which is
