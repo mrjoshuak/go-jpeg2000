@@ -218,6 +218,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number. `scripts/deadcode-known.txt` holds five functions kept for the
   bypass code-block style and nothing marked for deletion, which is what
   `scripts/release-check.sh` requires.
+- **The standalone MQ encoder is out of the block coder.** Once the plain
+  coding passes were gone nothing in the library drove it, but every Part 1
+  block coder still allocated one, with an 8 KB buffer, and the decoder takes
+  a new block coder for each code-block. It is in a test file now, where the
+  MQ decoder's tests use it. `T1.Reset` and `T1.Resize`, which only tests
+  called, went too. A Part 1 decode of a 512x512 gray image allocates 5.78 MB
+  where it allocated 6.90, in 2871 allocations where it made 3140, and
+  returns the same samples. The unreachable-code check could not have shown
+  this: it keeps every exported method of a type that reaches an interface,
+  and the block coder goes through a pool.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

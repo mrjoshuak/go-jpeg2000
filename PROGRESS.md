@@ -25,10 +25,15 @@ Branch `refactor/delete-unreachable` opened from the head of
       as before, after each group.
 - [x] Coverage holds without a test added for it: every package is at or
       above 90% (root 92.8, box 97.4, codestream 95.4, tcd 96.9, dwt 98.0,
-      entropy 93.7, mct 100).
+      entropy 93.6, mct 100).
 - [x] `scripts/deadcode.sh --release` passes: 5 held with a reason, none
       marked for deletion. No assembly is left, and the gate's list of
       assembly files is empty.
+- [x] The standalone MQ encoder, which nothing in the library drove once the
+      plain passes were gone, is out of `T1` and in a test file; `T1.Reset`
+      and `T1.Resize`, which only tests called, are deleted. A Part 1 decode
+      allocates 16% less for it. This is the last commit, on its own, since
+      `deadcode` does not ask for it.
 
 ## One block encoder, no `unsafe`, 2026-12-19
 

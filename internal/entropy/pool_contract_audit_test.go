@@ -273,9 +273,9 @@ func TestAuditT1Reuse(t *testing.T) {
 	t1 := NewT1(64, 64)
 	for _, a := range blocks {
 		for j, b := range blocks {
-			t1.Resize(a.w, a.h)
+			t1.resize(a.w, a.h)
 			auditT1Encode(t1, a)
-			t1.Resize(b.w, b.h)
+			t1.resize(b.w, b.h)
 			enc, tp := auditT1Encode(t1, b)
 			if !bytes.Equal(enc, wantEnc[j]) {
 				t.Errorf("%s after %s: reused T1 wrote %d bytes that differ from a new T1's %d",
@@ -300,13 +300,13 @@ func TestAuditT1DecodeReuse(t *testing.T) {
 	t1 := NewT1(64, 64)
 	for i, a := range blocks {
 		for j, b := range blocks {
-			t1.Resize(a.w, a.h)
+			t1.resize(a.w, a.h)
 			if (i+j)%2 == 0 {
 				auditT1Encode(t1, a)
 			} else {
 				t1.Decode(enc[i], auditNumBPS(a.data), a.band)
 			}
-			t1.Resize(b.w, b.h)
+			t1.resize(b.w, b.h)
 			got := t1.Decode(enc[j], auditNumBPS(b.data), b.band)
 			if k, ok := auditEqualInts(got, b.data); !ok {
 				t.Errorf("%s after %s: reused T1 decodes differently from the source at %d", b.name, a.name, k)
@@ -349,9 +349,9 @@ func TestAuditSetDataShortInput(t *testing.T) {
 		want, _ := auditT1Encode(NewT1(b.w, b.h), auditBlock{w: b.w, h: b.h, band: b.band, data: short})
 
 		t1 := NewT1(64, 64)
-		t1.Resize(prev.w, prev.h)
+		t1.resize(prev.w, prev.h)
 		auditT1Encode(t1, prev)
-		t1.Resize(b.w, b.h)
+		t1.resize(b.w, b.h)
 		got, _ := auditT1Encode(t1, auditBlock{w: b.w, h: b.h, band: b.band, data: short})
 		if !bytes.Equal(got, want) {
 			t.Errorf("reused T1 wrote %d bytes for a half-filled block, a new one %d: "+

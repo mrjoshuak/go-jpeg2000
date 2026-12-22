@@ -20,7 +20,6 @@ var t1Pool = sync.Pool{
 			height: 64,
 			data:   make([]int32, 64*64),
 			flags:  make([]T1Flags, (64+2)*(64+2)),
-			mqEnc:  NewMQEncoder(),
 			mqBuf:  make([]byte, 1, 8192),
 		}
 		t.mqBuf[0] = 0
@@ -41,12 +40,6 @@ func PutT1(t *T1) {
 		t.poison()
 	}
 	t1Pool.Put(t)
-}
-
-// Resize adjusts the T1 to the given dimensions and clears state.
-// This is the public version for reusing T1 across multiple jobs.
-func (t *T1) Resize(width, height int) {
-	t.resize(width, height)
 }
 
 // resize adjusts the T1 to the given dimensions and clears state.
@@ -107,8 +100,7 @@ type T1 struct {
 	// Flags for each coefficient
 	flags []T1Flags
 
-	// MQ coder
-	mqEnc *MQEncoder
+	// The decoder's MQ coder
 	mqDec *MQDecoder
 
 	// Band type (LL, HL, LH, HH)
@@ -154,7 +146,6 @@ func NewT1(width, height int) *T1 {
 		height: height,
 		data:   make([]int32, width*height),
 		flags:  make([]T1Flags, (width+2)*(height+2)), // Include border
-		mqEnc:  NewMQEncoder(),
 		mqBuf:  make([]byte, 1, 8192),
 	}
 	t.mqBuf[0] = 0
@@ -167,17 +158,6 @@ func NewT1(width, height int) *T1 {
 // Returns nil if encoding produced no data.
 func (t *T1) TruncationPoints() []int {
 	return t.truncPoints
-}
-
-// Reset resets the T1 state for a new code-block.
-func (t *T1) Reset() {
-	for i := range t.data {
-		t.data[i] = 0
-	}
-	for i := range t.flags {
-		t.flags[i] = 0
-	}
-	t.mqEnc.Reset()
 }
 
 // SetData sets the coefficient data for encoding.

@@ -40,7 +40,7 @@ func TestGetT1_PutT1_Pool(t *testing.T) {
 	PutT1(t1_large)
 }
 
-// Test T1.Resize
+// Test T1.resize
 func TestT1_Resize(t *testing.T) {
 	t1 := NewT1(8, 8)
 
@@ -50,7 +50,7 @@ func TestT1_Resize(t *testing.T) {
 	}
 
 	// Resize larger
-	t1.Resize(16, 16)
+	t1.resize(16, 16)
 	if t1.width != 16 || t1.height != 16 {
 		t.Errorf("Resize failed: %dx%d", t1.width, t1.height)
 	}
@@ -59,7 +59,7 @@ func TestT1_Resize(t *testing.T) {
 	}
 
 	// Resize smaller - should reuse capacity
-	t1.Resize(4, 4)
+	t1.resize(4, 4)
 	if t1.width != 4 || t1.height != 4 {
 		t.Errorf("Resize failed: %dx%d", t1.width, t1.height)
 	}

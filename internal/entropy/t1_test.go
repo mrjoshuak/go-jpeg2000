@@ -195,31 +195,6 @@ func TestT1_GetMRContext(t *testing.T) {
 	}
 }
 
-func TestT1_Reset(t *testing.T) {
-	t1 := NewT1(4, 4)
-
-	// Set some data
-	for i := range t1.data {
-		t1.data[i] = int32(i)
-	}
-	t1.setFlag(1, 1, T1Sig)
-
-	// Reset
-	t1.Reset()
-
-	// Check data is cleared
-	for i, v := range t1.data {
-		if v != 0 {
-			t.Errorf("data[%d] not cleared: %d", i, v)
-		}
-	}
-
-	// Check flags are cleared
-	if t1.hasFlag(1, 1, T1Sig) {
-		t.Error("expected flags to be cleared")
-	}
-}
-
 func BenchmarkT1_Encode(b *testing.B) {
 	data := make([]int32, 64)
 	for i := range data {

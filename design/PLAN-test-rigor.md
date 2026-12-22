@@ -540,13 +540,17 @@ ends with the output either right or refused.
   Each package measures as follows with the unreachable code gone, against
   the "Live code only" column above, which was the prediction: root 92.8%,
   `internal/box` 97.4%, `internal/codestream` 95.4%, `internal/tcd` 96.9%,
-  `internal/dwt` 98.0%, `internal/entropy` 93.7%, `internal/mct` 100%. No
+  `internal/dwt` 98.0%, `internal/entropy` 93.6%, `internal/mct` 100%. No
   test was added to hold a number. Raising the floor above 90% is not
   proposed: every defect in this document sat on a covered line.
 
   `deadcode` does not see everything. It keeps every exported method of a
   type that reaches an interface, since reflection could call it, and it
-  looks at functions only. `internal/tcd` still builds a tree of resolutions,
+  looks at functions only. One case of the first kind is dealt with: the
+  block coder, which goes through a pool, still held and allocated a
+  standalone MQ encoder that nothing drove once the plain passes were gone.
+  That encoder is in a test file now, with the MQ decoder's tests that use
+  it. `internal/tcd` still builds a tree of resolutions,
   bands and code-blocks in `InitTile` that nothing on the decode path reads
   (the part of defect 9 that is left), and a sweep for declarations no
   non-test file uses lists about ninety more across the module, most of

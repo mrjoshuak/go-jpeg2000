@@ -61,7 +61,7 @@ func BenchmarkBlockEncode(b *testing.B) {
 			b.SetBytes(int64(c.w * c.h))
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				t1.Resize(c.w, c.h)
+				t1.resize(c.w, c.h)
 				t1.SetData(data)
 				t1.Encode(BandHL)
 			}
