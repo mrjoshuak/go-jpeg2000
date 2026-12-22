@@ -91,8 +91,9 @@ func CeilDiv(a, b int) int {
 // So the size of a band depends on where the tile-component starts and not only
 // on how large it is: a resolution spanning [5, 10) has three odd coordinates
 // and two even ones, where the same five samples starting at zero have two and
-// three. The widths ForEachSubband reports are right for the second case only.
-// Walking a tile-component at an odd origin with them applies the neighboring
+// three. Widths worked out from the size alone, as if every tile-component
+// began at zero, are right for the second case only. Walking a
+// tile-component at an odd origin with them applies the neighboring
 // band's step size along every band edge, which is what the tile decoder did
 // to every tile but the first of an irreversible tiled codestream.
 //
