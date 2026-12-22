@@ -3565,8 +3565,8 @@
     {
       "id": "index-counts-one-precinct-a-resolution",
       "codec": "T2",
-      "description": "The packet index counts a tile's packets as if every resolution were one precinct",
-      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. Counted that way a header is free to declare a large image under small precincts: OpenJPH's 3,901-byte file with 16x16 precincts, its SIZ rewritten to declare 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1 square it stopped the program in make. The tests that survive index files whose headers are true.",
+      "description": "A tile's precincts are counted as if every resolution were one precinct",
+      "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. Counted that way a header is free to declare a large image under small precincts and be past no budget: OpenJPH's 3,901-byte file with 16x16 precincts, its SIZ rewritten to declare 16384x16384, was given an index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1 square it stopped the program in make. The tests that survive index files that are within the budget however they are counted.",
       "symmetric": false,
       "edits": [
         {
@@ -3591,13 +3591,13 @@
         },
         {
           "pkg": "./",
-          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/tiles"
+          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
         }
       ],
       "added_tests": [
         {
           "pkg": "./",
-          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/precincts"
+          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
         }
       ],
       "expect": {
@@ -3608,7 +3608,7 @@
     {
       "id": "index-counts-each-tile-by-itself",
       "codec": "T2",
-      "description": "The packet index holds each tile's packets to the codestream's length, and not the tiles' together",
+      "description": "The packet index holds each tile's packets to its ceiling, and not the tiles' together",
       "spec": "ISO/IEC 15444-1 B.10.3: a packet that holds nothing is still the bit that says so, padded to a byte, so a codestream holds no more packets than it has bytes. B.6 and B.10 say how many a header describes: for each tile, each layer of each precinct of each resolution of each component. The index makes a record for every one, present or not. A tile-part can be 14 bytes, SOT and SOD with nothing after them, and each tile it opens brings every packet the header describes for it. Counted a tile at a time, a 19,717-byte file of 1,400 empty tile-parts under a header declaring 2,000 layers was given an index of 9,800,000 packets and 5.5 GiB. The tests that survive index files whose tiles hold what their headers say.",
       "symmetric": false,
       "edits": [
@@ -3634,13 +3634,13 @@
         },
         {
           "pkg": "./",
-          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/precincts"
+          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
         }
       ],
       "added_tests": [
         {
           "pkg": "./",
-          "run": "TestPacketIndexIsHeldToTheCodestreamsLength/tiles"
+          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
         }
       ],
       "expect": {
@@ -3802,15 +3802,15 @@
     {
       "id": "decode-precinct-budget-holds-complete-codestreams",
       "codec": "decoder",
-      "description": "The decode entry points refuse any codestream past the precinct budget, complete or not",
+      "description": "A reader refuses any codestream past the precinct budget, complete or not",
       "spec": "ISO/IEC 15444-1 B.6 allows a precinct of one sample at the lowest resolution and of 2x2 samples above it, and a decode sets up every precinct a tile's header describes before it reads a packet, about 1.9 KB each. The sample limit does not bound that: a 210-byte header for 4096x4096 cost 10.5 GiB in every decode entry point. The budget is for a codestream that cannot be complete. One that holds a byte or more for each packet is a file some encoder wrote whole, and B.6 lets it be partitioned as finely as this; refusing it by a count would refuse valid files. The test that survives decodes a header with nothing behind it, which is refused either way.",
       "symmetric": false,
       "edits": [
         {
           "file": "decoder.go",
           "count": 1,
-          "old": "\tif precincts <= precinctBudget || packets <= uint64(len(d.codestream)) {",
-          "new": "\tif precincts <= precinctBudget {"
+          "old": "\tif packets <= uint64(held) {\n\t\treturn nil\n\t}",
+          "new": "\tif packets <= uint64(held) && precincts == 0 {\n\t\treturn nil\n\t}"
         }
       ],
       "existing_tests": [
@@ -3944,6 +3944,45 @@
         {
           "pkg": "./",
           "run": "TestTheTileWalkEndsWhereTheDataDoes"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "index-precinct-budget-not-applied",
+      "codec": "T2",
+      "description": "The packet index sets up every precinct a header describes, whatever the codestream holds",
+      "spec": "ISO/IEC 15444-1 B.6 and B.10.3. The index sets up every precinct the headers describe and records a packet for each layer of each, present or not. A codestream with a byte or more for each packet may be complete and is indexed whatever it declares; one with fewer is held to the precinct budget the decoders use, by the one function that decides for all of them. Without it a 3,901-byte file declaring 16384x16384 under 16x16 precincts was given 2,064,384 precincts and 4.7 GiB. The test that survives is about the packet records of many empty tiles, which have a ceiling of their own.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tif err := precinctRefusal(idx.tiles, idx.precincts, idx.described, len(cs)); err != nil {\n\t\t\treturn err\n\t\t}",
+          "new": "\t\tif err := error(nil); err != nil {\n\t\t\treturn err\n\t\t}"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToItsBudgets/tiles"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPrefixIndexesWhatItHolds"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPLTIndexCostIsBoundedByTheHeaders"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexIsHeldToItsBudgets/precincts"
         }
       ],
       "expect": {
