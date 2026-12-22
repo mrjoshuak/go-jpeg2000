@@ -60,11 +60,14 @@ const (
 	extremePerPrecinct = 2560
 	extremeTime        = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
-	// marked heavy. None of them costs a quarter of it by right: the most is
-	// 200 MiB, for 16,384 components. It is a flat figure and not a multiple
-	// of the allowance, because several of these headers declare the whole
-	// sample limit and are here to be refused; their allowance is what a
-	// decode of that many samples would be let have, sixteen gigabytes.
+	// marked heavy. The most any of them allocates by right is 151 MiB in
+	// all, the reduced decode of an image one column past the sample limit,
+	// and a few times that under the race detector, where what the heap
+	// holds at one time still stays under the guard. It is a flat figure and
+	// not a multiple of the allowance, because several of these headers
+	// declare the whole sample limit and are here to be refused; their
+	// allowance is what a decode of that many samples would be let have,
+	// sixteen gigabytes.
 	extremeGuard = 1 << 30
 )
 
