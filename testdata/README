@@ -196,6 +196,28 @@ oracle/
       edge.yuv). With these planes both return the source, ojph_expand from
       the moved file as well.
 
+  smallest-precincts.j2k                the smallest precincts there are: one
+                                        sample at the lowest resolution, 2x2
+                                        at the three above, 64x64 (OpenJPEG)
+      python3 -c "import sys; w, h = 64, 64; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((x*2 + y) % 256 for y in range(h) for x in range(w)))" > s64.pgm
+      opj_compress -i s64.pgm -o oracle/smallest-precincts.j2k -n 4 -c "[2,2],[2,2],[2,2],[1,1]"
+      opj_dump gives the precinct exponents as (0,0) (1,1) (1,1) (1,1), and
+      opj_decompress returns s64.pgm. The file is 2,136 bytes and has 1,408
+      packets, 1,024 of them at its highest resolution. The image is a smooth
+      one for a reason: opj_compress does not write an image that codes badly
+      under this partition, it stops with "only 0 bytes remaining in output
+      buffer" (the 64x64 pattern used for the other fixtures does that).
+      ojph_compress will not write a precinct of one sample at all.
+
+  smallest-precincts.j2c                2x2 precincts at every resolution,
+                                        the smallest OpenJPH writes, with 4x4
+                                        code-blocks, 32x32 (HT)
+      python3 -c "import sys; w, h = 32, 32; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)))" > g32.pgm
+      ojph_compress -i g32.pgm -o oracle/smallest-precincts.j2c -reversible true -num_decomps 3 -precincts "{2,2},{2,2},{2,2},{2,2}" -block_size "{4,4}"
+      ojph_expand returns g32.pgm, and so does opj_decompress. 340 packets.
+      Both are read by progressive_precincts_test.go and
+      precinct_budget_test.go.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.
