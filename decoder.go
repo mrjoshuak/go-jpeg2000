@@ -346,12 +346,45 @@ const maxDecodedPrecincts = 1 << 19
 // lower it and reach the rule with a small file.
 var precinctBudget uint64 = maxDecodedPrecincts
 
+// precinctRefusal decides, for every reader, whether a codestream's headers
+// describe more precincts than the reader may set up. The decode entry
+// points, the packet index and the progressive decoder all ask it, so that
+// the rule is in one place and they cannot come to differ.
+//
+// tiles is how many tiles were counted, precincts and packets what their
+// headers describe between them, and held how many bytes of codestream the
+// reader holds. A codestream that holds a byte or more for each packet may be
+// complete and is not refused whatever it declares; one that holds fewer is
+// refused past the budget. A reader that holds no codestream to measure
+// passes a negative held, and the budget stands alone.
+func precinctRefusal(tiles int, precincts, packets uint64, held int) error {
+	if precincts <= precinctBudget {
+		return nil
+	}
+	if held < 0 {
+		return fmt.Errorf("jpeg2000: the precinct partition divides the resolutions that have packets into %d "+
+			"precincts, more than the %d a progressive decoder sets up", precincts, precinctBudget)
+	}
+	if packets <= uint64(held) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: the precinct partition divides the %d tile(s) counted into %d precincts, "+
+		"more than the %d set up for a codestream that is not complete: their %d packets are at least "+
+		"a byte each and the codestream has %d bytes",
+		tiles, precincts, precinctBudget, packets, held)
+}
+
 // maxPackets is the absolute ceiling on packet records, before the
 // input-length bound below is applied.
 //
 // The packet count is the product of four independent header fields, so an
 // otherwise unremarkable header can claim trillions of them.
 const maxPackets = 1 << 22
+
+// packetRecordCeiling is maxPackets, as the ceiling on the packets a packet
+// index records for a codestream that cannot be complete. It is a variable so
+// that a test can lower it and reach the rule with a small file.
+var packetRecordCeiling uint64 = maxPackets
 
 // maxPacketsForInput bounds the packet records an n-byte codestream may
 // describe. Unlike the sample count, this one genuinely is derivable from the
@@ -426,7 +459,7 @@ func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err e
 
 // checkPrecincts refuses a codestream whose tiles declare more precincts than
 // maxDecodedPrecincts while it holds fewer bytes than those tiles have
-// packets. Both have to hold: see maxDecodedPrecincts for why. It is called
+// packets. Both have to hold: see precinctRefusal, which decides. It is called
 // from planeDimensions, which every decode path goes through before it
 // allocates a plane, so the refusal comes before anything is built.
 //
@@ -464,13 +497,7 @@ func (d *decoder) checkPrecincts() error {
 		packets = addSat(packets, mulSat(n, uint64(th.CodingStyle.Layers())))
 		tiles++
 	}
-	if precincts <= precinctBudget || packets <= uint64(len(d.codestream)) {
-		return nil
-	}
-	return fmt.Errorf("jpeg2000: the precinct partition divides the %d tile(s) that hold data into %d precincts, "+
-		"more than the %d set up for a codestream that is not complete: their %d packets are at least "+
-		"a byte each and the codestream has %d bytes",
-		tiles, precincts, precinctBudget, packets, len(d.codestream))
+	return precinctRefusal(tiles, precincts, packets, len(d.codestream))
 }
 
 // minBytesPerTile is the smallest number of codestream bytes a tile can

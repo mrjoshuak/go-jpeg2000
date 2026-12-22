@@ -435,11 +435,7 @@ func (d *ProgressiveDecoder) checkPrecincts(reduce int) error {
 		tx0, ty0, tx1, ty1 := d.header.TileBounds(tile%nx, tile/nx)
 		precincts = addSat(precincts, precinctCount(h, tx0, ty0, tx1, ty1, comp, res))
 	}
-	if precincts <= precinctBudget {
-		return nil
-	}
-	return fmt.Errorf("jpeg2000: the precinct partition divides the resolutions that have packets into %d precincts, "+
-		"more than the %d a progressive decoder sets up", precincts, precinctBudget)
+	return precinctRefusal(len(seen), precincts, 0, -1)
 }
 
 // bestReduction returns the number of resolution levels to skip based on
