@@ -66,8 +66,10 @@ func (t *T1) resize(width, height int) {
 		t.flags = make([]T1Flags, flagsSize)
 	} else {
 		t.flags = t.flags[:flagsSize]
-		// Clear flags from previous use using SIMD when available
-		clearFlagsFast(t.flags)
+		// Clear the flags the last block left. Each architecture had an
+		// assembly routine for this until December 2026; a block encode
+		// with the builtin measured the same.
+		clear(t.flags)
 	}
 }
 

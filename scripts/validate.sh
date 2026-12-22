@@ -121,10 +121,9 @@ fi
 # Assembly is held to an exact list for the same reason, and a prebuilt
 # object with it, which the linker takes without anything having read it. A
 # file that joins the list is a decision someone made here, and one that
-# leaves has to be taken off. Two of the four clear the block coder's flag
-# array. The other two have no caller: scripts/deadcode-known.txt marks what
-# is in them for deletion.
-ASSEMBLY="internal/dwt/dwt_amd64.s internal/dwt/dwt_arm64.s internal/entropy/t1_amd64.s internal/entropy/t1_arm64.s"
+# leaves has to be taken off. The two on it have no caller:
+# scripts/deadcode-known.txt marks what is in them for deletion.
+ASSEMBLY="internal/dwt/dwt_amd64.s internal/dwt/dwt_arm64.s"
 found=$(find . \( -path './.*' -o -path ./reference \) -prune -o \
 	-type f \( -name '*.s' -o -name '*.S' -o -name '*.syso' \) -print | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
 if [ "${found% }" = "$ASSEMBLY" ]; then

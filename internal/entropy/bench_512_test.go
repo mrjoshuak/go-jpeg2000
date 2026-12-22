@@ -21,7 +21,7 @@ func BenchmarkT1_Full512x512(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for block := 0; block < numBlocks; block++ {
-			clearFlagsFast(t1.flags)
+			clear(t1.flags)
 			t1.SetData(data)
 			t1.Encode(0)
 		}

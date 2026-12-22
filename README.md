@@ -32,7 +32,9 @@ defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
 
 No cgo, no `unsafe` and no `//go:linkname`: the gate fails on any of them
 outside a test file. The codec, both wavelets, the MQ arithmetic coder, the HT
-block coder and the packet layer are all Go.
+block coder and the packet layer are all Go. Two assembly files are left, in
+`internal/dwt`; nothing calls what is in them, and the gate holds the list to
+those two.
 
 That claim is the point of the project rather than a footnote, because it is the
 one a round-trip test cannot make — and this library passed its own tests for

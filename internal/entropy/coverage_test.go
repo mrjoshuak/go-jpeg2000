@@ -863,23 +863,6 @@ func TestT1_LargeData(t *testing.T) {
 	}
 }
 
-// Test clearFlagsFast (or its equivalent)
-func TestClearFlagsFast(t *testing.T) {
-	flags := make([]T1Flags, 100)
-	// Set some flags
-	for i := range flags {
-		flags[i] = T1Flags(i % 256)
-	}
-
-	clearFlagsFast(flags)
-
-	for i, f := range flags {
-		if f != 0 {
-			t.Errorf("flags[%d] = %d, expected 0", i, f)
-		}
-	}
-}
-
 // Test negative data handling
 func TestT1_NegativeData(t *testing.T) {
 	data := make([]int32, 16*16)
@@ -1268,23 +1251,6 @@ func TestRawDecoder_AllBranches(t *testing.T) {
 	bit3 := dec3.DecodeBit()
 	if bit3 != 0 && bit3 != 1 {
 		t.Errorf("past-end branch: got %d, want 0 or 1", bit3)
-	}
-}
-
-// Test clearFlagsFast with small array
-func TestClearFlagsFast_Small(t *testing.T) {
-	// Small array (less than typical SIMD width)
-	flags := make([]T1Flags, 3)
-	flags[0] = T1Sig
-	flags[1] = T1Visit
-	flags[2] = T1Refine
-
-	clearFlagsFast(flags)
-
-	for i, f := range flags {
-		if f != 0 {
-			t.Errorf("flags[%d] = %d, expected 0", i, f)
-		}
 	}
 }
 

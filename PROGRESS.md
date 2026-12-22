@@ -34,6 +34,12 @@ either.
       no `//go:linkname`) and which platforms CI runs, where it had said
       "works on all Go-supported platforms"; the roadmap's speed table was
       measured again beside the August one.
+- [x] The flag array is cleared with the builtin `clear`, and the assembly
+      that did it is deleted. Measured on arm64 (Apple M3 Max): a block
+      encode is the same either way. This is the last commit of the branch so
+      that it can be dropped if amd64, which only CI can measure, disagrees;
+      the commit before it holds the benchmark that compares the two
+      (`BenchmarkClearFlags`, `BenchmarkBlockClearEncode`).
 
 ## Capability inventory, 2026-12-19
 

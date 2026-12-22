@@ -105,6 +105,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the bytes `opj_compress` wrote. The mutation
   `t1-encode-run-length-ignores-north` is a defect in the encoder alone that
   three round-trip tests pass and these do not.
+- **The block encoder's flag array is cleared by Go's `clear`**, and the
+  assembly that cleared it on amd64 and arm64 is deleted (`clearFlags_avx`,
+  `clearFlags_neon`, 111 lines). On arm64, an Apple M3 Max, a whole block
+  encode measured the same either way: no difference in six of seven block
+  shapes, and the 4x4 block 5% faster with the builtin. Alone, the builtin is
+  faster on the two smallest arrays and slower on the rest, at worst 34 ns
+  against 5 for the 324 flags of a 16x16 block, which is under 0.2% of that
+  block's encode. The decoder never called the routine: it takes a new coder
+  for each block and clears the flags itself. What holds the clear is the
+  reuse tests (`TestAuditT1Reuse` and the two pool tests), which fail without
+  it.
 - **Refused by name where it used to decode wrongly.** Each of these returns
   an error wrapping `ErrUnsupportedFeature`:
   - selective arithmetic coding bypass and termination on each coding pass
