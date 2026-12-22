@@ -505,7 +505,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image under the smallest precincts, with one empty packet of data, took
   `Decode` 5.8 seconds. The walk ends where the data does. No decoded
   sample changes: a packet past the end of the data was already read as
-  absent.
+  absent. It showed only when the data stopped exactly on a packet
+  boundary. A header whose first packet runs past the data ends the walk as
+  an overrun, which is why defect 57 was first measured as not depending on
+  the layers.
 - **RPCL, PCRL and CPRL over subsampled components were written in an order
   no other decoder reads** (defect 50). The three orders walk positions on
   the reference grid, where a component's precincts are spaced by its
@@ -1354,6 +1357,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exactly although no other decoder does, so it is the first, which checks
   every coefficient against the bit-planes the marker declares, that covers
   HT.
+
+### Known limitations
+- **What a header alone can still make a reader build.** Three limits hold
+  when a file is small or hostile. The planes a decode returns may hold 2^28
+  samples. A codestream with fewer bytes than its headers describe packets,
+  which cannot be complete, may declare 2^19 precincts, a little under a
+  gigabyte of state, in any decode and in the packet index; the progressive
+  decoder, which is fed packets and holds no codestream, applies that to
+  every reconstruction. And such a codestream may describe 2^22 packets to
+  the index, about 2.3 GiB of records. One thing is not bounded (defect 59):
+  the state of the code-blocks, about 70 bytes each, wherever the sample
+  limit does not reach. That is `BuildPacketIndex` and `ExtractPackets`,
+  which have no sample limit because an index of an image too large to
+  decode is what they are for, and every decode given a `Config` with
+  `ReduceResolution` above zero, whose sample limit is applied to the reduced
+  planes: `DecodeConfig`, `DecodeFloatConfig` and `DecodeInt16Config` as
+  measured, and `DecodeHalfConfig` by the same path. A 96-byte header
+  declaring 16384x16384 in 4x4 code-blocks, with one precinct to a
+  resolution, costs the index 1,536 MiB and a decode at a reduction of four
+  1,550 MiB; 32768x32768 costs them 6,144 and 6,201, and each doubling four
+  times as much. A decode at full resolution is bounded by its samples.
+  Setting a precinct and its code-blocks up when its first packet is read is
+  the planned fix for this and for what the two budgets still allow.
+- **A codestream cut inside a packet is read on from inside that packet's
+  body** (defect 62). The packets before the cut are read as they are. What
+  follows it is taken to begin where the cut packet's header ended: the
+  packet index lists those packets at places the file's are not, and a
+  decode reads the leftover bytes as packet headers. For an HT codestream
+  that usually ends in a refusal for refinement passes the file does not
+  have: 42 of 84 cuts, to eighths, of 12 OpenJPH files. A codestream cut
+  between packets is not affected.
 
 ## [1.5.12] - 2026-08-22
 

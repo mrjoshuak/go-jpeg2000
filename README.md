@@ -568,6 +568,16 @@ This implementation aims to conform to:
   refuses components of different precisions; `DecodeFloat` returns them
 - Progression order changes (POC), quantization declared per tile, and the
   reset, vertically causal and segmentation-symbol code-block styles are read
+- What a small or hostile file can make a reader build is bounded in the
+  samples of a decode (2^28), in the precincts of a codestream that cannot
+  be complete (2^19) and in the packets such a codestream describes to the
+  index (2^22). It is not bounded in the code-blocks set up by
+  `BuildPacketIndex` and `ExtractPackets`, or by a decode given
+  `Config.ReduceResolution`: a header of about a hundred bytes can make
+  those allocate gigabytes (defect 59 in the plan)
+- A codestream cut inside a packet, as opposed to between packets, is read
+  on from inside that packet (defect 62): an HT codestream cut that way is
+  often refused, and the packet index misplaces what follows the cut
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect, and
   [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the current
