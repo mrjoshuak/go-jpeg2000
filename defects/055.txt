@@ -1,0 +1,12 @@
+id: 55
+title: A decode area lost samples with subsampled components or an image offset
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: d54fbcc
+fixed-in: unreleased
+tests: TestRegionDecodeOverSubsampledComponents,
+    TestRegionDecodeOfAnImageWithAnOffset
+note: Config.DecodeArea is on the reference grid, and was compared with code-blocks on their own
+    component's grid. 4:2:0, a 28x28 corner: 772 and 784 of 784 chroma samples differ; -d 97,61: 1,592
+    of 1,600.

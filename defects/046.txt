@@ -1,0 +1,11 @@
+id: 46
+title: ColorSpaceSYCC was written as a colorspace number other readers do not take for sYCC
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: b8b9283
+fixed-in: unreleased
+tests: TestColorSpaceOptionWritesTheStandardsEnumeration,
+    TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt
+note: The colr box held enumerated colorspace 1, a Part 2 value, where sYCC is 18: OpenJPEG returned
+    the samples unconverted. A file that holds 1 is still read as ColorSpaceSYCC.

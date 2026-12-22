@@ -1,0 +1,12 @@
+id: 51
+title: A lossy file with an odd image offset decoded wrong
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e968960
+fixed-in: unreleased
+tests: image.offset.irreversible,
+    image.offset.irreversible.ht,
+    TestDequantize_OddOrigin
+note: Defect 9's cause, on both block coders. opj_compress -d 7,5 -I: 2,516 of 2,623 samples differed,
+    by up to 52. Within one count now.

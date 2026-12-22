@@ -1,0 +1,8 @@
+id: 37
+title: The parser misreads PLM segments, which nothing in the library uses
+kind: other
+status: open
+found: 2026-12-19
+target: unscheduled
+note: Nplm is read as a packet length, and a header's segments are joined as they come, not in the
+    order of Zplm (A.7.2): lengths 3, 5, 128, 1, 7 where the segment says 5, 128, 7.

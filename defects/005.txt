@@ -1,0 +1,11 @@
+id: 5
+title: A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB
+kind: security
+status: fixed
+found: 2026-12-19
+fixed-by: e943d2c
+fixed-in: unreleased
+tests: TestDecodeTilePartsNeverOverlap,
+    TestDecodeSurvivesAnOverstatedPsot
+note: 256 tile-part headers each claiming the rest of the file in Psot. Tile-parts cannot overlap now,
+    which bounds a tile's data by the codestream. Found in review; it did not reach a release.

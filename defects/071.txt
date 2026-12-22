@@ -1,0 +1,11 @@
+id: 71
+title: A decode area with a reduction, in an image with an offset, came back as the wrong rectangle
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: afff233
+fixed-in: unreleased
+tests: TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid
+note: The area's corners were reduced as counted from the image's corner, where each reduces on the
+    reference grid (Equation B-14). -d 97,61, area (130,130)-(180,180), two levels down: 12x12 for
+    13x13.

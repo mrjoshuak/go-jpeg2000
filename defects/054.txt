@@ -1,0 +1,15 @@
+id: 54
+title: On 32-bit platforms, deep or far-from-origin codestreams crashed or decoded wrong
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: b9a6a12
+fixed-in: unreleased
+tests: TestPositionOrdersDecodeAt33Resolutions,
+    TestDecodeAtTheTopOfTheReferenceGrid,
+    TestTilePartLengthPastTheEndIsTheRestOfTheCodestream,
+    TestPacketLengthPastTheDataEndsTheWalk,
+    TestPLTLengthPastTheDataEndsTheWalk
+note: Coordinates and lengths were formed in an int, 32 bits on 386 and arm. linux/386, OpenJPH's RPCL
+    files: a divide by zero from 18 resolutions, and 381 of 384 samples wrong at 33. The tests fail
+    only where an int is 32 bits, which CI's linux/386 job is.

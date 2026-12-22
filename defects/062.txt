@@ -1,0 +1,11 @@
+id: 62
+title: HT code-blocks whose cleanup pass stops above the lowest bit-plane decoded wrong
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: 38c2ccd
+fixed-in: unreleased
+tests: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
+note: The block decoder took the block's bit-plane count and did not read it. An HT encoder that stops
+    early to meet a rate writes such blocks; OpenJPH's does not. Refused from 8ceeebb; placed by T.814
+    7.6 and B.3 since, and held to both references on files with the QCD exponents raised.

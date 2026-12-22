@@ -1,0 +1,9 @@
+id: 18
+title: Straight alpha is written with no channel definition box, and decodes as premultiplied
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: jp2.cdef.alpha
+note: *image.NRGBA in, *image.RGBA out holding the unpremultiplied values: 762 of 768 pixels a different
+    color. Needs a decision: write cdef and return *image.NRGBA, or document alpha as premultiplied.

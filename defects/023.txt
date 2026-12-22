@@ -1,0 +1,10 @@
+id: 23
+title: The packet index took tile-parts in any order, and was slow on repeated ones
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: c90f2a0
+fixed-in: unreleased
+tests: TestPacketIndexRefusesTilePartsOutOfOrder
+note: BuildPacketIndex never looked at TPsot: tile-part 1 before 0 was indexed with no error, and
+    131,068 bytes of repeated tile-parts took 2.9 s. Refused now with the decoder's error, in 0.4 s.

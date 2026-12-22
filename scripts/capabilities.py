@@ -34,7 +34,7 @@ is not typed in and believed. For every record that names a probe it
 It fails if a measured grade differs from the recorded one in either
 direction, so a fix has to update its record and a regression cannot hide.
 Records graded "wrong" are allowed, because they are the truth today, but each
-has to carry a defect number from design/PLAN-test-rigor.md.
+has to carry the number of a defect in the register (defects/, DEFECTS.md).
 
 Three texts are generated from the inventory and held to it by --check:
 CAPABILITIES.md, the status table in the README, and the list in
@@ -307,15 +307,27 @@ def grade_class(grade):
     return grade
 
 
-def plan_defects():
-    """The defect numbers the plan's table holds, with each one's state."""
-    out = {}
-    with open(PLAN) as fh:
-        for line in fh:
-            m = re.match(r"\|\s*(\d+)\s*\|(.*)\|\s*([^|]*?)\s*\|\s*$", line)
-            if m:
-                out[int(m.group(1))] = m.group(3)
-    return out
+def register_defects():
+    """The defect numbers the register holds, with each one's status. The register is
+    scripts/defects.py's, imported when asked for because it imports this file too, and
+    without leaving a __pycache__ behind."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    sys.dont_write_bytecode = True
+    import defects
+    return {int(rec["id"]): rec["status"] for rec in defects.load()[0] if rec["id"].isdigit()}
+
+
+def go_tests():
+    """{name: directory} for every Test and Fuzz function in the tree. This is how a test a
+    record names is found, here and in scripts/defects.py."""
+    where = {}
+    for path in glob.glob(os.path.join(REPO, "**", "*_test.go"), recursive=True):
+        with open(path) as fh:
+            for name in re.findall(r"^func (Test\w+|Fuzz\w+)\(", fh.read(), re.M):
+                where.setdefault(name, os.path.dirname(path))
+    return where
 
 
 # --------------------------------------------------------------------------
@@ -2987,23 +2999,21 @@ def write_snapshot(header):
 def static_checks(records, areas, problems):
     """Everything that can be checked without an oracle. Returns the list of problems."""
     problems = list(problems)
-    defects = plan_defects()
+    defects = register_defects()
     exports = go_exports()
-    tests = set()
-    for path in glob.glob(os.path.join(REPO, "**", "*_test.go"), recursive=True):
-        with open(path) as fh:
-            tests.update(re.findall(r"^func (Test\w+|Fuzz\w+)\(", fh.read(), re.M))
+    tests = go_tests()
     for rec in records:
         rid = rec["id"]
         nums = [int(n) for n in re.findall(r"\d+", rec["defect"])]
         for n in nums:
             if n not in defects:
-                problems.append(f"{rid}: names defect {n}, which design/PLAN-test-rigor.md does not list")
+                problems.append(f"{rid}: names defect {n}, which the register does not hold: there is no "
+                                f"defects/{n:03d}.txt")
         for side in ("read", "write"):
             cls = grade_class(rec[side])
             if cls in ("wrong", "crash") and not nums:
                 problems.append(f"{rid}: {side} is graded {cls} and carries no defect number; every wrong "
-                                "result is a defect, so give it one and add it to design/PLAN-test-rigor.md")
+                                "result is a defect, so give it a record in defects/ and name its number")
             if cls == "equivalent":
                 for name in re.findall(r"`?([A-Z]\w*(?:\.[A-Z]\w*)?)`?", rec[side].partition(":")[2]):
                     if name not in exports and name.split(".")[0] in {e.split(".")[0] for e in exports}:
@@ -3087,11 +3097,7 @@ def run_evidence(records, gaps):
     cited = evidence_tests(records)
     if not cited:
         return []
-    where = {}
-    for path in glob.glob(os.path.join(REPO, "**", "*_test.go"), recursive=True):
-        with open(path) as fh:
-            for name in re.findall(r"^func (Test\w+|Fuzz\w+)\(", fh.read(), re.M):
-                where.setdefault(name, os.path.dirname(path))
+    where = go_tests()
     problems, by_dir = [], {}
     for name, ids in cited.items():
         if name not in where:
@@ -3298,8 +3304,8 @@ def generate(records, areas):
             f"{are(g('offered, unverified', 0))} offered and unverified; {are(g('not offered', 0))} not offered; "
             f"{are(g('option does nothing', 0))} options that do nothing; {are(g('wrong', 0))} written wrong; "
             f"{are(g('untested', 0))} untested.**", ""]
-    out += ["Every row graded wrong carries the number of a defect in "
-            "[design/PLAN-test-rigor.md](design/PLAN-test-rigor.md); several rows often share one. Beside these, "
+    out += ["Every row graded wrong carries the number of a defect in [DEFECTS.md](DEFECTS.md); several rows "
+            "often share one. Beside these, "
             f"{r.get('equivalent', 0) + w.get('equivalent', 0)} controls that are about the API and not the file have "
             f"an equivalent here and {r.get('none', 0) + w.get('none', 0)} have none. A capability that applies in one "
             "direction only is counted in that direction only.", "",
@@ -3327,7 +3333,7 @@ def generate(records, areas):
             "  name, for something else in it. Nothing is learned about this capability.",
             "- **refused, not by name**: an error that does not say what the file has that this cannot read.",
             "- **wrong**: decodes without an error to samples that differ. Each is a defect, numbered in",
-            "  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).",
+            "  [DEFECTS.md](DEFECTS.md).",
             "- **no API**: a decode-side control the references have and this library does not.",
             "- **untested**: no installed tool writes it and no conformance file carries it. Not known good.", "",
             "*Writing* is this library producing the feature.", "",

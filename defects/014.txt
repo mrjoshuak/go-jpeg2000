@@ -1,0 +1,12 @@
+id: 14
+title: Lossy color decoded high below mid-gray, and was rounded twice
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e968960
+fixed-in: unreleased
+tests: TestLossyOracleFixturesDecode,
+    TestLossyOracleFixturesOtherEntryPoints
+note: The inverse ICT read components already rounded and truncated its own result toward zero.
+    Against OpenJPEG's decode of a lossy RGB file: +0.50 counts on average, up to 3 on a sample.
+    Rounded once now, an exact half to even: at most one count, on under 1% of samples.

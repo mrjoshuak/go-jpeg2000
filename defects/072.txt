@@ -1,0 +1,11 @@
+id: 72
+title: PLT segments written out of order were indexed at the lengths of the wrong packets
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: c160907
+fixed-in: unreleased
+tests: TestPLTSegmentsAreJoinedByZplt
+note: The index joined a header's PLT segments as written, where they are one list in the order of
+    Zplt (A.7.3). A file of 4 packets with its PLT cut in two and swapped: 1 of 4 in place, and
+    ProgressiveDecoder 4,076 of 4,096 samples wrong.

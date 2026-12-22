@@ -1,0 +1,9 @@
+id: 45
+title: Integer samples deeper than 24 bits lose their low bits
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: depth.31
+note: They come back through float32, and no entry point returns them whole. ojph_compress -bit_depth
+    31: 2,590 of 2,623 samples differ, by up to 64.

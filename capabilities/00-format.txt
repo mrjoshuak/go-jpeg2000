@@ -38,8 +38,8 @@
 #                option does nothing, wrong, untested: why, equivalent: Name,
 #                none, or -
 #   write-note   what the measurement found; rewritten by --update
-#   defect       numbers from the table in design/PLAN-test-rigor.md; required
-#                on any record graded wrong or crash
+#   defect       numbers of records in defects/, the register behind DEFECTS.md;
+#                required on any record graded wrong or crash
 #   evidence     a test that also holds this, if there is one; the runner
 #                finds it, runs it by name and requires its PASS line
 #   remark       anything a reader of the document needs that the grade does

@@ -1,0 +1,10 @@
+id: 24
+title: The PLT writer dropped packet lengths past its 256th segment, with no error
+kind: other
+status: fixed
+found: 2026-12-19
+fixed-by: 0f7911b
+fixed-in: unreleased
+tests: TestGeneratePLTRefusesWhatItCannotWrite
+note: 3,355,137 lengths of five bytes: 256 segments written and the last length left off. An error now,
+    as in OpenJPEG's writer. No encode here builds a tile-part that large.

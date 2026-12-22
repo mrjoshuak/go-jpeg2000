@@ -1,0 +1,11 @@
+id: 1
+title: 16-bit samples above 32768 decoded one count low
+kind: wrong-data
+status: fixed
+found: 2026-11-05
+fixed-by: baed434
+fixed-in: unreleased
+tests: TestDecode16BitUpperHalf,
+    TestCreateImage16BitScaling
+note: Decode rescaled v*65535/maxVal in int32, which wraps above 32768; the codestream was right.
+    32,767 of 65,536 values wrong on files from OpenJPEG and OpenJPH. Pull request 3.

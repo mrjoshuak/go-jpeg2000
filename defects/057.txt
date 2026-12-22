@@ -1,0 +1,12 @@
+id: 57
+title: A header of 210 bytes made every decode entry point allocate 10.5 GiB
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: 0643e4d
+fixed-in: unreleased
+tests: TestAHeaderWithNoPacketsSetsUpNoPrecinct,
+    TestAPacketSetsUpItsOwnPrecinctAndNoOther
+note: Every precinct a header describes was built before a packet was read, about 2 KB each: 4096x4096
+    under the smallest precincts. Held to 2^19 precincts from 311c741 to 0643e4d; a precinct is built
+    when a packet that is not empty names it. What a header still sets up is defect 65.

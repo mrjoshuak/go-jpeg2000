@@ -1,0 +1,12 @@
+id: 29
+title: ProgressiveDecoder gave a different image from run to run for a file with quality layers
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 2d735b6
+fixed-in: unreleased
+tests: TestTruncatedPassesThroughProgressiveDecoder,
+    TestProgressiveDecoderReadsLayersInOrder,
+    TestAuditProgressiveMultiLayerRepeatable
+note: Reconstruct walked its packets in map order and read every layer's packet as a first layer:
+    21 images in 24 runs of a 3-layer file, and 6,137 of 6,144 samples off against OpenJPEG.

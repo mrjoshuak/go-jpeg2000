@@ -1,0 +1,13 @@
+id: 10
+title: Code-block styles were ignored on read; bypass and termination on each pass are refused
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestCodeBlockStylesDecodeExactly,
+    TestUnsupportedFeaturesAreRefusedByName,
+    TestOracleWrittenRefusals
+note: About 6,110 of 6,144 samples wrong for each flag. Reset, vertically causal context and
+    segmentation symbols are decoded. Selective bypass (0x01) and termination on each coding pass
+    (0x04) are refused by name.

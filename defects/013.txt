@@ -1,0 +1,13 @@
+id: 13
+title: Per-component and per-tile coding parameters were parsed and not applied
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestUnsupportedFeaturesAreRefusedByName,
+    TestTilePartQuantizationIsApplied,
+    TestSupportedNeighborsDecodeAsBefore
+note: COC, QCC, RGN, PPM, PPT and tile-part COD and QCD: conformance files decoded wrong. Applied now:
+    QCD, QCC and POC in a tile-part header, and a COC or QCC for every component. Refused: one that sets
+    a component apart, an RGN below its shift, PPM, PPT, a tile-part COD or COC that changes the style.

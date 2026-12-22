@@ -1,0 +1,11 @@
+id: 44
+title: ProgressiveDecoder stayed at the lowest resolution, or failed, on an image with a narrow tile
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: a00867c
+fixed-in: unreleased
+tests: TestProgressiveDecoderReconstructsNarrowTilesInFull,
+    TestProgressiveDecoderReconstructsWhereATileReducesToNothing
+note: It waited for a packet from a resolution a narrow tile does not have. Every packet of an OpenJPH
+    40x30 file in 19x13 tiles fed: "empty bounds 0x2", then a 5x4 image.

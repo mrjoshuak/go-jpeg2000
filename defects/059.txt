@@ -1,0 +1,9 @@
+id: 59
+title: A few bytes naming one large precinct make the packet index or a reduced decode use gigabytes
+kind: security
+status: open
+found: 2026-12-22
+target: v1.6.0
+note: Code-block state is set up with its precinct, 96 bytes each, and the sample limit does not reach
+    BuildPacketIndex, ExtractPackets or a decode with ReduceResolution. One byte after an 81-byte
+    header: 6,144 MiB in the index. Needs block state and tag-tree nodes set up on first touch.

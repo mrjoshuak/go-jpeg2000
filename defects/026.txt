@@ -1,0 +1,11 @@
+id: 26
+title: Lossy files from other encoders decoded wrong: discarded coding passes were decoded anyway
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 30e7642
+fixed-in: unreleased
+tests: TestTruncatedPassesMatchOpenJPEG,
+    TestTruncatedPassesThroughDecodeConfig
+note: A code-block holding fewer coding passes than its bit-planes was decoded in full, which is every
+    rate-limited file. opj_compress -I -r 10: 5,660 of 6,144 samples differed.

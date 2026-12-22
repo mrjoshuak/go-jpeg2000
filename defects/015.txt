@@ -1,0 +1,9 @@
+id: 15
+title: Decode clamps the negative samples of a signed component to zero
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: api.decode.signed
+note: 2,621 of 2,623 samples differ from OpenJPEG's decode of a signed 12-bit file; DecodeInt16 returns
+    them whole. Needs a decision: offset into the unsigned range, or refuse and point to DecodeInt16.

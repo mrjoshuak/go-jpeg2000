@@ -1,0 +1,10 @@
+id: 2
+title: Concurrent HTJ2K decodes could return wrong samples
+kind: wrong-data
+status: fixed
+found: 2026-11-12
+fixed-by: 461659d
+fixed-in: unreleased
+tests: TestDecodeHTConcurrentStable
+note: The pooled HT block decoder went back to its pool before its coefficients were read, so another
+    goroutine could overwrite them. A sequential decode cannot show it. Pull request 6.

@@ -1,0 +1,12 @@
+id: 73
+title: A file with SOP segments on some packets and not others decoded wrong
+kind: wrong-data
+status: fixed
+found: 2026-12-22
+fixed-by: c048f24
+fixed-in: unreleased
+tests: TestSOPInFrontOfSomePacketsIsRead,
+    TestSOPInFrontOfSomePacketsOfAnHTFileIsRead,
+    TestSOPNumberShowsLostPackets
+note: After one SOP, a packet with none was taken for a lost position, where A.8.1 lets each packet
+    have one or not. OpenJPEG's file with an SOP on every other packet: 1,914 of 1,920 samples wrong.

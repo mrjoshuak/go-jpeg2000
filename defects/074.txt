@@ -1,0 +1,10 @@
+id: 74
+title: The JP2 header declared signed codestreams unsigned
+kind: wrong-data
+status: fixed
+found: 2026-11-05
+fixed-by: a669933
+fixed-in: unreleased
+tests: TestEncodeInt16JP2
+note: The ihdr box's BPC was written with its sign bit clear, against SIZ (I.5.3.1). That was the JP2
+    output of EncodeFloat and EncodeHalf. Pull request 4.

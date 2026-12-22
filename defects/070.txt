@@ -1,0 +1,12 @@
+id: 70
+title: An HT code-block left no bit-plane by its packet header was skipped with no error
+kind: wrong-data
+status: refused
+found: 2026-12-22
+fixed-by: 0ba43d8
+fixed-in: unreleased
+tests: TestHTCodeBlockLeftNoBitPlaneIsRefused,
+    TestPart1CodeBlockLeftNoBitPlaneIsZeros
+note: As many bit-planes missing as the subband has, or more. OpenJPEG stops and OpenJPH decodes at half
+    magnitude, so HT is refused by name: 1,901 of 1,920 samples had differed from OpenJPH's. Part 1
+    decodes to zeros, as OpenJPEG does.

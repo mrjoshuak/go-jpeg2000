@@ -1,0 +1,9 @@
+id: 21
+title: Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact
+kind: other
+status: open
+found: 2026-12-19
+target: unscheduled
+note: Exact at two to six resolutions since e968960 (90 files). At one, at most 6% of samples are off
+    by one (18 files): the step there is half a count in each of Y, Cb and Cr. The documentation of
+    Options.Quality says both.

@@ -1,0 +1,11 @@
+id: 3
+title: A tile split across tile-parts decoded from its first tile-part alone
+kind: wrong-data
+status: fixed
+found: 2026-11-05
+fixed-by: 91963f5
+fixed-in: unreleased
+tests: TestTilePartsPerResolution
+note: Only the first SOT of each tile was indexed: 6,119 of 6,144 samples wrong. A file written by
+    OpenJPH's -tileparts R decoded to its lowest resolution. BuildPacketIndex also restarted its
+    packet walk at each tile-part. Pull request 5.

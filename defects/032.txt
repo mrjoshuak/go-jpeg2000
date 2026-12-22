@@ -1,0 +1,10 @@
+id: 32
+title: ProgressiveDecoder misplaced code-blocks when a precinct was smaller than a code-block
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestProgressiveDecoderPlacesClippedCodeBlocks
+note: Blocks were placed by the declared code-block size, where the partition is clipped to the
+    precinct (B.7): 6,121 of 6,144 samples wrong on an OpenJPEG file.

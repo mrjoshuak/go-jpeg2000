@@ -1,0 +1,13 @@
+id: 67
+title: A PCRL or CPRL file of under 100 bytes took seconds to list its packets
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: 7cce264
+fixed-in: unreleased
+tests: TestThePositionWalkVisitsWhatTheStandardsLoopsVisit,
+    TestThePositionWalkTakesTheTimeOfWhatItVisits,
+    TestAPositionalOrderIsReadInTheTimeOfItsPackets
+note: The walk stepped a lattice fine enough for every resolution of every component, and its time
+    followed the lattice, not the packets. 87 bytes: ExtractPackets 4.3 s for 49,152 packets, 1 ms in
+    RPCL; 131 KB: a decode at a reduction of five 11.7 s. In every release from v1.5.1.

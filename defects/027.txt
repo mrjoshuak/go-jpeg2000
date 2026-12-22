@@ -1,0 +1,13 @@
+id: 27
+title: Lossless encodes of some full-range images could not be read back by any decoder
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: c456cd9
+fixed-in: unreleased
+tests: TestLosslessQCDDeclaresEveryBitPlane,
+    TestLosslessFullRangeRoundTripsExactly,
+    TestReversibleExponentsMatchOpenJPEG
+note: QCD under-declared bit-planes (E.1) and two guard bits were assumed. Of 1,080 full-range images,
+    66 decoded wrong through OpenJPEG and 66 HT files were refused by both references; 8-bit as well
+    as 16.

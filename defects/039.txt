@@ -1,0 +1,10 @@
+id: 39
+title: An HT code-block with more than one coding pass was misread, and the rest of its packet with it
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestHTRefinementPassesAreRefused
+note: The packet reader takes one length where a cleanup pass and its refinement passes carry two.
+    Read from the source: no tool here writes such a block. Refused where the pass count is read.

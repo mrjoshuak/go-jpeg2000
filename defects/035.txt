@@ -1,0 +1,11 @@
+id: 35
+title: A COC segment with precinct sizes was read two bytes too long, and the header failed to parse
+kind: refusal
+status: fixed
+found: 2026-12-19
+fixed-by: fba38e3
+fixed-in: unreleased
+tests: TestCOCPrecinctSizesEndWithTheSegment
+note: The precinct sizes took two bytes of the next marker segment as two more (Table A.22).
+    Conformance file p1_07 was refused for it. Four parser tests had been written to the wrong
+    arithmetic.

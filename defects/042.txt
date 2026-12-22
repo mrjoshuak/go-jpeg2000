@@ -1,0 +1,10 @@
+id: 42
+title: Lossy files with components of different depths decoded wrong
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestDequantizationUsesEachComponentsPrecision
+note: Step sizes were taken against the widest component's depth, not each component's own (Equation
+    E-3): every sample of the 8-bit components wrong, by up to 1,927.

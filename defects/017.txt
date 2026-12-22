@@ -1,0 +1,10 @@
+id: 17
+title: sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: jp2.colr.sycc,
+    jp2.colr.eycc
+note: 6,922 of 10,492 samples differ from OpenJPEG's decode, by up to 51. The standard's text is to be
+    checked before either is called right.

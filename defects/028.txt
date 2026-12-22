@@ -1,0 +1,10 @@
+id: 28
+title: EncodeFloat wrote Lossless = true into the caller's Options
+kind: other
+status: fixed
+found: 2026-12-19
+fixed-by: aa8b126
+fixed-in: unreleased
+tests: TestAuditEncodeFloatLeavesOptionsAlone
+note: An Encode sharing those options afterwards was lossless without being asked: 3,145 bytes where it
+    had written 5,893. With the two running at once it was a data race.

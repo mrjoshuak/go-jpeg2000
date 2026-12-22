@@ -1,0 +1,13 @@
+id: 25
+title: PLT lengths left out each packet's SOP segment, so the packet index misplaced the packets
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: c8872d6
+fixed-in: unreleased
+tests: TestPLTLengthsLeadFromSOPToSOP,
+    TestPLTOfReleases159To1512IsRead,
+    TestPLTFormIsToldAtEveryCut
+note: Lengths were six bytes short a packet, where OpenJPEG's count the SOP: 4 of 17 packets in place,
+    and ProgressiveDecoder 1,912 of 1,920 samples wrong. The writer counts it since 5a691fe; files of
+    v1.5.9 to v1.5.12 are told apart by their bytes and still read.

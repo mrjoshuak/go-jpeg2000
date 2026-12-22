@@ -1,0 +1,12 @@
+id: 56
+title: A small file made BuildPacketIndex allocate without limit
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: 0643e4d
+fixed-in: unreleased
+tests: TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds,
+    TestTheIndexAnswersForThePacketsACodestreamDoesNotReach
+note: The index made a record for every packet the headers describe. 3,901 bytes declaring 16384x16384:
+    2,064,384 packets and 4.7 GiB, 41 KiB now. Refused from df05819; since bfd2a0c it builds a precinct
+    when a packet names it and counts the rest, and with 0643e4d the refusal went.

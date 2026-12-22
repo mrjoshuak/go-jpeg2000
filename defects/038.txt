@@ -1,0 +1,9 @@
+id: 38
+title: Parser errors printed a marker's name as a hex number
+kind: other
+status: fixed
+found: 2026-12-19
+fixed-by: f861637
+fixed-in: unreleased
+tests: TestErrorsNameMarkerCodes
+note: "expected marker 0x534F43" for SOC: the bytes of its name. Every marker is named by its number.

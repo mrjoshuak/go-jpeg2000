@@ -1,0 +1,11 @@
+id: 8
+title: A lossy encode with tiles wrote a corrupt image
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e968960
+fixed-in: unreleased
+tests: TestLossyTiledIndicesAreQuantizedWithQCDSteps,
+    TestLossyTiledRoundTripWithinQCDBound
+note: Tiles were quantized with a step the QCD marker did not carry: maximum error 101, mean 38, through
+    OpenJPEG and through this library. 360 tiled configurations now decode inside the QCD's bound.

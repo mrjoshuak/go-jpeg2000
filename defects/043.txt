@@ -1,0 +1,10 @@
+id: 43
+title: ProgressiveDecoder returned subsampled components and float files wrong
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestProgressiveDecoderRefusesWhatItDoesNotReconstruct
+note: A subsampled component came back in a corner of its plane, and a binary32 codestream
+    untransformed. Both are refused by name; Decode and DecodeFloat read them.

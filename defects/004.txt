@@ -1,0 +1,10 @@
+id: 4
+title: A comment segment whose bytes read as a tile-part header was decoded as a tile-part
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e943d2c
+fixed-in: unreleased
+tests: TestDecodeDoesNotSearchMarkerSegmentsForSOT
+note: Tile-parts were found by searching every byte, marker segments included. A legal file with SOT and
+    SOD inside a COM segment: 7,300 of 7,680 samples wrong, no error.

@@ -1,0 +1,8 @@
+id: 47
+title: A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: jp2.colr.cmyk
+note: 6,600 of 10,492 samples differ from OpenJPEG's RGB, by up to 255.

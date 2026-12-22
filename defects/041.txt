@@ -1,0 +1,10 @@
+id: 41
+title: A Part 1 file carrying a CAP marker was decoded with the HT block decoder
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 5b0b486
+fixed-in: unreleased
+tests: TestBlockCoderFollowsTheCodeBlockStyle
+note: The block coder was chosen by the CAP segment and not by the code-block style: more than 1,900
+    of 1,920 samples wrong on an OpenJPEG file given one.

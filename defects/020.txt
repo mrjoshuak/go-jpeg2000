@@ -1,0 +1,13 @@
+id: 20
+title: Five fields of Options are read by nothing: setting them changes nothing
+kind: other
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: image.offset,
+    tiles.offset,
+    precincts.unread-option,
+    write.ratio,
+    jp2.colr.icc
+note: TileOffset, ImageOffset, ICCProfile, CompressionRatio and PrecinctSize. scripts/checkdocs.py holds
+    the list. Needs a decision: implement each, or remove it in a minor release with a note.

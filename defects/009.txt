@@ -1,0 +1,11 @@
+id: 9
+title: Lossy tiled files from other encoders decoded wrong after the first tile
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e968960
+fixed-in: unreleased
+tests: TestLossyOracleFixturesDecode,
+    TestDequantize_OddOrigin
+note: Every tile was dequantized as if it began at the origin (Equation B-15): 3,222 of 6,144 samples
+    differed from OpenJPEG's decode. Within one count of each writer's own decode now.

@@ -1,0 +1,10 @@
+id: 58
+title: ProgressiveDecoder took 20 seconds to reconstruct a valid 128x128 image
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: 289a005
+fixed-in: unreleased
+tests: TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce
+note: Reconstruct rebuilt a whole resolution's precinct table for each precinct it decoded: 20.9 s
+    under the smallest precincts, where DecodeFloat takes 0.01. The samples were right.

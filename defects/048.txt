@@ -1,0 +1,9 @@
+id: 48
+title: An indexed-color JP2 file decodes to its palette indices, as grayscale
+kind: wrong-data
+status: open
+found: 2026-12-19
+target: unscheduled
+tests: jp2.pclr
+note: The palette and component mapping boxes are ignored: *image.Gray where OpenJPEG returns three
+    components.

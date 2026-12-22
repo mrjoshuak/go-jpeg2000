@@ -1,0 +1,10 @@
+id: 34
+title: A pooled block coder given a short block kept the rest of the previous one
+kind: other
+status: fixed
+found: 2026-12-19
+fixed-by: aa8b126
+fixed-in: unreleased
+tests: TestAuditSetDataShortInput
+note: SetData copied what it was handed and left the remainder: 101 bytes coded for a block a new coder
+    codes in 9. No caller passes a short block.

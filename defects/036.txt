@@ -1,0 +1,10 @@
+id: 36
+title: Derived quantization used one exponent for every subband
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestUnsupportedFeaturesAreRefusedByName
+note: Sqcd style 1 derives each band's exponent from the LL band's (Equation E-5); every band got an
+    Mb of 14 where E-5 gives 14, 14, 13, 12. Scalar derived quantization is refused by name.

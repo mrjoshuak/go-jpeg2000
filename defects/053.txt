@@ -1,0 +1,13 @@
+id: 53
+title: The Part 1 block encoder could write past its output buffer and panic
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: dab8852
+fixed-in: unreleased
+tests: TestEncodeBlockPastTheEstimate,
+    TestEncodeAdversarialBlock,
+    TestEncodeBlockGrowsItsBuffer
+note: The MQ coder's buffer held two bytes a coefficient and never grew. The block coder called
+    directly, 64x64 noise in 30 bit-planes: index out of range [16384]. Whether an image reaches it
+    through the public API was not established.

@@ -1,0 +1,11 @@
+id: 66
+title: A tile-part that runs to the end of the file was given the end-of-codestream marker as data
+kind: other
+status: fixed
+found: 2026-12-22
+fixed-by: b30144c
+fixed-in: unreleased
+tests: TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker
+note: With a Psot of 0, or one past the end, the data runs until EOC (A.4.2); 0xFFD9 read as a packet
+    is one that is not empty. A 96-byte header with nothing after SOD: 24 MiB in the index. No cost
+    was measured in a decode.

@@ -1,0 +1,11 @@
+id: 19
+title: A reduced-resolution decode of an image with an offset came back a row or a column too large
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 45bba54
+fixed-in: unreleased
+tests: TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG
+note: The width and height were reduced, where both corners of the image area reduce, each to its
+    ceiling. opj_compress -d 7,5, 45x35: 23x18 one level down where opj_decompress -r 1 gives 22x17.
+    With a decode area it is defect 71.

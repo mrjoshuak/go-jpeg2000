@@ -1,0 +1,12 @@
+id: 65
+title: A small file can make a reader set up many tiles of many components before a packet arrives
+kind: security
+status: held
+found: 2026-12-22
+fixed-by: 0643e4d
+fixed-in: unreleased
+tests: TestAnIncompleteCodestreamIsHeldToTheResolutionBudget,
+    TestACompleteCodestreamIsNotHeldToTheResolutionBudget
+note: A tile is set up when it has data, 74 to 320 bytes for each resolution of each component. 50 KB,
+    33 tiles of 16,384 components: 166 MiB in DecodeFloat. An incomplete codestream is held to 2^19
+    resolutions of tile-components. To do: set a tile's components up as their packets arrive.

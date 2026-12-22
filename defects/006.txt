@@ -1,0 +1,10 @@
+id: 6
+title: TLM named the wrong tile for every tile past the 256th
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 915938a
+fixed-in: unreleased
+tests: TestTLMListsEveryTilePartBeyond256Tiles
+note: The tile index was written in one byte whatever the tile count: 33 of 289 entries wrong, and
+    OpenJPEG logs an error and walks the codestream instead. The samples were not affected.

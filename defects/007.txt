@@ -1,0 +1,11 @@
+id: 7
+title: TLM was left out, with no error, above 13,106 tile-parts
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 915938a
+fixed-in: unreleased
+tests: TestGenerateTLMContinuesIntoFurtherSegments,
+    TestGenerateTLMRefusesWhatItCannotWrite
+note: One segment holds 13,106 entries and no second was written. The list continues by Ztlm now, and
+    one too long for 256 segments is an error from Encode.

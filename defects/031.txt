@@ -1,0 +1,11 @@
+id: 31
+title: A decode failed where a tile or a subsampled component held no samples
+kind: refusal
+status: fixed
+found: 2026-12-19
+fixed-by: e558e45
+fixed-in: unreleased
+tests: TestReducedDecodeWhereATileReducesToNothing,
+    TestInitTile_ComponentWithNoSamples
+note: "tile 2 component 0 has empty bounds 16x0" on a reduced decode, and the conformance codestream
+    b2_mono.j2c refused at full size. Such a tile-component is empty, and decodes as OpenJPEG's does.

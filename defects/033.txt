@@ -1,0 +1,10 @@
+id: 33
+title: DecodeInt16 saturated at the range of int16, whatever depth the file declared
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: ccb845c
+fixed-in: unreleased
+tests: TestDecodeInt16SaturatesAtTheDeclaredDepth
+note: An irreversible 12-bit signed file from OpenJPEG decoded to -2370..2566, where OpenJPEG gives
+    -2048..2047. Each component saturates at its own declared range.

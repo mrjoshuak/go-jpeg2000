@@ -22,7 +22,7 @@ either direction, or if a tool has grown an option this list does not have.
 
 **Writing: of 278 capabilities, 133 are verified by an oracle reading the file back; 8 are offered and unverified; 126 are not offered; 5 are options that do nothing; 1 is written wrong; 5 are untested.**
 
-Every row graded wrong carries the number of a defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md); several rows often share one. Beside these, 14 controls that are about the API and not the file have an equivalent here and 16 have none. A capability that applies in one direction only is counted in that direction only.
+Every row graded wrong carries the number of a defect in [DEFECTS.md](DEFECTS.md); several rows often share one. Beside these, 14 controls that are about the API and not the file have an equivalent here and 16 have none. A capability that applies in one direction only is counted in that direction only.
 
 Clause numbers are cited from memory of the standards, whose text is not in this repository. Each definition was checked against OpenJPEG's source or against what an installed tool does, except where a row says "from memory". The grades and the numbers in the notes are those of the last `scripts/capabilities.py --update`, made with OpenJPEG 2.5.4 and OpenJPH 0.33.0, the pinned oracles. A run checks the grades, not the counts, and a run with any other version of an oracle reports what differs as a gap with both versions named.
 
@@ -77,7 +77,7 @@ Clause numbers are cited from memory of the standards, whose text is not in this
   name, for something else in it. Nothing is learned about this capability.
 - **refused, not by name**: an error that does not say what the file has that this cannot read.
 - **wrong**: decodes without an error to samples that differ. Each is a defect, numbered in
-  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
+  [DEFECTS.md](DEFECTS.md).
 - **no API**: a decode-side control the references have and this library does not.
 - **untested**: no installed tool writes it and no conformance file carries it. Not known good.
 

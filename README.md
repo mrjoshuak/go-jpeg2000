@@ -27,7 +27,8 @@ what it is (defect 18), and reads several wrong, among them a JP2 palette,
 channel definition or CMYK colorspace (defects 48, 49 and 47), and integer
 samples deeper than 24 bits (defect 45). Most of what it does not implement it refuses with an error
 that names the feature; what it gets wrong without an error is a numbered
-defect in [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md).
+defect, and [DEFECTS.md](DEFECTS.md) lists every one with its state: open,
+fixed and in which release, refused or held.
 
 No cgo, no `unsafe`, no `//go:linkname` and no assembly: the gate fails on
 any of the first three outside a test file, and on an assembly file or a
@@ -479,7 +480,7 @@ the format.
 <!-- /capabilities:status -->
 
 "Read wrong" and "written wrong" are defects, each numbered in
-[design/PLAN-test-rigor.md](design/PLAN-test-rigor.md): the file decodes, or
+[DEFECTS.md](DEFECTS.md): the file decodes, or
 is written, without an error and holds the wrong samples. "Refused" is an
 error in place of an image, nearly always one that names the feature.
 Measured against the standard's conformance suite, 8 of 23 class 1
@@ -576,16 +577,16 @@ This implementation aims to conform to:
   with nothing behind it costs its samples, but six bytes after a header of
   about a hundred can make those allocate 72 MiB, and one byte that names
   the largest precinct there can be makes the index allocate 6 GiB (defect
-  59 in the plan). `AllAddresses`
+  59). `AllAddresses`
   returns an address for every packet the headers describe, whatever the
   codestream holds
 - A codestream cut inside a packet, as opposed to between packets, is read
   on from inside that packet (defect 63): an HT codestream cut that way is
   often refused, and the packet index misplaces what follows the cut
 - Some files decode, or are written, without an error and hold the wrong
-  samples. Each is a numbered defect, and
-  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the current
-  list with the command that reproduces each one. A JP2 palette and a channel
+  samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md), and
+  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the command
+  that reproduces each one. A JP2 palette and a channel
   definition are among them: both are ignored
 
 ## Standards Compliance

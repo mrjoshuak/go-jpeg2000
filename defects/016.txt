@@ -1,0 +1,10 @@
+id: 16
+title: Components of different precisions were all scaled by the first one's depth
+kind: wrong-data
+status: refused
+found: 2026-12-19
+fixed-by: 7516679
+fixed-in: unreleased
+tests: TestDecodeRefusesMixedPrecisionAsAnImage
+note: 255 came back as 4080. Decode refuses mixed precisions, which an image.Image cannot hold;
+    DecodeFloat returns each component at its own.

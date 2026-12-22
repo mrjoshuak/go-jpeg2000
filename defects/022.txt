@@ -1,0 +1,12 @@
+id: 22
+title: Decode then re-encode at 3, 5 to 7 and 9 to 15 bits lost a count
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: 524afd2
+fixed-in: unreleased
+tests: TestPrecisionScalesBackWhatDecodeScaledUp,
+    TestDecodeThenEncodeReturnsOpenJPEGsSamples
+note: Options.Precision scaled a sample down by a truncating division: 698 to 958 of 960 samples off by
+    one, through OpenJPEG at both ends. It shifts now, as OpenJPEG does, so a file written at a
+    reduced precision holds other samples than before.

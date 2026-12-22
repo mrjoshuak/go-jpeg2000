@@ -1,0 +1,11 @@
+id: 61
+title: A file with an NLT segment the decoder does not apply was decoded as if it were the float type
+kind: wrong-data
+status: refused
+found: 2026-12-22
+fixed-by: b1304a5
+fixed-in: unreleased
+tests: TestNLTTypesOtherThanThreeAreRefused
+note: Tnlt and BDnlt were stored and not read. An OpenJPH float file with type 3 changed to 0: 384 of
+    384 samples differ from OpenJPH's decode. Every type but 3, and a BDnlt that is not Ssiz, is
+    refused by name; OpenJPH decodes type 0 and refuses the rest.
