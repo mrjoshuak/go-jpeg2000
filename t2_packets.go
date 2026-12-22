@@ -1277,7 +1277,12 @@ func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error
 	r.skipEPH()
 
 	for _, ct := range order {
-		if ct.length < 0 || r.pos+ct.length > len(r.data) {
+		// A length that runs past the data is a codestream that ends early.
+		// It is held against what is left, and not added to the position: a
+		// length is up to 32 bits of the file's choosing, and in a 32-bit int
+		// the sum wrapped for one near 2^31, passed this test, and the slice
+		// below it stopped the program.
+		if ct.length < 0 || ct.length > len(r.data)-r.pos {
 			return nil
 		}
 		if keep {

@@ -529,7 +529,9 @@ func (idx *PacketIndex) indexTilePackets(
 			n := len(idx.entries) - firstEntry
 			if n < len(pltLens) && !reader.overrun {
 				want := pltLens[n]
-				if want >= 0 && pltPos+want <= len(tileData) {
+				// Held against what is left of the tile-part, and not added
+				// to the position: see readPacket, which had the same sum.
+				if want >= 0 && want <= len(tileData)-pltPos {
 					data = tileData[pltPos : pltPos+want]
 					off = dataStart + pltPos
 					pltPos += want

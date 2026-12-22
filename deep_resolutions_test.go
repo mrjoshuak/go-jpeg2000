@@ -368,3 +368,101 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 		df.compare(t, got, 0, 0, df.w, df.h)
 	}
 }
+
+// A packet header gives the length of each code-block's contribution in up
+// to 32 bits (B.10.7), and a PLT segment a packet's length in as many as its
+// bytes spell (A.7.3). The readers checked each against the data by adding it
+// to their position, and in a 32-bit int a length near 2^31 wrapped that sum,
+// passed the check, and stopped the program at the slice that followed.
+//
+// A length that runs past the data is how a codestream that ends early looks,
+// and this package reads such a codestream as far as it goes. These hold the
+// 32-bit build to the same reading. Neither oracle reads the first file at
+// all: opj_decompress and ojph_expand both refuse a contribution longer than
+// the codestream.
+
+// TestPacketLengthPastTheDataEndsTheWalk replaces the tile data of OpenJPH's
+// file of 33 resolutions with one packet header and nothing after it: the
+// packet is not empty, its one code-block is included with no zero bit-planes
+// and one coding pass, Lblock is raised from 3 to 31 by 28 one bits, and the
+// length is 31 one bits, 2^31-1. With the bit after each 0xFF byte stuffed
+// (B.10.1), that is the nine bytes below.
+//
+// No coefficient arrives, so every one is zero, the inverse transform of
+// zeros is zeros, and the level shift of an unsigned 8-bit component makes
+// each sample 2^7 (G.1.2). The index still lists the tile's 33 packets, one a
+// resolution (B.6).
+func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
+	df := deepFixtures[0]
+	cs := df.read(t, RPCL)
+	sot := bytes.Index(cs, []byte{0xFF, 0x90, 0x00, 0x0A})
+	sod := sot + bytes.Index(cs[sot:], []byte{0xFF, 0x93})
+	if sot < 0 || sod != sot+12 {
+		t.Fatalf("%s: expected SOD straight after SOT", df.name(RPCL))
+	}
+	cs = append(cs[:sod+2:sod+2], 0xEF, 0xFF, 0x7F, 0xFF, 0x5F, 0xFF, 0x7F, 0xFF, 0x70)
+	binary.BigEndian.PutUint32(cs[sot+6:], 0) // Psot of 0: to the end of the codestream
+
+	got, err := DecodeFloat(bytes.NewReader(cs))
+	if err != nil {
+		t.Fatalf("DecodeFloat: %v", err)
+	}
+	for i, v := range got.Components[0] {
+		if v != 128 {
+			t.Fatalf("sample %d is %v; with no coefficients every sample is the level shift, 128", i, v)
+		}
+	}
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex: %v", err)
+	}
+	if idx.Len() != df.levels+1 {
+		t.Errorf("the index lists %d packets; the tile has %d, one a resolution (B.6)", idx.Len(), df.levels+1)
+	}
+}
+
+// TestPLTLengthPastTheDataEndsTheWalk rewrites the first two packet lengths
+// in the PLT segment of OpenJPEG's file to 1 and 2^31-1, in the same six
+// bytes of the segment, so the first packet is one byte and the second runs
+// past the end. The index has the first and none after it, and still lists
+// as many packets as the file's PLT segments did before, which is OpenJPEG's
+// own count of them.
+func TestPLTLengthPastTheDataEndsTheWalk(t *testing.T) {
+	cs := readOracle(t, "c420-RPCL-plt.j2k")
+	whole, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex of the file as written: %v", err)
+	}
+	if _, _, fromPLT := whole.IndexCost(); !fromPLT {
+		t.Fatalf("the file as written was not indexed from its PLT segments")
+	}
+	plt := bytes.Index(cs, []byte{0xFF, 0x58})
+	if plt < 0 {
+		t.Fatalf("no PLT segment")
+	}
+	// Marker, Lplt, Zplt, then the lengths, seven bits to a byte with the top
+	// bit set on all but the last byte of each (A.7.3).
+	copy(cs[plt+5:], []byte{0x01, 0x87, 0xFF, 0xFF, 0xFF, 0x7F})
+
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatalf("BuildPacketIndex: %v", err)
+	}
+	if idx.Len() != whole.Len() {
+		t.Errorf("the index lists %d packets; OpenJPEG's PLT segments listed %d", idx.Len(), whole.Len())
+	}
+	held := 0
+	for _, addr := range idx.AllAddresses() {
+		r, ok := idx.Range(addr)
+		if !ok {
+			continue
+		}
+		held++
+		if r.Length != 1 {
+			t.Errorf("packet %+v is %d bytes; PLT gives the only packet inside the data as 1", addr, r.Length)
+		}
+	}
+	if held != 1 {
+		t.Errorf("%d packets have bytes; one lies inside the data and the next runs past its end", held)
+	}
+}
