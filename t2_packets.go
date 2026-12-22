@@ -437,7 +437,7 @@ type posInfo struct {
 // were written in an order no decoder reads. OpenJPEG decoded 3,623 of the
 // 4,608 samples of a 64x48 PCRL file with 4:2:0 chroma differently from the
 // source, and this library's own decoder, which walked the right order, got
-// 9,434 of 12,288 wrong reading the four-component file the same options
+// 3,798 of 12,288 wrong reading a four-component file the same options
 // wrote. One constructor is what keeps the three from disagreeing again.
 func newPosInfo(tx0, ty0, tx1, ty1, numComp, numRes int,
 	subsampling func(comp int) (dx, dy int), precinctExp func(res int) (ppx, ppy int)) *posInfo {
