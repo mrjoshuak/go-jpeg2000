@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+	"time"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -219,13 +220,17 @@ func treeNodeAt(t *tagTree, levels, level, nx, ny int) (tagNode, bool) {
 // returns the first difference.
 func sameAsGrid(bg *bandGeometry, ref *gridBand) error {
 	states := make([]*cbState, len(ref.blocks))
+	last := -1
 	for _, cb := range bg.blocks() {
 		if cb.at < 0 || cb.at >= len(states) {
 			return fmt.Errorf("a state for code-block %d of %d", cb.at, len(states))
 		}
-		if states[cb.at] != nil {
-			return fmt.Errorf("code-block %d has two states", cb.at)
+		// In the order of the grid, which is the order they are decoded
+		// in, and each once.
+		if cb.at <= last {
+			return fmt.Errorf("code-block %d comes after %d among the included", cb.at, last)
 		}
+		last = cb.at
 		states[cb.at] = cb
 	}
 	for at, want := range ref.blocks {
@@ -547,4 +552,158 @@ func alongTheGrid(f func()) {
 	gridBands, eagerPacketBody = map[*bandGeometry]*gridBand{}, gridPacketBody
 	defer func() { gridBands, eagerPacketBody = nil, nil }()
 	f()
+}
+
+// TestAPacketCostsWhatItIncludes reads the packets of a precinct of 512x512
+// code-blocks of which 24 are included, as this package's writer wrote
+// them, in three layers, and holds what the reading allocates to those 24:
+// their states, and the nodes of the two tag trees on the way down to them.
+//
+// A precinct used to be built with a state for every code-block and both
+// trees whole, 96 bytes a code-block: 24 MiB for this one before a bit of
+// it was read, which the reading along the grid kept here still costs and
+// is measured to. The limit is 128 KiB, and a hundredth of that reading.
+//
+// What is read has to be what was written: each of the 24 with its zero
+// bit-planes and its bytes, and the other 262,120 with nothing.
+func TestAPacketCostsWhatItIncludes(t *testing.T) {
+	const side, layers, included = 512, 3, 24
+	rng := rand.New(rand.NewSource(24))
+	band := &t2Band{cbX: side, cbY: side, incl: newTagTreeEnc(side, side), imsb: newTagTreeEnc(side, side)}
+	never := make([]t2Contribution, layers)
+	for i := 0; i < side*side; i++ {
+		band.blocks = append(band.blocks, &t2Block{layers: never, lblock: 3})
+	}
+	wrote := map[int]*t2Block{}
+	for len(wrote) < included {
+		at := rng.Intn(side * side)
+		if wrote[at] != nil {
+			continue
+		}
+		cb := &t2Block{zeroPlanes: rng.Intn(9), layers: make([]t2Contribution, layers), lblock: 3}
+		for l := rng.Intn(layers); l < layers; l++ {
+			data := make([]byte, 1+rng.Intn(40))
+			rng.Read(data)
+			cb.layers[l] = t2Contribution{data: data, passes: 1 + rng.Intn(6)}
+		}
+		band.blocks[at], wrote[at] = cb, cb
+	}
+	band.setTagTreeLeaves(layers)
+	var stream []byte
+	for l := 0; l < layers; l++ {
+		stream = append(stream, encodePacket([]*t2Band{band}, l, false)...)
+	}
+
+	read := func(body func(r *pktReader, layer int) error) uint64 {
+		t.Helper()
+		var grew uint64
+		underHeapGuard(t.Name(), 256<<20, func() {
+			grew = allocatedBy(func() {
+				r := newPktReader(stream, &codestream.Header{})
+				for l := 0; l < layers; l++ {
+					if !readPacketStart(r) {
+						t.Fatalf("layer %d: the packet is empty", l)
+					}
+					if err := body(r, l); err != nil {
+						t.Fatalf("layer %d: %v", l, err)
+					}
+				}
+				if r.overrun || r.pos != len(stream) {
+					t.Fatalf("the reader ended at %d of %d (run out: %v)", r.pos, len(stream), r.overrun)
+				}
+			})
+		})
+		return grew
+	}
+	tree := &bandGeometry{cbX: side, cbY: side, cbW: 4, cbH: 4}
+	down := read(func(r *pktReader, l int) error { return readPacketBody(r, []*bandGeometry{tree}, l, true) })
+	var grid *gridBand
+	along := read(func(r *pktReader, l int) error {
+		if grid == nil {
+			grid = newGridBand(side, side)
+		}
+		return gridReadPacketBody(r, []*gridBand{grid}, l, true)
+	})
+
+	blocks := tree.blocks()
+	if len(blocks) != included {
+		t.Fatalf("%d code-blocks read as included; %d were written", len(blocks), included)
+	}
+	for _, cb := range blocks {
+		w := wrote[cb.at]
+		if w == nil {
+			t.Fatalf("code-block %d read as included; it was not written", cb.at)
+		}
+		var data []byte
+		for _, ct := range w.layers {
+			data = append(data, ct.data...)
+		}
+		if cb.zeroPlanes != w.zeroPlanes || !bytes.Equal(cb.data, data) {
+			t.Errorf("code-block %d: %d zero bit-planes and %d bytes read; %d and %d written", cb.at, cb.zeroPlanes, len(cb.data), w.zeroPlanes, len(data))
+		}
+	}
+	if err := sameAsGrid(tree, grid); err != nil {
+		t.Errorf("down the tree and along the grid: %v", err)
+	}
+	t.Logf("%d of %d code-blocks in %d bytes: %d KiB read down the tree, %d KiB along the grid", included, side*side, len(stream), down>>10, along>>10)
+	if limit := min(uint64(128<<10), along/100); down > limit {
+		t.Errorf("reading %d code-blocks of %d allocated %d KiB, and %d KiB along the grid; a packet is to cost what it includes", included, side*side, down>>10, along>>10)
+	}
+}
+
+// TestAPacketThatIncludesNothingIsReadInNoTime reads 2,000 packets of the
+// largest precinct there can be, 8192x8192 code-blocks, each of which is
+// not empty and includes nothing, and holds the reading to the time the
+// same bytes take for a precinct of 2x2.
+//
+// The bytes are 0xC0 and then 0x80 over again. The first says, after the
+// bit for a packet that is not empty, that the inclusion tree's root is
+// known and its four children are not below the layer's threshold; each of
+// the rest says the four children are still not. That is the same four
+// nodes for a tree of two levels and for one of fourteen, so the two
+// readings do the same work, and the reading that looked at every
+// code-block did 2^26 times as much for the one as for the other: 6 GiB
+// before the first packet, and sixteen packets in 8.6 s (main at 87e3006,
+// through BuildPacketIndex).
+//
+// The limit is twenty times the small precinct's time, and 50 ms, and 64
+// KiB allocated for the large one.
+func TestAPacketThatIncludesNothingIsReadInNoTime(t *testing.T) {
+	const packets = 2000
+	stream := bytes.Repeat([]byte{0x80}, packets)
+	stream[0] = 0xC0
+	read := func(side int) func() {
+		return func() {
+			band := []*bandGeometry{{cbX: side, cbY: side, cbW: 4, cbH: 4}}
+			r := newPktReader(stream, &codestream.Header{})
+			for l := 0; l < packets; l++ {
+				if !readPacketStart(r) {
+					t.Fatalf("%dx%d, layer %d: the packet is empty", side, side, l)
+				}
+				if err := readPacketBody(r, band, l, true); err != nil {
+					t.Fatalf("%dx%d, layer %d: %v", side, side, l, err)
+				}
+			}
+			if r.overrun || r.pos != packets || len(band[0].blocks()) != 0 {
+				t.Fatalf("%dx%d: the reader ended at %d of %d (run out: %v) with %d code-blocks included",
+					side, side, r.pos, packets, r.overrun, len(band[0].blocks()))
+			}
+			if n, _ := treeNodeAt(&band[0].incl, tagLevels(side, side), tagLevels(side, side)-2, 1, 1); n.known || n.value != packets {
+				t.Fatalf("%dx%d: the root's last child is at %d (known: %v) after %d layers", side, side, n.value, n.known, packets)
+			}
+		}
+	}
+	control := timeOf(read(2))
+	limit := 20*control + 50*time.Millisecond
+	var grew uint64
+	took, ok := within(limit, func() {
+		underHeapGuard(t.Name(), 256<<20, func() { grew = allocatedBy(read(8192)) })
+	})
+	t.Logf("%d packets: %v and %d KiB for 8192x8192 code-blocks, %v for 2x2", packets, took, grew>>10, control)
+	if !ok {
+		t.Errorf("%d packets that include nothing took %v for 8192x8192 code-blocks and %v for 2x2: the reading is going where the tree does not send it", packets, took, control)
+	}
+	if grew > 64<<10 {
+		t.Errorf("%d packets that include nothing allocated %d KiB for 8192x8192 code-blocks", packets, grew>>10)
+	}
 }
