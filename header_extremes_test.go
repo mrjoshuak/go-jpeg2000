@@ -411,10 +411,18 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			// which is no use for a call that does not come back: a bound
 			// that has stopped holding is stopped here, by ending the test
 			// binary. A heavy header is let have four times its allowance
-			// more, and is run under a cap on the whole process besides.
+			// more, and is run under a cap on the whole process besides. A
+			// header marked with an open defect costs more than its
+			// allowance, which is what the mark says, so it is let have what
+			// the defect is measured to cost besides: defect 59's code-blocks
+			// are about 6 bytes for each sample of the whole image, and 8
+			// are let through.
 			guard := uint64(extremeGuard)
 			if e.heavy {
 				guard += 4 * unscaled
+			}
+			if e.known != "" {
+				guard += 8 * uint64(spec.xsiz-spec.xosiz) * uint64(spec.ysiz-spec.yosiz) * uint64(spec.comps)
 			}
 			underHeapGuard(e.name+", "+entry.name, guard, func() {
 				defer func() { panicked = recover() }()
