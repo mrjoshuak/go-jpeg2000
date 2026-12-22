@@ -1,5 +1,20 @@
 # go-jpeg2000 Progress
 
+## The NLT type, ignored parameters and the field check, 2026-12-22
+
+Branch `fix/nlt-and-leftovers` opened from the head of
+`refactor/decoder-leftovers` (5a406ff), in the worktree
+`.worktrees/nlt-leftovers`. Not merged by the session that wrote it.
+
+- [x] Defect 61: the decoder applied the type 3 transform to a component with
+      an NLT segment of any type, at BDnlt's width whatever Ssiz said.
+      Measured on OpenJPH's float files with one field changed, at every
+      entry point; every type but 3 and a BDnlt that is not Ssiz are refused
+      by name. A test, two mutations, five gate rows (572 checks) and four
+      inventory records hold it.
+- [ ] Type 0 of NLT, "no non-linearity for this component", is refused and
+      not decoded. OpenJPH decodes it; nothing installed writes it.
+
 ## Decoder leftovers, 2026-12-22
 
 Branch `refactor/decoder-leftovers` opened from the head of

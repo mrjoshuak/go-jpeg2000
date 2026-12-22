@@ -956,6 +956,20 @@ func (p *Parser) readNLT() error {
 	}
 	nlt.TransformType = tnlt
 
+	// Types 0 and 3 take no parameters, so their segment ends here; OpenJPH
+	// refuses one of another length. The other types carry parameters after
+	// Tnlt, and Lnlt counts them. Those are read past, so that the header is
+	// parsed to its end and the decoder can refuse the type by name: stopping
+	// at Tnlt left the parameters to be taken for the next marker.
+	if rest := int(length) - 6; rest > 0 {
+		if tnlt == NLTTypeNone || tnlt == NLTTypeBinaryComplement {
+			return fmt.Errorf("NLT marker segment of type %d is %d bytes long, want 6", tnlt, length)
+		}
+		if _, err := io.CopyN(io.Discard, p.r, int64(rest)); err != nil {
+			return err
+		}
+	}
+
 	p.header.NLTMarkers = append(p.header.NLTMarkers, nlt)
 	return nil
 }

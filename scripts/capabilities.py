@@ -1668,6 +1668,20 @@ def oracle_file(tools, probe, stem):
         with open(path, "wb") as fh:
             fh.write(data)
         facts = facts_of(data)
+        if ctx.get("judge") == "ojph":
+            # An edit to a marker segment OpenJPEG does not read tells OpenJPEG
+            # nothing, so OpenJPH, which wrote the file, is the judge of what
+            # the edited file means. If it still reads the file, its decode is
+            # the reference. If it refuses the file there is no reference, and
+            # the only thing this library can rightly do with it is refuse it
+            # too: full is None, and measure_read grades a decode as wrong.
+            if kind != "ojph":
+                raise Broken("this derivation is judged by OpenJPH and needs a file OpenJPH wrote")
+            try:
+                full = ojph_decode(tools, path, stem + ".dctl", facts)[0]
+            except Refused:
+                full = None
+            return path, facts, raster, full, kind
         # The rewritten file is evidence only if the reference still reads it
         # as the same image. OpenJPEG is the judge whoever wrote the original.
         try:
@@ -1701,7 +1715,7 @@ def measure_read(tools, probe, stem):
     if opts.get("api") == "index":
         return check_index(tools, path, facts, probe)
     try:
-        ref = full if not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
+        ref = full if full is None or not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
             else oracle_decode(tools, kind, path, stem + ".ref", facts, opts)
     except Refused as e:
         raise Gap(f"the oracle would not make the reference decode: {e}")
@@ -1710,6 +1724,9 @@ def measure_read(tools, probe, stem):
     res, ours = our_decode(tools, path, stem + ".ours", opts)
     if not res.get("ok"):
         return refusal(res, probe)
+    if ref is None:
+        # A derived file its own writer refuses (see oracle_file).
+        return "wrong", "decoded, with no error, a file the oracle refuses"
     tol = probe["tol"]
     if tol is None:
         tol = 1 if probe["lossy"] and facts.get("cod.xform") == 0 else 0
@@ -2472,6 +2489,39 @@ def derive_combinary(data, args, ctx=None):
     return parts.build()
 
 
+def derive_nlt(data, args, ctx=None):
+    """One field of the NLT marker segment changed (ISO/IEC 15444-2 A.3.10).
+
+    The arguments are type=N for Tnlt, bd=N for BDnlt and comp=N for Cnlt.
+    ojph_compress writes one form of the segment: type 3, for every component,
+    with BDnlt equal to Ssiz. Every other value is reached by this. OpenJPEG
+    does not read the marker, and does not read a 32-bit component at all, so
+    it cannot judge the result: OpenJPH does (see oracle_file)."""
+    if ctx is not None:
+        ctx["judge"] = "ojph"
+    parts = Parts(data)
+    i = parts.main_index("NLT")
+    seg = bytearray(parts.main[i])
+    if len(seg) != 8:
+        raise Broken(f"derive nlt: the NLT segment is {len(seg)} bytes with its marker, not the 8 of a segment without parameters")
+    for arg in args:
+        key, _, value = arg.partition("=")
+        try:
+            v = int(value, 0)
+        except ValueError:
+            raise Broken(f"derive nlt: {arg!r} is not type=N, bd=N or comp=N")
+        if key == "type":
+            seg[7] = v
+        elif key == "bd":
+            seg[6] = v
+        elif key == "comp":
+            seg[4:6] = struct.pack(">H", v)
+        else:
+            raise Broken(f"derive nlt: {arg!r} is not type=N, bd=N or comp=N")
+    parts.main[i] = bytes(seg)
+    return parts.build()
+
+
 def derive_codsty(data, args, ctx=None):
     """Bits set in the COD's code-block style that the coded data does not depend on.
 
@@ -2563,7 +2613,8 @@ def derive_pocmain(data, args, ctx=None):
 
 DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
-          "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2}
+          "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
+          "nlt": derive_nlt}
 
 
 

@@ -1388,6 +1388,14 @@ func (d *decoder) decodeHalf(cfg *Config) (*HalfImage, error) {
 		return nil, fmt.Errorf("invalid image: no components")
 	}
 
+	// The checks below read the NLT segments to say what kind of samples the
+	// file holds, which they can only do for the type this decoder applies.
+	// A file with another is refused for that, by name, before it is called
+	// something it is not.
+	if err := checkNLT(h); err != nil {
+		return nil, err
+	}
+
 	// Refuse anything that is not 16-bit half sample data. Decoding it as
 	// half anyway would produce silent garbage.
 	for c := 0; c < numComp; c++ {
@@ -1440,6 +1448,12 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 	numComp := int(h.NumComponents)
 	if numComp == 0 || len(h.ComponentInfo) == 0 {
 		return nil, fmt.Errorf("invalid image: no components")
+	}
+
+	// As in decodeHalf: an NLT segment says "float data" below only if it is
+	// of the type this decoder applies, so any other is refused first.
+	if err := checkNLT(h); err != nil {
+		return nil, err
 	}
 
 	// Refuse anything that is not a signed integer of at most 16 bits. The

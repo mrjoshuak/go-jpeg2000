@@ -3502,7 +3502,8 @@ else
 			TestPOCReplacesTheCODProgression TestPOCFromOpenJPEG TestTilePartQuantizationIsApplied
 			TestRPCLWalksImagePositions TestDequantizationUsesEachComponentsPrecision
 			TestProgressiveDecoderReadsLayersInOrder TestProgressiveDecoderPlacesClippedCodeBlocks
-			TestBlockCoderFollowsTheCodeBlockStyle TestEditedCodestreamsNeverPanic"
+			TestBlockCoderFollowsTheCodeBlockStyle TestEditedCodestreamsNeverPanic
+			TestNLTTypesOtherThanThreeAreRefused"
 		# shellcheck disable=SC2086  # the list is split into names on purpose
 		feature_want=$(echo $feature_tests | wc -w | tr -d ' ')
 		# shellcheck disable=SC2086
@@ -3513,6 +3514,75 @@ else
 		else
 			fail "codestream features: $feature_ran of the $feature_want refusal and neighbor tests ran and passed"
 			echo "$out" | grep -E '^\s*(--- FAIL|[a-z_]+_test\.go)' | head -10
+		fi
+	fi
+
+	# ---- NLT: which non-linearity, over which depth ------------------------
+	#
+	# An NLT marker segment (ISO/IEC 15444-2 A.3.10) names its non-linearity
+	# in Tnlt and the depth and sign it is defined over in BDnlt. The decoder
+	# stored both and read neither: it applied type 3, the sign-magnitude
+	# transform floats need, to a component with an NLT segment of any type.
+	# Run against the decoder as it was, every row below fails, each with a
+	# decode that returns samples and no error.
+	#
+	# OpenJPH is the only tool here that writes the marker, and it writes one
+	# form of it: type 3, for every component. The rest is reached by changing
+	# one byte of its file, and what ojph_expand does with the changed file is
+	# both the expectation and the control that the byte means what the row
+	# says: it refuses types 1, 2 and 4 and a BDnlt that is not Ssiz, and it
+	# decodes type 0, "no non-linearity", to other samples than the source.
+	if ! have ojph_compress || ! have ojph_expand; then
+		gap "NLT types: ojph_compress and ojph_expand are not installed"
+	else
+		nf="$WORK/nlt.j2c"
+		if ! ojph_compress -i "$WORK/src.pfm" -o "$nf" -num_decomps 2 -reversible true >/dev/null 2>&1 ||
+			! ojph_expand -i "$nf" -o "$nf.ctl.pfm" >/dev/null 2>&1 ||
+			! go run ./scripts/floatpfm cmp "$WORK/src.pfm" "$nf.ctl.pfm" >/dev/null 2>&1; then
+			gap "NLT types: OpenJPH does not round-trip its own float fixture, so it is no reference"
+		elif ! go run ./scripts/floatpfm dec "$nf" "$nf.ours.pfm" >/dev/null 2>&1 ||
+			! go run ./scripts/floatpfm cmp "$WORK/src.pfm" "$nf.ours.pfm" >/dev/null 2>&1; then
+			fail "NLT types: the unedited file, type 3, does not decode to the source"
+		else
+			# nlt_refused <label> <byte of the segment> <value> <the oracle: refuses|differs> <text the error must contain>
+			nlt_refused() {
+				label=$1
+				e="$WORK/nlt-edit.j2c"
+				rm -f "$e" "$e.pfm" "$e.ours.pfm"
+				if ! python3 -c '
+import struct, sys
+d = bytearray(open(sys.argv[1], "rb").read())
+p = 2
+while d[p:p + 2] != b"\xff\x76":
+    if d[p:p + 2] == b"\xff\x90":
+        sys.exit("no NLT marker segment in the main header")
+    p += 2 + struct.unpack(">H", d[p + 2:p + 4])[0]
+d[p + int(sys.argv[3])] = int(sys.argv[4], 0)
+open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
+					gap "$label: the fixture has no NLT segment to edit"
+					return
+				fi
+				if ojph_expand -i "$e" -o "$e.pfm" >/dev/null 2>&1; then
+					oracle=reads
+					go run ./scripts/floatpfm cmp "$nf.ctl.pfm" "$e.pfm" >/dev/null 2>&1 || oracle=differs
+				else
+					oracle=refuses
+				fi
+				if [ "$oracle" != "$4" ]; then
+					gap "$label: OpenJPH $oracle the edited file where the row expects it $4, so the edit is not what the row says"
+					return
+				fi
+				out=$(go run ./scripts/floatpfm dec "$e" "$e.ours.pfm" 2>&1)
+				case "$out" in
+				*"$5"*"is not supported"*) pass "$label: refused by name (OpenJPH $oracle)" ;;
+				*) fail "$label: expected a refusal naming \"$5\", got: $(echo "${out:-a decode with no error}" | head -1 | cut -c1-120)" ;;
+				esac
+			}
+			nlt_refused "NLT type 0 (no non-linearity)" 7 0 differs "NLT type 0,"
+			nlt_refused "NLT type 1 (gamma)" 7 1 refuses "NLT type 1,"
+			nlt_refused "NLT type 2 (lookup table)" 7 2 refuses "NLT type 2,"
+			nlt_refused "NLT type 4 (reserved)" 7 4 refuses "NLT type 4,"
+			nlt_refused "NLT type 3 with a BDnlt that is not Ssiz" 6 0x1f refuses "NLT type 3 over a depth or sign other than the component's"
 		fi
 	fi
 

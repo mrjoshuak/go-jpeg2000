@@ -48,11 +48,20 @@ write: not offered
 
 id: part2.nlt-other
 what: Non-linear point transforms other than type 3: gamma and lookup table
-source: T.801 Annex K
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 Annex K; OpenJPH ojph_params.h (OJPH_NLT_GAMMA_STYLE_NLT, OJPH_NLT_LUT_STYLE_NLT)
+basis: tool
+read-probe: ojph float1 -reversible true ; derive nlt type=1 ; expect main.NLT=1 ; names NLT type 1
+read: refused by name
+read-note: jpeg2000: NLT type 1, a gamma-style non-linearity (only type 3, the sign-magnitude
+    transform, is decoded) is not supported
 write: not offered
-remark: Type 3, the sign-magnitude transform floats need, is read and written (marker.nlt).
+evidence: TestNLTTypesOtherThanThreeAreRefused
+remark: Type 3, the sign-magnitude transform floats need, is read and written (marker.nlt). No
+    installed tool writes a gamma or lookup-table segment. The probe changes Tnlt in OpenJPH's file
+    to 1 and adds no parameters, so it shows that the type is read and refused, not what a gamma
+    segment holds; OpenJPH refuses the same file. Until Tnlt was read this library decoded it as
+    type 3 (defect 61). Type 2 and the reserved values are refused in the same words, and a segment
+    with parameters after Tnlt is read to its end first (the test named here).
 
 id: part2.component-collections
 what: Multiple component transforms by dependency or wavelet, over component collections

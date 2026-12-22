@@ -424,7 +424,57 @@ read-note: 2623 samples
 write-probe: go float1 ; via ojph ; expect main.NLT=1
 write: verified
 write-note: OpenJPH decodes it exactly
-remark: OpenJPEG does not read this marker; OpenJPH is the only oracle for it.
+remark: OpenJPEG does not read this marker; OpenJPH is the only oracle for it. ojph_compress
+    writes one form of it, for a .pfm input: one segment, type 3, for every component (Cnlt
+    65535), with BDnlt equal to Ssiz. The records below reach the other values by changing one
+    field of that segment.
+
+id: marker.nlt.component
+what: NLT for one component, named by its index in Cnlt
+source: T.801 A.3.x (Cnlt); OpenJPH ojph_params.cpp; this library's encoder, which writes a
+    segment for each component
+basis: tool
+read-probe: ojph float1 -reversible true ; derive nlt comp=0 ; expect main.NLT=1
+read: exact
+read-note: 2623 samples
+write-probe: go float3 ; via ojph ; expect main.NLT=3
+write: verified
+write-note: OpenJPH decodes it exactly
+remark: The read probe changes Cnlt in OpenJPH's file from 65535 to 0, and OpenJPH decodes the
+    result to the same samples. Where only some components of an image are named, measured by
+    hand on three: the named one decodes to OpenJPH's floats bit for bit, and the others are
+    integers, which DecodeFloat returns as numbers and ojph_expand writes to a PFM as bit
+    patterns.
+
+id: marker.nlt.type0
+what: NLT type 0: a component marked as having no non-linearity
+source: T.801 A.3.x (Tnlt); OpenJPH ojph_params.h (OJPH_NLT_NO_NLT)
+basis: tool
+read-probe: ojph float1 -reversible true ; derive nlt type=0 ; expect main.NLT=1 ; names NLT type 0
+read: refused by name
+read-note: jpeg2000: NLT type 0, which exempts a component from a non-linearity (only type 3, the
+    sign-magnitude transform, is decoded) is not supported
+write: not offered
+evidence: TestNLTTypesOtherThanThreeAreRefused
+remark: The probe changes Tnlt in OpenJPH's file from 3 to 0. OpenJPH decodes the result, leaving
+    the component as it was coded, so every sample differs from the unedited file's. Until Tnlt was
+    read this library applied type 3 regardless (defect 61). Reading type 0 means leaving the
+    component alone and letting a segment for one component stand in front of a segment for all;
+    that is not built. No installed tool writes type 0.
+
+id: marker.nlt.depth
+what: NLT type 3 over a depth or sign that is not the component's: BDnlt other than Ssiz
+source: T.801 A.3.x (BDnlt); OpenJPH ojph_tile.cpp, which refuses the mismatch
+basis: tool
+read-probe: ojph float1 -reversible true ; derive nlt bd=0x1f ; expect main.NLT=1 ; names NLT type 3
+    over a depth or sign
+read: refused by name
+read-note: jpeg2000: NLT type 3 over a depth or sign other than the component's (component 0: BDnlt
+    0x1f, Ssiz 0x9f) is not supported
+write: not offered
+evidence: TestNLTTypesOtherThanThreeAreRefused
+remark: OpenJPH refuses the same file. This library ran the transform at BDnlt's width over samples
+    of Ssiz's (defect 61). Its encoder writes BDnlt from the component's own depth and sign.
 
 id: marker.mct-mcc-mco
 what: MCT, MCC, MCO and CBD: an array-based multiple component transform (Part 2)

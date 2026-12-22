@@ -111,6 +111,24 @@ oracle/
       colr box this library writes for ColorSpaceSYCC to this file's, and
       DecodeMetadata of this file to ColorSpaceSYCC.
 
+  float24x16.pfm                        the source of the two files below:
+                                        24x16, one component, binary32, both
+                                        signs
+  float24x16.j2c                        HT, reversible, an NLT segment
+  float24x16-depth16.j2c                the same kept to sixteen bits
+      ojph_compress -i oracle/float24x16.pfm -o oracle/float24x16.j2c -reversible true
+      ojph_compress -i oracle/float24x16.pfm -o oracle/float24x16-depth16.j2c -reversible true -bit_depth 16
+      Written by OpenJPH 0.33.0, not OpenJPEG, which does not read the NLT
+      marker. The source is checked in because no script in this repository
+      generates it. For a .pfm input ojph_compress writes one NLT segment:
+      type 3, for every component (Cnlt 65535), with BDnlt equal to Ssiz,
+      0x9f in the first file and 0x8f in the second. ojph_expand returns the
+      source's samples from the first bit for bit, and from the second the
+      source with the low sixteen bits of each pattern cleared, which is what
+      -bit_depth 16 keeps.
+      Read by TestNLTTypesOtherThanThreeAreRefused, which holds both decodes
+      to the source and then changes the segment a byte at a time.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

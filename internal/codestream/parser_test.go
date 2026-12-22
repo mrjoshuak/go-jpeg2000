@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -3538,6 +3540,68 @@ func TestParser_ReadNLT_TooShort(t *testing.T) {
 	_, err := parser.ReadHeader()
 	if err == nil {
 		t.Error("Expected error for NLT marker too short")
+	}
+}
+
+// TestParser_ReadNLT_ParametersAreReadPast holds the reader to the length an
+// NLT marker segment gives. A marker segment's length counts everything in it
+// but the marker (ISO/IEC 15444-1 A.1.2), and the gamma and lookup-table
+// types of NLT carry parameters after Tnlt. The reader stopped at Tnlt, so
+// whatever followed was taken for the next marker; here that is a second NLT
+// segment, which has to be found where the first one's length says it is.
+func TestParser_ReadNLT_ParametersAreReadPast(t *testing.T) {
+	buf := createBaseCodestream(2)
+	addCOD(buf, false)
+	addQCD(buf, QuantizationScalarDerived)
+
+	params := []byte{0xFF, 0x90, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15} // begins like an SOT marker
+	binary.Write(buf, binary.BigEndian, uint16(NLT))
+	binary.Write(buf, binary.BigEndian, uint16(6+len(params))) // Lnlt
+	binary.Write(buf, binary.BigEndian, uint16(0))             // Cnlt: component 0
+	buf.WriteByte(0x87)                                        // BDnlt: signed, 8 bits
+	buf.WriteByte(NLTTypeGamma)                                // Tnlt
+	buf.Write(params)
+
+	binary.Write(buf, binary.BigEndian, uint16(NLT))
+	binary.Write(buf, binary.BigEndian, uint16(6))
+	binary.Write(buf, binary.BigEndian, uint16(1)) // Cnlt: component 1
+	buf.WriteByte(0x9F)                            // BDnlt: signed, 32 bits
+	buf.WriteByte(NLTTypeBinaryComplement)         // Tnlt
+
+	binary.Write(buf, binary.BigEndian, uint16(SOT))
+
+	header, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
+	if err != nil {
+		t.Fatalf("ReadHeader: %v", err)
+	}
+	want := []NLTMarker{{0, 0x87, NLTTypeGamma}, {1, 0x9F, NLTTypeBinaryComplement}}
+	if !reflect.DeepEqual(header.NLTMarkers, want) {
+		t.Errorf("NLT segments read as %+v, want %+v", header.NLTMarkers, want)
+	}
+}
+
+// TestParser_ReadNLT_TypesWithoutParametersAreSixBytes: types 0 and 3 take no
+// parameters, so a segment of either is Lnlt, Cnlt, BDnlt and Tnlt and no
+// more. OpenJPH 0.33.0 refuses a type 3 segment with Lnlt = 10 ("it has an
+// incorrect length of 10"), and this reader has to as well: read past, the
+// extra bytes would be data the file holds and the decode ignores.
+func TestParser_ReadNLT_TypesWithoutParametersAreSixBytes(t *testing.T) {
+	for _, tnlt := range []uint8{NLTTypeNone, NLTTypeBinaryComplement} {
+		buf := createBaseCodestream(1)
+		addCOD(buf, false)
+		addQCD(buf, QuantizationScalarDerived)
+		binary.Write(buf, binary.BigEndian, uint16(NLT))
+		binary.Write(buf, binary.BigEndian, uint16(10))
+		binary.Write(buf, binary.BigEndian, uint16(0))
+		buf.WriteByte(0x9F)
+		buf.WriteByte(tnlt)
+		buf.Write([]byte{0, 0, 0, 0})
+		binary.Write(buf, binary.BigEndian, uint16(SOT))
+
+		_, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
+		if err == nil || !strings.Contains(err.Error(), "10 bytes long, want 6") {
+			t.Errorf("Tnlt %d with Lnlt 10: want an error giving the length, got %v", tnlt, err)
+		}
 	}
 }
 

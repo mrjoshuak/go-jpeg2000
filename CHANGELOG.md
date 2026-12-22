@@ -327,6 +327,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test of that reader.
 
 ### Fixed
+- **An NLT segment's type and depth are read.** A float codestream carries an
+  NLT marker segment (ISO/IEC 15444-2 A.3.10) that names a non-linearity in
+  Tnlt and the depth and sign it is defined over in BDnlt. The decoder stored
+  both and read neither: a component with an NLT segment got type 3, the
+  sign-magnitude transform floats need, whatever the segment said. On a float
+  file OpenJPH wrote, with Tnlt changed from 3 to 0 ("no non-linearity"),
+  every one of 384 samples differed from OpenJPH's decode of the same file.
+  With Tnlt 1, 2 or a reserved value, or a BDnlt that is not the component's
+  Ssiz, OpenJPH refuses the file and this library returned the unedited
+  file's samples. `Decode`, `DecodeFloat`, `DecodeHalf` and
+  `ProgressiveDecoder` all did so with a nil error. Each now returns an error
+  wrapping `ErrUnsupportedFeature` that names the type, or the depth, and so
+  does `DecodeInt16`, which had refused such a file as "float data".
+  `DecodeMetadata` still reads the header, and `BuildPacketIndex` and
+  `ExtractPackets` still locate the packets, which the segment does not move.
+  Type 0 is refused and not decoded: reading it means leaving a component
+  alone, and that is not built. A gamma or lookup-table segment carries
+  parameters after Tnlt; the parser stopped at Tnlt and took them for the next
+  marker, so such a file failed with "failed to skip marker 0x0000". It is
+  read to the end of the segment now, and refused for what it is. Type 3
+  takes no parameters, and a type 3 segment of another length is a parse
+  error, as it is for OpenJPH. What this library writes is unchanged: one
+  segment for each component, type 3, with BDnlt equal to Ssiz, which OpenJPH
+  decodes exactly from `EncodeFloat` and from `EncodeHalf` with
+  `HighThroughput` (`TestNLTTypesOtherThanThreeAreRefused`, mutations
+  `nlt-type-not-checked` and `nlt-parameters-taken-for-the-next-marker`).
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
   coder two bytes a coefficient, 16384 at least, and never more, so a
   code-block that coded to more wrote past the end of the buffer and the
@@ -691,6 +717,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **NLT type and depth.** Five rows hold the decoder to what OpenJPH does
+  with its own float file once one byte of the NLT segment is changed: Tnlt
+  0, 1, 2 and 4, and a BDnlt that is not Ssiz. Each row first checks that
+  OpenJPH takes the edited file as the row says, decoding type 0 to other
+  samples and refusing the rest, and then that this library refuses it by
+  name. Run in a copy of the tree with the refusal taken out (mutation
+  `nlt-type-not-checked`), all five fail, each on a decode that returns
+  samples and no error. The inventory has three more records, which reach
+  type 0, a mismatched depth and a segment for one component, and its record
+  for the gamma and lookup-table types is measured where it was "untested";
+  a derived file that OpenJPEG cannot judge, because it does not read the
+  marker, is judged by OpenJPH, and a decode of a file OpenJPH refuses is
+  graded wrong. The gate runs 572 checks.
 - **No `unsafe`, `//go:linkname` or cgo, and assembly held to a list.** One
   row fails if any Go file that is not a test imports `unsafe` or `C` or
   carries a `//go:linkname`; it looks at every such file by name, so one that

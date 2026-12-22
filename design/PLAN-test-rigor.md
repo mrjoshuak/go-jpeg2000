@@ -151,6 +151,7 @@ are the contributor's.
 | 51  | An irreversible file with an odd image offset decoded wrong, on both block coders: the wavelet was run as if the image began at the origin, which is defect 9's cause                                                                                                                               | `opj_compress -d 7,5 -I`: 2,516 of 2,623 samples differed, by up to 52; within one count now  | fixed with 9                                    |
 | 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
 | 53  | The Part 1 block encoder wrote past the end of the MQ coder's output buffer: it held two bytes a coefficient, 16,384 at least, and never grew, and a code-block can code to more. The encode panicked. Reachability through the public API was not established; see below the table                 | block coder called directly, 64x64 noise in 30 bit-planes: `index out of range [16384]`       | fixed                                           |
+| 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode        | fixed: each is refused by name                  |
 
 What measures wrong today, with the defect it belongs to and the command that
 shows it. The list is written by `scripts/capabilities.py` from the capability
@@ -419,6 +420,67 @@ write, by a bound `mqPlaneRoom` derives from Annexes C and D and
 `TestMQPlaneRoomIsTheDerivedBound` checks. If the reach is settled, the row
 and this paragraph are to be amended.
 
+Defect 61 was read from the code first, from a field the parser stored and
+nothing read, and then measured. OpenJPH is the only installed tool that
+writes an NLT marker segment, and `ojph_compress` 0.33.0 writes one form of
+it for a `.pfm` input: a single segment, type 3, for every component (Cnlt
+65535), with BDnlt equal to Ssiz. It writes that whatever `-signed` says.
+Everything else was reached by changing one field of that segment in
+`testdata/oracle/float24x16.j2c` and its sixteen-bit twin, and
+`ojph_expand`'s treatment of the changed file is the expectation.
+
+| The segment says                | `ojph_expand`                    | This library, before                                                       |
+| ------------------------------- | -------------------------------- | -------------------------------------------------------------------------- |
+| Tnlt 0, no non-linearity        | decodes, all 384 samples changed | the unedited file's samples, so all 384 differ from the oracle's; no error |
+| Tnlt 1, 2, 4 or 255             | refuses                          | the unedited file's samples; no error                                      |
+| BDnlt with the other sign       | refuses                          | the unedited file's samples; no error                                      |
+| BDnlt with the other depth      | refuses                          | see below                                                                  |
+| Tnlt 1 with parameters after it | refuses                          | "failed to skip marker 0x0000", which names nothing                        |
+| Tnlt 3 with four bytes too many | refuses, for the length          | the same failure                                                           |
+| Cnlt 0 for the one component    | decodes, same samples            | the same samples                                                           |
+| Cnlt 1 with one component       | decodes, to other samples        | refuses the header: the index is out of range                              |
+
+"No error" was true of `Decode`, `DecodeFloat`, `DecodeHalf` and
+`ProgressiveDecoder`, each on the file of the two it accepts. `DecodeInt16`
+refused every one of them as "float data", which for a type other than 3 was
+the wrong reason. With BDnlt giving the other file's depth, they did three
+things: `Decode` returned the unedited file's samples, and so did
+`ProgressiveDecoder` on the sixteen-bit file; `DecodeFloat` returned other
+samples, all 384 of them on the 32-bit file; and `DecodeHalf` refused the
+file for its depth. Now the first six rows are refused at all five, by
+name for all but the sixth, which is a malformed segment; `DecodeMetadata`,
+`BuildPacketIndex` and `ExtractPackets` read what they read before, since
+the segment moves no packet. The last two rows are unchanged. With three
+components and Cnlt naming one, measured by hand on a 40x30 file: the named
+component decodes to OpenJPH's floats bit for bit, and the other two to the
+same integers, which `DecodeFloat` returns as numbers and `ojph_expand`
+writes into its PFM as bit patterns.
+
+One thing the control showed is not this defect and is not changed. On the
+unedited sixteen-bit file `DecodeHalf` returns exactly what OpenJPH kept,
+the high half of each source pattern, and `DecodeFloat` returns floats that
+differ from `ojph_expand`'s in 380 of 384 samples: this library takes a
+sixteen-bit NLT component for IEEE binary16 and widens each value, and
+`ojph_expand` takes it for the high half of a binary32. Nothing in the
+codestream says which was meant.
+
+Type 0 is refused and not decoded. Decoding it means leaving the component
+as it was coded, and letting a segment for one component stand in front of a
+segment for all of them, which is how OpenJPH reads them; no installed tool
+writes either arrangement, so the oracle for it would be OpenJPH reading
+edited files. What a gamma or lookup-table segment holds after Tnlt was not
+checked against the standard: the reader skips it by its length and the
+decoder refuses the type.
+
+What this library writes for NLT is unchanged and was measured again: a
+segment for each component, type 3, BDnlt equal to Ssiz, from `EncodeFloat`
+and `EncodeHalf`. OpenJPH decodes `EncodeFloat`'s files exactly, and
+`EncodeHalf`'s when `HighThroughput` is set. Without it `EncodeHalf` writes
+the Part 1 block coder under an NLT segment, and no installed tool reads
+that as it is meant: OpenJPH reads only HT codestreams, and OpenJPEG reads
+the file with "Unknown marker" and returns the samples before the inverse
+transform.
+
 Two claims in this repository's own documents were false and passed review:
 
 - `ROADMAP.md` records the tile-origin case as "Exact". `Options.TileOffset` is
@@ -595,9 +657,10 @@ ends with the output either right or refused.
     text. Filled by `readCOM`. No step reads it; the comment itself is
     returned.
   - NLT: `NLTMarker.TransformType`, the Tnlt of the segment. Filled by
-    `readNLT`. No step reads it, and one should: read from the code and not
-    measured, the decoder applies the type 3 transform to a component with
-    an NLT segment of any type.
+    `readNLT`. This one has its reader since: nothing checked the type, so
+    the decoder applied the type 3 transform to a component with an NLT
+    segment of any type, which was read from the code here, then measured,
+    and is defect 61. Twelve are left.
   - COC: `CodingStyleComponent.ComponentIndex`. Filled by `readCOCInto`. C3
     may read it; it could also go, since the index is the key of the map
     the value is kept in.
@@ -781,7 +844,8 @@ ends with the output either right or refused.
     MQ decoder's end counter, a tile's index, and a column of the MQ state
     table.
   - 13 are what the codestream parser stores from a marker and only tests
-    read. They are left, and listed under B4, whose check this is.
+    read. They are left, and listed under B4, whose check this is. (Twelve
+    since defect 61, which gave the NLT type its reader.)
   - 2 are counters a test reads to prove its fixtures reach the truncated
     code-blocks it is about. They are kept.
   - 3 are in use, and are what the sweep cannot see: a slice that is only

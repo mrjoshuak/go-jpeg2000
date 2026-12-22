@@ -26,9 +26,11 @@ import (
 
 // ErrUnsupportedFeature is the error every decode entry point returns, wrapped
 // with text naming the feature, for a well-formed codestream that uses a part
-// of ISO/IEC 15444-1 or 15444-15 this decoder does not implement. Test for it
-// with errors.Is: it means the file is not at fault and another decoder will
-// read it, which a caller may want to handle differently from a damaged file.
+// of ISO/IEC 15444-1 or 15444-15 this decoder does not implement, or a
+// non-linearity of 15444-2 other than the one floating-point samples use.
+// Test for it with errors.Is: it means the file is not at fault and another
+// decoder will read it, which a caller may want to handle differently from a
+// damaged file.
 //
 // DecodeMetadata does not return it. The header of such a file is read
 // correctly, and its dimensions, depth and layout are reported as they are.
@@ -244,6 +246,47 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 		return unsupportedf("scalar derived quantization (Sqcd or Sqcc style 1)")
 	}
 
+	return checkNLT(h)
+}
+
+// checkNLT refuses a non-linearity this decoder does not apply.
+//
+// An NLT marker segment (ISO/IEC 15444-2 A.3.10) names its non-linearity in
+// Tnlt. This decoder applies one, type 3, which turns the sign-magnitude words
+// a float codestream carries back into the bit patterns of the floats. Until
+// this check it applied type 3 to a component with an NLT segment of any
+// type, because nothing read Tnlt. Measured on a float file OpenJPH wrote,
+// with that one byte changed: for type 0, which says the component has no
+// non-linearity, every sample differed from OpenJPH's decode of the same
+// file, and for types 1, 2 and the reserved values, which OpenJPH refuses,
+// the file decoded as if nothing had changed. None of them returned an error.
+//
+// Type 3 is the same transform at any width, and the width it runs at here is
+// the one BDnlt declares. OpenJPH requires BDnlt to equal the component's
+// Ssiz and refuses the file otherwise. This decoder ran the transform at
+// BDnlt's width over samples of Ssiz's, and each entry point did something
+// different with the result, so that is refused too.
+func checkNLT(h *codestream.Header) error {
+	for _, n := range h.NLTMarkers {
+		switch n.TransformType {
+		case codestream.NLTTypeBinaryComplement:
+		case codestream.NLTTypeNone:
+			return unsupportedf("NLT type 0, which exempts a component from a non-linearity (only type 3, the sign-magnitude transform, is decoded)")
+		case codestream.NLTTypeGamma:
+			return unsupportedf("NLT type 1, a gamma-style non-linearity (only type 3, the sign-magnitude transform, is decoded)")
+		case codestream.NLTTypeLUT:
+			return unsupportedf("NLT type 2, a lookup-table non-linearity (only type 3, the sign-magnitude transform, is decoded)")
+		default:
+			return unsupportedf("NLT type %d, a reserved value (only type 3, the sign-magnitude transform, is decoded)", n.TransformType)
+		}
+		for c, info := range h.ComponentInfo {
+			if !n.Covers(c) || n.BitDepth == info.BitDepth {
+				continue
+			}
+			return unsupportedf("NLT type 3 over a depth or sign other than the component's (component %d: BDnlt 0x%02x, Ssiz 0x%02x)",
+				c, n.BitDepth, info.BitDepth)
+		}
+	}
 	return nil
 }
 

@@ -280,8 +280,24 @@ const CapCcapHTDefault uint16 = 0x0000
 type NLTMarker struct {
 	ComponentIndex uint16
 	BitDepth       uint8 // BDnlt: bit 7 = signed, bits 0-6 = depth-1
-	TransformType  uint8 // Tnlt: 3 = DC level shift (type used for float)
+	TransformType  uint8 // Tnlt: which non-linearity, one of the NLTType values
 }
+
+// The values of Tnlt, which says which non-linearity an NLT marker segment
+// describes (ISO/IEC 15444-2 A.3.10; the names are OpenJPH's, from
+// ojph_params.h). Types 0 and 3 take no parameters, so their segment is the
+// six bytes of Lnlt, Cnlt, BDnlt and Tnlt. The gamma and lookup-table types
+// carry their parameters after Tnlt.
+//
+// Only type 3 is decoded. HasNLT and NLTPrecision do not look at the type: a
+// decoder has to refuse a segment of any other type before it relies on
+// them, which the root package does where it refuses everything else.
+const (
+	NLTTypeNone             uint8 = 0 // no non-linearity for the component
+	NLTTypeGamma            uint8 = 1 // a gamma-style curve
+	NLTTypeLUT              uint8 = 2 // a lookup table
+	NLTTypeBinaryComplement uint8 = 3 // sign-magnitude to two's complement, as float samples use
+)
 
 // NLTAllComponents is the Cnlt value that applies one NLT marker segment to
 // every component of the image (ISO/IEC 15444-2 A.3.10). It is what OpenJPH
@@ -290,15 +306,15 @@ type NLTMarker struct {
 // out of range for any image, and validateAuxMarkers used to say so.
 const NLTAllComponents = 0xFFFF
 
-// covers reports whether this marker segment applies to the given component.
-func (n NLTMarker) covers(component int) bool {
+// Covers reports whether this marker segment applies to the given component.
+func (n NLTMarker) Covers(component int) bool {
 	return n.ComponentIndex == NLTAllComponents || int(n.ComponentIndex) == component
 }
 
 // HasNLT returns true if the given component has an NLT marker.
 func (h *Header) HasNLT(component int) bool {
 	for _, nlt := range h.NLTMarkers {
-		if nlt.covers(component) {
+		if nlt.Covers(component) {
 			return true
 		}
 	}
@@ -311,7 +327,7 @@ func (h *Header) HasNLT(component int) bool {
 // necessarily the same as the component precision in SIZ.
 func (h *Header) NLTPrecision(component int) (int, bool) {
 	for _, nlt := range h.NLTMarkers {
-		if nlt.covers(component) {
+		if nlt.Covers(component) {
 			return int(nlt.BitDepth&0x7F) + 1, true
 		}
 	}
