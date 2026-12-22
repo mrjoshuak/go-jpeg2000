@@ -1,5 +1,17 @@
 # go-jpeg2000 Progress
 
+## The test job's race timeout, 2026-12-22
+
+Branch `ci/race-timeout` opened from the head of `fix/ht-cleanup-placement`
+(38c2ccd), in the worktree `.worktrees/race-timeout`.
+
+- [x] `Test (Go 1.24, ubuntu-latest)` ran `go test -race` under the default
+      ten-minute timeout, where the gate's race row has had twenty since
+      2026-12-19. The suite takes about seven minutes there; a slow runner took
+      it past ten on 38c2ccd, in the middle of a test that was only running,
+      while both gate jobs passed on the same commit. The step has the gate's
+      timeout, and its comment no longer speaks of `unsafe.Pointer`.
+
 ## An HT cleanup pass above the lowest bit-plane, 2026-12-22
 
 Branch `fix/ht-cleanup-placement` opened from `main` (c8872d6), in the

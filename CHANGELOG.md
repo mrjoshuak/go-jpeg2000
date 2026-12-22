@@ -1096,6 +1096,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **The test job's race run has the gate's timeout, twenty minutes.** It ran
+  under go test's default of ten, the suite takes about seven there under the
+  detector, and a slow runner took it past ten on a commit both gate jobs
+  passed. Its comment still described checking `unsafe.Pointer` arithmetic,
+  which the package no longer has; it says what the step is for.
 - **The inventory holds a reduced decode of a conformance file to
   OpenJPEG's reduced decode.** A probe on a file of the conformance suite
   outside its class 1 table gave a reduction to this library and not to the

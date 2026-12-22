@@ -44,13 +44,18 @@ jobs:
       - name: Run tests
         run: go test ./...
 
-      # -race also enables checkptr, which catches invalid unsafe.Pointer
-      # arithmetic. The block coders and the frame buffer accessors do strided
-      # pointer work, so a suite can be green while the package has undefined
-      # behaviour.
+      # The decoder and the encoder code blocks on several goroutines and hand
+      # pooled buffers between them, so the suite is run once under the race
+      # detector here as well as in the gate below.
+      #
+      # The timeout is the gate's, twice go test's default of ten minutes. The
+      # suite takes about seven minutes under the detector on this runner, and
+      # on 2026-12-22 a slow one took it past ten: the run failed with "test
+      # timed out after 10m0s" in the middle of a test that was only running,
+      # on a commit both gate jobs passed.
       - name: Run tests with race detector
         if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.24'
-        run: go test -race ./...
+        run: go test -race -timeout 20m ./...
 
       # The pooled coders and scratch buffers are overwritten with a sentinel
       # as they go back to their pools. A read after the Put, or a borrower
