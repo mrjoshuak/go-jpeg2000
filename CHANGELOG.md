@@ -1179,7 +1179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist and whose subtest matches nothing, the last three of which have to
   come out as errors. Run that way, no entry was passing for any of those
   reasons, on this branch or on `main`.
-- **Thirty-five mutations for the two branches that end here.** Twelve put
+- **Thirty-six mutations for the two branches that end here.** Twelve put
   defect 54 back a piece at a time and are pinned to `GOARCH=386`, where the
   amd64 runner kills each of them; on a 64-bit host the same tests survive
   them, which the manifest also records. Two put back defect 55, one for the
@@ -1195,8 +1195,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one precinct to a resolution, counted for one tile, and counted for every
   layer where a progression reaches fewer. One is the progression budget
   asked after the precincts, one the two tag-tree nodes of a one-block band
-  taken for each other, and one the EOC marker handed to a tile-part as
-  data.
+  taken for each other, one the EOC marker handed to a tile-part as data,
+  and one the wavelet's pool overwriting what it is given back in an
+  ordinary build.
 - **Every entry point is held to what a header declares.**
   `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 59 headers field by
   field, with a tile-part that holds a few bytes or nothing, each field at
@@ -1213,7 +1214,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collections, so that a header is not timed or charged for the scratch
   the one before it left: the build that poisons what goes back to a pool
   overwrites the whole of a pooled buffer each time, and 16,384 components
-  after the image of one row took 24 seconds where they take 0.2. 52 run
+  after the image of one row took 24 seconds where they take 0.2.
+  `TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime` makes that
+  sequence in an ordinary build, with no collection between, and holds the
+  components to the time they take from empty pools: 81 ms, and 82 to 98
+  after the row. The term for resolutions goes when defect 65 is closed. 52 run
   in the suite and so on every platform CI has; seven declare as much as the
   limits allow and run on request. It found defects 59, 60, 64 and 66, and with
   the precinct budget gone it found what the budget had been bounding

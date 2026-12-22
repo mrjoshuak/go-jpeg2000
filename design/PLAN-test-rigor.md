@@ -757,7 +757,19 @@ each measurement, which empties the pools, so that a header is timed and
 charged for itself: poisoned it takes 2.3 seconds where it took 6 to 11,
 and on emulated linux/386 20 where it had taken 418. Of the table's 425
 measurements 16 moved, all in the three headers of one row or one column,
-which now pay for their own scratch, 8 and 16 MiB.
+which now pay for their own scratch, 8 and 16 MiB. The term for
+resolutions goes when defect 65 is closed.
+
+So that the sweep's isolation does not hide what it was isolated from, the
+sequence is measured where it matters, in an ordinary build
+(`TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime`): the image of
+one row, then 16,384 components, on one processor with the collector off,
+so that the row's scratch is still in the pool, which a second decode of
+the row confirms by allocating 4 MiB less than the first. Each component
+is then handed 4 MiB to transform one sample in, and it costs nothing: 81
+ms from empty pools, and from 82 to 98 after the row in three runs. With
+the pool overwriting what it is given back in every build, which is the
+mutation that holds the test, it is 24 seconds.
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived
