@@ -243,6 +243,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `internal/codestream` and `MQDecoder.ResetContext` in
   `internal/entropy`, each with the one test that executed it. Neither had a
   caller outside a test at any commit.
+- **A tree nothing read.** For every tile of every decode,
+  `TileDecoder.InitTile` built a record for each resolution, each subband and
+  each code-block of each component, and nothing on the decode path read any
+  of them: the root package works the geometry out itself. The band
+  rectangles in the tree were not Equation B-15 either, which is the part of
+  defect 9 that was left, and which nothing could notice. The tree is
+  deleted with its three types and the two functions that built it. A
+  512x512 gray decode makes 146 fewer allocations and a 256x256 RGBA one in
+  32x32 code-blocks 585 fewer, and both return the same samples. Four tests
+  looked only at the tree and went, one of them the skipped test that held
+  its band rectangles to the standard; the rectangles that test and the
+  resolution test had worked by hand are asserted on the geometry in use,
+  which has them right (`TestTileGeometryHandWorkedOffsetTile`).
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

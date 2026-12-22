@@ -14,7 +14,6 @@ import (
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/dwt"
-	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
 )
 
 // Tile represents a single tile in the image.
@@ -44,9 +43,6 @@ type TileComponent struct {
 	// (ISO/IEC 15444-1 B.5), so a decoder that has discarded resolutions
 	// still has to partition with them.
 	FullX0, FullY0, FullX1, FullY1 int
-
-	// Resolution levels
-	Resolutions []*Resolution
 
 	// Coefficient data
 	Data []int32
@@ -80,45 +76,6 @@ func (tc *TileComponent) MarkTruncated(i int) {
 		tc.Truncated = make([]bool, len(tc.Data))
 	}
 	tc.Truncated[i] = true
-}
-
-// Resolution represents a resolution level within a tile-component.
-type Resolution struct {
-	// Resolution level (0 = finest)
-	Level int
-
-	// Bounds at this resolution
-	X0, Y0, X1, Y1 int
-
-	// Number of bands (1 for LL, 3 for others)
-	NumBands int
-
-	// Bands at this resolution
-	Bands []*Band
-}
-
-// Band represents a subband within a resolution level.
-type Band struct {
-	// Band type (LL, HL, LH, HH)
-	Type int
-
-	// Band bounds
-	X0, Y0, X1, Y1 int
-
-	// Code-blocks
-	CodeBlocks []*CodeBlock
-
-	// Code-block grid dimensions
-	CodeBlocksX, CodeBlocksY int
-}
-
-// CodeBlock represents a code-block for entropy coding.
-type CodeBlock struct {
-	// Code-block index
-	Index int
-
-	// Bounds
-	X0, Y0, X1, Y1 int
 }
 
 // DefaultSampleLimit is the ceiling on the number of coefficient samples a
@@ -315,137 +272,11 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 			tc.Data64 = make([]int64, samples)
 		}
 
-		// Initialize only the resolutions we need (skip finest N levels)
-		numRes := numDecomp + 1 - reduce
-		tc.Resolutions = make([]*Resolution, numRes)
-
-		for r := 0; r < numRes; r++ {
-			if err := d.initResolutionReduced(tc, r, reduce); err != nil {
-				return fmt.Errorf("tcd: tile %d component %d resolution %d: %w", tileIndex, c, r, err)
-			}
-		}
-
 		tile.Components[c] = tc
 	}
 
 	d.tile = tile
 	return nil
-}
-
-// initResolutionReduced initializes a resolution level accounting for reduction.
-// resLevel is the index in the reduced resolution set, reduce is the number of
-// skipped finest levels. The effective decomposition level used for scale
-// computation is (numDecomp - reduce - resLevel).
-func (d *TileDecoder) initResolutionReduced(tc *TileComponent, resLevel int, reduce int) error {
-	h := d.header.CodingStyle
-
-	// With reduction, numDecomp levels exist but we only use (numDecomp - reduce).
-	// resLevel 0 is the coarsest in the reduced set.
-	// The scale factor for this level relative to the reduced component bounds:
-	numDecompReduced := int(h.NumDecompositions) - reduce
-	shift := numDecompReduced - resLevel
-	// A shift of 64 or more evaluates to zero in Go, and every use of scale
-	// below is a division, so an out-of-range decomposition count would divide
-	// by zero rather than merely produce a wrong scale.
-	if shift < 0 || shift > codestream.MaxDecompositionLevels {
-		return fmt.Errorf("resolution scale shift %d is out of range (0..%d)",
-			shift, codestream.MaxDecompositionLevels)
-	}
-	scale := 1 << shift
-	rx0 := ceilDiv(tc.X0, scale)
-	ry0 := ceilDiv(tc.Y0, scale)
-	rx1 := ceilDiv(tc.X1, scale)
-	ry1 := ceilDiv(tc.Y1, scale)
-
-	res := &Resolution{
-		Level: resLevel,
-		X0:    rx0,
-		Y0:    ry0,
-		X1:    rx1,
-		Y1:    ry1,
-	}
-
-	// Initialize bands
-	if resLevel == 0 {
-		res.NumBands = 1
-		res.Bands = []*Band{d.initBand(res, entropy.BandLL)}
-	} else {
-		res.NumBands = 3
-		res.Bands = []*Band{
-			d.initBand(res, entropy.BandHL),
-			d.initBand(res, entropy.BandLH),
-			d.initBand(res, entropy.BandHH),
-		}
-	}
-
-	tc.Resolutions[resLevel] = res
-	return nil
-}
-
-// initBand initializes a band.
-func (d *TileDecoder) initBand(res *Resolution, bandType int) *Band {
-	h := d.header.CodingStyle
-
-	band := &Band{
-		Type: bandType,
-	}
-
-	// Calculate band bounds based on type
-	switch bandType {
-	case entropy.BandLL:
-		band.X0 = res.X0
-		band.Y0 = res.Y0
-		band.X1 = res.X1
-		band.Y1 = res.Y1
-	case entropy.BandHL:
-		band.X0 = res.X0
-		band.Y0 = res.Y0
-		band.X1 = res.X1
-		band.Y1 = (res.Y0 + res.Y1) / 2
-	case entropy.BandLH:
-		band.X0 = res.X0
-		band.Y0 = res.Y0
-		band.X1 = (res.X0 + res.X1) / 2
-		band.Y1 = res.Y1
-	case entropy.BandHH:
-		band.X0 = (res.X0 + res.X1) / 2
-		band.Y0 = (res.Y0 + res.Y1) / 2
-		band.X1 = res.X1
-		band.Y1 = res.Y1
-	}
-
-	// Calculate code-block grid. CodeBlockWidth/Height clamp the file-supplied
-	// exponent into the range the standard allows, so they are never zero and
-	// the divisions below cannot fault.
-	cbWidth := h.CodeBlockWidth()
-	cbHeight := h.CodeBlockHeight()
-
-	band.CodeBlocksX = ceilDiv(max(band.X1-band.X0, 0), cbWidth)
-	band.CodeBlocksY = ceilDiv(max(band.Y1-band.Y0, 0), cbHeight)
-
-	// Initialize code-blocks
-	numCB := band.CodeBlocksX * band.CodeBlocksY
-	if numCB <= 0 {
-		band.CodeBlocksX, band.CodeBlocksY = 0, 0
-		return band
-	}
-	band.CodeBlocks = make([]*CodeBlock, numCB)
-
-	for i := 0; i < numCB; i++ {
-		cbX := i % band.CodeBlocksX
-		cbY := i / band.CodeBlocksX
-
-		cb := &CodeBlock{
-			Index: i,
-			X0:    band.X0 + cbX*cbWidth,
-			Y0:    band.Y0 + cbY*cbHeight,
-			X1:    min(band.X0+(cbX+1)*cbWidth, band.X1),
-			Y1:    min(band.Y0+(cbY+1)*cbHeight, band.Y1),
-		}
-		band.CodeBlocks[i] = cb
-	}
-
-	return band
 }
 
 // ApplyInverseDWT applies the inverse wavelet transform.

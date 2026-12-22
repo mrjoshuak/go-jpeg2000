@@ -289,9 +289,14 @@ file's own QCD implies. For 9, the tile decoder dequantized every tile as if
 it began at the origin; it walks the subbands at the tile-component's own
 coordinates (Equation B-15), and tiled irreversible files from both references
 decode to within one count of each writer's own decode, with image and tile
-offsets as well. One part of 9 is left and reaches no sample: the band
-rectangles `TileDecoder.initBand` builds are still not Equation B-15, nothing
-on the decode path reads them, and `TestInitTile_BandBounds` waits on it. For
+offsets as well. One part of 9 never reached a sample: the band rectangles
+`TileDecoder.initBand` built were not Equation B-15, and nothing on the
+decode path read them. That code is deleted (`refactor/decoder-leftovers`):
+`InitTile` built a tree of resolutions, bands and code-blocks for every tile
+and no one read it. The skipped test that held the standard's rectangles
+against it went too, so that part of the defect was in code that no longer
+exists; its hand-worked rectangles are asserted on the geometry the codec
+does use (`TestTileGeometryHandWorkedOffsetTile`), which has them right. For
 14, the inverse color transform read components already rounded to integers
 and truncated its own result; the three components stay in floating point
 through it and are rounded once, an exact half to even, as OpenJPEG's
@@ -564,12 +569,13 @@ ends with the output either right or refused.
   the standard's expectation for those, skipped as `DEFECT` until each was
   fixed. Four run now: `TestCOC_UserDefinedPrecincts`,
   `TestErrorsNameMarkerCodes`, `TestDequantize_ComponentBitDepth` and
-  `TestDequantize_OddOrigin`. Four still wait, and `J2K_RUN_DEFECT_TESTS=1`
+  `TestDequantize_OddOrigin`. Three still wait, and `J2K_RUN_DEFECT_TESTS=1`
   runs them: `TestBandMb_ScalarDerived` and `TestDequantize_ScalarDerived`
-  (defect 36, which a decode refuses and the two functions still get wrong),
-  `TestPLM_HandAssembled` (37), and `TestInitTile_BandBounds` (the part of 9
-  that is left: the band rectangles `initBand` builds, which nothing on the
-  decode path reads).
+  (defect 36, which a decode refuses and the two functions still get wrong)
+  and `TestPLM_HandAssembled` (37). The eighth was on the band rectangles
+  `initBand` built, which nothing on the decode path read; it went with that
+  code, and the part of defect 9 it held is closed by there being nothing
+  left to be wrong.
 
   Unreachable code is now a gate failure: `scripts/deadcode.sh` compares what
   `deadcode` finds, in three build configurations, with a list that has to be
@@ -653,9 +659,10 @@ ends with the output either right or refused.
   tree, an exported method of `T1` with no caller fails the gate's row and
   passes the script as it was.
 
-  Neither pass looks at anything but functions. `internal/tcd` still builds
+  Neither pass looks at anything but functions. `internal/tcd` still built
   a tree of resolutions, bands and code-blocks in `InitTile` that nothing on
-  the decode path reads (the part of defect 9 that is left), and a sweep for
+  the decode path read (it is deleted since, on
+  `refactor/decoder-leftovers`), and a sweep for
   declarations no non-test file uses lists about ninety constants and struct
   fields across the module, most of them in the marker and box parsers.
   Those are not deleted here.

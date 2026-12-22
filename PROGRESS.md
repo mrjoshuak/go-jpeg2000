@@ -1,5 +1,18 @@
 # go-jpeg2000 Progress
 
+## Decoder leftovers, 2026-12-22
+
+Branch `refactor/decoder-leftovers` opened from the head of
+`refactor/delete-unreachable` (f84ec57), in the worktree
+`.worktrees/decoder-leftovers`, and rebased onto 73c89d8 the same day, once
+`fix/written-wrong` had landed. Not merged by the session that wrote it. Each
+item is a commit of its own and can be dropped alone.
+
+- [x] The tree of resolutions, bands and code-blocks `InitTile` built for
+      every tile, which nothing on the decode path read, is deleted. The part
+      of defect 9 that was left was in it. 146 fewer allocations for a
+      512x512 gray decode; both corpora unchanged.
+
 ## Delete what nothing reaches, 2026-12-22
 
 Branch `refactor/delete-unreachable` opened from the head of

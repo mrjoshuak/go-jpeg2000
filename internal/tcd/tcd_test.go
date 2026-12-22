@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
-	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
 )
 
 // TestCeilDiv tests the ceilDiv helper function.
@@ -118,30 +117,6 @@ func TestTileDecoderInitTile(t *testing.T) {
 	expectedSize := 64 * 64
 	if len(comp.Data) != expectedSize {
 		t.Errorf("Component.Data length = %d; want %d", len(comp.Data), expectedSize)
-	}
-
-	// Check resolutions
-	numRes := 3 // NumDecompositions + 1
-	if len(comp.Resolutions) != numRes {
-		t.Fatalf("Component has %d resolutions; want %d", len(comp.Resolutions), numRes)
-	}
-
-	// Check resolution 0 (coarsest)
-	res0 := comp.Resolutions[0]
-	if res0.Level != 0 {
-		t.Errorf("Resolution[0].Level = %d; want 0", res0.Level)
-	}
-	if res0.NumBands != 1 {
-		t.Errorf("Resolution[0].NumBands = %d; want 1 (LL only)", res0.NumBands)
-	}
-
-	// Check resolution 1
-	res1 := comp.Resolutions[1]
-	if res1.Level != 1 {
-		t.Errorf("Resolution[1].Level = %d; want 1", res1.Level)
-	}
-	if res1.NumBands != 3 {
-		t.Errorf("Resolution[1].NumBands = %d; want 3 (HL, LH, HH)", res1.NumBands)
 	}
 }
 
@@ -267,81 +242,6 @@ func TestApplyInverseDWT97(t *testing.T) {
 	}
 }
 
-// TestBandTypes tests that band bounds are calculated correctly.
-func TestBandTypes(t *testing.T) {
-	header := createTestHeader()
-	decoder := NewTileDecoder(header)
-	decoder.InitTile(0)
-
-	tile := decoder.Tile()
-	comp := tile.Components[0]
-
-	// Resolution 0 should have LL band only
-	res0 := comp.Resolutions[0]
-	if len(res0.Bands) != 1 {
-		t.Errorf("Resolution 0 has %d bands; want 1", len(res0.Bands))
-	}
-	if res0.Bands[0].Type != entropy.BandLL {
-		t.Errorf("Resolution 0 band type = %d; want %d (BandLL)", res0.Bands[0].Type, entropy.BandLL)
-	}
-
-	// Resolution 1 should have HL, LH, HH bands
-	res1 := comp.Resolutions[1]
-	if len(res1.Bands) != 3 {
-		t.Fatalf("Resolution 1 has %d bands; want 3", len(res1.Bands))
-	}
-	if res1.Bands[0].Type != entropy.BandHL {
-		t.Errorf("Resolution 1 band 0 type = %d; want %d (BandHL)", res1.Bands[0].Type, entropy.BandHL)
-	}
-	if res1.Bands[1].Type != entropy.BandLH {
-		t.Errorf("Resolution 1 band 1 type = %d; want %d (BandLH)", res1.Bands[1].Type, entropy.BandLH)
-	}
-	if res1.Bands[2].Type != entropy.BandHH {
-		t.Errorf("Resolution 1 band 2 type = %d; want %d (BandHH)", res1.Bands[2].Type, entropy.BandHH)
-	}
-}
-
-// TestCodeBlockGridCalculation tests code block grid setup.
-func TestCodeBlockGridCalculation(t *testing.T) {
-	header := createTestHeader()
-	header.CodingStyle.CodeBlockWidthExp = 2  // 16 pixels
-	header.CodingStyle.CodeBlockHeightExp = 2 // 16 pixels
-
-	decoder := NewTileDecoder(header)
-	decoder.InitTile(0)
-
-	tile := decoder.Tile()
-	comp := tile.Components[0]
-
-	// Check that code blocks are created for bands
-	for resIdx, res := range comp.Resolutions {
-		for bandIdx, band := range res.Bands {
-			bandWidth := band.X1 - band.X0
-			bandHeight := band.Y1 - band.Y0
-
-			if bandWidth <= 0 || bandHeight <= 0 {
-				continue // Skip empty bands
-			}
-
-			// Verify code blocks were allocated
-			numCB := band.CodeBlocksX * band.CodeBlocksY
-			if len(band.CodeBlocks) != numCB {
-				t.Errorf("Res %d Band %d: has %d code blocks; want %d",
-					resIdx, bandIdx, len(band.CodeBlocks), numCB)
-			}
-
-			// Verify first code block bounds
-			if numCB > 0 {
-				cb := band.CodeBlocks[0]
-				if cb.X0 != band.X0 || cb.Y0 != band.Y0 {
-					t.Errorf("Res %d Band %d CB[0]: origin (%d,%d); want (%d,%d)",
-						resIdx, bandIdx, cb.X0, cb.Y0, band.X0, band.Y0)
-				}
-			}
-		}
-	}
-}
-
 // TestTileWithOffset tests tile calculation with image offset.
 func TestTileWithOffset(t *testing.T) {
 	header := createTestHeader()
@@ -433,10 +333,6 @@ func TestInitTileReduceResolution0(t *testing.T) {
 	if width != 64 || height != 64 {
 		t.Errorf("reduce=0 component dims = %dx%d, want 64x64", width, height)
 	}
-	// 2 decompositions + 1 = 3 resolution levels
-	if len(tc.Resolutions) != 3 {
-		t.Errorf("reduce=0 resolutions = %d, want 3", len(tc.Resolutions))
-	}
 }
 
 // TestInitTileReduceResolution1 tests that reduce=1 halves dimensions.
@@ -452,10 +348,6 @@ func TestInitTileReduceResolution1(t *testing.T) {
 	height := tc.Y1 - tc.Y0
 	if width != 32 || height != 32 {
 		t.Errorf("reduce=1 component dims = %dx%d, want 32x32", width, height)
-	}
-	// 2 decompositions - 1 reduction + 1 = 2 resolution levels
-	if len(tc.Resolutions) != 2 {
-		t.Errorf("reduce=1 resolutions = %d, want 2", len(tc.Resolutions))
 	}
 }
 
@@ -473,10 +365,6 @@ func TestInitTileReduceResolutionMax(t *testing.T) {
 	if width != 16 || height != 16 {
 		t.Errorf("reduce=2 component dims = %dx%d, want 16x16", width, height)
 	}
-	// 2 - 2 + 1 = 1 resolution level (LL only)
-	if len(tc.Resolutions) != 1 {
-		t.Errorf("reduce=2 resolutions = %d, want 1", len(tc.Resolutions))
-	}
 }
 
 // TestInitTileReduceResolutionClamped tests that exceeding numDecompositions is clamped.
@@ -493,9 +381,6 @@ func TestInitTileReduceResolutionClamped(t *testing.T) {
 	height := tc.Y1 - tc.Y0
 	if width != 16 || height != 16 {
 		t.Errorf("reduce=10 (clamped) component dims = %dx%d, want 16x16", width, height)
-	}
-	if len(tc.Resolutions) != 1 {
-		t.Errorf("reduce=10 (clamped) resolutions = %d, want 1", len(tc.Resolutions))
 	}
 }
 

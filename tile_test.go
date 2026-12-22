@@ -359,3 +359,59 @@ func computeSubbandOffset(width, height, numRes, res, bandType int) (int, int) {
 		return 0, 0
 	}
 }
+
+// TestTileGeometryHandWorkedOffsetTile holds the tile geometry to Equations
+// B-14 and B-15 on a tile-component away from the origin on both axes:
+// [7, 67) x [5, 49) with two decomposition levels, worked by hand.
+//
+//	B-14, trx0 = ceil(tcx0 / 2^(NL-r)):
+//	  r = 0: ceil(7/4) = 2, ceil(67/4) = 17, ceil(5/4) = 2, ceil(49/4) = 13
+//	  r = 1: ceil(7/2) = 4, ceil(67/2) = 34, ceil(5/2) = 3, ceil(49/2) = 25
+//	  r = 2: the tile-component itself
+//
+//	B-15, tbx0 = ceil((tcx0 - 2^(nb-1) * xob) / 2^nb), with xob = 1 for HL
+//	and HH and yob = 1 for LH and HH (Table B.1):
+//	  res 2 (nb 1): HL x ceil(6/2)=3 .. ceil(66/2)=33,  y ceil(5/2)=3 .. ceil(49/2)=25
+//	                LH x ceil(7/2)=4 .. ceil(67/2)=34,  y ceil(4/2)=2 .. ceil(48/2)=24
+//	                HH x 3 .. 33,                       y 2 .. 24
+//	  res 1 (nb 2): HL x ceil(5/4)=2 .. ceil(65/4)=17,  y ceil(5/4)=2 .. ceil(49/4)=13
+//	                LH x ceil(7/4)=2 .. ceil(67/4)=17,  y ceil(3/4)=1 .. ceil(47/4)=12
+//	                HH x 2 .. 17,                       y 1 .. 12
+//
+// The tables were worked for internal/tcd, whose tile decoder built these
+// rectangles for every tile and got the detail bands wrong (defect 9; it gave
+// HL the resolution's full width and the top half of its height). Nothing
+// read what it built, and that code was deleted in December 2026. The
+// geometry the encoder and the decoder do use is this package's, so the
+// tables are asserted on it.
+func TestTileGeometryHandWorkedOffsetTile(t *testing.T) {
+	const x0, y0, x1, y1, numRes = 7, 5, 67, 49, 3
+	type rect struct{ x0, y0, x1, y1 int }
+
+	wantRes := []rect{{2, 2, 17, 13}, {4, 3, 34, 25}, {7, 5, 67, 49}}
+	for r, want := range wantRes {
+		rx0, ry0, rx1, ry1 := tileResCoords(x0, y0, x1, y1, numRes, r)
+		if got := (rect{rx0, ry0, rx1, ry1}); got != want {
+			t.Errorf("resolution %d is %+v, and Equation B-14 gives %+v", r, got, want)
+		}
+	}
+
+	// The LL band is resolution 0.
+	ll := tileBandGeom(x0, y0, x1, y1, numRes, 0, 0)
+	if got := (rect{ll.x0, ll.y0, ll.x1, ll.y1}); got != wantRes[0] {
+		t.Errorf("the LL band is %+v, want resolution 0, %+v", got, wantRes[0])
+	}
+
+	wantBands := map[int][3]rect{ // by resolution: HL, LH, HH
+		1: {{2, 2, 17, 13}, {2, 1, 17, 12}, {2, 1, 17, 12}},
+		2: {{3, 3, 33, 25}, {4, 2, 34, 24}, {3, 2, 33, 24}},
+	}
+	for r, bands := range wantBands {
+		for b, want := range bands {
+			sb := tileBandGeom(x0, y0, x1, y1, numRes, r, b)
+			if got := (rect{sb.x0, sb.y0, sb.x1, sb.y1}); got != want {
+				t.Errorf("resolution %d band %d is %+v, and Equation B-15 gives %+v", r, b, got, want)
+			}
+		}
+	}
+}

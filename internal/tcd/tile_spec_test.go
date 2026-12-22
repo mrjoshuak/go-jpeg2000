@@ -6,18 +6,18 @@ import (
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
-	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
 )
 
 // The tile decoder, checked against ISO/IEC 15444-1.
 //
-// Only the part of this package the codec actually uses is covered here:
-// TileDecoder.InitTile, which lays a tile out on the reference grid (B.3 and
-// B.5), and TileDecoder.ApplyInverseDWT, which dequantizes (E.1) and runs the
-// inverse wavelet transform (Annex F). The packet coder in t2.go, the tag
-// tree, DecodeCodeBlock and the whole of TileEncoder have no caller outside
-// this package's tests; they are left alone and listed in the report that
-// accompanies these tests.
+// The package is what the codec uses of it: TileDecoder.InitTile, which lays
+// a tile and its components out on the reference grid (B.3 and B.5), and
+// TileDecoder.ApplyInverseDWT, which dequantizes (E.1) and runs the inverse
+// wavelet transform (Annex F). It once held a packet coder, a tag tree, a
+// tile encoder and a tree of resolutions, bands and code-blocks that InitTile
+// built and nothing read; all of that was deleted in December 2026. The
+// subband geometry the codec uses is the root package's and
+// internal/codestream's, and is tested there.
 //
 // Expected values are worked by hand from the equations and shown in comments.
 
@@ -73,9 +73,8 @@ type rect struct{ x0, y0, x1, y1 int }
 func tileRect(tl *Tile) rect              { return rect{tl.X0, tl.Y0, tl.X1, tl.Y1} }
 func compRect(tc *TileComponent) rect     { return rect{tc.X0, tc.Y0, tc.X1, tc.Y1} }
 func compFullRect(tc *TileComponent) rect { return rect{tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1} }
-func resRect(r *Resolution) rect          { return rect{r.X0, r.Y0, r.X1, r.Y1} }
-func bandRect(b *Band) rect               { return rect{b.X0, b.Y0, b.X1, b.Y1} }
-func (r rect) samples() int               { return (r.x1 - r.x0) * (r.y1 - r.y0) }
+
+func (r rect) samples() int { return (r.x1 - r.x0) * (r.y1 - r.y0) }
 func initTile(t *testing.T, d *TileDecoder, index int) *Tile {
 	t.Helper()
 	if err := d.InitTile(index); err != nil {
@@ -162,9 +161,6 @@ func TestInitTile_BoundsOnTheReferenceGrid(t *testing.T) {
 			if tc.Data64 != nil {
 				t.Errorf("%s: component %d has a 64-bit plane for a codestream that does not need one", c.name, i)
 			}
-			if len(tc.Resolutions) != 3 {
-				t.Errorf("%s: component %d has %d resolutions, want NL + 1 = 3", c.name, i, len(tc.Resolutions))
-			}
 		}
 	}
 }
@@ -180,22 +176,21 @@ func TestInitTile_BoundsOnTheReferenceGrid(t *testing.T) {
 func TestInitTile_ReducedResolution(t *testing.T) {
 	full := [3]rect{{7, 5, 67, 49}, {4, 5, 34, 49}, {4, 2, 34, 17}}
 	cases := []struct {
-		reduce  int
-		comps   [3]rect
-		wantRes int
+		reduce int
+		comps  [3]rect
 	}{
-		{0, full, 3},
+		{0, full},
 		// ceil(7/2) = 4, ceil(67/2) = 34, ceil(5/2) = 3, ceil(49/2) = 25;
 		// ceil(4/2) = 2, ceil(34/2) = 17; ceil(2/2) = 1, ceil(17/2) = 9.
-		{1, [3]rect{{4, 3, 34, 25}, {2, 3, 17, 25}, {2, 1, 17, 9}}, 2},
+		{1, [3]rect{{4, 3, 34, 25}, {2, 3, 17, 25}, {2, 1, 17, 9}}},
 		// ceil(7/4) = 2, ceil(67/4) = 17, ceil(5/4) = 2, ceil(49/4) = 13;
 		// ceil(4/4) = 1, ceil(34/4) = 9; ceil(2/4) = 1, ceil(17/4) = 5.
-		{2, [3]rect{{2, 2, 17, 13}, {1, 2, 9, 13}, {1, 1, 9, 5}}, 1},
+		{2, [3]rect{{2, 2, 17, 13}, {1, 2, 9, 13}, {1, 1, 9, 5}}},
 		// NL = 2: there is nothing coarser than resolution 0, so asking for
 		// more is the same as asking for two.
-		{5, [3]rect{{2, 2, 17, 13}, {1, 2, 9, 13}, {1, 1, 9, 5}}, 1},
+		{5, [3]rect{{2, 2, 17, 13}, {1, 2, 9, 13}, {1, 1, 9, 5}}},
 		// A negative reduction is no reduction.
-		{-1, full, 3},
+		{-1, full},
 	}
 	for _, c := range cases {
 		d := NewTileDecoder(specGridHeader())
@@ -217,81 +212,6 @@ func TestInitTile_ReducedResolution(t *testing.T) {
 			}
 			if len(tc.Data) != want.samples() {
 				t.Errorf("reduce %d: component %d holds %d samples, want %d", c.reduce, i, len(tc.Data), want.samples())
-			}
-			if len(tc.Resolutions) != c.wantRes {
-				t.Errorf("reduce %d: component %d has %d resolutions, want %d", c.reduce, i, len(tc.Resolutions), c.wantRes)
-			}
-		}
-	}
-}
-
-// TestInitTile_ResolutionBounds checks every resolution of the first tile's
-// first component, [7, 67) x [5, 49) at NL = 2, against Equation B-14:
-//
-//	r = 0: ceil(7/4) = 2, ceil(67/4) = 17, ceil(5/4) = 2, ceil(49/4) = 13
-//	r = 1: ceil(7/2) = 4, ceil(67/2) = 34, ceil(5/2) = 3, ceil(49/2) = 25
-//	r = 2: the tile-component itself
-func TestInitTile_ResolutionBounds(t *testing.T) {
-	want := []rect{{2, 2, 17, 13}, {4, 3, 34, 25}, {7, 5, 67, 49}}
-	for reduce := 0; reduce <= 2; reduce++ {
-		d := NewTileDecoder(specGridHeader())
-		d.SetReduceResolution(reduce)
-		tc := initTile(t, d, 0).Components[0]
-		if len(tc.Resolutions) != 3-reduce {
-			t.Fatalf("reduce %d: %d resolutions, want %d", reduce, len(tc.Resolutions), 3-reduce)
-		}
-		for r, res := range tc.Resolutions {
-			if res.Level != r || resRect(res) != want[r] {
-				t.Errorf("reduce %d: resolution %d (level %d) bounds %+v, want %+v", reduce, r, res.Level, resRect(res), want[r])
-			}
-			// One LL band at resolution 0; HL, LH, HH in that order above it.
-			wantTypes := []int{entropy.BandLL}
-			if r > 0 {
-				wantTypes = []int{entropy.BandHL, entropy.BandLH, entropy.BandHH}
-			}
-			var types []int
-			for _, b := range res.Bands {
-				types = append(types, b.Type)
-			}
-			if res.NumBands != len(wantTypes) || !reflect.DeepEqual(types, wantTypes) {
-				t.Errorf("reduce %d: resolution %d has NumBands %d and band types %v, want %v", reduce, r, res.NumBands, types, wantTypes)
-			}
-		}
-		// The LL band is resolution 0 itself.
-		if got := bandRect(tc.Resolutions[0].Bands[0]); got != want[0] {
-			t.Errorf("reduce %d: LL band bounds %+v, want %+v", reduce, got, want[0])
-		}
-	}
-}
-
-// TestInitTile_BandBounds checks the detail subbands of the same
-// tile-component against Equation B-15,
-//
-//	tbx0 = ceil((tcx0 - 2^(nb-1) * xob) / 2^nb)
-//
-// with xob = 1 for HL and HH, yob = 1 for LH and HH (Table B.1).
-//
-//	res 2 (nb 1): HL x ceil(6/2)=3 .. ceil(66/2)=33,  y ceil(5/2)=3 .. ceil(49/2)=25
-//	              LH x ceil(7/2)=4 .. ceil(67/2)=34,  y ceil(4/2)=2 .. ceil(48/2)=24
-//	              HH x 3 .. 33,                       y 2 .. 24
-//	res 1 (nb 2): HL x ceil(5/4)=2 .. ceil(65/4)=17,  y ceil(5/4)=2 .. ceil(49/4)=13
-//	              LH x ceil(7/4)=2 .. ceil(67/4)=17,  y ceil(3/4)=1 .. ceil(47/4)=12
-//	              HH x 2 .. 17,                       y 1 .. 12
-func TestInitTile_BandBounds(t *testing.T) {
-	knownDefect(t, "TileDecoder.initBand does not compute ISO/IEC 15444-1 Equation B-15: it gives HL the "+
-		"resolution's full width and the top half of its height, LH the left half and full height, "+
-		"and HH the bottom-right quarter, in resolution coordinates (HL of [7,67)x[5,49) comes out "+
-		"as [7,67)x[5,27), want [3,33)x[3,25)); the code-block grid hung on each band is wrong with it. "+
-		"Nothing outside this package's tests reads Resolution.Bands")
-	want := map[int][3]rect{
-		1: {{2, 2, 17, 13}, {2, 1, 17, 12}, {2, 1, 17, 12}},
-		2: {{3, 3, 33, 25}, {4, 2, 34, 24}, {3, 2, 33, 24}},
-	}
-	tc := initTile(t, NewTileDecoder(specGridHeader()), 0).Components[0]
-	for r, bands := range want {
-		for b, w := range bands {
-			if got := bandRect(tc.Resolutions[r].Bands[b]); got != w {
-				t.Errorf("resolution %d band %d bounds %+v, want %+v", r, b, got, w)
 			}
 		}
 	}
