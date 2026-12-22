@@ -320,7 +320,12 @@ func walkTiles() []walkTile {
 func TestThePositionWalkVisitsWhatTheStandardsLoopsVisit(t *testing.T) {
 	rng := rand.New(rand.NewSource(12))
 	packets, differ := 0, 0
-	for _, g := range walkTiles() {
+	for i, g := range walkTiles() {
+		// Under the race detector, the tiles written by hand and every
+		// fourth of the rest: the whole of it is 2.6 s there.
+		if underRaceDetector && i >= 7 && i%4 != 0 {
+			continue
+		}
 		whole := packetRange{layEnd: 2, resEnd: len(g.exps), compEnd: len(g.sub)}
 		part := packetRange{layEnd: 1 + rng.Intn(2)}
 		part.resStart = rng.Intn(len(g.exps))
@@ -354,7 +359,7 @@ func TestThePositionWalkVisitsWhatTheStandardsLoopsVisit(t *testing.T) {
 	if differ > 5 {
 		t.Errorf("%d walks differ in all", differ)
 	}
-	if packets < 100000 {
+	if packets < 100000 && !underRaceDetector {
 		t.Errorf("only %d packets were compared; the tiles are not what the test says they are", packets)
 	}
 	t.Logf("%d packets compared", packets)
