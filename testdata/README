@@ -60,7 +60,9 @@ oracle/
       different sequences.
       Read by TestPacketIndexFollowsTheSubsampledGrid, which holds the packet
       index to the sequence ISO/IEC 15444-1 B.12.1.3 to B.12.1.5 prescribe
-      and to the packet lengths OpenJPEG recorded in PLT.
+      and to the packet lengths OpenJPEG recorded in PLT, and decoded by
+      TestPositionOrdersDecodeOverSubsampledComponents, which recomputes the
+      three planes.
 
   jpip-index.jp2                        a JP2 file with JPIP index boxes
                                         (iptr before the codestream, cidx
