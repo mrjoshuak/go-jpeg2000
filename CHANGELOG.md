@@ -402,9 +402,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next, and visits what it visited, in the same order. Held by
   `TestThePositionWalkVisitsWhatTheStandardsLoopsVisit`, which writes the
   loops of B.12.1.3 to B.12.1.5 out over every position of 607 tiles, by
-  two tests that hold PCRL and CPRL to the time RPCL takes for the same
-  packets, by two headers in the sweep, three mutations and a gate row
-  (defect 67).
+  two tests that hold the three positional orders to the time LRCP takes
+  for as many packets, by two headers in the sweep, four mutations and a
+  gate row (defect 67).
 - **The packet index refuses tile-parts out of order.** A tile's tile-parts
   "shall appear in order (see TPsot) in the codestream" (A.4.2). The decoder
   has refused a file where they do not since 2026-12-19, as OpenJPEG and
