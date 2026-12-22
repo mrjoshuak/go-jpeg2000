@@ -658,7 +658,8 @@ the refusal of defect 31 is never reached. Fed less, so that it is rightly
 at a resolution where a tile holds nothing, it needs the fix of defect 31 as
 well. `TestProgressiveDecoderReconstructsWhereATileReducesToNothing` is that
 case, held to `opj_decompress -r 1`, and it fails with either fix taken out
-("empty bounds 16x0" without the first, 12x8 for 23x17 without the second).
+(12x8 for 23x17 without the fix to `bestReduction`, "empty bounds 16x0"
+without the fix of defect 31).
 Defect 19 is neither: the tile-components were always placed by their own
 ceilings, and only the size of the plane they were copied into was reduced
 as a length.
