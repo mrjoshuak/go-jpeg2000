@@ -680,7 +680,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Len` is the header's number: 2,064,384, 2^54 + 3*2^52 + 3*2^50 + 2^49
   and 9,800,000. No file or
   prefix that was indexed before is indexed differently: the whole index of
-  every prefix of 112 codestreams is unchanged. `Decode` of these particular
+  every prefix of 115 codestreams is unchanged. `Decode` of these particular
   files was refused already by its sample limit. The precinct count dates
   from v1.5.1.
 - **A header with nothing behind it could make any decode allocate
