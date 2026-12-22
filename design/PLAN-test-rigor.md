@@ -151,6 +151,9 @@ are the contributor's.
 | 51  | An irreversible file with an odd image offset decoded wrong, on both block coders: the wavelet was run as if the image began at the origin, which is defect 9's cause                                                                                                                               | `opj_compress -d 7,5 -I`: 2,516 of 2,623 samples differed, by up to 52; within one count now  | fixed with 9                                    |
 | 52  | The position walk (PCRL, CPRL since v1.5.1; RPCL since defect 40) tested a precinct's start at a tile's corner against the reference grid's precinct spacing, not the resolution's own (B.12.1.3). With subsampled components it visited a precinct twice: others' files misread, ours refused      | `opj_compress`, 30x30 tiles, 4:2:0, RPCL: 9,972 of 16,384 luma samples read wrong, no error   | fixed                                           |
 | 53  | The Part 1 block encoder wrote past the end of the MQ coder's output buffer: it held two bytes a coefficient, 16,384 at least, and never grew, and a code-block can code to more. The encode panicked. Reachability through the public API was not established; see below the table                 | block coder called directly, 64x64 noise in 30 bit-planes: `index out of range [16384]`       | fixed                                           |
+| 54  | Coordinates and their products were formed in an `int`, 32 bits on 386 and arm: the position walk's precinct spacing (XRsiz*2^(PPx+NL-r), up to 255*2^47), 2^(NL-r) with NL up to 32, and ceilings that add to a coordinate that may be 2^31-1. No test had run on 32 bits; the gate vetted for it  | linux/386, OpenJPH's RPCL files: 17 resolutions exact, 18 a divide by zero in the walk        | fixed                                           |
+| 55  | `Config.DecodeArea` is on the reference grid, from the image's corner. To skip code-blocks that cannot reach it the decoder compared it with each block's place on its component's grid, in the codestream's coordinates: wrong samples, no error, with subsampled components or an image offset    | 4:2:0 corner 28x28: 772, 784 of 784 chroma differ; `-d 97,61`: 1,592 of 1,600                 | fixed                                           |
+| 56  | `BuildPacketIndex` held a tile's packets to the codestream's length, a byte a packet, but counted one precinct to a resolution and each tile by itself. It makes a record for every packet the headers describe, so a small file had it allocate without limit, or stop the program in `make`       | 3,901 bytes declaring 16384x16384: 2,064,384 packets, 4.7 GiB; 2^31-1 square: a panic         | fixed                                           |
 | 61  | An NLT marker segment's type and depth were stored and not read: the type 3 transform was applied to a component with an NLT segment of any type, at BDnlt's width, whatever Ssiz said. A file with type 0, 1, 2 or a reserved value, or a BDnlt that is not Ssiz, decoded to samples with no error | OpenJPH float file with Tnlt 3 changed to 0: 384 of 384 samples differ from its decode        | fixed: each is refused by name                  |
 | 62  | An HT code-block whose cleanup pass ends above the lowest bit-plane was decoded as if it ended there: the block decoder took the block's bit-plane count and did not read it. An HT encoder that stops there to meet a rate writes such blocks; OpenJPH's never does. Those files are refused now   | OpenJPH file with its QCD exponents raised by one: it decodes all 384 samples otherwise       | refused by name; needs a third decoder to fix   |
 
@@ -240,6 +243,109 @@ and all the gate can say of those is that OpenJPEG returns the stored
 samples. They are left as they were. So is reading: a file that holds 1 is
 still reported as `ColorSpaceSYCC`, because it is what this library wrote
 and no constant names YCbCr(1).
+
+Defect 54 is one fault in many places. An `int` is 32 bits on 386 and arm,
+and a codestream's geometry does not fit one: 33 resolutions (Table A.15),
+precinct exponents to 15 (Table A.21), XRsiz to 255 (Table A.9), coordinates
+to 2^31-1. It was found by reading the position walk while defect 52 was
+being fixed, and then measured in a 32-bit container, which was the first
+time any test here had run where an int is 32 bits. The suite as it stood
+passed there, all eight packages, before the fix as after it: nothing in it
+has 18 resolutions in a positional order or a coordinate near 2^31. So the
+places were found by reading, and each was then measured on linux/386 with
+that one piece put back and everything else fixed. Those twelve reverts are
+the mutation entries pinned to `GOARCH=386`:
+
+| Place                                                          | Put back alone, on linux/386, it gives                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| the walk's precinct spacing, XRsiz*2^(PPx+NL-r) (`refSpan`)    | a divide by zero: reading from 18 resolutions up, and writing at 33       |
+| ceil(a/2^n) written with `1<<n` (`codestream.CeilShift`)       | 381 of 384 samples wrong at 33 resolutions, no error                      |
+| ceil(a/b) written `(a+b-1)/b` (`codestream.CeilDiv`)           | "component 1 has empty bounds -2147483584x8" for an image ending 2^31-1   |
+| a tile's far corner, XTOsiz+(p+1)*XTsiz (`Header.TileBounds`)  | "tile 0 has empty bounds [2147483520,-129)" for the same image            |
+| a packet's rectangle on the reference grid (`refCoord`)        | `PacketsForRegion` returns 31 of the 33 packets that cover a sample       |
+| a block's reach at full resolution (`skipForRegion`)           | a decode area at 33 resolutions: 90 of 90 samples wrong, no error         |
+| min(start+size, end) for a block or precinct (`endWithin`)     | 224 of 1,905 luma samples wrong, one resolution ending at 2^31-1          |
+| the wavelet's ceil(a/2^n) (`dwt.ceilShift`)                    | 1,894 of 1,905 luma samples wrong, three resolutions ending there         |
+| the wavelet's loops over absolute coordinates (`linePhase`)    | an index out of range for the same file                                   |
+| a tile-part's end, offset plus Psot (`indexTileParts`)         | Psot from 2^31-1: tile-part passed over, 381 of 384 samples wrong         |
+| a contribution's length added to the position (`readPacket`)   | a length of 2^31-1 in a packet header: slice bounds, in decode and index  |
+| a PLT length added to the position (`indexTilePackets`)        | a PLT length of 2^31-1: slice bounds in the index                         |
+
+The last three are not geometry. They are lengths of the file's choosing
+added to an offset, and were found once the walk had shown what to look for.
+
+What was read and left as it is, with what bounds it: a precinct exponent
+is four bits, so `1<<PPx` is at most 32,768; a code-block's sides are held to
+4 and 1,024 by the header; a precinct's own first column, its index shifted
+up, is below the end of the resolution or band that holds it; a sample count
+`w*h` is formed only after `h > limit/w` has refused it, with a limit of
+2^28, and a tile's precinct counts are below its sample count wherever a
+tile decoder has been set up; the tile grid, the packet counts and a box's
+length were already in 64 bits. One precinct count had no bound, which is
+defect 56. Seven functions that nothing outside the tests calls still
+round the old way (`codestream.ResolutionDims` and its neighbors, listed in
+`scripts/deadcode-known.txt` for deletion) and were not touched.
+
+The fixtures for it are OpenJPH's. Files of 33 resolutions are
+`ojph_compress -num_decomps 32`. An image that ends at 2^31-1 is one no tool
+here will write, so SIZ is rewritten: every origin and size grows by
+2^31-128, a multiple of every tile, precinct and code-block size in the
+file, so each partition lies on the moved image exactly as it lay on the
+original (`testdata/README` has the argument and the command). The control
+is that `ojph_expand` returns the source from the moved file. `opj_decompress`
+agrees for the same file moved by 2^30 and gives up at the top of the grid
+("Integer overflow"), so OpenJPEG has the same arithmetic problem at its own
+width. One oracle hazard came out of making them: `ojph_compress
+-num_decomps 0` does not return a sample of 0, it comes back as 128 from
+both decoders, so the one-resolution fixture is held to 20..219.
+
+None of these tests can fail on a 64-bit host, which is why nothing saw the
+defect and why the CI job `test-386` exists: `GOARCH=386 go test ./...` on
+the amd64 runner, which executes the binaries natively. The mutation harness
+runs the pinned entries the same way where it can and says so where it
+cannot. arm has not been run anywhere; it is named because its int is the
+same 32 bits.
+
+Defect 55 was found while testing 54's region decode against a file with
+subsampled components. `Config.DecodeArea` is a rectangle of the reference
+grid counted from the image's corner. To leave out code-blocks that cannot
+reach it, the decoder compared it with each block's place on its own
+component's grid, in the codestream's coordinates, as if those were the same
+numbers. They are for a component that is not subsampled in an image at the
+origin, which is all any region check had: the gate's row and the
+inventory's four probes decode `rgb8` and `gray8` at the origin. With 4:2:0
+chroma a block was taken to end at half of where it does, and with an image
+offset every block was displaced by the offset. OpenJPEG's 128x128 file with
+4:2:0 chroma: 772 and 784 of the 784 chroma samples of its bottom right
+28x28 came back different from the same file decoded whole. `opj_compress
+-d 97,61`: 1,592 of the 1,600 samples of the top left 40x40. No error in
+either. The rectangle is now mapped block by block onto the reference grid,
+in 64 bits. The oracle takes its area on the reference grid and this package
+from the image's corner, so the inventory's runner now moves a probe's area
+by the offset before it hands it to `opj_decompress -d`.
+
+Defect 56 is not a 32-bit matter and was found by the same reading: the one
+product of file-controlled sizes with nothing bounding it. The packet index
+makes a record for every packet a file's headers describe, present or not.
+It held that number to the codestream's length, a byte a packet (B.10.3),
+but counted components, resolutions and layers, one precinct to a
+resolution, and counted each tile by itself. So a header could declare a
+large image under small precincts, or a file open many tiles and leave them
+empty. OpenJPH's 3,901-byte file with 16x16 precincts, its SIZ rewritten:
+declaring 4096x4096 it was given 129,024 packets and 296 MiB, 16384x16384
+gave 2,064,384 packets and 4.7 GiB, and 2^31-1 square stopped the program in
+`make`. A 19,717-byte file of 1,400 empty tile-parts under a header
+declaring 2,000 layers was given 9,800,000 packets and 5.5 GiB. The precinct
+count came in with 1ae0464 on 2026-08-19, so every release from v1.5.1 has
+it. `Decode` was never affected: its sample limit refuses the same files.
+The count is now B.6's, summed over the tiles as they are opened, and a file
+that describes more packets than it has bytes is refused. A complete file
+cannot be: of the 94 codestreams under `testdata` and the conformance set
+that index at all, the closest to the bound has 54 packets in 782 bytes, and
+all 117 give the same result as before. A file cut short is refused when
+what is left of it has fewer bytes than the tiles it opens have packets,
+where before it was refused only when it had fewer than components times
+resolutions times layers.
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived

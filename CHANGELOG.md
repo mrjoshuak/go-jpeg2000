@@ -421,6 +421,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   31 bit-planes, and the mutation `t1-mq-buffer-never-grows` puts the fixed
   buffer back. Every codestream in a corpus of 4351 encodes is byte-identical
   to the one written before.
+- **On 386 and arm, a codestream's geometry overflowed a 32-bit `int`**
+  (defect 54). A precinct of a component at resolution r is
+  XRsiz*2^(PPx+NL-r) reference grid samples wide (ISO/IEC 15444-1
+  B.12.1.3), up to 255*2^47, and the position walk formed that in an `int`:
+  an RPCL, PCRL or CPRL codestream with 18 resolutions and no precinct
+  partition stopped the reader with an integer divide by zero, where one with
+  17 decodes exactly, and the writer stopped the same way at 33. The same
+  arithmetic was in eight more places that round or scale a coordinate, and
+  for a codestream of 33 resolutions or an image that ends near 2^31-1 they
+  gave wrong samples with no error, a refusal of a valid file, a region query
+  that left out packets, or an index out of range. Three more were lengths
+  of the file's choosing added to an offset: a tile-part length near 2^31
+  made the decoder pass over the tile-part and return an image of nothing,
+  and a packet or PLT length near 2^31 stopped the program at a slice. All
+  twelve are now computed without the overflow, in 64 bits or by rounding
+  without adding first. No 64-bit build was affected, and none of it could
+  be seen on one: every test this library had passed on linux/386 too.
+  `design/PLAN-test-rigor.md` lists each place and what it did.
+- **`Config.DecodeArea` returned other samples for subsampled components and
+  for an image with an offset, with no error** (defect 55). The rectangle is
+  on the reference grid, counted from the image's corner. To leave out the
+  code-blocks that cannot reach it, the decoder compared it with each block's
+  place on its own component's grid, in the codestream's coordinates. Those
+  are the same numbers only for a component that is not subsampled in an
+  image at the origin. Of the bottom right 28x28 of a 128x128 file OpenJPEG
+  wrote with 4:2:0 chroma, 772 and 784 of the 784 chroma samples came back
+  different from the same file decoded whole; of the top left 40x40 of a
+  file written with `opj_compress -d 97,61`, 1,592 of 1,600. A component
+  that is not subsampled, in an image at the origin, was right, and that is
+  what every region test decoded.
+- **`BuildPacketIndex` could be made to allocate without limit, or to stop
+  the program, by a small file** (defect 56). The index has a record for
+  every packet a file's headers describe, whether the file holds it or not.
+  It held that count to the file's length, since a packet is at least a byte
+  (B.10.3), but counted one precinct to a resolution and each tile by itself.
+  A 3,901-byte file declaring 16384x16384 under 16x16 precincts was given an
+  index of 2,064,384 packets and 4.7 GiB to build it in, and declaring 2^31-1
+  square it panicked in `make`; a 19,717-byte file of 1,400 empty tile-parts
+  under 2,000 declared layers was given 9,800,000 packets and 5.5 GiB. The
+  count now has the precincts in it (B.6) and runs over all the tiles, and a
+  file that describes more packets than it has bytes is refused. No complete
+  file is: all 117 codestreams under `testdata` and in the conformance set
+  index, or are refused for a feature, as they did. A file cut short is now
+  refused when it has fewer bytes than the tiles it opens have packets.
+  `Decode` was not affected; its sample limit already refused these files.
+  The precinct count dates from v1.5.1.
 - **RPCL, PCRL and CPRL over subsampled components were written in an order
   no other decoder reads** (defect 50). The three orders walk positions on
   the reference grid, where a component's precincts are spaced by its
@@ -811,6 +857,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   planted in it: an import of `unsafe` plain, renamed in a group and behind a
   build tag, a `//go:linkname`, an import of `C`, a new assembly file, a
   `.syso`, and a listed file removed.
+- **CI runs the suite for linux/386.** A new job, `test-386`, runs `go vet`
+  and `go test ./...`, plain and with the pooled buffers poisoned, with
+  `GOARCH=386` on the amd64 runner, which executes the binaries natively;
+  there is no race detector for 386. Until now nothing here had run where an
+  `int` is 32 bits: the gate type-checks for linux/386 and still does. The
+  tests of `deep_resolutions_test.go` are for this job. They decode OpenJPH's
+  files of 33 resolutions in each positional order, with components
+  subsampled by up to 255, and files whose image ends at 2^31-1, the last
+  column of the reference grid; on a 64-bit host they pass with defect 54 in
+  place or without it. The suite as it stood passes for linux/386, measured
+  in a 32-bit container before the job existed, so everything the job holds
+  is in those tests.
+- **The mutation harness requires every test and subtest it names to have
+  run.** `go test -run` exits 0 when a name matches nothing, and matches each
+  element of a name as an unanchored pattern, so an entry whose test had been
+  renamed read as a mutation that survived, and a subtest named `c420` also
+  ran `c420-tiles30`. The harness now runs exact names, requires each named
+  test to pass on the unmutated tree before any mutation is applied, and
+  under a mutation wants the test's own result line. Run that way, no entry
+  was passing for the old reason, on this branch or on `main`.
+- **Sixteen mutations.** Twelve put defect 54 back a piece at a time and are
+  pinned to `GOARCH=386`, where the amd64 runner kills each of them; on a
+  64-bit host the same tests survive them, which the manifest also records.
+  Two put back defect 55, one for the subsampling and one for the offset, and
+  two defect 56, one for the precincts and one for the tiles.
+- **A decode area where the grids differ: 2 rows.** Five rectangles of a
+  128x128 file OpenJPEG wrote with 4:2:0 chroma, and five of a file it wrote
+  with an image offset of (97,61), each held to the source after OpenJPEG has
+  returned the source from the whole file. Both rows fail against the code
+  before defect 55 was fixed.
+- **LRCP and RLCP with a precinct partition over 4:2:0 components: 10
+  rows**, the two orders in both directions with both block coders and both
+  oracles, untiled, at the three partitions of the position block beside
+  them. They were measured exact once and held by nothing; they pass before
+  and after.
+- **The packet index's bound: 1 row**, which runs
+  `TestPacketIndexIsHeldToTheCodestreamsLength`: the largest header a file's
+  length admits is indexed with exactly the packets B.6 counts, and the
+  first it does not admit is refused, by precincts and over many tiles. It
+  fails against the code before defect 56 was fixed.
+- **The capability inventory has three more rows**: a decode area over
+  subsampled components, one over an image offset, and 33 resolutions in a
+  positional order over subsampled components. A probe's decode area is now
+  counted from the image's corner, as `Config.DecodeArea` takes it, and moved
+  by the offset for `opj_decompress -d`, which counts from the reference
+  grid's origin; and inside an area a subsampled component is compared on
+  its own grid, as it already was for a whole image.
 - **The positional progression orders over subsampled components, in both
   directions: 90 rows.** One group for each of 4:2:0 and 4:2:2, RPCL, PCRL and
   CPRL, untiled, in 80x80 tiles and in 63x63 tiles, each at three precinct

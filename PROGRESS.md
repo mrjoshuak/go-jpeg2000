@@ -357,6 +357,21 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       as verified and has rows that reach CPRL and the tile corner. Branch
       `fix/written-wrong`, opened 2026-12-19 from f8872c4 and rebased onto
       f84ec57 on 2026-12-22, open.
+- [x] The suite runs for linux/386 in CI, and three defects found on the way
+      to it are fixed (54, 55 and 56 in the plan). A codestream's geometry
+      did not fit a 32-bit `int`: a positional-order codestream of 18
+      resolutions stopped the reader with a divide by zero on 386, and eleven
+      more sums, shifts and ceilings went wrong for 33 resolutions, for an
+      image ending near 2^31-1 or for a length near 2^31 in the file. A
+      decode area was compared with code-blocks on the wrong grid, and
+      returned other samples for subsampled components and for an image with
+      an offset, on every platform. And the packet index could be made to
+      allocate without limit by a small file. The mutation harness now
+      requires each test it names to have run; nothing on `main` had been
+      passing for want of that. LRCP and RLCP with a precinct partition over
+      subsampled components have gate rows. Branch `fix/position-walk-32bit`,
+      opened 2026-12-22 from the head of `fix/written-wrong` and rebased with
+      it onto f84ec57 the same day, open.
 - [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

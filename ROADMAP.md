@@ -390,6 +390,19 @@ samples wrong in a corner while the middle of the image was fine. Fixing it also
 tightened the skip from 54% of the data to 22%, because the mis-scaled blocks
 had been landing spuriously near the origin.
 
+It went wrong a second time in the same place, and "exactly the ones a full
+decode produces" was not true of every file until December 2026. The mapping
+above takes a block to full resolution on its own component's grid, in the
+codestream's coordinates. The region is on the reference grid, counted from
+the image's corner. Those are the same numbers only for a component that is
+not subsampled in an image at the origin, which is every image the first fix
+was tested on. With 4:2:0 chroma, 772 and 784 of the 784 chroma samples of the
+bottom right 28x28 of a 128x128 OpenJPEG file came back different from the
+full decode; with an image offset of (97,61), 1,592 of the 1,600 samples of
+the top left 40x40. The block's rectangle is now carried onto the reference
+grid and moved by the offset before it is compared, and both cases are held
+to OpenJPEG's files in the gate.
+
 What remains is `ReduceResolution` for codestreams carrying an NLT point
 transform, which still refuses: a partial synthesis leaves values in the
 sign-magnitude domain NLT maps back from rather than samples, and reinterpreting
