@@ -473,6 +473,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **No `unsafe`, `//go:linkname` or cgo, and assembly held to a list.** One
+  row fails if any Go file that is not a test imports `unsafe` or `C` or
+  carries a `//go:linkname`; it looks at every such file by name, so one that
+  only another architecture or a build tag compiles is not missed. A second
+  holds the assembly files, and any prebuilt object, to an exact list in the
+  script. Each was run against a copy of the tree with the thing it forbids
+  planted in it: an import of `unsafe` plain, renamed in a group and behind a
+  build tag, a `//go:linkname`, an import of `C`, a new assembly file, a
+  `.syso`, and a listed file removed.
 - **A gate row that runs a named test now requires the test to have run.**
   `go test -run` exits 0 when the name matches nothing, so seven rows would
   have kept passing with their tests renamed or deleted: the decoder options,

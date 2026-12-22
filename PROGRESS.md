@@ -27,6 +27,9 @@ either.
       OpenJPEG's bytes in `go test` (`TestT1EncodeOpenJPEGBlock`,
       `TestT1EncodeOpenJPEGBands`; mutation
       `t1-encode-run-length-ignores-north`).
+- [x] Two gate rows: no `unsafe`, `//go:linkname` or cgo in any Go file that
+      is not a test, and the assembly files held to an exact list. Each was
+      shown to fail on a copy of the tree with the thing planted.
 
 ## Capability inventory, 2026-12-19
 

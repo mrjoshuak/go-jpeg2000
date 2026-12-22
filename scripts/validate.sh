@@ -88,6 +88,51 @@ else
 	echo "$out" | head -20
 fi
 
+# Everything that ships is Go the compiler checks: no unsafe, no symbol taken
+# from another package by //go:linkname, no cgo. An image codec is where an
+# attacker looks first, and each of the three takes memory safety out of the
+# language's hands. The block encoder read and wrote two arrays through
+# unsafe.Pointer until December 2026; the same loops with bounds checks
+# measured within 2.4% of that on amd64 and faster on arm64. Test files are
+# left out, since nothing in them ships. The files are found by name and not
+# through `go list`, which would leave out one that only another
+# architecture or a build tag compiles.
+#
+# gofmt, which a row above holds the tree to, puts every import on a line of
+# its own with its path in double quotes, so a pattern on lines is enough.
+# The row goes by what grep prints and not by its exit status: xargs may run
+# it more than once, and one run that finds nothing would hide one that did.
+# Its errors are printed with its matches, so a file it could not read fails
+# the row too, and so does a search that found no files to look in.
+shipped_go() {
+	find . \( -path './.*' -o -path ./reference \) -prune -o \
+		-type f -name '*.go' ! -name '*_test.go' -print0
+}
+shipped=$(shipped_go | tr -cd '\0' | wc -c | tr -d ' ')
+out=$(shipped_go | xargs -0 grep -nE \
+	'^[[:space:]]*(import[[:space:]]+)?([[:alnum:]_.]+[[:space:]]+)?"(unsafe|C)"([[:space:]]|$)|^//go:linkname([[:space:]]|$)' /dev/null 2>&1)
+if [ "$shipped" -gt 0 ] && [ -z "$out" ]; then
+	pass "no unsafe, no //go:linkname and no cgo in the $shipped Go files that are not tests"
+else
+	fail "unsafe, //go:linkname or cgo in a Go file that is not a test ($shipped files looked at)"
+	echo "$out" | head -20
+fi
+
+# Assembly is held to an exact list for the same reason, and a prebuilt
+# object with it, which the linker takes without anything having read it. A
+# file that joins the list is a decision someone made here, and one that
+# leaves has to be taken off. Two of the four clear the block coder's flag
+# array. The other two have no caller: scripts/deadcode-known.txt marks what
+# is in them for deletion.
+ASSEMBLY="internal/dwt/dwt_amd64.s internal/dwt/dwt_arm64.s internal/entropy/t1_amd64.s internal/entropy/t1_arm64.s"
+found=$(find . \( -path './.*' -o -path ./reference \) -prune -o \
+	-type f \( -name '*.s' -o -name '*.S' -o -name '*.syso' \) -print | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
+if [ "${found% }" = "$ASSEMBLY" ]; then
+	pass "assembly and prebuilt objects: the $(echo "$ASSEMBLY" | wc -w | tr -d ' ') files listed here and no other"
+else
+	fail "assembly and prebuilt objects are not the files listed here: found ${found:-none}"
+fi
+
 # named_tests PREFIX...: run the root package's tests whose names begin with
 # any of the prefixes, leaving the verbose output in $out. It succeeds only if
 # the run passed and every prefix has at least one top-level test that printed
@@ -122,7 +167,9 @@ else
 	fail "go test ./..."
 	echo "$out" | grep -E '^(---|FAIL)' | head -20
 fi
-# -race also enables checkptr, which catches invalid unsafe.Pointer arithmetic.
+# -race also turns on the poisoning of pooled buffers (poison_on.go in
+# internal/entropy and internal/dwt), so a read after a Put fails here in one
+# goroutine.
 # The timeout is twice go test's default: with the conformance data present
 # the root package decodes a 2048x2048 three-component file under the
 # detector, which is a minute of its three here and more on a slower machine.

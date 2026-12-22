@@ -168,9 +168,11 @@ func (t *T1) EncodeFast5(bandType int) []byte {
 // caller, so that nothing in these loops depends on a slice that can change:
 // they are the loops as they were with a fixed buffer, and one comparison
 // for each bit-plane. BenchmarkBlockEncode, averaged over six link layouts of
-// each on an Apple M3 Max, put this within 1% of the fixed buffer and could
-// not tell it from growing the buffer inside the bit-plane loop; two layouts
-// of one source differ by more than any of them do from each other.
+// each on an Apple M3 Max, put this 0.7% slower than the fixed buffer in each
+// of two runs. Growing the buffer inside the bit-plane loop measured 0.4% to
+// 1.6% slower in three, and on a sparse 64x64 block 2% to 4% slower in each
+// of four, where this was between 2% slower and no different. Two layouts of
+// one source differ by 1% to 12%, so none of that is far from noise.
 //
 // The loops index the flag and coefficient slices like any other Go code.
 // Until December 2026 they read and wrote them through unsafe.Pointer; the
