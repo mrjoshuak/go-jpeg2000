@@ -60,6 +60,55 @@ jobs:
       - name: Run tests with pooled buffers poisoned
         run: go test -tags j2kpoison ./...
 
+  # The suite on a 32-bit target. Every other job has a 64-bit int, and the
+  # geometry of a codestream multiplies and rounds numbers that fit one and
+  # not the other: a precinct's spacing on the reference grid reaches 2^47,
+  # and a coordinate may be 2^31-1 before anything is added to it. Until
+  # December 2026 nothing here had run on 32 bits, the gate only type-checked
+  # for it, and a positional-order codestream with 18 resolutions stopped the
+  # decoder with a divide by zero on 386 and arm. The tests that reach that
+  # (deep_resolutions_test.go) pass on a 64-bit host whether the code is right
+  # or not, so this job is what makes them a check.
+  #
+  # The amd64 runner executes a 386 binary natively. There is no race detector
+  # for 386, so it runs without. The conformance codestreams are fetched so
+  # that the ISO test runs here too and is not skipped.
+  test-386:
+    name: Test (linux/386)
+    runs-on: ubuntu-latest
+    env:
+      GOARCH: "386"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: true
+
+      - name: Cache the ISO conformance codestreams
+        uses: actions/cache@v4
+        with:
+          path: reference/openjpeg-data
+          key: iso-conformance-${{ hashFiles('scripts/fetch-conformance.sh') }}
+
+      - name: Fetch the ISO conformance codestreams
+        run: bash scripts/fetch-conformance.sh
+
+      - name: Say what an int is here
+        run: go env GOOS GOARCH
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Run tests with pooled buffers poisoned
+        run: go test -tags j2kpoison ./...
+
   # The interoperability gate is the thing that actually holds this library to
   # the standard, and it needs the two reference implementations. They are built
   # from source because no runner image carries them, which is why this is a
