@@ -173,6 +173,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   coefficients of all its tiles are held at once, and each component's plane
   is released when it has been cut into tiles.
 
+### Removed
+- **The code nothing reached.** Every function the public API could not reach
+  is deleted, 125 that the gate's list had marked and four the deletion left
+  with nothing to do, with the types, fields and constants only they used.
+  None of it is in the public API, and no codestream written or decoded
+  changes: 4351 encodes, and eleven reads of each of the 98 files under
+  `testdata/` and in the standard's conformance suite, hash as they did.
+  What went:
+  - `internal/bio`, a bit reader and writer no packet went through, and the
+    packet iterator, packet encoder and packet decoder in `internal/tcd`. The
+    root package's packet layer, which is the one checked against OpenJPEG
+    and OpenJPH, has always done that work.
+  - `internal/tcd`'s tag tree, its tile encoder, `DecodeCodeBlock` and three
+    accessors, and the precinct, coding-pass and code-block fields only they
+    used. The package is what a decode needs of a tile: its geometry, and the
+    dequantization and inverse transform of its coefficients.
+  - `internal/dwt`'s single-level entry points, a quantizer, a dequantizer
+    and a subband helper nothing used, and the last assembly in the module, two
+    files of lifting steps nothing called. No assembly is left.
+  - The plain Part 1 encoder passes, two generations older than the encoder
+    in use, with the helpers and a sign-context table written for them.
+  - `internal/mct`'s clamps, converters, float level shifts and `CustomMCT`.
+  - Accessors in `internal/codestream` and `internal/box`, six subband
+    helpers that described only a tile-component at the origin, and five
+    helpers of the root package. `reconstructionBound`, which only tests
+    use, moved to a test file.
+
+  197 tests and 19 benchmarks existed to execute that code and went with it.
+  Where one asserted something the standard says, through a function that is
+  gone, the assertion is now on the function that does the job:
+  `TestPacketHeaderBitStuffingB101` and `TestPacketWalkOrdersB12` on the
+  packet layer in use, `TestBoxTypesAreTheStandardsFourCharacterCodes` on the
+  box type constants, and `TestResolutionExtents_EquationB14` and
+  `TestOneSplit_EquationB15` on `ForEachSubbandAt`. The second had no
+  counterpart: with PCRL and CPRL walked in the wrong nest for one precinct
+  a resolution, every other test in `go test` passes (mutation
+  `packet-walk-position-orders-resolution-outside-component`). With bit
+  stuffing taken out of the packet writer and reader together the round
+  trips pass and six tests that read files OpenJPEG wrote do not; the first
+  says which rule was broken (mutation `packet-header-no-bit-stuffing`).
+  Coverage is
+  above the 90% floor in every package without a test written for the
+  number. `scripts/deadcode-known.txt` holds five functions kept for the
+  bypass code-block style and nothing marked for deletion, which is what
+  `scripts/release-check.sh` requires.
+
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
   coder two bytes a coefficient, 16384 at least, and never more, so a
@@ -664,7 +710,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   120 marked for deletion, which the gate tolerates so a removal can be staged
   and a release does not. Each group was traced through the history first
   (`design/PLAN-test-rigor.md`): 114 of the 124 unreachable functions in the
-  default build were never reachable at any commit.
+  default build were never reachable at any commit. What was marked has since
+  been deleted (see Removed), and the list holds five functions, each with
+  its reason.
 - **Documents are checked.** `scripts/checkdocs.py` fails if a tracked
   Markdown file names a test, a file or a field or method of an exported type
   that does not exist, or if the README and the roadmap state a conformance

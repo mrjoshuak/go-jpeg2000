@@ -508,18 +508,50 @@ ends with the output either right or refused.
   exact, and `scripts/release-check.sh` refuses to pass while anything on that
   list is marked for deletion.
 
-  *Still to do:* delete the code no production path reaches, with its tests.
-  `deadcode` found 122 such functions when this was written: all of
-  internal/bio, two thirds of `internal/tcd` (its packet coder, tag tree and
-  tile encoder), the tile-part header readers in `internal/codestream`, and
-  smaller pieces elsewhere. The tile-part header readers have a caller since
-  (see below), six subband helpers joined with the lossy tiled fix, and one
-  entry went with the `purego` tag, so the gate's list stands at 130 entries
-  over its three configurations: 5 held and 125 marked for deletion. About
-  220 tests exist only to cover them. "Live code only" above is what each
-  package would report without them. This waits for the fix branches that
-  touch the same files to land. Raising the floor above 90% is not proposed:
-  every defect in this document sat on a covered line.
+  *Done, on `refactor/delete-unreachable`:* the code no production path
+  reached is deleted, with its tests. `deadcode` found 122 such functions when
+  this was written: all of internal/bio, two thirds of `internal/tcd` (its
+  packet coder, tag tree and tile encoder), the tile-part header readers in
+  `internal/codestream`, and smaller pieces elsewhere. The tile-part header
+  readers got a caller (see below), six subband helpers joined with the lossy
+  tiled fix, and one entry went with the `purego` tag, which left the gate's
+  list at 125 marked for deletion. All 125 are gone, and so are four
+  functions that became unreachable or pointless once they were: the two
+  `IsHTJ2K` helpers of `internal/codestream`, whose one caller filled a field
+  only deleted code read; `TileDecoder.SetQualityLayerLimit`, which set a
+  field only a deleted accessor read; and the function that filled a
+  sign-context table nothing read. internal/bio no longer exists. The list
+  holds the five raw-coder functions and nothing else, and
+  `scripts/deadcode.sh --release` passes.
+
+  197 tests and 19 benchmarks existed only to execute that code, or asserted
+  something of it that the standard does not say, and went with it. What a
+  test did assert from the standard through a deleted function is asserted
+  now on the function that does the job: bit stuffing in packet headers and
+  the five progression orders on the root package's packet layer
+  (`TestPacketHeaderBitStuffingB101`, `TestPacketWalkOrdersB12`), the box
+  type codes on the constants
+  (`TestBoxTypesAreTheStandardsFourCharacterCodes`), and the hand-worked
+  cases of Equations B-14 and B-15 on `ForEachSubbandAt`
+  (`TestResolutionExtents_EquationB14`, `TestOneSplit_EquationB15`). Where a
+  test compared live code with a rule the deleted code stated, the rule is
+  now stated in the test file.
+
+  Each package measures as follows with the unreachable code gone, against
+  the "Live code only" column above, which was the prediction: root 92.8%,
+  `internal/box` 97.4%, `internal/codestream` 95.4%, `internal/tcd` 96.9%,
+  `internal/dwt` 98.0%, `internal/entropy` 93.7%, `internal/mct` 100%. No
+  test was added to hold a number. Raising the floor above 90% is not
+  proposed: every defect in this document sat on a covered line.
+
+  `deadcode` does not see everything. It keeps every exported method of a
+  type that reaches an interface, since reflection could call it, and it
+  looks at functions only. `internal/tcd` still builds a tree of resolutions,
+  bands and code-blocks in `InitTile` that nothing on the decode path reads
+  (the part of defect 9 that is left), and a sweep for declarations no
+  non-test file uses lists about ninety more across the module, most of
+  them constants and struct fields of the marker and box parsers. Those are
+  not deleted here.
 
 ### Where the unreachable code came from
 
@@ -567,18 +599,24 @@ with a POC and a QCD in their tile-part headers, and p0_03 and p0_15 are
 refused for the RGN in theirs. The raw bit coder stays held for the bypass
 code-block style, which is refused by name until C2 builds it.
 
-Six functions joined the list with the lossy tiled fix, and are marked for
-deletion: `ForEachSubband`, `BandDims`, `SubbandOffset`, `SubbandDims`,
+Six functions joined the list with the lossy tiled fix, and were deleted with
+the rest: `ForEachSubband`, `BandDims`, `SubbandOffset`, `SubbandDims`,
 `ResolutionDims` and `BandTypeOf` in `internal/codestream`. They were reached
 only through the quantizer's and the dequantizer's subband walks at origin
-zero, which `ForEachSubbandAt` replaced. Deleting them takes the root
-package's `bandDims` and `computeSubbandOffset`, which wrap two of them and
-were on the list already, and the seven tests in
-`internal/codestream/subband_spec_test.go` that call them; the hand-worked
-origin-zero cases in those carry over unchanged to
-`ForEachSubbandAt(0, 0, w, h, ...)`. `tcd.TileEncoder`, on the list since it
-was drawn up, still transforms a tile as if it began at the origin and rounds
-the 9/7 coefficients to integers where QCD's steps belong.
+zero, which `ForEachSubbandAt` replaced. The root package's `bandDims` and
+`computeSubbandOffset`, which wrapped two of them, went too. Seven tests in
+`internal/codestream/subband_spec_test.go` called them. Their hand-worked
+origin-zero cases are asserted on `ForEachSubbandAt(0, 0, w, h, ...)`: the
+subband lists and the sweep against Equation B-15 unchanged, the B-14 table
+through where the walk places each resolution, and the one-split table
+through a two-resolution walk. Two of the seven asserted sizes and offsets
+the subband lists already hold, and one a mapping to band-type codes that the
+library no longer has a function for; those three went. The test that pins
+the general walk to the origin-zero rule, and the root package's test of the
+same for tile geometry, keep that rule as a helper in their own files.
+`tcd.TileEncoder`, on the list since it was drawn up, transformed a tile as
+if it began at the origin and rounded the 9/7 coefficients to integers where
+QCD's steps belong.
 
 Three things the trace showed besides:
 

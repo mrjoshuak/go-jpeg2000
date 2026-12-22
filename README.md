@@ -387,7 +387,7 @@ jpeg2000/
     ├── dwt/             # Discrete Wavelet Transform (5-3, 9-7)
     ├── entropy/         # MQ coder, EBCOT tier-1, HTJ2K (cleanup; decoder also SPP/MRP)
     ├── mct/             # Multi-Component Transform (RCT, ICT)
-    └── tcd/             # Tile Coder/Decoder, tier-2
+    └── tcd/             # Tile geometry, dequantization and inverse transform for the decoder
 ```
 
 ## Interoperability

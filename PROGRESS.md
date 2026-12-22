@@ -1,5 +1,35 @@
 # go-jpeg2000 Progress
 
+## Delete what nothing reaches, 2026-12-22
+
+Branch `refactor/delete-unreachable` opened from the head of
+`refactor/one-block-encoder` (d1370da), in the worktree
+`.worktrees/delete-unreachable`. Not merged by the session that wrote it.
+
+- [x] Every function `scripts/deadcode-known.txt` marked for deletion is
+      deleted: 125 entries, in the groups of `design/PLAN-test-rigor.md`.
+      internal/bio is gone as a package, and internal/tcd no longer holds a
+      packet layer, a tag tree or a tile encoder. With them went four
+      functions the deletion left unreachable or pointless, and the types,
+      fields and constants only the deleted code used.
+- [x] 197 tests and 19 benchmarks that existed to execute that code went with
+      it. What a test asserted from the standard through a deleted function
+      is asserted on the live one: bit stuffing and the progression orders on
+      the packet layer in use, the box type codes on the constants, the
+      hand-worked cases of Equations B-14 and B-15 on `ForEachSubbandAt`.
+      A mutation records that nothing else in `go test` catches two of the
+      orders walked wrongly, and another that round trips pass with bit
+      stuffing taken out of writer and reader together.
+- [x] No behavior changed: the 4394-case corpus and the reads of the 98
+      files under `testdata/` and the ISO conformance directory hash the same
+      as before, after each group.
+- [x] Coverage holds without a test added for it: every package is at or
+      above 90% (root 92.8, box 97.4, codestream 95.4, tcd 96.9, dwt 98.0,
+      entropy 93.7, mct 100).
+- [x] `scripts/deadcode.sh --release` passes: 5 held with a reason, none
+      marked for deletion. No assembly is left, and the gate's list of
+      assembly files is empty.
+
 ## One block encoder, no `unsafe`, 2026-12-19
 
 Branch `refactor/one-block-encoder` opened from `main` (b22e0e6), in the
@@ -209,11 +239,11 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       never compiled there. The README's count of gate checks is compared
       with the gate's own on a strict run. Branch `gate/named-tests-and-386`,
       merged f8872c4, closed.
-- [ ] Delete the functions no production path reaches, and the tests that
+- [x] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):
-      114 of 124 were never reachable at any commit. Waits for the fix
-      branches below, which touch the same files.
+      114 of 124 were never reachable at any commit. Done on
+      `refactor/delete-unreachable`; see the section at the top.
 
 ## Interoperability audit, 2026-08-18
 

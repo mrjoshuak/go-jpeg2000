@@ -2771,7 +2771,7 @@
       "id": "packet-header-no-bit-stuffing",
       "codec": "T2",
       "description": "The packet-header writer and reader both give the byte after 0xFF eight bits, with no stuffed zero",
-      "spec": "ISO/IEC 15444-1 B.10.1: a byte that follows one of 0xFF carries seven bits under a zero in its most significant bit. The edit takes the rule out of the writer and the reader alike, so this library goes on reading what it writes and every round trip passes, while a header with a byte of 0xFF in it is one no other decoder reads the same way. The rule was asserted until December 2026 only on internal/bio, which no packet went through.",
+      "spec": "ISO/IEC 15444-1 B.10.1: a byte that follows one of 0xFF carries seven bits under a zero in its most significant bit. The edit takes the rule out of the writer and the reader alike, so this library goes on reading what it writes and every round trip passes, while a header with a byte of 0xFF in it is one no other decoder reads the same way. Six tests that decode files OpenJPEG wrote fail as well, with wrong samples; the added test is the one that states the rule, on the writer and the reader each. The rule was stated until December 2026 only on internal/bio, which no packet went through.",
       "symmetric": true,
       "edits": [
         {
@@ -2822,7 +2822,7 @@
       "id": "packet-walk-position-orders-resolution-outside-component",
       "codec": "T2",
       "description": "PCRL and CPRL with one precinct a resolution walk resolutions outside components",
-      "spec": "ISO/IEC 15444-1 B.12.1.4 and B.12.1.5: in both orders the component loop is outside the resolution loop. The encoder and the decoder walk packets with the one function, so the edit moves both and every round trip passes; the file is then in an order its own COD marker does not name. The sequences were asserted until December 2026 only on internal/tcd's PacketIterator, which no packet went through.",
+      "spec": "ISO/IEC 15444-1 B.12.1.4 and B.12.1.5: in both orders the component loop is outside the resolution loop. The encoder and the decoder walk packets with the one function, so the edit moves both and every round trip passes; the file is then in an order its own COD marker does not name. Run against the whole root package, the added test is the only one that fails. The sequences were asserted until December 2026 only on internal/tcd's PacketIterator, which no packet went through.",
       "symmetric": true,
       "edits": [
         {
