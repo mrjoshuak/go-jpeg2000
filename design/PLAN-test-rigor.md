@@ -571,6 +571,79 @@ ends with the output either right or refused.
   - Every exported `Options` and `Config` field must change the output bytes
     or the decoded result when set to a non-default value.
   - Every field the parser stores must have a reader outside the parser.
+
+  The last of the four was measured first on 2026-12-22, by hand over a
+  tool's list. Thirteen fields of `internal/codestream` are stored from a
+  marker segment and read by nothing but tests. By marker, with the field,
+  what fills it, and what would give it a reader or remove it:
+
+  - CAP: `Header.Capabilities`, and the `Pcap` and `CCAPi` of the
+    `CapabilitiesMarker` it points at. Filled by `readCAP`. No step reads
+    it: since defect 41 the block coder is chosen from the code-block style
+    in COD and not from CAP.
+  - TLM: `Header.TileLengths`, and the `TileIndex` and `Length` of each
+    `TileLength`. Filled by `readTLM`. No step reads it: the decoder finds
+    tile-parts by Psot.
+  - PLM: `Header.PacketLengths`. Filled by `readPLM`, which has it wrong
+    (defect 37). No step reads it.
+  - PPM: `Header.PackedPacketHeaders`. Filled by `readPPM`. C5 is its
+    reader; until then the decoder reads only that the marker was there, and
+    refuses.
+  - PPT: `TilePartHeader.PackedPacketHeaders`. Filled by
+    `readTilePartSegment`. C5, as for PPM.
+  - COM: `Header.CommentType`, the Rcom that says whether the comment is
+    text. Filled by `readCOM`. No step reads it; the comment itself is
+    returned.
+  - NLT: `NLTMarker.TransformType`, the Tnlt of the segment. Filled by
+    `readNLT`. No step reads it, and one should: read from the code and not
+    measured, the decoder applies the type 3 transform to a component with
+    an NLT segment of any type.
+  - COC: `CodingStyleComponent.ComponentIndex`. Filled by `readCOCInto`. C3
+    may read it; it could also go, since the index is the key of the map
+    the value is kept in.
+  - QCC: `QuantizationComponent.ComponentIndex`. Filled by `readQCC` and
+    `readQCCInto`. As for COC.
+
+  They are left as they are. For each, the field is the one place where the
+  tests that hold its parse to a hand-assembled marker segment can see the
+  result, and taking the field out means taking out the parse or keeping one
+  that discards what it read, which changes what the reader does with a
+  malformed segment. Four more were not the parser's: the SOT fields of
+  `TilePartHeader` (tile index, tile-part length, tile-part index and
+  tile-part count) were filled only by the stream reader that lives in
+  `internal/codestream/tilepart_stream_test.go`, and read only by a test of
+  it. The decoder takes those four from the bytes it holds. They are deleted.
+
+  The check is not in the gate, and the tool behind the list is not fit to
+  be one yet. It classes every use of a struct field in the library, without
+  its tests, as a read or a write, and lists the fields with no read. Of the
+  55 it listed, a person had to settle these kinds before anything could be
+  deleted:
+
+  - A slice that is only written through. `irrevPart.indices` is the
+    component plane's own memory under another name; storing into it is the
+    effect, and nothing needs to read the field again. The tool would have
+    to know when a slice is another's memory.
+  - A struct that is only ever used whole. `crKey` is built without naming
+    its fields and used as a map key, so neither field is ever written or
+    read by name. The tool would have to count a struct used as a key,
+    compared, printed, or handed to `reflect` or `encoding/binary` as a
+    read of every field.
+  - A table written without field names. The 94 rows of the MQ state table
+    each gave a value for `mqState.MPS`, and the tool saw no write at all
+    and called the field never touched. This one was a true finding (nothing
+    read the column, which repeated whether the row's index is odd, and it
+    is deleted), but the tool described it wrongly, and it would have to
+    count a literal that does not name its fields as a write to each.
+  - A field a test reads on purpose. The decoder counts the Part 1
+    code-blocks it decodes and those it was given short, so that the
+    truncated-passes test can prove its fixtures reach what it is about. A
+    gate needs a list of held findings with a reason for each, as the two
+    function passes have.
+
+  It also sees one level only, as the second function pass does: a field
+  read only by code that is itself dead, or copied only into another field
+  nothing reads, counts as read.
 - **B5. Concurrency.** The audit found no use-after-Put left once #6 was in,
   and three defects of other kinds (28, 29, 34). Done: every pooled buffer is
   overwritten with a sentinel on Put under `-race` or the `j2kpoison` tag,
@@ -581,7 +654,9 @@ ends with the output either right or refused.
   destination the caller owns and never leaves `internal/entropy`, which makes
   the mistake unrepresentable (measured cost: at most three allocations per
   decode); and recycle the DWT pools' slice headers, which took a 512x512 HT
-  decode from 2607 allocations to 686 in a prototype.
+  decode from 2607 allocations to 686 in a prototype. (That decode makes 2417
+  since the tree and the tag tree's slice nothing read went, so the
+  prototype's figures are to be taken again.)
 - **B6. Coverage that means something.** Done: `scripts/coverage.sh` holds
   every package at or above 90% on its own tests, the gate runs it, and the
   README's coverage column is gone. The internal packages got there with tests
@@ -650,7 +725,9 @@ ends with the output either right or refused.
   `internal/box` 97.4%, `internal/codestream` 95.4%, `internal/tcd` 96.9%,
   `internal/dwt` 98.0%, `internal/entropy` 93.6%, `internal/mct` 100%. No
   test was added to hold a number. Raising the floor above 90% is not
-  proposed: every defect in this document sat on a covered line.
+  proposed: every defect in this document sat on a covered line. (Two of
+  those moved when the unread tree and the unread fields went, described
+  below: `internal/tcd` measures 97.1% and `internal/codestream` 95.3%.)
 
   *What the gate could not see.* "Unreachable code fails the gate" was not
   true as written. `deadcode` follows calls, and to be sound it assumes
@@ -693,11 +770,49 @@ ends with the output either right or refused.
 
   Neither pass looks at anything but functions. `internal/tcd` still built
   a tree of resolutions, bands and code-blocks in `InitTile` that nothing on
-  the decode path read (it is deleted since, on
-  `refactor/decoder-leftovers`), and a sweep for
-  declarations no non-test file uses lists about ninety constants and struct
-  fields across the module, most of them in the marker and box parsers.
-  Those are not deleted here.
+  the decode path read; it is deleted since. So are the struct fields
+  nothing read. A sweep that classes every use of a field as a read or a
+  write, over the library without its tests, listed 55 fields with no read
+  and 34 constants with no reference. Of the fields:
+
+  - 37 are deleted: the 16 of six JP2 box types nothing filled and the 4 of
+    the JP2 header that pointed at them, 9 in the root package, the 4 of the
+    SOT segment on the tile-part header, the codestream parser's state, the
+    MQ decoder's end counter, a tile's index, and a column of the MQ state
+    table.
+  - 13 are what the codestream parser stores from a marker and only tests
+    read. They are left, and listed under B4, whose check this is.
+  - 2 are counters a test reads to prove its fixtures reach the truncated
+    code-blocks it is about. They are kept.
+  - 3 are in use, and are what the sweep cannot see: a slice that is only
+    written through, where the slice is another's memory and the write is
+    the point, and the two fields of a map key that is always built without
+    naming them.
+
+  The column of the MQ state table needs a word, because someone holding
+  the table against Table C.2 will look for it. Table C.2 gives each of its
+  47 states once, with a SWITCH column. The table here has 94 rows: row 2k
+  is state k with a more probable symbol of 0, and row 2k+1 the same state
+  with 1. The deleted column, MPS, gave that symbol again, and in all 94
+  rows it was the low bit of the row's index, which is where the coder takes
+  the symbol from. The table has no SWITCH column either: a switch is an
+  NLPS that leads to a row of the other parity, which it does in rows 0, 1,
+  12, 13, 28 and 29, states 0, 6 and 14. NMPS keeps its row's parity in
+  every row, and the two rows of a state have the same Qe. All of that is
+  counted from the table as it is in the code; the comment above the table
+  says the same.
+
+  Of the constants, 29 are lines of the standard's tables and stay whether
+  or not anything names them: ten box types, four code-block style bits,
+  twelve context labels, a comment type, a progression order and a subband.
+  Three parser states and two transform constants were not, and are deleted.
+  Four more box types joined the 29 when the empty cases that named them
+  went.
+
+  The sweep is not in the gate. It was read by a person, finding by finding:
+  three of its 55 were wrong and one it described wrongly. What it would
+  have to handle before it could fail a build is under B4, with the thirteen
+  fields.
 
 ### Where the unreachable code came from
 

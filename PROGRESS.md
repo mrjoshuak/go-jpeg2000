@@ -35,6 +35,14 @@ item is a commit of its own and can be dropped alone.
       row 53 of the plan's defects table, with what was measured, what was
       read from the code, and that reachability through the public API was
       not established.
+- [x] What the field sweep found is in the plan: 55 fields with no read, of
+      which 37 are deleted, 2 are counters a test reads, and 3 are in use
+      and show what the sweep cannot see; 34 constants with no reference, of
+      which 29 are lines of the standard's tables. The sweep is not a gate.
+- [ ] Thirteen fields the codestream parser stores from a marker and only
+      tests read are left as they are (CAP, TLM, PLM, PPM, PPT, COM, NLT, and
+      the component index of a COC and a QCC). Each needs a reader or to go
+      with its parse; the plan lists them under B4.
 
 ## Delete what nothing reaches, 2026-12-22
 
