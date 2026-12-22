@@ -72,7 +72,7 @@ const (
 	extremePerResolution = 320
 	extremeTime          = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
-	// marked heavy. The most any of them allocates by right is 151 MiB in
+	// marked heavy. The most any of them allocates by right is 145 MiB in
 	// all, the reduced decode of an image one column past the sample limit,
 	// and a few times that under the race detector, where what the heap
 	// holds at one time still stays under the guard. It is a flat figure and
@@ -476,6 +476,18 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			}
 			var err error
 			var panicked any
+			// From empty pools. The wavelet transforms keep their scratch
+			// in a pool, at the size of the widest line they have been
+			// given, and a build that poisons what goes back to a pool
+			// overwrites the whole of it at every return. The 16,384
+			// components that come after the image of one row paid for that
+			// row's megabytes once each, 24 seconds where they take 0.2
+			// alone, in the runs where no collection had emptied the pool in
+			// between. A pool keeps what it holds through one collection and
+			// not through two, so a header is timed and charged for itself
+			// and not for the one before it.
+			runtime.GC()
+			runtime.GC()
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			start := time.Now()
