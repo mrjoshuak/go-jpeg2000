@@ -28,7 +28,10 @@ import (
 // limit, and so many for each resolution of a component of a tile it opens,
 // which a reader sets up with the tile. The limits that make it finite are
 // maxDecodedSamples and maxDecodedResolutions, and a header that costs more
-// than it has found another thing that needs one.
+// than it has found another thing that needs one. ExtractPackets returns a
+// Packet for every packet the headers describe, so it is allowed one more
+// thing, 32 bytes for each of those, up to the 2^22 past which it refuses a
+// codestream that cannot be complete.
 //
 // The allowance used to have a term for each precinct a header describes,
 // because every reader built them all, and a budget of precincts to make
@@ -73,7 +76,10 @@ const (
 	extremeFixed         = 16 << 20
 	extremePerSample     = 64
 	extremePerResolution = 320
-	extremeTime          = 20 * time.Second
+	// A Packet is an address and a slice, 32 bytes where a pointer is 64
+	// bits.
+	extremePerPacket = 32
+	extremeTime      = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
 	// marked heavy. The most any of them allocates by right is 145 MiB in
 	// all, the reduced decode of an image one column past the sample limit,
@@ -173,7 +179,7 @@ func extremes() []extreme {
 		s.data = []byte{0x80}
 	})
 	if bits.UintSize == 64 {
-		out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex"}
+		out[len(out)-1].known, out[len(out)-1].knownAt = "defect 59", []string{"BuildPacketIndex", "ExtractPackets"}
 	}
 	add("the sample limit exactly", true, func(s *headerSpec) { size(s, 16384, 16384) })
 	add("one column past the sample limit", false, func(s *headerSpec) { size(s, 16385, 16384) })
@@ -195,7 +201,7 @@ func extremes() []extreme {
 	// scratch buffer of 16 KB anew about once a component. These two are run
 	// through the entry points that differ.
 	add("16,384 components", false, func(s *headerSpec) { size(s, 1, 1); s.comps = 16384 })
-	out[len(out)-1].only = []string{"Decode", "DecodeFloat", "DecodeMetadata", "BuildPacketIndex", "ProgressiveDecoder"}
+	out[len(out)-1].only = []string{"Decode", "DecodeFloat", "DecodeMetadata", "BuildPacketIndex", "ExtractPackets", "ProgressiveDecoder"}
 	add("38 bits", false, func(s *headerSpec) { s.depth = 38 })
 	add("signed 16 bits", false, func(s *headerSpec) { s.depth, s.signed = 16, true })
 	add("two of three components subsampled by 255", false, func(s *headerSpec) {
@@ -381,6 +387,38 @@ func extremes() []extreme {
 		atTop(s, 256)
 		s.xcb, s.ycb, s.layers = 2, 2, 65535
 	})
+
+	// ---- time ------------------------------------------------------------
+	// Defect 67. In PCRL and CPRL the position is outside the resolution, and
+	// the walk used to step a lattice fine enough for every resolution of
+	// every component at once. Here the precincts of one are two samples
+	// across and as tall as the tile, and those of another as wide as the
+	// tile and two samples down, with the subsampling of two components
+	// stretching each the other way: 99,078 precincts on a lattice of 2^31
+	// points. Nothing is slow about indexing it. Listing the packets it
+	// describes, which ExtractPackets does, walked every point of the
+	// lattice: 37 seconds for these 90 bytes in PCRL and 36 in CPRL, where a
+	// header is allowed 20 here, and 3 ms once the walk goes from one
+	// precinct to the next.
+	for _, o := range []struct {
+		name  string
+		order byte
+	}{{"PCRL", 3}, {"CPRL", 4}} {
+		add("131072x65536 in "+o.name+", precincts two across in one resolution and two down in the other, of two components subsampled 1x255 and 255x1",
+			false, func(s *headerSpec) {
+				size(s, 131072, 65536)
+				s.order, s.levels, s.comps = o.order, 1, 2
+				s.sub = func(c int) (uint8, uint8) {
+					if c == 0 {
+						return 1, 255
+					}
+					return 255, 1
+				}
+				// PPx 15 and PPy 0 at the lower resolution, PPx 1 and PPy
+				// 15 at the higher: a byte each, PPy in the high four bits.
+				s.precincts = []byte{0x0f, 0xf1}
+			})
+	}
 	return out
 }
 
@@ -410,6 +448,7 @@ var extremeEntries = []struct {
 		return err
 	}},
 	{"BuildPacketIndex", -1, func(cs []byte, _ headerSpec, _ int) error { _, err := BuildPacketIndex(cs); return err }},
+	{"ExtractPackets", -1, func(cs []byte, _ headerSpec, _ int) error { _, err := ExtractPackets(cs); return err }},
 	{"ProgressiveDecoder", 0, func(cs []byte, s headerSpec, _ int) error {
 		pd, err := NewProgressiveDecoderFromCodestream(cs)
 		if err != nil {
@@ -469,16 +508,23 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			if reduce > 0 && e.reduce != 0 {
 				reduce = e.reduce
 			}
-			samples, _ := spec.declares(max(reduce, 0))
+			samples, precincts := spec.declares(max(reduce, 0))
 			if reduce < 0 {
 				samples = 0
 			}
 			resolutions := spec.resolutions()
+			// The packets ExtractPackets returns: a precinct's in every
+			// layer, and none where they pass what it refuses at, since
+			// the codestreams here hold a few bytes.
+			packets := uint64(0)
+			if n := precincts * uint64(spec.layers); entry.name == "ExtractPackets" && n <= maxPackets {
+				packets = n
+			}
 			// The race detector makes a decode allocate several times as
 			// much, so the ceiling is scaled for it as the other allocation
 			// tests are. Whether a known defect still shows is asked of the
 			// allowance as it is written.
-			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerResolution*resolutions)
+			unscaled := uint64(extremeFixed + extremePerSample*samples + extremePerResolution*resolutions + extremePerPacket*packets)
 			allowed := unscaled * allocBudgetScale
 			if testing.Verbose() {
 				// Said before the call, so that a run killed for its memory
