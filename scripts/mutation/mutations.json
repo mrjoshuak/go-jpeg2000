@@ -2919,27 +2919,98 @@
       "added_tests": [
         {
           "pkg": "./",
-          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/RPCL"
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/RPCL"
         },
         {
           "pkg": "./",
-          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/PCRL"
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/PCRL"
         },
         {
           "pkg": "./",
-          "run": "TestPositionOrdersDecodeOverSubsampledComponents/c420/CPRL"
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/CPRL"
         },
         {
           "pkg": "./",
-          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/RPCL"
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/RPCL"
         },
         {
           "pkg": "./",
-          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/PCRL"
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/PCRL"
         },
         {
           "pkg": "./",
-          "run": "TestPacketIndexFollowsTheSubsampledGrid/c420/CPRL"
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/CPRL"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "precinct-at-tile-corner-tested-with-subsampling",
+      "codec": "T2",
+      "description": "The position walk decides whether a precinct starts at a tile's own corner with the component's subsampling in the divisor, as it did until this branch",
+      "spec": "ISO/IEC 15444-1 B.12.1.3, and the same test in B.12.1.4 and B.12.1.5: a precinct of component i at resolution r starts at x when x is divisible by XRsiz(i)·2^(PPx+NL-r), or when x = tx0 and trx0·2^(NL-r) is not divisible by 2^(PPx+NL-r). The second half is about the resolution's own first column and has no XRsiz in it. The walk divided by XRsiz(i)·2^(PPx+NL-r) in both, which is the same test for a component that is not subsampled. For one that is, a tile whose corner lies within XRsiz·2^(NL-r) short of a precinct boundary has trx0 on the precinct grid, and the walk took a precinct to start at the corner and again at the boundary. The writer, the tile decoder and the packet index share the walk. With 4:2:0 chroma in 30x30 tiles this library decoded 9,972 of the 16,384 luma samples of OpenJPEG's RPCL file differently from the source with no error, OpenJPEG refused most of what it wrote in such tiles, and it did not read its own: 196 of 35,344 samples of a 94x94 image in 62x62 tiles came back different. No test coded subsampled components in tiles that begin there. The 80x80 tiles of the test that survives begin inside a precinct at every resolution, where the two tests agree.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tokX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && trx0%(1<<uint(ppx)) != 0)\n\tokY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && try0%(1<<uint(ppy)) != 0)",
+          "new": "\tokX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && (trx0<<uint(n))%(dx<<uint(ppx)) != 0)\n\tokY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && (try0<<uint(n))%(dy<<uint(ppy)) != 0)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersAreWrittenOnTheSubsampledGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestRPCLWalksImagePositions"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPOCFromOpenJPEG"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/PCRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/CPRL"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/tiles30/RPCL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/tiles30/PCRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPositionOrdersDecodeOverSubsampledComponents/tiles30/CPRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/tiles30/RPCL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/tiles30/PCRL"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketIndexFollowsTheSubsampledGrid/tiles30/CPRL"
         }
       ],
       "expect": {

@@ -531,6 +531,34 @@ func TestPositionOrdersAreWrittenOnTheSubsampledGrid(t *testing.T) {
 	}
 }
 
+// TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct is the same
+// check where the second column and the second row of tiles begin at 62 on
+// the reference grid.
+//
+// A 4:2:0 chroma component of such a tile begins at ceil(62/4) = 16 at its
+// middle resolution, which is on the 16x16 precinct grid, so by the second
+// half of the standard's test no precinct starts at the tile's corner: the
+// first one starts at 64, the next multiple of the precincts' spacing on the
+// reference grid. The walk used to put the component's subsampling into that
+// second half as well, found 16*2 not divisible by 2*32, and took the same
+// precinct to start at 62 and again at 64. Such a tile was then written with
+// more packets than it has precincts, 48 for 46 in the first case here.
+// OpenJPEG refused most such files and decoded the rest wrong: 45,531 of the
+// 65,536 samples of an RPCL file in 62x62 tiles of a 128x128 image with 8x8
+// precincts.
+func TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct(t *testing.T) {
+	cases := []posCase{
+		{name: "4:2:0", w: 94, h: 94, dx: 2, dy: 2, tw: 62, th: 62},
+		{name: "4:2:2", w: 94, h: 94, dx: 2, dy: 1, tw: 62, th: 62},
+		{name: "4:2:0, HT block coder", w: 94, h: 94, dx: 2, dy: 2, tw: 62, th: 62, ht: true},
+	}
+	for _, pc := range cases {
+		for _, po := range []ProgressionOrder{RPCL, PCRL, CPRL} {
+			t.Run(pc.name+"/"+po.String(), func(t *testing.T) { checkWrittenPositionOrder(t, pc, po) })
+		}
+	}
+}
+
 func sortPosPackets(p []posPacket) {
 	sort.Slice(p, func(a, b int) bool {
 		if p[a].res != p[b].res {
@@ -547,7 +575,12 @@ func sortPosPackets(p []posPacket) {
 // order: testdata/oracle/<stem>-<order>-plt.j2k. Each is three components with
 // 4:2:0 chroma, three resolutions and 8x8 precincts, losslessly coded, with
 // PLT marker segments. testdata/README has the commands.
+//
+// label names the set's subtests. No label is part of another: go test -run
+// matches each element of a subtest's path as an unanchored pattern, so
+// "c420/RPCL" would run "c420-tiles30/RPCL" as well.
 type posFixture struct {
+	label  string
 	stem   string
 	w, h   int
 	tw, th int // tile size, or zero for one tile
@@ -557,7 +590,13 @@ var posFixtures = []posFixture{
 	// A chroma component is two precincts by three at its highest resolution
 	// and one by two at the next, which is enough for all three orders to
 	// differ from a walk that takes the components to share a grid.
-	{stem: "c420", w: 32, h: 48},
+	{label: "untiled", stem: "c420", w: 32, h: 48},
+	// The second column and row of tiles begin at 30, where a chroma
+	// component's middle resolution begins at ceil(30/4) = 8: on the precinct
+	// grid, with the tile's corner short of the precinct's place on the
+	// reference grid. See
+	// TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct.
+	{label: "tiles30", stem: "c420-tiles30", w: 60, h: 60, tw: 30, th: 30},
 }
 
 func (pf posFixture) name(po ProgressionOrder) string {
@@ -589,7 +628,7 @@ func (posFixture) plane(c, x, y int) int {
 func TestPositionOrdersDecodeOverSubsampledComponents(t *testing.T) {
 	for _, pf := range posFixtures {
 		for _, po := range []ProgressionOrder{RPCL, PCRL, CPRL} {
-			t.Run(pf.stem+"/"+po.String(), func(t *testing.T) {
+			t.Run(pf.label+"/"+po.String(), func(t *testing.T) {
 				got := planes(t, readOracle(t, pf.name(po)))
 				if got.Width != pf.w || got.Height != pf.h || len(got.Components) != 3 {
 					t.Fatalf("decoded as %dx%d with %d components", got.Width, got.Height, len(got.Components))
@@ -633,7 +672,7 @@ func TestPositionOrdersDecodeOverSubsampledComponents(t *testing.T) {
 func TestPacketIndexFollowsTheSubsampledGrid(t *testing.T) {
 	for _, pf := range posFixtures {
 		for _, po := range []ProgressionOrder{RPCL, PCRL, CPRL} {
-			t.Run(pf.stem+"/"+po.String(), func(t *testing.T) {
+			t.Run(pf.label+"/"+po.String(), func(t *testing.T) {
 				tiles := pf.tiles()
 				mainHeader, parts := tpSplit(t, readOracle(t, pf.name(po)))
 				if len(parts) != len(tiles) {

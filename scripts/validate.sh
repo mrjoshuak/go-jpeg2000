@@ -1561,7 +1561,21 @@ SUBWEOF
 	# two: with one, the defect wrote it in the right sequence by coincidence.
 	# The tiles are 80x80, so the second column and row of them begin inside a
 	# precinct of every component at some resolution, which is the other half
-	# of the standard's test for where a precinct starts.
+	# of the standard's test for where a precinct starts: one starts at the
+	# tile's own corner when the corner is not on the precinct grid.
+	#
+	# And they are 63x63, which is the case that half was wrong in, reading
+	# and writing (defect 52). A chroma component of a tile that begins at 63
+	# begins at 32 at its highest resolution, and one that begins at 126
+	# begins at 32 at the next and 16 at the lowest: on the precinct grid of
+	# every partition here, while neither 63 nor 126 is a multiple of the
+	# precincts' spacing on the reference grid. The standard's test is on the
+	# component's own coordinates, so no precinct starts at such a corner.
+	# The walk had the subsampling in it and took one to start there and
+	# again at the next multiple. In 30x30 tiles of this image this library
+	# decoded 9,972 of the 16,384 luma samples of OpenJPEG's RPCL file wrong,
+	# and OpenJPEG refused most of what it wrote. The last column and row of
+	# 63x63 tiles are two samples across, and one of chroma.
 	POS="$WORK/position"
 	POSN=128
 	mkdir -p "$POS"
@@ -1751,7 +1765,7 @@ POSEOF
 	else
 		for spec in "420 2 2" "422 2 1"; do
 			for po in RPCL PCRL CPRL; do
-				for tile in 0 80; do
+				for tile in 0 80 63; do
 					# shellcheck disable=SC2086  # the spec is three words on purpose
 					pos_group $spec "$po" "$tile"
 				done

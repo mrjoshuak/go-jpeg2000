@@ -502,8 +502,22 @@ func (pi *posInfo) precAt(x, y, res, comp int) (int, bool) {
 	// A precinct starts here when the coordinate is on the precinct grid, or
 	// when it is the tile's own first coordinate and the grid does not start
 	// on it.
-	okX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && (trx0<<uint(n))%(dx<<uint(ppx)) != 0)
-	okY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && (try0<<uint(n))%(dy<<uint(ppy)) != 0)
+	//
+	// The two halves are in different units (B.12.1.3). The first is on the
+	// reference grid, where this component's precincts are XRsiz*2^(PPx+NL-r)
+	// apart. The second asks whether the resolution's own first column is on
+	// its precinct grid: whether trx0*2^(NL-r) is divisible by 2^(PPx+NL-r),
+	// which is trx0 by 2^PPx, with no subsampling in it. This used to divide
+	// by the reference grid spacing in both. For a component that is not
+	// subsampled the two are the same test. For one that is, a tile whose
+	// corner lies within XRsiz*2^(NL-r) short of a precinct boundary has
+	// trx0 on the grid, and the walk took a precinct to start at the corner
+	// and again at the boundary: one packet too many for every such tile, in
+	// what was written and in what was expected of a file. With 4:2:0 chroma
+	// and 30x30 tiles, 9,972 of the 16,384 luma samples of an RPCL file
+	// OpenJPEG wrote were decoded wrong, with no error.
+	okX := x%(dx<<uint(ppx)) == 0 || (x == pi.tx0 && trx0%(1<<uint(ppx)) != 0)
+	okY := y%(dy<<uint(ppy)) == 0 || (y == pi.ty0 && try0%(1<<uint(ppy)) != 0)
 	if !okX || !okY {
 		return 0, false
 	}
