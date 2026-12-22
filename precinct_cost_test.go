@@ -388,3 +388,25 @@ func TestACompleteCodestreamIsNotHeldToTheResolutionBudget(t *testing.T) {
 		t.Errorf("the index counts %d packets; the header describes %d", idx.Len(), manyResolutionsCount)
 	}
 }
+
+// TestTheSmallestPrecinctsDecodeToTheirSource decodes the files the oracles
+// wrote under the smallest precincts they will write, and holds each to the
+// image it was coded from (testdata/README has the commands and the
+// controls). In these every band above the lowest resolution is one
+// code-block to a precinct, 1,344 precincts of OpenJPEG's file and 336 of
+// OpenJPH's, which is the band whose tag trees are a node each and are kept
+// in the band.
+func TestTheSmallestPrecinctsDecodeToTheirSource(t *testing.T) {
+	for _, f := range smallestPrecinctFixtures {
+		cs := readOracle(t, f.name)
+		got, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Errorf("%s: %v", f.name, err)
+			continue
+		}
+		f.holds(t, got)
+		if _, err := Decode(bytes.NewReader(cs)); err != nil {
+			t.Errorf("Decode of %s: %v", f.name, err)
+		}
+	}
+}
