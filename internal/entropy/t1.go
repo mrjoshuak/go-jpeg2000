@@ -20,9 +20,7 @@ var t1Pool = sync.Pool{
 			height: 64,
 			data:   make([]int32, 64*64),
 			flags:  make([]T1Flags, (64+2)*(64+2)),
-			mqBuf:  make([]byte, 1, 8192),
 		}
-		t.mqBuf[0] = 0
 		return t
 	},
 }
@@ -112,7 +110,10 @@ type T1 struct {
 	// The encoder's MQ coder: its output buffer, with a sentinel byte at
 	// index 0 and mqBp the index of the last byte written, and its registers
 	// and context states between one call of encodePlanes and the next.
-	// encodePlanes keeps all but the buffer in locals while it runs.
+	// encodePlanes keeps all but the buffer in locals while it runs. The
+	// buffer is allocated by the first Encode and not before: a T1 that only
+	// decodes, and the decoder takes a new one for every code-block, never
+	// has one.
 	mqA        uint32
 	mqC        uint32
 	mqCT       uint32
@@ -146,9 +147,7 @@ func NewT1(width, height int) *T1 {
 		height: height,
 		data:   make([]int32, width*height),
 		flags:  make([]T1Flags, (width+2)*(height+2)), // Include border
-		mqBuf:  make([]byte, 1, 8192),
 	}
-	t.mqBuf[0] = 0
 	return t
 }
 

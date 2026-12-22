@@ -12,6 +12,10 @@ item is a commit of its own and can be dropped alone.
       every tile, which nothing on the decode path read, is deleted. The part
       of defect 9 that was left was in it. 146 fewer allocations for a
       512x512 gray decode; both corpora unchanged.
+- [x] `NewT1` and the pool no longer give a block coder the MQ encoder's
+      8 KB output buffer; the first `Encode` allocates it. The decode
+      benchmark does not move: the compiler already kept that buffer on the
+      stack in the decoder, where it was cleared for every code-block.
 
 ## Delete what nothing reaches, 2026-12-22
 

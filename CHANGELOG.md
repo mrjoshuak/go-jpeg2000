@@ -128,6 +128,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for each block and clears the flags itself. What holds the clear is the
   reuse tests (`TestAuditT1Reuse` and the two pool tests), which fail without
   it.
+- **A Part 1 block coder makes its encoder's output buffer when it first
+  encodes, and not before.** `NewT1` and the pool gave every block coder an
+  8 KB buffer for the MQ encoder's output. A decoder's block coder never
+  encodes, and the encoder's first `Encode` replaced that buffer with one of
+  the size it needs. `BenchmarkAuditDecode` does not move for it, in bytes or
+  in allocations: the compiler was already keeping the buffer off the heap at
+  both of the decoder's call sites (`make([]byte, 1, 8192) does not escape`),
+  so what a decode loses is 8 KB of stack cleared for each code-block, which
+  is in the code the compiler writes for arm64 at both sites. An encode loses
+  one allocation of 8 KB for each block coder the pool has to make: a 64x64
+  block coded on a new one takes 5 allocations and 62.5 KB where it took 6
+  and 70.7 KB. `BenchmarkAuditEncode` is too coarse to show that. Its Part 1
+  row moved by 24 KB and four allocations, and rows that never use this coder
+  moved as far.
 - **Refused by name where it used to decode wrongly.** Each of these returns
   an error wrapping `ErrUnsupportedFeature`:
   - selective arithmetic coding bypass and termination on each coding pass
