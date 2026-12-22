@@ -680,7 +680,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Len` is the header's number: 2,064,384, 2^54 + 3*2^52 + 3*2^50 + 2^49
   and 9,800,000. No file or
   prefix that was indexed before is indexed differently: the whole index of
-  every prefix of 98 codestreams is unchanged. `Decode` of these particular
+  every prefix of 112 codestreams is unchanged. `Decode` of these particular
   files was refused already by its sample limit. The precinct count dates
   from v1.5.1.
 - **A header with nothing behind it could make any decode allocate
@@ -1179,7 +1179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist and whose subtest matches nothing, the last three of which have to
   come out as errors. Run that way, no entry was passing for any of those
   reasons, on this branch or on `main`.
-- **Thirty-four mutations for the two branches that end here.** Twelve put
+- **Thirty-five mutations for the two branches that end here.** Twelve put
   defect 54 back a piece at a time and are pinned to `GOARCH=386`, where the
   amd64 runner kills each of them; on a 64-bit host the same tests survive
   them, which the manifest also records. Two put back defect 55, one for the
@@ -1194,8 +1194,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   past the end of a codestream: left out, not known to `GetPacket`, counted
   one precinct to a resolution, counted for one tile, and counted for every
   layer where a progression reaches fewer. One is the progression budget
-  asked after the precincts, and one the two tag-tree nodes of a one-block
-  band taken for each other.
+  asked after the precincts, one the two tag-tree nodes of a one-block band
+  taken for each other, and one the EOC marker handed to a tile-part as
+  data.
 - **Every entry point is held to what a header declares.**
   `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 59 headers field by
   field, with a tile-part that holds a few bytes or nothing, each field at
@@ -1208,7 +1209,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   within the sample limit. The allowance had a term for each precinct while
   every reader built them all; a header is held to its samples now. 52 run
   in the suite and so on every platform CI has; seven declare as much as the
-  limits allow and run on request. It found defects 59, 60 and 64, and with
+  limits allow and run on request. It found defects 59, 60, 64 and 66, and with
   the precinct budget gone it found what the budget had been bounding
   besides: the tile itself, which is the budget that remains. 59 is open at
   one precinct where it was at all of them: a code-block's state is set up

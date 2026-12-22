@@ -4,7 +4,9 @@
 
 Branch `refactor/lazy-precincts` opened from the head of
 `fix/position-walk-32bit` (9405cc8), in the worktree
-`.worktrees/lazy-precincts`. Not merged by the session that wrote it.
+`.worktrees/lazy-precincts`, and rebased onto 7b499f4 once
+`fix/reduced-geometry` had landed there. Not merged by the session that
+wrote it.
 
 - [x] Defect 64: `Decode` refused a component count an `image.Image` cannot
       hold only after it had decoded the image, 2.2 GiB for one header of

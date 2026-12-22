@@ -616,12 +616,13 @@ The argument is B.10.3: an empty packet is one zero bit, read without looking
 at the precinct's tag trees or its code-blocks, so a precinct that has had
 only empty packets is exactly as it would be built, at whatever layer its
 first other packet comes. The test keeps the old build behind a hook
-(`eagerPrecincts`) and reads every codestream both ways: the 71 in testdata,
-whole and cut to eighths, and 38 headers of the sweep, 6,060 answers each
+(`eagerPrecincts`) and reads every codestream both ways: the 78 in testdata,
+whole and cut to eighths, and 38 headers of the sweep, 6,620 answers each
 way through ten entry points, and eight codestreams cut after and inside
-each of their 690 packets. Same samples, same errors, same index. The
-corpus of 27,696 results and the index of every prefix of 98 codestreams are
-what they were on `main` at 9405cc8.
+each of their 690 packets. Same samples, same errors, same index. A corpus
+of 28,704 results (132 files whole and cut to eighths through nine entry
+points, and 1,920 encodes decoded back) and the index of every prefix of
+112 codestreams are what they are on `main` at 7b499f4.
 
 The case the argument turns on is a precinct whose packet in the first layer
 is empty and whose first packet that is not comes later, and no encoder here
@@ -715,7 +716,8 @@ bytes in 46 allocations and is 876 in 10.
 The sweep is now 59 headers through eight entry points, each held to a fixed
 16 MiB and 64 bytes for each sample of the planes it returns and to nothing
 for its precincts. 52 run in the suite; seven cost gigabytes by right or by
-defect 59 and run on request, under a cap (6.5 GiB at the most, of 18). Of
+defect 59 and run on request, under a cap of 18 GiB, of which two runs used
+6.5 and 11.8. Of
 425 measurements 293 are decoded, 126 refused and six marked defect 59, and
 none panics or passes its allowance but those six. The header that took 36
 GB of the machine through the index, a grid of 2^31-1 under a component
