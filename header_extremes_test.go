@@ -45,6 +45,9 @@ type extreme struct {
 	// reported, not failed, and it fails the day it stops costing more: a
 	// mark that outlives its defect hides the next one.
 	known string
+	// knownAt, where it is set, names the entry points of only that the
+	// defect still shows at. The others are held to the allowance.
+	knownAt []string
 	// reduce, where it is not 0, is the reduction the reduced decode of this
 	// header is made at, in place of the entry point's own.
 	reduce int
@@ -204,6 +207,10 @@ func extremes() []extreme {
 		add(name, heavy, func(s *headerSpec) { size(s, side, side); s.xcb, s.ycb = 2, 2 })
 		out[len(out)-1].only = []string{"DecodeConfig-reduced", "BuildPacketIndex"}
 		out[len(out)-1].known = "defect 59"
+		// A decode builds a precinct when a packet names it, and these
+		// headers have no packet, so the reduced decode sets up nothing
+		// and is held to its allowance. The index still builds them all.
+		out[len(out)-1].knownAt = []string{"BuildPacketIndex"}
 		out[len(out)-1].reduce = 4
 	}
 	open59("4096x4096 in 4x4 code-blocks, reduced and indexed", false, 4096)
@@ -405,6 +412,10 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				// has named the header that did it.
 				t.Logf("%s, %s", e.name, entry.name)
 			}
+			known := e.known
+			if e.knownAt != nil && !strings.Contains(" "+strings.Join(e.knownAt, " ")+" ", " "+entry.name+" ") {
+				known = ""
+			}
 			var err error
 			var panicked any
 			var before, after runtime.MemStats
@@ -424,7 +435,7 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			if e.heavy {
 				guard += 4 * unscaled
 			}
-			if e.known != "" {
+			if known != "" {
 				guard += 8 * uint64(spec.xsiz-spec.xosiz) * uint64(spec.ysiz-spec.yosiz) * uint64(spec.comps)
 			}
 			underHeapGuard(e.name+", "+entry.name, guard, func() {
@@ -444,13 +455,13 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 				t.Errorf("%s, %s: panic: %v", e.name, entry.name, panicked)
 			}
 			switch {
-			case e.known != "" && grew > unscaled:
+			case known != "" && grew > unscaled:
 				t.Logf("%s, %s: a %d-byte codestream cost %d MiB where what it declares allows %d: %s, open",
-					e.name, entry.name, len(cs), grew>>20, unscaled>>20, e.known)
-				outcome += " (" + e.known + ")"
-			case e.known != "":
+					e.name, entry.name, len(cs), grew>>20, unscaled>>20, known)
+				outcome += " (" + known + ")"
+			case known != "":
 				t.Errorf("%s, %s: cost %d MiB, within the %d it is allowed; it is marked as %s and no longer shows it",
-					e.name, entry.name, grew>>20, unscaled>>20, e.known)
+					e.name, entry.name, grew>>20, unscaled>>20, known)
 			case grew > allowed:
 				t.Errorf("%s, %s: a %d-byte codestream cost %d MiB; the %d samples and %d precincts it declares allow %d (%s %s)",
 					e.name, entry.name, len(cs), grew>>20, samples, precincts, allowed>>20, outcome, why)

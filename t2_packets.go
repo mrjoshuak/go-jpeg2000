@@ -398,6 +398,45 @@ func (s *precinctSet) count() int {
 	return s.npx * s.npy
 }
 
+// at returns precinct p of the set, building it the first time.
+func (s *precinctSet) at(p int) []*bandGeometry {
+	if p < len(s.built) {
+		if bands := s.built[p]; bands != nil {
+			return bands
+		}
+	}
+	for len(s.built) <= p {
+		s.built = append(s.built, nil)
+	}
+	s.built[p] = s.build(p)
+	return s.built[p]
+}
+
+// reached returns the precincts that have been built, indexed as the set's
+// are, with nil for one that has not been and nothing past the last that
+// has.
+func (s *precinctSet) reached() [][]*bandGeometry {
+	if s == nil {
+		return nil
+	}
+	return s.built
+}
+
+// buildAll builds every precinct of the set, as every reader did before a
+// precinct was built on its first packet. Nothing but a test asks for it;
+// see eagerPrecincts.
+func (s *precinctSet) buildAll() {
+	for p, n := 0, s.count(); p < n; p++ {
+		s.at(p)
+	}
+}
+
+// eagerPrecincts has every reader build all the precincts of a resolution
+// when it sets the resolution up, which is what they did before. It is for
+// the test that decodes each file both ways and holds the two to the same
+// answer; nothing else sets it.
+var eagerPrecincts bool
+
 // build makes precinct p of the set: the code-block grid of each band, every
 // block in the state it has before a packet has named it, and the two tag
 // trees of each band with nothing known.
@@ -977,8 +1016,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// A tile away from the image origin differs on both counts, so deriving
 	// them from the tile's size alone reads the packet headers of every tile
 	// but the first against the wrong grid.
-	type resKey struct{ c, r int }
-	grid := map[resKey][][]*bandGeometry{}
+	//
+	// What is set up here is each resolution's partition, which is
+	// arithmetic. A precinct is built when a packet that is not empty is
+	// read for it (see readPacketInto), so what a tile costs follows what
+	// its data holds and not what its header describes.
+	grid := make([]*precinctSet, len(tile.Components)*numRes)
 	for c := 0; c < len(tile.Components); c++ {
 		tc := tile.Components[c]
 		if tc == nil {
@@ -986,12 +1029,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		}
 		for r := 0; r < numRes; r++ {
 			ppx, ppy := precinctExps(h.CodingStyle, r)
-			precincts := precinctsFor(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
+			set := newPrecinctSet(tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1,
 				numRes, r, cbWidth, cbHeight, ppx, ppy)
-			if precincts == nil {
-				continue
+			if eagerPrecincts {
+				set.buildAll()
 			}
-			grid[resKey{c, r}] = precincts
+			grid[c*numRes+r] = set
 		}
 	}
 
@@ -1001,7 +1044,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// one precinct per resolution, which is the geometry this walk used to
 	// assume unconditionally — and why a codestream declaring a real partition
 	// was read against the wrong grid from its second packet onward.
-	numPrec := func(res, c int) int { return len(grid[resKey{c, res}]) }
+	numPrec := func(res, c int) int { return grid[c*numRes+res].count() }
 
 	pos := headerPosInfo(h, tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes)
 
@@ -1024,11 +1067,10 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		if r.pos >= len(tileData) {
 			return false
 		}
-		precincts := grid[resKey{c, res}]
-		if prec >= len(precincts) {
+		set := grid[c*numRes+res]
+		if prec >= set.count() {
 			return true
 		}
-		bands := precincts[prec]
 		// A quality limit drops the contributions of the later layers, but
 		// their packets still have to be parsed: they carry the inclusion and
 		// length state the packets between them are read against, and their
@@ -1055,7 +1097,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			sopSeen = true
 		}
 		keep := qualityLimit <= 0 || layer < qualityLimit
-		if err := readPacket(r, bands, layer, keep); err != nil {
+		if err := readPacketInto(r, set, prec, layer, keep); err != nil {
 			// A packet this decoder cannot read is not a damaged one, and
 			// stepping over it would return the image without it.
 			if errors.Is(err, ErrUnsupportedFeature) {
@@ -1102,7 +1144,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			roiShift = int(h.ROIShift[c])
 		}
 		for res := 0; res < numRes; res++ {
-			for _, bands := range grid[resKey{c, res}] {
+			// The precincts that were built, in their order. One that was
+			// not has no block a packet included, and contributes nothing.
+			for _, bands := range grid[c*numRes+res].reached() {
 				for b, bg := range bands {
 					sb := bg.sb
 					for cby := 0; cby < bg.cbY; cby++ {
@@ -1241,16 +1285,49 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 // readPacket decodes one packet header and body for the given bands, leaving
 // the reader positioned on the packet that follows.
 func readPacket(r *pktReader, bands []*bandGeometry, layer int, keep bool) error {
-	if r.pos >= len(r.data) {
+	if !readPacketStart(r) {
 		return nil
+	}
+	return readPacketBody(r, bands, layer, keep)
+}
+
+// readPacketInto reads one packet of precinct prec of a set, and builds the
+// precinct if this is the first packet for it that is not empty.
+//
+// That is as late as a precinct can be built and it changes nothing a decode
+// returns. A precinct's tag trees and the state of its code-blocks are
+// changed only by its own packets, and only by the ones that are not empty:
+// an empty packet is one zero bit (B.10.3) and is read without looking at
+// either. So a precinct that has had only empty packets is exactly as it
+// would be built, at whatever layer the first other packet comes.
+func readPacketInto(r *pktReader, set *precinctSet, prec, layer int, keep bool) error {
+	if !readPacketStart(r) {
+		return nil
+	}
+	return readPacketBody(r, set.at(prec), layer, keep)
+}
+
+// readPacketStart reads a packet as far as the bit that says whether it is
+// empty, and reports whether there is more of it to read. An absent packet,
+// which is one past the end of the data, and an empty one are both read in
+// full here.
+func readPacketStart(r *pktReader) bool {
+	if r.pos >= len(r.data) {
+		return false
 	}
 	r.skipSOP()
 	if r.readBit() == 0 {
 		r.align()
 		r.skipEPH()
-		return nil // empty packet
+		return false // empty packet
 	}
+	return true
+}
 
+// readPacketBody reads the rest of a packet that readPacketStart found not to
+// be empty: the header's account of each code-block of the bands, and then
+// the bodies.
+func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) error {
 	type contrib struct {
 		cb     *cbState
 		length int
