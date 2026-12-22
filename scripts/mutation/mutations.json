@@ -740,8 +740,8 @@
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "if keep {\n\t\t\t\t\tcb.numPasses += passes",
-          "new": "{\n\t\t\t\t\tcb.numPasses += passes"
+          "old": "\tif h.keep {\n\t\tcb.numPasses += passes",
+          "new": "\t{\n\t\tcb.numPasses += passes"
         }
       ],
       "existing_tests": [
@@ -4814,15 +4814,15 @@
     {
       "id": "single-code-block-band-reads-zero-bit-planes-from-its-inclusion",
       "codec": "T2",
-      "description": "A band of one code-block reads its zero bit-planes from the node its inclusion was read from",
-      "spec": "ISO/IEC 15444-1 B.10.2, B.10.4 and B.10.5: a band has two tag trees in each precinct, one for the layer in which each code-block is first included and one for its number of zero bit-planes, and each keeps what it has read from one packet to the next. A band of one code-block has trees of one node, which are kept in the band and not built: 1,690 bytes a precinct of three such bands became 876. Two nodes kept side by side can be taken for each other. Any file read to its samples shows it, since the lowest resolution of most images is a band of one code-block; the tests that survive read a header with no packets.",
+      "description": "A band reads a code-block's zero bit-planes from the tree its inclusion was read from",
+      "spec": "ISO/IEC 15444-1 B.10.2, B.10.4 and B.10.5: a band has two tag trees in each precinct, one for the layer in which each code-block is first included and one for its number of zero bit-planes, and each keeps what it has read from one packet to the next. Both are kept in the band, each as its root with the nodes below it made when a packet first comes down to them, so a band of one code-block, which is the lowest resolution of most images, has the two roots and nothing else. Two trees kept side by side can be taken for each other. Any file read to its samples shows it; the tests that survive read a header with no packets.",
       "symmetric": false,
       "edits": [
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\treturn bg.imsbOne.decode(r, threshold)",
-          "new": "\t\treturn bg.inclOne.decode(r, threshold)"
+          "old": "\t\t\tv, ok = bg.imsb.decode(r, h.levels, nx, ny, th)",
+          "new": "\t\t\tv, ok = bg.incl.decode(r, h.levels, nx, ny, th)"
         }
       ],
       "existing_tests": [
@@ -5257,6 +5257,267 @@
         {
           "pkg": "./",
           "run": "TestSOPInFrontOfSomePacketsOfAnHTFileIsRead"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packet-header-read-at-every-row-of-a-band",
+      "codec": "T2",
+      "description": "A packet header is read at every row of a band's code-blocks, whether or not the inclusion tree sends the reading there",
+      "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node that is not known and has reached the layer's threshold says of every code-block under it that the packet does not include it, with no bit read. B.10.4 has the code-blocks of a band looked at in turn. What each is found to be is the standard's; how many are looked at to find it is this library's cost. The reading goes down the inclusion tree, and after a row it asks for the next row that any node it reached has something to read on, so a header is read in time that follows its own length. Looking at every code-block cost a packet the size of its precinct (defect 59): 1,000 packets of one byte that include nothing, on a precinct of 2048x2048 code-blocks, kept BuildPacketIndex 26.6 s. This mutation is that in small: every row is asked for, which reads the same bits, as the comparison with the reading along the grid confirms by passing, and only the time is the band's.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\ty = h.row(tagRoot, h.levels-1, 0, 0, y, 0)\n",
+          "new": "\t\t\th.row(tagRoot, h.levels-1, 0, 0, y, 0)\n\t\t\ty++\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTheSmallestPrecinctsDecodeToTheirSource"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPacketThatIncludesNothingIsReadInNoTime"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "band-sets-states-aside-for-all-its-code-blocks",
+      "codec": "T2",
+      "description": "The first code-block a packet includes in a band has states set aside for every code-block the band has",
+      "spec": "ISO/IEC 15444-1 B.10: what a decoder keeps of a code-block from one packet to the next is its zero bit-planes, its Lblock, its passes and its bytes, and a code-block no packet has included has none of them. A precinct is at most 32768x32768 samples and a code-block at least 4x4, so a band may hold 2^26 code-blocks; a state for each, built with the precinct, was 6,144 MiB in BuildPacketIndex for one byte after an 81-byte header (defect 59). States are kept for the code-blocks packets have included, with room for as many again at most. The test reads 24 code-blocks of 262,144 and allows 128 KiB: 51 as measured, and 16 MiB with this.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "min(bg.cbX*bg.cbY, max(4, 2*len(bg.states))))",
+          "new": "bg.cbX*bg.cbY)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        },
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_DecodeAllLayers"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPacketCostsWhatItIncludes"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "included-code-blocks-decoded-in-the-order-they-came",
+      "codec": "T2",
+      "description": "A band's code-blocks are decoded in the order packets first included them, and not in the order of the grid",
+      "spec": "ISO/IEC 15444-1 B.10.4 takes the code-blocks of a band row by row, and that was the order they were decoded in while every code-block of a band was looked at. A code-block has a state from the packet that first includes it and the states are kept as they come, so where a later layer includes a code-block that lies before one an earlier layer did, they are put in the grid's order to be decoded. The samples do not show the order. Which of two code-blocks that cannot be decoded is named does: of two HT code-blocks placed below the lowest bit-plane, by three and by five, the first of the grid coming in the second layer, main at 87e3006 refuses by three.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif !sorted {",
+          "new": "\tif false {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestMultiLayer_DecodeAllLayers"
+        },
+        {
+          "pkg": "./",
+          "run": "TestTruncatedPassesMatchOpenJPEG"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "header-that-runs-out-leaves-its-node-where-one-bit-left-it",
+      "codec": "T2",
+      "description": "A packet header that runs out leaves the tag tree node it stopped at one bit on, and not where the code-blocks under it would have left it",
+      "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node's value rises by one with each 0 read for it until a 1 makes it known, and it is read up to the layer's threshold. Once a packet header has run out of bytes every bit reads as 0. The reading that looked at every code-block went on to the end of the band, and each code-block not yet included added one to the first node on its way down that was neither known nor at the threshold. The reading down the tree does not go under such a node, so it gives the node, when it first comes to it, what every code-block under it would have added. That is read again in one place: BuildPacketIndex reads each tile-part with a reader of its own and keeps the tile's precincts between them, so a packet whose header runs past the end of its tile-part is lost, and a later packet of the same precinct, in the next tile-part, is read against the tree the lost one left. A node left elsewhere reads another number of bits there and the index finds other packets. The test on OpenJPEG's layered files with a tile-part shortened, whose bands are 2x2 code-blocks, passes with this; a precinct of 8x8 code-blocks whose first packets are empty does not.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\tn.value = int32(min(int64(h.threshold), int64(n.value)+int64(across)*int64(down)-1))",
+          "new": "\t\t\t_, _ = across, down"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthPastTheDataEndsTheWalk"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "header-that-runs-out-counts-one-code-block-too-many",
+      "codec": "T2",
+      "description": "A packet header that runs out gives the tag tree node it stopped at one more than the code-blocks under it would have added",
+      "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node's value rises by one with each 0 read for it until a 1 makes it known, and it is read up to the layer's threshold. Once a packet header has run out of bytes every bit reads as 0. The reading that looked at every code-block went on to the end of the band, and each code-block not yet included added one to the first node on its way down that was neither known nor at the threshold. The reading down the tree does not go under such a node, so it gives the node, when it first comes to it, what every code-block under it would have added. That is read again in one place: BuildPacketIndex reads each tile-part with a reader of its own and keeps the tile's precincts between them, so a packet whose header runs past the end of its tile-part is lost, and a later packet of the same precinct, in the next tile-part, is read against the tree the lost one left. A node left elsewhere reads another number of bits there and the index finds other packets. The bit that found the header run out has added one for the first code-block under the node already, so the others add one each: a node five short of its threshold with four code-blocks under it stops one short, and with this reaches it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "int64(n.value)+int64(across)*int64(down)-1))",
+          "new": "int64(n.value)+int64(across)*int64(down)))"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthPastTheDataEndsTheWalk"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "header-that-runs-out-brings-a-node-up-to-date-at-every-row",
+      "codec": "T2",
+      "description": "After a packet header has run out, a tag tree node is given what the code-blocks under it would have added at every row of them, and not once",
+      "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node's value rises by one with each 0 read for it until a 1 makes it known, and it is read up to the layer's threshold. Once a packet header has run out of bytes every bit reads as 0. The reading that looked at every code-block went on to the end of the band, and each code-block not yet included added one to the first node on its way down that was neither known nor at the threshold. The reading down the tree does not go under such a node, so it gives the node, when it first comes to it, what every code-block under it would have added. That is read again in one place: BuildPacketIndex reads each tile-part with a reader of its own and keeps the tile's precincts between them, so a packet whose header runs past the end of its tile-part is lost, and a later packet of the same precinct, in the next tile-part, is read against the tree the lost one left. A node left elsewhere reads another number of bits there and the index finds other packets. A node is given that when the reading first comes to it, at the first row of the code-blocks under it; the rows after have nothing to add. With this it is given as much again at each.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tfirst := y == ny<<uint(level)\n",
+          "new": "\tfirst := y >= ny<<uint(level)\n"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestPacketLengthPastTheDataEndsTheWalk"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "reading-kept-in-a-test-is-not-the-one-compared",
+      "codec": "T2",
+      "description": "The reader does not ask for the reading a test has put in its place, so the two readings a test compares are one",
+      "spec": "CONTRIBUTING, Testing: a control must not pass through the code under test. The reading of a packet header as it was, every code-block of every band looked at in turn, is kept in a test (gridReadPacketBody) and put in the reader's place through eagerPacketBody, so that every entry point can be held to the same answer both ways. If the reader does not ask for it, each of those comparisons is of the reading down the tree with itself, and passes whatever that reading does. One test counts the packets the kept reading has read and fails where there are none.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif eagerPacketBody != nil {\n\t\treturn eagerPacketBody(r, bands, layer, keep)\n\t}\n",
+          "new": ""
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+        },
+        {
+          "pkg": "./",
+          "run": "TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
         }
       ],
       "expect": {
