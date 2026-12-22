@@ -9,15 +9,6 @@ import "math"
 // Mallat-ordered array using these rectangles, and the decoder reads them back
 // out of the same array with the same step sizes.
 
-// Band orientation codes, matching the band type the block coder is told about
-// (ISO/IEC 15444-1 Table D.1 context assignment order).
-const (
-	BandLL = 0
-	BandHL = 1
-	BandLH = 2
-	BandHH = 3
-)
-
 // Detail-band indices in the order the three bands of a resolution level
 // appear in a packet.
 const (
@@ -25,91 +16,6 @@ const (
 	DetailLH = 1
 	DetailHH = 2
 )
-
-// SubbandDims returns the dimensions of one detail subband, given the
-// dimensions of the resolution level it is split from. band is a detail index
-// (DetailHL, DetailLH, DetailHH).
-//
-// A 5/3 or 9/7 split of a signal of length W produces ceil(W/2) lowpass samples
-// and floor(W/2) highpass samples. Those differ whenever W is odd, and which of
-// the two applies depends on the orientation: HL is highpass horizontally and
-// lowpass vertically, LH is the reverse, HH is highpass in both directions.
-func SubbandDims(resW, resH, band int) (int, int) {
-	lowW, highW := (resW+1)/2, resW/2
-	lowH, highH := (resH+1)/2, resH/2
-	switch band {
-	case DetailHL:
-		return highW, lowH
-	case DetailLH:
-		return lowW, highH
-	default: // DetailHH
-		return highW, highH
-	}
-}
-
-// ResolutionDims returns the dimensions of resolution level r for a tile
-// component of the given size, i.e. ceil(size / 2^(numRes-1-r)).
-func ResolutionDims(tcW, tcH, numRes, r int) (int, int) {
-	shift := uint(numRes - 1 - r)
-	if shift > 62 {
-		shift = 62
-	}
-	scale := 1 << shift
-	return (tcW + scale - 1) / scale, (tcH + scale - 1) / scale
-}
-
-// BandDims returns the dimensions of the subband identified by (r, band): the
-// LL band at resolution 0, or one of the three detail bands above it. band is a
-// detail index.
-func BandDims(tcW, tcH, numRes, r, band int) (int, int) {
-	w, h := ResolutionDims(tcW, tcH, numRes, r)
-	if r == 0 {
-		return w, h
-	}
-	return SubbandDims(w, h, band)
-}
-
-// SubbandOffset returns the (x, y) offset of a subband within the Mallat-
-// ordered array of wavelet coefficients. bandType is BandLL, BandHL, BandLH or
-// BandHH.
-func SubbandOffset(tcW, tcH, numRes, res, bandType int) (int, int) {
-	if res == 0 {
-		return 0, 0
-	}
-	decompLevel := numRes - 1 - res
-	w, h := tcW, tcH
-	for i := 0; i < decompLevel; i++ {
-		w = (w + 1) / 2
-		h = (h + 1) / 2
-	}
-	halfW := (w + 1) / 2
-	halfH := (h + 1) / 2
-	switch bandType {
-	case BandHL:
-		return halfW, 0
-	case BandLH:
-		return 0, halfH
-	case BandHH:
-		return halfW, halfH
-	default:
-		return 0, 0
-	}
-}
-
-// BandTypeOf maps a resolution level and detail index to a band type code.
-func BandTypeOf(res, detail int) int {
-	if res == 0 {
-		return BandLL
-	}
-	switch detail {
-	case DetailHL:
-		return BandHL
-	case DetailLH:
-		return BandLH
-	default:
-		return BandHH
-	}
-}
 
 // BandIndex returns the position of a subband in the QCD/QCC step-size list:
 // the LL band first, then the three detail bands of each resolution level in
@@ -129,24 +35,6 @@ type SubbandRect struct {
 	Detail int // DetailHL, DetailLH or DetailHH; 0 and meaningless at Res 0
 	X0, Y0 int // offset of the rectangle within the array
 	W, H   int // dimensions of the rectangle
-}
-
-// ForEachSubband calls fn once for every subband of a numRes-level
-// decomposition of a width×height tile component whose top-left sample is at
-// the origin, in QCD order.
-//
-// Only a tile-component that starts at (0, 0) splits this way. Anything else —
-// every tile of a tiled image but the first — has to be walked with
-// ForEachSubbandAt and its real coordinates.
-//
-// The encoder and the tile decoder both call ForEachSubbandAt now, for tiled
-// and untiled images alike, so nothing outside the tests calls this, nor
-// BandDims, SubbandOffset, SubbandDims, ResolutionDims and BandTypeOf above.
-// All six are listed for deletion in scripts/deadcode-known.txt, with the
-// tests that exist only for them; TestForEachSubbandAtMatchesSpecBandInterval
-// holds the general walk to Equation B-15 at the origin as everywhere else.
-func ForEachSubband(width, height, numRes int, fn func(SubbandRect)) {
-	ForEachSubbandAt(0, 0, width, height, numRes, fn)
 }
 
 // ceilShift returns ceil(a / 2^n) for a >= 0.

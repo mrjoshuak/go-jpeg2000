@@ -214,7 +214,7 @@ func TestIrreversibleMbCoversIndices(t *testing.T) {
 				t.Fatal(err)
 			}
 			guard, steps := e.quantizationParameters()
-			codestream.ForEachSubband(size, size, numRes, func(sb codestream.SubbandRect) {
+			codestream.ForEachSubbandAt(0, 0, size, size, numRes, func(sb codestream.SubbandRect) {
 				maxMag := int32(0)
 				for _, data := range e.componentData {
 					for y := 0; y < sb.H; y++ {
@@ -325,4 +325,28 @@ func TestErrorBudgetScaling(t *testing.T) {
 			t.Fatalf("error budget is not decreasing in quality at %d", q)
 		}
 	}
+}
+
+// reconstructionBound returns the largest error, in DC level shifted sample
+// units, that a decoder reconstructing bin centres can produce from the given
+// step sizes. It reads only what the codestream carries, so it can be evaluated
+// for any file rather than only for one this encoder wrote. Only tests use
+// it, so it lives with them.
+func reconstructionBound(steps []codestream.StepSize, numRes, precision int) float64 {
+	total := 0.0
+	for res := 0; res < numRes; res++ {
+		details := 1
+		if res > 0 {
+			details = 3
+		}
+		for detail := 0; detail < details; detail++ {
+			idx := codestream.BandIndex(res, detail)
+			if idx >= len(steps) {
+				continue
+			}
+			rb := precision + codestream.BandGainLog2(res, detail)
+			total += steps[idx].Delta(rb) * synthesisGain97(numRes, res, detail)
+		}
+	}
+	return total
 }

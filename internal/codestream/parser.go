@@ -978,11 +978,6 @@ func (p *Parser) readNLT() error {
 	return nil
 }
 
-// Header returns the parsed header.
-func (p *Parser) Header() *Header {
-	return p.header
-}
-
 // readTilePartSegment reads the marker segment that follows marker in a
 // tile-part header into tph. A.4.2 lets COD, COC, QCD, QCC, RGN, POC, PPT, PLT
 // and COM appear there; each of the first seven changes how the tile is

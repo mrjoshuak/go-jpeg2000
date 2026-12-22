@@ -7,27 +7,6 @@ import (
 	"testing"
 )
 
-func TestType_String(t *testing.T) {
-	tests := []struct {
-		typ  Type
-		want string
-	}{
-		{TypeJP2Signature, "jP  "},
-		{TypeFileType, "ftyp"},
-		{TypeJP2Header, "jp2h"},
-		{TypeImageHeader, "ihdr"},
-		{TypeColorSpec, "colr"},
-		{TypeContCodestream, "jp2c"},
-	}
-
-	for _, tt := range tests {
-		got := tt.typ.String()
-		if got != tt.want {
-			t.Errorf("Type(%08X).String() = %q, want %q", tt.typ, got, tt.want)
-		}
-	}
-}
-
 func TestBox_Header(t *testing.T) {
 	// Normal length box
 	b := &Box{
@@ -390,31 +369,6 @@ func BenchmarkWriter_WriteBox(b *testing.B) {
 }
 
 // Additional tests for improved coverage
-
-func TestReader_Offset(t *testing.T) {
-	// Create a simple box
-	var buf bytes.Buffer
-	binary.Write(&buf, binary.BigEndian, uint32(12)) // Length
-	binary.Write(&buf, binary.BigEndian, uint32(TypeFileType))
-	buf.Write([]byte{0x01, 0x02, 0x03, 0x04}) // Contents
-
-	r := NewReader(&buf)
-
-	// Initially offset should be 0
-	if r.Offset() != 0 {
-		t.Errorf("Initial Offset() = %d, want 0", r.Offset())
-	}
-
-	_, err := r.ReadBox()
-	if err != nil {
-		t.Fatalf("ReadBox() error: %v", err)
-	}
-
-	// After reading a 12-byte box, offset should be 12
-	if r.Offset() != 12 {
-		t.Errorf("Offset() after read = %d, want 12", r.Offset())
-	}
-}
 
 func TestReader_ReadBox_TruncatedHeader(t *testing.T) {
 	// Only 4 bytes, not enough for a full 8-byte header
@@ -1071,36 +1025,6 @@ func TestCreateJP2Header_ParseRoundtrip(t *testing.T) {
 	}
 }
 
-func TestType_String_AllTypes(t *testing.T) {
-	tests := []struct {
-		typ  Type
-		want string
-	}{
-		{TypeBitsPerComp, "bpcc"},
-		{TypePalette, "pclr"},
-		{TypeComponentMap, "cmap"},
-		{TypeChannelDef, "cdef"},
-		{TypeResolution, "res "},
-		{TypeCaptureRes, "resc"},
-		{TypeDisplayRes, "resd"},
-		{TypeCodestreamH, "jpch"},
-		{TypeTilePartH, "jpth"},
-		{TypeXML, "xml "},
-		{TypeUUID, "uuid"},
-		{TypeUUIDInfo, "uinf"},
-		{TypeUUIDList, "ulst"},
-		{TypeURL, "url "},
-		{TypeIPR, "jp2i"},
-	}
-
-	for _, tt := range tests {
-		got := tt.typ.String()
-		if got != tt.want {
-			t.Errorf("Type(%08X).String() = %q, want %q", tt.typ, got, tt.want)
-		}
-	}
-}
-
 func TestColorspaceConstants_All(t *testing.T) {
 	tests := []struct {
 		cs   uint32
@@ -1132,31 +1056,6 @@ func TestColorspaceConstants_All(t *testing.T) {
 		if tt.cs != tt.want {
 			t.Errorf("%s = %d, want %d", tt.name, tt.cs, tt.want)
 		}
-	}
-}
-
-func TestReader_OffsetAfterExtended(t *testing.T) {
-	// Create an extended length box
-	var buf bytes.Buffer
-	binary.Write(&buf, binary.BigEndian, uint32(1)) // Extended length marker
-	binary.Write(&buf, binary.BigEndian, uint32(TypeContCodestream))
-	binary.Write(&buf, binary.BigEndian, uint64(24)) // Extended length
-	buf.Write([]byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08})
-
-	r := NewReader(&buf)
-
-	if r.Offset() != 0 {
-		t.Errorf("Initial Offset() = %d, want 0", r.Offset())
-	}
-
-	_, err := r.ReadBox()
-	if err != nil {
-		t.Fatalf("ReadBox() error: %v", err)
-	}
-
-	// Extended length: 8 (header) + 8 (extended length) + 8 (content) = 24
-	if r.Offset() != 24 {
-		t.Errorf("Offset() = %d, want 24", r.Offset())
 	}
 }
 
@@ -1402,5 +1301,46 @@ func TestReader_ReadBox_TooLarge(t *testing.T) {
 	_, err := r.ReadBox()
 	if err == nil {
 		t.Error("ReadBox() expected error for box too large")
+	}
+}
+
+// TestBoxTypesAreTheStandardsFourCharacterCodes holds each box type constant
+// to the four characters ISO/IEC 15444-1 Annex I gives the box (Table I.2 and
+// the clauses that define each box), read as the big-endian 32-bit TBox field
+// they are written in. The reader and the writer compare and emit these
+// constants, so a wrong one is a box this library cannot find in a file
+// another implementation wrote, and writes where none can find it.
+//
+// The expected strings are the standard's.
+func TestBoxTypesAreTheStandardsFourCharacterCodes(t *testing.T) {
+	for _, c := range []struct {
+		typ  Type
+		want string
+	}{
+		{TypeJP2Signature, "jP  "},
+		{TypeFileType, "ftyp"},
+		{TypeJP2Header, "jp2h"},
+		{TypeImageHeader, "ihdr"},
+		{TypeBitsPerComp, "bpcc"},
+		{TypeColorSpec, "colr"},
+		{TypePalette, "pclr"},
+		{TypeComponentMap, "cmap"},
+		{TypeChannelDef, "cdef"},
+		{TypeResolution, "res "},
+		{TypeCaptureRes, "resc"},
+		{TypeDisplayRes, "resd"},
+		{TypeContCodestream, "jp2c"},
+		{TypeCodestreamH, "jpch"},
+		{TypeTilePartH, "jpth"},
+		{TypeXML, "xml "},
+		{TypeUUID, "uuid"},
+		{TypeUUIDInfo, "uinf"},
+		{TypeUUIDList, "ulst"},
+		{TypeURL, "url "},
+		{TypeIPR, "jp2i"},
+	} {
+		if got := Type(binary.BigEndian.Uint32([]byte(c.want))); got != c.typ {
+			t.Errorf("the constant for %q is %#08x, and those four characters are %#08x", c.want, uint32(c.typ), uint32(got))
+		}
 	}
 }

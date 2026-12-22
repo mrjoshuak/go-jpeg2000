@@ -391,18 +391,6 @@ func TestSRGBGamma(t *testing.T) {
 	}
 }
 
-func TestSRGBInverseGamma(t *testing.T) {
-	// Test that inverse gamma is inverse of gamma
-	testVals := []float64{0, 0.01, 0.1, 0.5, 0.9, 1.0}
-	for _, v := range testVals {
-		encoded := srgbGamma(v)
-		decoded := srgbInverseGamma(encoded)
-		if math.Abs(decoded-v) > 0.001 {
-			t.Errorf("srgbInverseGamma(srgbGamma(%v)) = %v, want %v", v, decoded, v)
-		}
-	}
-}
-
 func TestConvertPhotoYCCToRGB(t *testing.T) {
 	precision := 8
 

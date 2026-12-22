@@ -4,25 +4,24 @@ import (
 	"math"
 	"strconv"
 	"testing"
-
-	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
 )
 
 // Subband geometry and quantization arithmetic, checked against ISO/IEC
 // 15444-1 rather than against the functions themselves.
 //
-// The helpers in subband.go describe a tile-component whose origin is (0, 0):
-// they take a width and a height, not coordinates. Every expectation below is
-// therefore Equation B-14 or B-15 evaluated at tcx0 = tcy0 = 0, either worked
-// by hand in a table or computed by specBandInterval, a direct transcription
-// of B-15 that keeps the coordinates and shares no code with subband.go.
+// The tests in this file walk a tile-component whose origin is (0, 0), with
+// ForEachSubbandAt(0, 0, w, h, ...). Every expectation below is therefore
+// Equation B-14 or B-15 evaluated at tcx0 = tcy0 = 0, either worked by hand in
+// a table or computed by specBandInterval, a direct transcription of B-15
+// that keeps the coordinates and shares no code with subband.go. Most of the
+// tables were worked for six helpers that took a width and a height and no
+// coordinates; nothing called those, and they were deleted in December 2026.
 //
-// What these tests cannot say is that the size-only form is right for a
-// tile-component away from the origin. It is not: B-15 gives a 3-sample
-// interval starting at coordinate 1 one lowpass and two highpass samples, and
-// SubbandDims(3, ...) answers two and one. TestEquationB15DependsOnOrigin
-// records that as a property of the standard; the consequence for a caller
-// that passes an offset tile's size is tested where it bites, in internal/tcd.
+// A size alone does not say how a tile-component away from the origin
+// splits: B-15 gives a 3-sample interval starting at coordinate 1 one lowpass
+// and two highpass samples, where one starting at 0 has two and one.
+// TestEquationB15DependsOnOrigin records that as a property of the standard,
+// and subband_test.go holds the walk to B-15 at other origins.
 
 // specCeilDiv returns ceil(a / b) for b > 0 and a of either sign. Go's integer
 // division truncates toward zero, which is already the ceiling for a negative
@@ -105,83 +104,6 @@ func TestEquationB15DependsOnOrigin(t *testing.T) {
 	}
 }
 
-func TestResolutionDims_EquationB14(t *testing.T) {
-	// trx1 = ceil(tcx1 / 2^(NL - r)), with trx0 = 0 at the origin.
-	cases := []struct {
-		name               string
-		tcW, tcH, numRes   int
-		r                  int
-		wantW, wantH       int
-		needs64BitIntegers bool
-	}{
-		// 17x9 at NL = 3: 17/8 = 2.125 -> 3, 9/8 = 1.125 -> 2; 17/4 = 4.25 -> 5,
-		// 9/4 = 2.25 -> 3; 17/2 = 8.5 -> 9, 9/2 = 4.5 -> 5.
-		{"17x9 r0", 17, 9, 4, 0, 3, 2, false},
-		{"17x9 r1", 17, 9, 4, 1, 5, 3, false},
-		{"17x9 r2", 17, 9, 4, 2, 9, 5, false},
-		{"17x9 r3", 17, 9, 4, 3, 17, 9, false},
-		// A single sample stays a single sample however often it is halved.
-		{"1x1 r0 of 6", 1, 1, 6, 0, 1, 1, false},
-		{"1x1 r3 of 6", 1, 1, 6, 3, 1, 1, false},
-		{"1x1 r5 of 6", 1, 1, 6, 5, 1, 1, false},
-		// 5x3 at NL = 3, the deepest decomposition that still changes it:
-		// 5/8 -> 1, 3/8 -> 1; 5/4 -> 2, 3/4 -> 1; 5/2 -> 3, 3/2 -> 2.
-		{"5x3 r0", 5, 3, 4, 0, 1, 1, false},
-		{"5x3 r1", 5, 3, 4, 1, 2, 1, false},
-		{"5x3 r2", 5, 3, 4, 2, 3, 2, false},
-		{"5x3 r3", 5, 3, 4, 3, 5, 3, false},
-		// A power of two divides exactly: 1024 / 2^10 = 1.
-		{"1024x1 r0 of 11", 1024, 1, 11, 0, 1, 1, false},
-		{"1024x1 r1 of 11", 1024, 1, 11, 1, 2, 1, false},
-		// NL = 32, the most Table A.15 allows. 65535 / 2^32 -> 1;
-		// 65535 / 2^16 = 0.99998 -> 1; 65535 / 2^15 = 1.99997 -> 2.
-		{"65535x7 r0 of 33", 65535, 7, 33, 0, 1, 1, true},
-		{"65535x7 r16 of 33", 65535, 7, 33, 16, 1, 1, false},
-		{"65535x7 r17 of 33", 65535, 7, 33, 17, 2, 1, false},
-		{"65535x7 r32 of 33", 65535, 7, 33, 32, 65535, 7, false},
-		// A scale of 2^69 is not representable; ceil(1000 / 2^69) is still 1.
-		{"1000x1 r0 of 70", 1000, 1, 70, 0, 1, 1, true},
-	}
-	for _, c := range cases {
-		if c.needs64BitIntegers && strconv.IntSize < 64 {
-			continue
-		}
-		w, h := ResolutionDims(c.tcW, c.tcH, c.numRes, c.r)
-		if w != c.wantW || h != c.wantH {
-			t.Errorf("%s: ResolutionDims = %dx%d, want %dx%d", c.name, w, h, c.wantW, c.wantH)
-		}
-	}
-}
-
-func TestSubbandDims_EquationB15(t *testing.T) {
-	// One split of a resW x resH resolution at the origin (nb = 1):
-	// lowpass ceil(n/2), highpass ceil((n-1)/2) = floor(n/2).
-	cases := []struct {
-		resW, resH         int
-		hlW, hlH, lhW, lhH int
-		hhW, hhH           int
-		why                string
-	}{
-		{5, 3, 2, 2, 3, 1, 2, 1, "5 -> 3 low + 2 high; 3 -> 2 low + 1 high"},
-		{9, 5, 4, 3, 5, 2, 4, 2, "9 -> 5 + 4; 5 -> 3 + 2"},
-		{4, 4, 2, 2, 2, 2, 2, 2, "even sizes split evenly"},
-		{1, 1, 0, 1, 1, 0, 0, 0, "1 -> 1 low + 0 high on both axes"},
-		{2, 1, 1, 1, 1, 0, 1, 0, "2 -> 1 + 1; 1 -> 1 + 0"},
-		{1, 6, 0, 3, 1, 3, 0, 3, "1 -> 1 + 0; 6 -> 3 + 3"},
-	}
-	for _, c := range cases {
-		if w, h := SubbandDims(c.resW, c.resH, DetailHL); w != c.hlW || h != c.hlH {
-			t.Errorf("%dx%d HL = %dx%d, want %dx%d (%s)", c.resW, c.resH, w, h, c.hlW, c.hlH, c.why)
-		}
-		if w, h := SubbandDims(c.resW, c.resH, DetailLH); w != c.lhW || h != c.lhH {
-			t.Errorf("%dx%d LH = %dx%d, want %dx%d (%s)", c.resW, c.resH, w, h, c.lhW, c.lhH, c.why)
-		}
-		if w, h := SubbandDims(c.resW, c.resH, DetailHH); w != c.hhW || h != c.hhH {
-			t.Errorf("%dx%d HH = %dx%d, want %dx%d (%s)", c.resW, c.resH, w, h, c.hhW, c.hhH, c.why)
-		}
-	}
-}
-
 // subband17x9 is every subband of a 17x9 tile-component at NL = 3, worked by
 // hand from B-14 and B-15 at the origin.
 //
@@ -211,67 +133,6 @@ var subband17x9 = []SubbandRect{
 	{Index: 9, Res: 3, Detail: DetailHH, X0: 9, Y0: 5, W: 8, H: 4},
 }
 
-func TestBandDims_HandWorked17x9(t *testing.T) {
-	for _, want := range subband17x9 {
-		w, h := BandDims(17, 9, 4, want.Res, want.Detail)
-		if w != want.W || h != want.H {
-			t.Errorf("BandDims(17, 9, 4, r=%d, band=%d) = %dx%d, want %dx%d",
-				want.Res, want.Detail, w, h, want.W, want.H)
-		}
-	}
-	// Resolution 0 has one band, LL, whatever detail index is passed.
-	for band := 0; band < 3; band++ {
-		if w, h := BandDims(17, 9, 4, 0, band); w != 3 || h != 2 {
-			t.Errorf("BandDims(17, 9, 4, r=0, band=%d) = %dx%d, want the 3x2 LL band", band, w, h)
-		}
-	}
-}
-
-func TestSubbandOffset_HandWorked17x9(t *testing.T) {
-	bandType := map[int]int{DetailHL: BandHL, DetailLH: BandLH, DetailHH: BandHH}
-	for _, want := range subband17x9 {
-		bt := BandLL
-		if want.Res > 0 {
-			bt = bandType[want.Detail]
-		}
-		x, y := SubbandOffset(17, 9, 4, want.Res, bt)
-		if x != want.X0 || y != want.Y0 {
-			t.Errorf("SubbandOffset(17, 9, 4, res=%d, type=%d) = (%d,%d), want (%d,%d)",
-				want.Res, bt, x, y, want.X0, want.Y0)
-		}
-	}
-	// The lowpass quadrant of any split is the next resolution down, which
-	// starts at the array origin; so does everything at resolution 0.
-	for _, c := range [][2]int{{0, BandHL}, {0, BandLH}, {0, BandHH}, {2, BandLL}, {3, BandLL}} {
-		if x, y := SubbandOffset(17, 9, 4, c[0], c[1]); x != 0 || y != 0 {
-			t.Errorf("SubbandOffset(17, 9, 4, res=%d, type=%d) = (%d,%d), want (0,0)", c[0], c[1], x, y)
-		}
-	}
-}
-
-func TestBandTypeOf(t *testing.T) {
-	// Resolution 0 holds LL alone. Above it the three bands come in the order
-	// HL, LH, HH (ISO/IEC 15444-1 B.5, and the order A.6.4 lists step sizes
-	// in). The codes are the ones the block coder takes, which is why they
-	// are also compared against internal/entropy's own constants.
-	cases := []struct{ res, detail, want int }{
-		{0, 0, 0}, {0, 1, 0}, {0, 2, 0},
-		{1, 0, 1}, {1, 1, 2}, {1, 2, 3},
-		{5, 0, 1}, {5, 1, 2}, {5, 2, 3},
-	}
-	for _, c := range cases {
-		if got := BandTypeOf(c.res, c.detail); got != c.want {
-			t.Errorf("BandTypeOf(%d, %d) = %d, want %d", c.res, c.detail, got, c.want)
-		}
-	}
-	if BandTypeOf(0, 0) != entropy.BandLL || BandTypeOf(1, DetailHL) != entropy.BandHL ||
-		BandTypeOf(1, DetailLH) != entropy.BandLH || BandTypeOf(1, DetailHH) != entropy.BandHH {
-		t.Errorf("band type codes disagree with internal/entropy: got %d %d %d %d, entropy has %d %d %d %d",
-			BandTypeOf(0, 0), BandTypeOf(1, DetailHL), BandTypeOf(1, DetailLH), BandTypeOf(1, DetailHH),
-			entropy.BandLL, entropy.BandHL, entropy.BandLH, entropy.BandHH)
-	}
-}
-
 func TestBandIndex_StepSizeOrder(t *testing.T) {
 	// A.6.4: SPqcd holds one entry per subband in the order
 	// LL, then HL, LH, HH of each resolution from the coarsest to the finest.
@@ -291,7 +152,7 @@ func TestBandIndex_StepSizeOrder(t *testing.T) {
 
 func collectSubbands(w, h, numRes int) []SubbandRect {
 	var got []SubbandRect
-	ForEachSubband(w, h, numRes, func(sb SubbandRect) { got = append(got, sb) })
+	ForEachSubbandAt(0, 0, w, h, numRes, func(sb SubbandRect) { got = append(got, sb) })
 	return got
 }
 
@@ -376,10 +237,6 @@ func TestSubbandsMatchEquationB15AndTileTheArray(t *testing.T) {
 						t.Fatalf("%dx%d numRes=%d res %d detail %d: %dx%d, B-15 gives %dx%d",
 							w, h, numRes, sb.Res, sb.Detail, sb.W, sb.H, sw, sh)
 					}
-					if bw, bh := BandDims(w, h, numRes, sb.Res, sb.Detail); bw != sw || bh != sh {
-						t.Fatalf("%dx%d numRes=%d res %d detail %d: BandDims %dx%d, B-15 gives %dx%d",
-							w, h, numRes, sb.Res, sb.Detail, bw, bh, sw, sh)
-					}
 					for y := sb.Y0; y < sb.Y0+sb.H; y++ {
 						for x := sb.X0; x < sb.X0+sb.W; x++ {
 							if x < 0 || x >= w || y < 0 || y >= h {
@@ -399,9 +256,9 @@ func TestSubbandsMatchEquationB15AndTileTheArray(t *testing.T) {
 				for r := 0; r < numRes; r++ {
 					_, wx := specBandInterval(0, w, numRes-1-r, 0)
 					_, wy := specBandInterval(0, h, numRes-1-r, 0)
-					rw, rh := ResolutionDims(w, h, numRes, r)
+					rw, rh := resolutionExtent(got, w, h, numRes, r)
 					if rw != wx || rh != wy {
-						t.Fatalf("ResolutionDims(%d, %d, %d, %d) = %dx%d, B-14 gives %dx%d", w, h, numRes, r, rw, rh, wx, wy)
+						t.Fatalf("%dx%d numRes=%d: resolution %d is laid out %dx%d, B-14 gives %dx%d", w, h, numRes, r, rw, rh, wx, wy)
 					}
 				}
 			}
@@ -528,6 +385,107 @@ func TestPackStepSizeIsTheLargestStepNotAboveTheRequest(t *testing.T) {
 				t.Fatalf("PackStepSize(%v, %d) = (eps=%d, mu=%d): E-3 gives %v, next step up %v; want %v <= request < %v",
 					delta, rb, eps, mu, packed, next, packed, next)
 			}
+		}
+	}
+}
+
+// resolutionExtent returns the size of resolution r of a tile-component at
+// the origin, as a list of subbands from ForEachSubbandAt lays it out. In the
+// Mallat array resolution r is the top-left rectangle that the detail bands
+// of resolution r+1 sit to the right of and below, so its width is where the
+// HL band of r+1 starts and its height where the LH band of r+1 starts. The
+// last resolution is the whole array.
+func resolutionExtent(subbands []SubbandRect, w, h, numRes, r int) (int, int) {
+	if r >= numRes-1 {
+		return w, h
+	}
+	return subbands[BandIndex(r+1, DetailHL)].X0, subbands[BandIndex(r+1, DetailLH)].Y0
+}
+
+// TestResolutionExtents_EquationB14 holds the general subband walk to
+// Equation B-14 at the origin: trx1 = ceil(tcx1 / 2^(NL - r)), with trx0 = 0.
+// The cases were worked by hand for ResolutionDims, a size-only helper that
+// nothing called and that was deleted in December 2026; they are asserted
+// here on what ForEachSubbandAt(0, 0, w, h, ...) lays out, which is the code
+// the encoder and the decoder run.
+func TestResolutionExtents_EquationB14(t *testing.T) {
+	cases := []struct {
+		name               string
+		tcW, tcH, numRes   int
+		r                  int
+		wantW, wantH       int
+		needs64BitIntegers bool
+	}{
+		// 17x9 at NL = 3: 17/8 = 2.125 -> 3, 9/8 = 1.125 -> 2; 17/4 = 4.25 -> 5,
+		// 9/4 = 2.25 -> 3; 17/2 = 8.5 -> 9, 9/2 = 4.5 -> 5.
+		{"17x9 r0", 17, 9, 4, 0, 3, 2, false},
+		{"17x9 r1", 17, 9, 4, 1, 5, 3, false},
+		{"17x9 r2", 17, 9, 4, 2, 9, 5, false},
+		{"17x9 r3", 17, 9, 4, 3, 17, 9, false},
+		// A single sample stays a single sample however often it is halved.
+		{"1x1 r0 of 6", 1, 1, 6, 0, 1, 1, false},
+		{"1x1 r3 of 6", 1, 1, 6, 3, 1, 1, false},
+		{"1x1 r5 of 6", 1, 1, 6, 5, 1, 1, false},
+		// 5x3 at NL = 3, the deepest decomposition that still changes it:
+		// 5/8 -> 1, 3/8 -> 1; 5/4 -> 2, 3/4 -> 1; 5/2 -> 3, 3/2 -> 2.
+		{"5x3 r0", 5, 3, 4, 0, 1, 1, false},
+		{"5x3 r1", 5, 3, 4, 1, 2, 1, false},
+		{"5x3 r2", 5, 3, 4, 2, 3, 2, false},
+		{"5x3 r3", 5, 3, 4, 3, 5, 3, false},
+		// A power of two divides exactly: 1024 / 2^10 = 1.
+		{"1024x1 r0 of 11", 1024, 1, 11, 0, 1, 1, false},
+		{"1024x1 r1 of 11", 1024, 1, 11, 1, 2, 1, false},
+		// NL = 32, the most Table A.15 allows. 65535 / 2^32 -> 1;
+		// 65535 / 2^16 = 0.99998 -> 1; 65535 / 2^15 = 1.99997 -> 2.
+		{"65535x7 r0 of 33", 65535, 7, 33, 0, 1, 1, true},
+		{"65535x7 r16 of 33", 65535, 7, 33, 16, 1, 1, false},
+		{"65535x7 r17 of 33", 65535, 7, 33, 17, 2, 1, false},
+		{"65535x7 r32 of 33", 65535, 7, 33, 32, 65535, 7, false},
+	}
+	for _, c := range cases {
+		if c.needs64BitIntegers && strconv.IntSize < 64 {
+			continue
+		}
+		w, h := resolutionExtent(collectSubbands(c.tcW, c.tcH, c.numRes), c.tcW, c.tcH, c.numRes, c.r)
+		if w != c.wantW || h != c.wantH {
+			t.Errorf("%s: resolution %d is laid out %dx%d, and B-14 gives %dx%d", c.name, c.r, w, h, c.wantW, c.wantH)
+		}
+	}
+}
+
+// TestOneSplit_EquationB15 holds the general walk to Equation B-15 for one
+// split of a resW x resH tile-component at the origin (nb = 1): the lowpass
+// half has ceil(n/2) samples and the highpass half ceil((n-1)/2), which is
+// floor(n/2). The cases were worked by hand for SubbandDims, deleted with
+// ResolutionDims; two resolutions make ForEachSubbandAt perform that one
+// split.
+func TestOneSplit_EquationB15(t *testing.T) {
+	cases := []struct {
+		resW, resH         int
+		hlW, hlH, lhW, lhH int
+		hhW, hhH           int
+		why                string
+	}{
+		{5, 3, 2, 2, 3, 1, 2, 1, "5 -> 3 low + 2 high; 3 -> 2 low + 1 high"},
+		{9, 5, 4, 3, 5, 2, 4, 2, "9 -> 5 + 4; 5 -> 3 + 2"},
+		{4, 4, 2, 2, 2, 2, 2, 2, "even sizes split evenly"},
+		{1, 1, 0, 1, 1, 0, 0, 0, "1 -> 1 low + 0 high on both axes"},
+		{2, 1, 1, 1, 1, 0, 1, 0, "2 -> 1 + 1; 1 -> 1 + 0"},
+		{1, 6, 0, 3, 1, 3, 0, 3, "1 -> 1 + 0; 6 -> 3 + 3"},
+	}
+	for _, c := range cases {
+		sb := collectSubbands(c.resW, c.resH, 2)
+		if len(sb) != 4 {
+			t.Fatalf("%dx%d split once: %d subbands, want 4", c.resW, c.resH, len(sb))
+		}
+		if hl := sb[BandIndex(1, DetailHL)]; hl.W != c.hlW || hl.H != c.hlH {
+			t.Errorf("%dx%d HL = %dx%d, want %dx%d (%s)", c.resW, c.resH, hl.W, hl.H, c.hlW, c.hlH, c.why)
+		}
+		if lh := sb[BandIndex(1, DetailLH)]; lh.W != c.lhW || lh.H != c.lhH {
+			t.Errorf("%dx%d LH = %dx%d, want %dx%d (%s)", c.resW, c.resH, lh.W, lh.H, c.lhW, c.lhH, c.why)
+		}
+		if hh := sb[BandIndex(1, DetailHH)]; hh.W != c.hhW || hh.H != c.hhH {
+			t.Errorf("%dx%d HH = %dx%d, want %dx%d (%s)", c.resW, c.resH, hh.W, hh.H, c.hhW, c.hhH, c.why)
 		}
 	}
 }

@@ -52,13 +52,6 @@ const (
 // Type represents a 4-byte box type code.
 type Type uint32
 
-// String returns the 4-character type code.
-func (t Type) String() string {
-	b := make([]byte, 4)
-	binary.BigEndian.PutUint32(b, uint32(t))
-	return string(b)
-}
-
 // Box represents a JP2 box.
 type Box struct {
 	Type     Type
@@ -93,8 +86,7 @@ func (b *Box) Bytes() []byte {
 
 // Reader reads JP2 boxes from a stream.
 type Reader struct {
-	r      io.Reader
-	offset int64
+	r io.Reader
 }
 
 // NewReader creates a new box reader.
@@ -113,7 +105,6 @@ func (r *Reader) ReadBox() (*Box, error) {
 		}
 		return nil, fmt.Errorf("reading box header: %w", err)
 	}
-	r.offset += 8
 
 	length := uint64(binary.BigEndian.Uint32(header[0:4]))
 	boxType := Type(binary.BigEndian.Uint32(header[4:8]))
@@ -128,7 +119,6 @@ func (r *Reader) ReadBox() (*Box, error) {
 		}
 		length = binary.BigEndian.Uint64(extLen)
 		headerLen = 16
-		r.offset += 8
 	} else if length == 0 {
 		// Box extends to end of file — read all remaining data
 		contents, err := io.ReadAll(r.r)
@@ -136,7 +126,6 @@ func (r *Reader) ReadBox() (*Box, error) {
 			return nil, fmt.Errorf("reading box to EOF: %w", err)
 		}
 		totalLen := uint64(8) + uint64(len(contents))
-		r.offset += int64(len(contents))
 		return &Box{
 			Type:     boxType,
 			Length:   totalLen,
@@ -171,18 +160,12 @@ func (r *Reader) ReadBox() (*Box, error) {
 	if contents == nil {
 		contents = []byte{}
 	}
-	r.offset += int64(contentLen)
 
 	return &Box{
 		Type:     boxType,
 		Length:   length,
 		Contents: contents,
 	}, nil
-}
-
-// Offset returns the current stream offset.
-func (r *Reader) Offset() int64 {
-	return r.offset
 }
 
 // Writer writes JP2 boxes to a stream.

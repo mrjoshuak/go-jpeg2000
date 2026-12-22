@@ -1,7 +1,6 @@
 package jpeg2000
 
 import (
-	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
 )
 
@@ -31,25 +30,6 @@ const (
 	bandLH = 1
 	bandHH = 2
 )
-
-// bandDims returns the dimensions of the subband identified by (r, band): the
-// LL band at resolution 0, or one of the three detail bands above it.
-//
-// This is the origin-zero case, and nothing on the live path uses it any more:
-// the codec derives every subband from absolute coordinates through
-// tileBandGeom, because a tile away from the image origin splits differently.
-// It is kept as the independent statement of the origin-zero rule that
-// TestTileGeometryMatchesOriginZero pins the general form to — that agreement
-// is what shows the tiling work left untiled output alone.
-func bandDims(tcW, tcH, numRes, r, band int) (int, int) {
-	return codestream.BandDims(tcW, tcH, numRes, r, band)
-}
-
-// computeSubbandOffset computes the (x, y) offset of a subband within the
-// DWT-decomposed data array. Used by both encoder and decoder.
-func computeSubbandOffset(width, height, numRes, res, bandType int) (int, int) {
-	return codestream.SubbandOffset(width, height, numRes, res, bandType)
-}
 
 // Tile geometry.
 //
@@ -142,16 +122,6 @@ type tileBand struct {
 	// partition, of the first code-block this band overlaps.
 	firstX, firstY int
 	cbX, cbY       int // code-block grid size
-}
-
-// blockRect returns the offset within the tile-component array and the size of
-// one code-block of this band, indexed from the band's own first block.
-func (b tileBand) blockRect(cbx, cby, cbWidth, cbHeight int) (ox, oy, w, h int) {
-	bx0 := max(b.sb.x0, (b.firstX+cbx)*cbWidth)
-	bx1 := min(b.sb.x1, (b.firstX+cbx+1)*cbWidth)
-	by0 := max(b.sb.y0, (b.firstY+cby)*cbHeight)
-	by1 := min(b.sb.y1, (b.firstY+cby+1)*cbHeight)
-	return b.sb.ox + bx0 - b.sb.x0, b.sb.oy + by0 - b.sb.y0, bx1 - bx0, by1 - by0
 }
 
 // tileBands returns the subbands of one tile-component in the order the

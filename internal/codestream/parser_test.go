@@ -235,24 +235,6 @@ func TestCodingStyleDefault_IsReversible(t *testing.T) {
 	}
 }
 
-func TestPrecinctSize_Width_Height(t *testing.T) {
-	p := PrecinctSize{WidthExp: 6, HeightExp: 5}
-	if got := p.Width(); got != 64 {
-		t.Errorf("Width() = %d, want 64", got)
-	}
-	if got := p.Height(); got != 32 {
-		t.Errorf("Height() = %d, want 32", got)
-	}
-}
-
-func TestStepSize_Value(t *testing.T) {
-	s := StepSize{Mantissa: 0, Exponent: 0}
-	val := s.Value()
-	if val <= 0 {
-		t.Errorf("StepSize{0, 0}.Value() = %v, expected positive", val)
-	}
-}
-
 func TestHeader_Validate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -438,15 +420,6 @@ func TestParser_ReadHeader(t *testing.T) {
 	}
 	if header.NumComponents != 1 {
 		t.Errorf("NumComponents = %d, want 1", header.NumComponents)
-	}
-}
-
-func TestParser_Header(t *testing.T) {
-	parser := NewParser(bytes.NewReader(createMinimalCodestream()))
-	parser.ReadHeader()
-	h := parser.Header()
-	if h == nil {
-		t.Error("Header() returned nil")
 	}
 }
 

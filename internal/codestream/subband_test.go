@@ -226,10 +226,39 @@ func TestForEachSubbandAtMatchesSpecBandInterval(t *testing.T) {
 	}
 }
 
-// TestForEachSubbandAtOriginZero pins the general walk to the origin-zero rules
-// the untiled path was validated against, which are still stated independently
-// in BandDims and SubbandOffset. ForEachSubband is now defined by the general
-// walk, so this agreement is what shows that untiled images were left alone.
+// originZeroSubbands states the subbands of a w x h tile-component at the
+// origin without the general walk, from the rules an untiled image was
+// validated against: each resolution is half the one above it, rounded up
+// (Equation B-14 at the origin); a split of n samples leaves ceil(n/2)
+// lowpass and floor(n/2) highpass (B-15 at the origin); and in the Mallat
+// array the detail bands of a resolution sit to the right of, below and
+// diagonally from the resolution before it.
+//
+// The library stated these in BandDims, SubbandOffset and ResolutionDims
+// until December 2026. Nothing but this test called them, so they are here.
+func originZeroSubbands(w, h, numRes int) []SubbandRect {
+	resW, resH := make([]int, numRes), make([]int, numRes)
+	resW[numRes-1], resH[numRes-1] = w, h
+	for r := numRes - 2; r >= 0; r-- {
+		resW[r], resH[r] = (resW[r+1]+1)/2, (resH[r+1]+1)/2
+	}
+	out := []SubbandRect{{Index: 0, W: resW[0], H: resH[0]}}
+	for r := 1; r < numRes; r++ {
+		lowW, highW := resW[r-1], resW[r]-resW[r-1]
+		lowH, highH := resH[r-1], resH[r]-resH[r-1]
+		out = append(out,
+			SubbandRect{Index: BandIndex(r, DetailHL), Res: r, Detail: DetailHL, X0: lowW, Y0: 0, W: highW, H: lowH},
+			SubbandRect{Index: BandIndex(r, DetailLH), Res: r, Detail: DetailLH, X0: 0, Y0: lowH, W: lowW, H: highH},
+			SubbandRect{Index: BandIndex(r, DetailHH), Res: r, Detail: DetailHH, X0: lowW, Y0: lowH, W: highW, H: highH})
+	}
+	return out
+}
+
+// TestForEachSubbandAtOriginZero pins the general walk to the origin-zero
+// rules the untiled path was validated against, which originZeroSubbands
+// states independently of it. The encoder and the decoder use the general
+// walk for untiled images too, so this agreement is what shows that they
+// were left alone.
 //
 // The same holds for any tile whose origin is a multiple of 2^levels, since
 // such an origin stays even at every level; that is checked as well.
@@ -237,21 +266,7 @@ func TestForEachSubbandAtOriginZero(t *testing.T) {
 	for _, dim := range [][2]int{{1, 1}, {2, 1}, {1, 7}, {5, 5}, {17, 9}, {32, 32}, {33, 64}, {65, 65}, {127, 40}} {
 		w, h := dim[0], dim[1]
 		for numRes := 1; numRes <= 7; numRes++ {
-			var want []SubbandRect
-			for res := 0; res < numRes; res++ {
-				details := 1
-				if res > 0 {
-					details = 3
-				}
-				for detail := 0; detail < details; detail++ {
-					bw, bh := BandDims(w, h, numRes, res, detail)
-					ox, oy := SubbandOffset(w, h, numRes, res, BandTypeOf(res, detail))
-					want = append(want, SubbandRect{
-						Index: BandIndex(res, detail), Res: res, Detail: detail,
-						X0: ox, Y0: oy, W: bw, H: bh,
-					})
-				}
-			}
+			want := originZeroSubbands(w, h, numRes)
 			unit := 1 << uint(numRes-1)
 			for _, origin := range [][2]int{{0, 0}, {unit, 0}, {0, 3 * unit}, {5 * unit, 2 * unit}} {
 				x0, y0 := origin[0], origin[1]
@@ -265,16 +280,6 @@ func TestForEachSubbandAtOriginZero(t *testing.T) {
 						t.Errorf("%dx%d at (%d,%d) numRes=%d: subband %d is %+v, want the origin-zero %+v",
 							w, h, x0, y0, numRes, i, got[i], want[i])
 					}
-				}
-			}
-
-			var viaOld []SubbandRect
-			ForEachSubband(w, h, numRes, func(sb SubbandRect) { viaOld = append(viaOld, sb) })
-			for i := range want {
-				if i >= len(viaOld) || viaOld[i] != want[i] {
-					t.Errorf("%dx%d numRes=%d: ForEachSubband disagrees with BandDims/SubbandOffset at subband %d",
-						w, h, numRes, i)
-					break
 				}
 			}
 		}

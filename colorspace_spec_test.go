@@ -400,11 +400,11 @@ func TestSpecRoundTrip(t *testing.T) {
 
 // TestSpecGammaFunctions tests sRGB gamma encoding/decoding accuracy.
 func TestSpecGammaFunctions(t *testing.T) {
-	// Test that gamma and inverse gamma are true inverses
+	// srgbGamma has to undo the standard's decoding function, stated below.
 	for i := 0; i <= 100; i++ {
 		linear := float64(i) / 100.0
 		encoded := srgbGamma(linear)
-		decoded := srgbInverseGamma(encoded)
+		decoded := srgbToLinear(encoded)
 
 		if math.Abs(decoded-linear) > 0.0001 {
 			t.Errorf("Gamma roundtrip failed: %f -> %f -> %f", linear, encoded, decoded)
@@ -427,4 +427,15 @@ func abs32(x int32) int32 {
 		return -x
 	}
 	return x
+}
+
+// srgbToLinear is the sRGB decoding function of IEC 61966-2-1: the inverse of
+// the encoding srgbGamma applies, stated from the standard so that
+// TestSpecGammaFunctions holds srgbGamma to it. The library carried it as
+// srgbInverseGamma until December 2026; nothing but tests called it.
+func srgbToLinear(encoded float64) float64 {
+	if encoded <= 0.04045 {
+		return encoded / 12.92
+	}
+	return math.Pow((encoded+0.055)/1.055, 2.4)
 }

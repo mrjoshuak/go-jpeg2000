@@ -5,8 +5,9 @@
 #   delete <path>: <Func>            on its way out; refused by a release
 #
 # design/PLAN-test-rigor.md, "Where the unreachable code came from", traces
-# each group through the history: 114 of these were never reachable at any
-# commit.
+# what was here through the history. The list held 126 functions marked for
+# deletion in December 2026, most of them never reachable at any commit; they
+# were deleted that month and it has held none since.
 
 # Held: written for features still on the plan, never wired in, never checked
 # against a reference. Each goes when its feature is built or dropped.
@@ -16,25 +17,5 @@ held internal/entropy/mqc.go: RawDecoder.DecodeBit  # the raw bit coder the arit
 held internal/entropy/mqc.go: RawEncoder.EncodeBit  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
 held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
 
-# Marked for deletion: superseded or never used. Waiting only for the branches
-# that touch the same files to land.
-delete colorspace.go: srgbInverseGamma
-delete decoder.go: decoder.headerHasNLT
-delete internal/box/box.go: Reader.Offset
-delete internal/box/box.go: Type.String
-delete internal/codestream/header.go: CodingStyleComponent.CodeBlockHeight
-delete internal/codestream/header.go: CodingStyleComponent.CodeBlockWidth
-delete internal/codestream/header.go: PrecinctSize.Height
-delete internal/codestream/header.go: PrecinctSize.Width
-delete internal/codestream/header.go: StepSize.Value
-delete internal/codestream/parser.go: Parser.Header
-delete internal/codestream/subband.go: BandDims
-delete internal/codestream/subband.go: BandTypeOf
-delete internal/codestream/subband.go: ForEachSubband
-delete internal/codestream/subband.go: ResolutionDims
-delete internal/codestream/subband.go: SubbandDims
-delete internal/codestream/subband.go: SubbandOffset
-delete quant.go: reconstructionBound
-delete subband.go: bandDims
-delete subband.go: computeSubbandOffset
-delete subband.go: tileBand.blockRect
+# Marked for deletion: nothing. A "delete" line is for staging a removal
+# across branches that touch the same files, and a release refuses any.

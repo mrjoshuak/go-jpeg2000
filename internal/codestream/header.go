@@ -141,16 +141,6 @@ func (c CodingStyleDefault) Layers() int {
 	return int(c.NumLayers)
 }
 
-// CodeBlockWidth returns the code block width for a per-component style.
-func (c CodingStyleComponent) CodeBlockWidth() int {
-	return codeBlockDim(c.CodeBlockWidthExp)
-}
-
-// CodeBlockHeight returns the code block height for a per-component style.
-func (c CodingStyleComponent) CodeBlockHeight() int {
-	return codeBlockDim(c.CodeBlockHeightExp)
-}
-
 // UsesHT reports whether the code-blocks this coding style governs are coded
 // with the HT block coder, which is what bit 6 of the code-block style says
 // (ISO/IEC 15444-15). The CAP marker segment says less: that the codestream
@@ -175,16 +165,6 @@ func (c CodingStyleDefault) IsReversible() bool {
 type PrecinctSize struct {
 	WidthExp  uint8 // PPx: width exponent
 	HeightExp uint8 // PPy: height exponent
-}
-
-// Width returns the precinct width.
-func (p PrecinctSize) Width() int {
-	return 1 << p.WidthExp
-}
-
-// Height returns the precinct height.
-func (p PrecinctSize) Height() int {
-	return 1 << p.HeightExp
 }
 
 // CodingStyleComponent holds data from a COC marker.
@@ -230,17 +210,6 @@ func (q QuantizationDefault) GuardBits() int {
 type StepSize struct {
 	Mantissa uint16 // 11-bit mantissa
 	Exponent uint8  // 5-bit exponent
-}
-
-// Value returns the step size as a float64. The exponent is a five-bit field
-// in the codestream, so it can never exceed 31; the guard keeps a directly
-// constructed StepSize from turning the shift into an undefined-width one.
-func (s StepSize) Value() float64 {
-	exp := s.Exponent
-	if exp > 31 {
-		exp = 31
-	}
-	return float64(1+float64(s.Mantissa)/2048.0) * float64(uint64(1)<<(31-exp))
 }
 
 // QuantizationComponent holds data from a QCC marker.

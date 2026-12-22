@@ -310,3 +310,52 @@ func bandTypeOf(r, b int) int {
 		return entropy.BandHH
 	}
 }
+
+// bandDims and computeSubbandOffset state the size and the place of a subband
+// of a tile-component at the origin without the general form: a resolution is
+// half the one above it, rounded up (Equation B-14 at the origin), a split of
+// n samples leaves ceil(n/2) lowpass and floor(n/2) highpass (B-15 at the
+// origin), and the detail bands of a resolution sit beside, below and
+// diagonally from its lowpass quadrant. They are the independent statement
+// TestTileGeometryMatchesOriginZero pins the general form to. Until December
+// 2026 they were in the library, where nothing but these tests called them.
+func bandDims(tcW, tcH, numRes, r, band int) (int, int) {
+	w, h := tcW, tcH
+	for i := 0; i < numRes-1-r; i++ {
+		w, h = (w+1)/2, (h+1)/2
+	}
+	if r == 0 {
+		return w, h
+	}
+	lowW, highW := (w+1)/2, w/2
+	lowH, highH := (h+1)/2, h/2
+	switch band {
+	case bandHL:
+		return highW, lowH
+	case bandLH:
+		return lowW, highH
+	default:
+		return highW, highH
+	}
+}
+
+func computeSubbandOffset(width, height, numRes, res, bandType int) (int, int) {
+	if res == 0 {
+		return 0, 0
+	}
+	w, h := width, height
+	for i := 0; i < numRes-1-res; i++ {
+		w, h = (w+1)/2, (h+1)/2
+	}
+	halfW, halfH := (w+1)/2, (h+1)/2
+	switch bandType {
+	case entropy.BandHL:
+		return halfW, 0
+	case entropy.BandLH:
+		return 0, halfH
+	case entropy.BandHH:
+		return halfW, halfH
+	default:
+		return 0, 0
+	}
+}

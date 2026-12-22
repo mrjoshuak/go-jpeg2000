@@ -158,29 +158,6 @@ func packStepSizes(deltas []float64, numRes, precision int) []codestream.StepSiz
 	return steps
 }
 
-// reconstructionBound returns the largest error, in DC level shifted sample
-// units, that a decoder reconstructing bin centres can produce from the given
-// step sizes. It reads only what the codestream carries, so it can be evaluated
-// for any file rather than only for one this encoder wrote.
-func reconstructionBound(steps []codestream.StepSize, numRes, precision int) float64 {
-	total := 0.0
-	for res := 0; res < numRes; res++ {
-		details := 1
-		if res > 0 {
-			details = 3
-		}
-		for detail := 0; detail < details; detail++ {
-			idx := codestream.BandIndex(res, detail)
-			if idx >= len(steps) {
-				continue
-			}
-			rb := precision + codestream.BandGainLog2(res, detail)
-			total += steps[idx].Delta(rb) * synthesisGain97(numRes, res, detail)
-		}
-	}
-	return total
-}
-
 // quantizeIndex applies the Annex E quantizer: divide by the step size and
 // truncate toward zero.
 func quantizeIndex(v, delta float64) int32 {

@@ -306,14 +306,6 @@ func srgbGamma(linear float64) float64 {
 	return 1.055*math.Pow(linear, 1.0/2.4) - 0.055
 }
 
-// srgbInverseGamma removes the sRGB gamma curve.
-func srgbInverseGamma(encoded float64) float64 {
-	if encoded <= 0.04045 {
-		return encoded / 12.92
-	}
-	return math.Pow((encoded+0.055)/1.055, 2.4)
-}
-
 // convertCIEJabToRGB converts CIE J*a*b* (CIECAM02) to sRGB.
 // This is a simplified implementation.
 func convertCIEJabToRGB(componentData [][]int32, precision int) {

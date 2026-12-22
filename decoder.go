@@ -1605,21 +1605,6 @@ func (d *decoder) createFloatImage(
 	}, nil
 }
 
-// headerHasNLT reports whether any component carries a non-linear point
-// transform, which is what makes a partial synthesis meaningless: the surviving
-// values are what NLT maps back from rather than samples.
-func (d *decoder) headerHasNLT() bool {
-	if d.header == nil {
-		return false
-	}
-	for c := 0; c < int(d.header.NumComponents); c++ {
-		if d.header.HasNLT(c) {
-			return true
-		}
-	}
-	return false
-}
-
 // decodeRegion returns the requested decode area in the coordinates of the
 // reduced-resolution output, clipped to the image, or nil for a full decode.
 //
