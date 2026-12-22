@@ -3,13 +3,23 @@
 ## One block encoder, no `unsafe`, 2026-12-19
 
 Branch `refactor/one-block-encoder` opened from `main` (b22e0e6), in the
-worktree `.worktrees/one-encoder`. Not merged by the session that wrote it.
+worktree `.worktrees/one-encoder`, and rebased onto f8872c4 on 2026-12-22 by
+the session that took it over from the one that opened it. Not merged by
+either.
 
 - [x] A byte-identity corpus taken from `main` before any change: 4394 cases
       through the public API (4351 encodes, 43 refusals), each with the
       SHA-256 of its codestream and of five decodes of it. Every step below
       left all of them unchanged.
 - [x] `EncodeFast5` indexes its slices; `unsafe` is gone from the module.
+- [x] The MQ coder's output buffer grows. It was allocated at an estimate and
+      never grown, and a code-block that coded to more panicked the encoder;
+      the block coder's own tests reach that with noise in 30 bit-planes and
+      with a built block in 24. Whether an image can reach it through the
+      public API is not settled. The coding loops are in `encodePlanes`, which
+      never replaces the buffer; `EncodeFast5` checks before each bit-plane
+      for the most one can write (`mqPlaneRoom`, proved) and grows it.
+      Mutation `t1-mq-buffer-never-grows`.
 
 ## Capability inventory, 2026-12-19
 
@@ -178,7 +188,7 @@ work; `design/SPEC-deferred-dicom.md` specifies what #4 and #5 left for later.
       line. `go vet` for linux/386 is in the gate, after a test file that had
       never compiled there. The README's count of gate checks is compared
       with the gate's own on a strict run. Branch `gate/named-tests-and-386`,
-      open.
+      merged f8872c4, closed.
 - [ ] Delete the functions no production path reaches, and the tests that
       exist only to cover them. Each was traced through the history first
       (`design/PLAN-test-rigor.md`, "Where the unreachable code came from"):

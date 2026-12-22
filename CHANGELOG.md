@@ -139,6 +139,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is released when it has been cut into tiles.
 
 ### Fixed
+- **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ
+  coder two bytes a coefficient, 16384 at least, and never more, so a
+  code-block that coded to more wrote past the end of the buffer and the
+  encode panicked with an index out of range. Nothing in the standard holds a
+  block under that: 4096 coefficients of noise pass 16384 bytes at 30
+  bit-planes, and a block built against the coder passes it at 24. Both were
+  reached by handing the block coder such a block directly
+  (`TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`), which is
+  the only way it has been reached: the irreversible path can hand the coder
+  28 bit-planes, and whether an image exists that makes `Encode` produce such
+  a block was not settled. The library recovers from no panic, so one in the
+  encoder is the caller's. The buffer now starts with room for the old
+  estimate and one bit-plane beyond it, and before each bit-plane the encoder
+  checks for the most a bit-plane can write, a bound `mqPlaneRoom` proves, and
+  grows the buffer if it is not there. A seeded search and a fuzz target
+  (`FuzzT1EncodeDecode`) encode and decode blocks of every legal shape in 1 to
+  31 bit-planes, and the mutation `t1-mq-buffer-never-grows` puts the fixed
+  buffer back. Every codestream in a corpus of 4351 encodes is byte-identical
+  to the one written before.
 - **Concurrent HTJ2K decodes could return wrong samples.** The HT block decoder
   is pooled, and `HTDecoder.Decode` returns a view of the decoder's own buffer.
   `decodeStandardTileData` put the decoder back in the pool before it read the

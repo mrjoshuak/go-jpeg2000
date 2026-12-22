@@ -2680,6 +2680,53 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "t1-mq-buffer-never-grows",
+      "codec": "T1",
+      "description": "The Part 1 block encoder allocates the MQ coder's output buffer at its estimate and never grows it",
+      "spec": "ISO/IEC 15444-1 Annex C sets no limit on what a code-block codes to: one decision can renormalize the interval register by 15 shifts (an LPS at Qe = 0x0001, Table C.2), so the coded size has no fixed relation to the number of coefficients. The encoder allocated two bytes a coefficient, 16384 at least, and wrote past the end for any block that needed more, which is a panic in the encoder. Measured with this edit applied, which is that allocation: a 64x64 block of noise in 30 bit-planes codes to about 16600 bytes and the encoder panics with index out of range [16384] with length 16384, and a block built against the coder passes 16384 bytes in 24 planes, inside the 28 the irreversible path can hand it. No test or gate check had coded a block past the estimate: any that had would have panicked.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/entropy/t1_fast5.go",
+          "count": 1,
+          "old": "\tmqRoom := mqPlaneRoom(t.width, t.height)",
+          "new": "\tmqRoom := 0 * mqPlaneRoom(t.width, t.height)"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1_Encode_Decode_Roundtrip"
+        },
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestT1_Encode_LargerBlock"
+        },
+        {
+          "pkg": "./",
+          "run": "TestLosslessFullRangeRoundTripsExactly"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestEncodeBlockPastTheEstimate"
+        },
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestEncodeAdversarialBlock"
+        },
+        {
+          "pkg": "./internal/entropy",
+          "run": "TestEncodeBlockGrowsItsBuffer"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

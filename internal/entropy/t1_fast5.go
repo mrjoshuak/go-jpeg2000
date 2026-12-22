@@ -2,13 +2,87 @@
 
 package entropy
 
-// EncodeFast5 encodes the code-block: the three coding passes of each
-// bit-plane with the MQ coder written out inline and its state held in locals.
+// mqEstimate is what the MQ coder's output buffer allowed a code-block until
+// December 2026: two bytes a coefficient and never less than 16384.
 //
-// It indexes the flag and coefficient slices like any other Go code. Until
-// December 2026 it read and wrote them through unsafe.Pointer; the same
-// function with bounds checks measured within 2.4% of that on amd64 and
-// faster on arm64, so the checks stay.
+// It is an estimate of ordinary blocks and not a bound. EncodeFast5 allocated
+// it and never grew it, so a block that coded to more ran off the end of the
+// buffer and the encoder panicked: 4096 coefficients of noise in 30
+// bit-planes code to about 16600 bytes, and a block built to be expensive
+// passes 16384 in 24 planes (TestEncodeBlockPastTheEstimate,
+// TestEncodeAdversarialBlock). OpenJPEG sizes the same buffer at four bytes a
+// coefficient plus a constant its comments record raising eight times, and
+// asks there whether a bound exists (opj_tcd_code_block_enc_allocate_data).
+//
+// The buffer now starts at this much and the room one bit-plane needs, and
+// grows; see mqPlaneRoom. A block that codes to no more than the estimate
+// never grows it.
+func mqEstimate(width, height int) int {
+	n := width*height*2 + 1024
+	if n < 16384 {
+		n = 16384
+	}
+	return n
+}
+
+// mqPlaneRoom is how many bytes the buffer must have, counting from the last
+// one written, before a bit-plane starts, for the three coding passes of that
+// bit-plane and the flush after them to be unable to run past the end.
+// The encoder checks it once a bit-plane and grows the buffer when it does
+// not hold. So the buffer is sized by growth, and not by a bound on the whole
+// block. The check is outside the loops that do the coding; inside them
+// nothing stands between the coder and the end of the buffer but this bound
+// and, if it were wrong, Go's own bounds check and its panic.
+//
+// The bound on one bit-plane is proved, and loose:
+//
+//   - A bit-plane codes each coefficient in one of its three passes and no
+//     more (ISO/IEC 15444-1 D.3): significance propagation marks what it
+//     codes, and the other two skip what is marked. That is at most two
+//     decisions for a coefficient, its bit and a sign, so eight for a column
+//     of four rows of a stripe; and ten when the cleanup pass takes the
+//     column in run-length mode, which codes the run-length decision, two
+//     position bits and a sign, then a bit and a sign for each of the three
+//     rows below (D.3.4).
+//   - A decision shifts the interval register at most 15 places: the least
+//     the register can hold after one is Qe = 0x0001 (Table C.2).
+//     TestMQDecisionShiftsAtMostFifteen tries every state and register.
+//   - A byte leaves the coder once for every 7 or 8 shifts (C.2.7), so the
+//     150 shifts of a column put out at most 150/7 bytes, and a bit-plane of
+//     n such columns at most (150*n+6)/7.
+//   - The flush writes two more (C.2.9), and the index of the last byte has
+//     to be less than the length, which is the third.
+//
+// A proved bound on the whole block follows the same way and is no use for
+// sizing anything. A coefficient takes one decision in each bit-plane and one
+// for its sign, and a column of four takes two more the one time run-length
+// mode ends in it; at 15/7 bytes a decision that is 285 KB for 4096
+// coefficients in 31 planes. The most expensive such block the tests know how
+// to build codes to 21.7 KB, at 1.33 bits a decision, and noise to 17.1 KB.
+func mqPlaneRoom(width, height int) int {
+	columns := width * ((height + 3) / 4)
+	return (150*columns+6)/7 + 3
+}
+
+// growMQ replaces t.mqBuf with a buffer that holds what has been written, the
+// first t.mqBp+1 bytes, and has at least room bytes from index t.mqBp on and
+// at least twice the length.
+func (t *T1) growMQ(room int) {
+	n := 2 * len(t.mqBuf)
+	if n < t.mqBp+room {
+		n = t.mqBp + room
+	}
+	grown := make([]byte, n)
+	copy(grown, t.mqBuf[:t.mqBp+1])
+	t.mqBuf = grown
+}
+
+// EncodeFast5 encodes the code-block: the three coding passes of each
+// bit-plane, then the flush. It is the only Part 1 block encoder.
+//
+// The passes are in encodePlanes, which codes bit-planes for as long as the
+// output buffer has room for a whole one and never replaces the buffer. This
+// function grows it between bit-planes; see mqPlaneRoom.
 func (t *T1) EncodeFast5(bandType int) []byte {
 	t.bandType = bandType
 
@@ -31,10 +105,85 @@ func (t *T1) EncodeFast5(bandType int) []byte {
 	t.numBPS = numBPS
 	t.truncPoints = make([]int, numBPS)
 
+	// The output buffer starts with room for the estimate and one bit-plane
+	// past it, so a block inside the estimate never grows it.
+	mqRoom := mqPlaneRoom(t.width, t.height)
+	if startSize := mqEstimate(t.width, t.height) + mqRoom; cap(t.mqBuf) >= startSize {
+		t.mqBuf = t.mqBuf[:cap(t.mqBuf)]
+	} else {
+		t.mqBuf = make([]byte, startSize)
+	}
+	t.mqBuf[0] = 0
+	t.mqBp = 0
+	t.mqA = 0x8000
+	t.mqC = 0
+	t.mqCT = 12
+	resetContexts(&t.mqContexts)
+
+	for bp := numBPS - 1; bp >= 0; {
+		if len(t.mqBuf)-t.mqBp < mqRoom {
+			t.growMQ(mqRoom)
+		}
+		bp = t.encodePlanes(bp, mqRoom)
+	}
+
+	// Flush MQ encoder. The room checked before the last bit-plane covers
+	// the two bytes this writes.
+	mqBuf := t.mqBuf
+	mqBp := t.mqBp
+	mqC := t.mqC
+	mqCT := t.mqCT
+	tempC := mqC + t.mqA
+	mqC |= 0xFFFF
+	if mqC >= tempC {
+		mqC -= 0x8000
+	}
+
+	mqC <<= mqCT
+	mqBp, mqC, mqCT = mqByteOutLocal(mqBuf, mqBp, mqC)
+	mqC <<= mqCT
+	mqBp, _, _ = mqByteOutLocal(mqBuf, mqBp, mqC)
+
+	endPos := mqBp + 1
+	if endPos > 0 && mqBuf[endPos-1] == 0xFF {
+		endPos--
+	}
+
+	if endPos > 1 {
+		result := mqBuf[1:endPos]
+		if len(t.truncPoints) > 0 {
+			t.truncPoints[len(t.truncPoints)-1] = len(result)
+		}
+		return result
+	}
+	t.truncPoints = nil
+	return nil
+}
+
+// encodePlanes codes bit-planes of the code-block from bp downward, with the
+// MQ coder written out inline and its state held in locals, and returns the
+// bit-plane it stopped before: -1 when it has coded the last, or the first
+// one it found the buffer without mqRoom bytes for. The coder's state is read
+// from t and left there, so a second call carries on where the first stopped.
+//
+// The buffer is fixed for the length of a call, and the growth is in the
+// caller, so that nothing in these loops depends on a slice that can change:
+// they are the loops as they were with a fixed buffer, and one comparison
+// for each bit-plane. BenchmarkBlockEncode, averaged over six link layouts of
+// each on an Apple M3 Max, put this within 1% of the fixed buffer and could
+// not tell it from growing the buffer inside the bit-plane loop; two layouts
+// of one source differ by more than any of them do from each other.
+//
+// The loops index the flag and coefficient slices like any other Go code.
+// Until December 2026 they read and wrote them through unsafe.Pointer; the
+// same loops with bounds checks measured within 2.4% of that on amd64 and
+// faster on arm64, so the checks stay.
+func (t *T1) encodePlanes(bp, mqRoom int) int {
+	numBPS := t.numBPS
 	width := t.width
 	height := t.height
 	stride := width + 2
-	bandOffset := bandType * 256
+	bandOffset := t.bandType * 256
 
 	// Pre-compute constant offsets
 	offsetN := -stride
@@ -44,30 +193,23 @@ func (t *T1) EncodeFast5(bandType int) []byte {
 	offsetSW := stride - 1
 	offsetSE := stride + 1
 
-	// Initialize MQ state as locals
-	mqA := uint32(0x8000)
-	mqC := uint32(0)
-	mqCT := uint32(12)
-	estimatedSize := width*height*2 + 1024
-	if estimatedSize < 16384 {
-		estimatedSize = 16384
-	}
-	if cap(t.mqBuf) >= estimatedSize {
-		t.mqBuf = t.mqBuf[:cap(t.mqBuf)]
-	} else {
-		t.mqBuf = make([]byte, estimatedSize)
-	}
-	t.mqBuf[0] = 0
-	mqBp := 0
+	// The MQ state as locals
+	mqA := t.mqA
+	mqC := t.mqC
+	mqCT := t.mqCT
+	mqBp := t.mqBp
 	mqBuf := t.mqBuf
-	var mqContexts [NumContexts]uint8
-	resetContexts(&mqContexts)
+	mqContexts := t.mqContexts
 
 	flags := t.flags
 	data := t.data
 
 	// Encode each bit-plane
-	for bp := numBPS - 1; bp >= 0; bp-- {
+	for ; bp >= 0; bp-- {
+		// A bit-plane writes at most mqRoom bytes; see mqPlaneRoom.
+		if len(mqBuf)-mqBp < mqRoom {
+			break
+		}
 		bit := int32(1) << bp
 
 		// ============ SIGNIFICANCE PROPAGATION PASS ============
@@ -887,30 +1029,10 @@ func (t *T1) EncodeFast5(bandType int) []byte {
 		t.truncPoints[numBPS-1-bp] = mqBp
 	}
 
-	// Flush MQ encoder
-	tempC := mqC + mqA
-	mqC |= 0xFFFF
-	if mqC >= tempC {
-		mqC -= 0x8000
-	}
-
-	mqC <<= mqCT
-	mqBp, mqC, mqCT = mqByteOutLocal(mqBuf, mqBp, mqC)
-	mqC <<= mqCT
-	mqBp, _, _ = mqByteOutLocal(mqBuf, mqBp, mqC)
-
-	endPos := mqBp + 1
-	if endPos > 0 && mqBuf[endPos-1] == 0xFF {
-		endPos--
-	}
-
-	if endPos > 1 {
-		result := mqBuf[1:endPos]
-		if len(t.truncPoints) > 0 {
-			t.truncPoints[len(t.truncPoints)-1] = len(result)
-		}
-		return result
-	}
-	t.truncPoints = nil
-	return nil
+	t.mqA = mqA
+	t.mqC = mqC
+	t.mqCT = mqCT
+	t.mqBp = mqBp
+	t.mqContexts = mqContexts
+	return bp
 }
