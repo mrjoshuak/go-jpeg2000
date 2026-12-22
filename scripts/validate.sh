@@ -3003,6 +3003,20 @@ GOEOF
 			fail "read a precinct whose first packet is in a late layer: this decoder or OpenJPEG does not return the source of the codestream the test builds"
 		fi
 
+		# The positional orders are written in the standard as loops over
+		# every position of a tile, with a test at each of whether a precinct
+		# starts there (B.12.1.3 to B.12.1.5). The walk goes from one start to
+		# the next, and these hold it to those loops written out, on 607
+		# tiles, and to the time RPCL takes for the same packets on tiles
+		# where the lattice it used to step is nearly empty (defect 67): 87
+		# bytes kept ExtractPackets 4.3 s, and 131 KB the index 8.7.
+		if named_tests TestThePositionWalkVisitsWhatTheStandardsLoopsVisit TestThePositionWalkStopsWhenItIsTold \
+			TestThePositionWalkTakesTheTimeOfWhatItVisits TestAPositionalOrderIsReadInTheTimeOfItsPackets; then
+			pass "positional orders: the walk visits what the loops of B.12.1.3 to B.12.1.5 visit, and PCRL and CPRL take the time RPCL takes for the same packets"
+		else
+			fail "positional orders: $(printf '%s\n' "$out" | grep -E '^\s+position_walk_test|^panic:|^heap guard' | head -1 | cut -c1-200)"
+		fi
+
 		# Signal: the comparison must be able to report a difference. The
 		# reference here is the same size as the real one and differs in a
 		# single sample, so what is proved is that values are compared rather
