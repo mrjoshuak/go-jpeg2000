@@ -753,9 +753,17 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		isot := int(binary.BigEndian.Uint16(cs[i+4 : i+6]))
 		// Read tile-part length. Psot = 0 means the tile-part runs to the end
 		// of the codestream.
+		//
+		// A Psot that runs past the end of the codestream means the same: the
+		// file ends early, and the tile-part is what there is of it. The sum
+		// is formed in 64 bits. Psot is 32 bits of the file's choosing, and in
+		// a 32-bit int the sum wrapped once Psot was near 2^31: the end came
+		// out before the beginning, no SOD was found, and the tile-part was
+		// passed over as a false SOT, so the tile decoded to nothing with no
+		// error.
 		psot := binary.BigEndian.Uint32(cs[i+6 : i+10])
 		tpEnd := len(cs)
-		if psot > 0 && i+int(psot) < tpEnd {
+		if psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {
 			tpEnd = i + int(psot)
 		}
 		// Walk the tile-part header's marker segments to SOD.
@@ -796,13 +804,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			// for.
 			continue
 		}
-		dataEnd := len(cs)
-		if psot > 0 {
-			dataEnd = i + int(psot)
-		}
-		if dataEnd > len(cs) {
-			dataEnd = len(cs)
-		}
+		dataEnd := tpEnd
 		if dataEnd < dataStart {
 			dataEnd = dataStart // present but empty
 		}

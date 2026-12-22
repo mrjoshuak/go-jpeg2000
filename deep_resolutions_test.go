@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"testing"
 )
@@ -333,5 +334,37 @@ func TestDecodeAtTheTopOfTheReferenceGrid(t *testing.T) {
 				df.compare(t, got, area.Min.X, area.Min.Y, area.Max.X, area.Max.Y)
 			})
 		}
+	}
+}
+
+// A tile-part's length, Psot, is 32 bits of the file's choosing (A.4.2), and
+// the reader adds it to the tile-part's offset to find where it ends. A Psot
+// that runs past the end of the codestream is a file that ends early: the
+// tile-part is what there is of it, which here is all of it, because only
+// the length was changed.
+//
+// In a 32-bit int the sum wrapped once Psot was within the offset of 2^31.
+// The end came out before the beginning, the tile-part was taken for a false
+// SOT in compressed data, and the image decoded to nothing with no error.
+// Like the rest of this file, that is seen only where an int has 32 bits.
+//
+// OpenJPH reads these files as this expects: ojph_expand says "File
+// terminated early" and returns the source from each. opj_decompress refuses
+// them ("Tile part length size inconsistent with stream length").
+func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
+	df := deepFixtures[0]
+	for _, psot := range []uint32{1<<31 - 1, 1 << 31, 1<<32 - 1} {
+		cs := df.read(t, RPCL)
+		sot := bytes.Index(cs, []byte{0xFF, 0x90, 0x00, 0x0A})
+		if sot < 0 || int(binary.BigEndian.Uint32(cs[sot+6:])) != len(cs)-2-sot {
+			t.Fatalf("%s: expected one tile-part that ends at EOC", df.name(RPCL))
+		}
+		binary.BigEndian.PutUint32(cs[sot+6:], psot)
+		got, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Errorf("Psot %d: DecodeFloat: %v", psot, err)
+			continue
+		}
+		df.compare(t, got, 0, 0, df.w, df.h)
 	}
 }
