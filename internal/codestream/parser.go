@@ -12,21 +12,7 @@ type Parser struct {
 	r      io.Reader
 	buf    []byte
 	header *Header
-	state  parserState
 }
-
-// parserState tracks the parser state machine.
-type parserState int
-
-const (
-	stateInit parserState = iota
-	stateSOC
-	stateSIZ
-	stateMainHeader
-	stateTilePartHeader
-	stateData
-	stateEOC
-)
 
 // NewParser creates a new codestream parser.
 func NewParser(r io.Reader) *Parser {
@@ -37,7 +23,6 @@ func NewParser(r io.Reader) *Parser {
 			ComponentCodingStyles: make(map[uint16]CodingStyleComponent),
 			ComponentQuantization: make(map[uint16]QuantizationComponent),
 		},
-		state: stateInit,
 	}
 }
 
@@ -47,13 +32,11 @@ func (p *Parser) ReadHeader() (*Header, error) {
 	if err := p.expectMarker(SOC); err != nil {
 		return nil, fmt.Errorf("expected SOC marker: %w", err)
 	}
-	p.state = stateSOC
 
 	// Read SIZ marker
 	if err := p.readSIZ(); err != nil {
 		return nil, fmt.Errorf("failed to read SIZ marker: %w", err)
 	}
-	p.state = stateSIZ
 
 	// Read remaining main header markers
 	for {
@@ -117,7 +100,6 @@ func (p *Parser) ReadHeader() (*Header, error) {
 			}
 		case SOT:
 			// Start of tile-part header - main header is complete
-			p.state = stateMainHeader
 			p.header.CalculateDerivedValues()
 			if err := p.header.Validate(); err != nil {
 				return nil, fmt.Errorf("invalid header: %w", err)

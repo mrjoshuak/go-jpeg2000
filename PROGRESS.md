@@ -22,6 +22,7 @@ item is a commit of its own and can be dropped alone.
   - nine in the root package that were set and never read: the layout's
     band list for a resolution, five on each entry of the subband list, and
     three of the tag tree;
+  - the codestream parser's state, with its type and seven constants;
 
 ## Delete what nothing reaches, 2026-12-22
 

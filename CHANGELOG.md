@@ -293,6 +293,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   height of each level. All nine are deleted, with the two code-block
   parameters of `tileBands` that only fed them. Every codestream written and
   every file read hashes as it did.
+- **A parser state nothing consulted.** The codestream parser recorded which
+  part of the main header it had reached, in a field it set at each step and
+  nothing read. The field, its type and the seven constants are deleted: four
+  were only ever assigned to the field, and in the library the other three
+  of the seven were never used at all.
 
 ### Fixed
 - **The Part 1 block encoder's output buffer grows.** The encoder gave the MQ

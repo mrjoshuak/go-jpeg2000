@@ -57,7 +57,6 @@ func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
 			return nil, err
 		}
 		if marker == SOD {
-			p.state = stateData
 			return tph, nil
 		}
 		if err := p.readTilePartSegment(tph, marker); err != nil {
