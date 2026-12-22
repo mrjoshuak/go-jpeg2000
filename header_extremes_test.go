@@ -271,6 +271,13 @@ func extremes() []extreme {
 	})
 	add("a grid 255 times a 256x256 component", true, func(s *headerSpec) { size(s, 255*256, 255*256); sub255(s) })
 	add("a grid of 2^31-1 under a component subsampled by 255", false, func(s *headerSpec) { size(s, top, top); sub255(s) })
+	// Not through the packet index. The component is 8,421,505 samples a
+	// side, which every decode refuses for its samples, and 88,889 precincts
+	// of 32768x32768, which is within the precinct budget; the index has no
+	// sample limit and would set up the 17 thousand million code-blocks
+	// those precincts hold. That is defect 59 at a size no machine finishes:
+	// a run of it under a 6 GiB cap was killed.
+	out[len(out)-1].only = []string{"Decode", "DecodeConfig-reduced", "DecodeConfig-area", "DecodeFloat", "DecodeInt16", "DecodeMetadata", "ProgressiveDecoder"}
 	// The top of the grid with each.
 	atTop := func(s *headerSpec, n uint32) {
 		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top
