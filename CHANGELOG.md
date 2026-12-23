@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`Tolerance`, `SetDefaultTolerance`, `Config.Tolerance` and `Config.Report`.** `Tolerant` decodes
+  what a damaged file holds and lists in a `Report` what it went past; `Strict` refuses whatever the
+  default. `ErrTruncated` names a codestream cut short.
 - **`RELEASING.md`: the channels and how a version is tagged.** Betas, then
   candidates, then the release each candidate becomes on the same commit;
   `scripts/release-check.sh` decides each tag.
@@ -87,6 +90,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **A codestream cut short is an error by default** (defect 30), as in OpenJPEG and OpenJPH. It used
+  to decode partially with a nil error. A truncation the standard allows still decodes.
 - **A file written with `EnableSOP` and `WritePacketLengths` has other PLT
   lengths.** Each length now counts the six bytes of the SOP segment in
   front of its packet, where v1.5.9 to v1.5.12 left them out. Nothing else
@@ -395,6 +400,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **A partial decode stops at a cut packet** (defect 63, for decodes). A tolerant decode keeps what the
+  packet delivered whole, as OpenJPH's resilient mode does; `Decode` read the rest as more packets.
 - **A packet costs what it includes** (defect 59). One byte could make
   `BuildPacketIndex` allocate 6 GiB, and a kilobyte of packets that include
   nothing keep it 26 s; both now cost what their bytes hold.

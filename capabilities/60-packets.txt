@@ -170,19 +170,22 @@ id: resilience.tolerant
 what: Carry on past recoverable errors in a damaged codestream
 source: ojph_expand -resilient; openjpeg.h opj_decoder_set_strict_mode
 basis: tool
-covers: ojph_expand -resilient
-read: none
+covers: ojph_expand -resilient, Tolerance, Tolerant, Config.Tolerance, SetDefaultTolerance, Report,
+    Report.Tolerated, Config.Report
+read: equivalent: Config.Tolerance, SetDefaultTolerance
 write: -
-remark: Short of SOP resynchronization there is no setting: what this decoder does with a damaged
-    file is not chosen by the caller.
+evidence: TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode
+remark: A codestream cut short is the one deviation Tolerant goes past; Report lists it. Its decode of
+    each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier
+    layers gave a code-block the cut packet names, OpenJPEG's partial decode.
 
 id: resilience.strict
 what: Refuse a codestream that ends early (strict mode)
 source: openjpeg.h opj_decoder_set_strict_mode; opj_decompress is strict unless -allow-partial
 basis: source
-covers: opj_decoder_set_strict_mode(), opj_decompress -allow-partial
-read: none
+covers: opj_decoder_set_strict_mode(), opj_decompress -allow-partial, Strict, ErrTruncated
+read: equivalent: Strict, ErrTruncated
 write: -
-defect: 30
-remark: A truncated raw codestream decodes here with a nil error, which is defect 30 and one of the
-    plan's open decisions. OpenJPEG refuses it by default and decodes what is there when asked to.
+evidence: TestACodestreamCutShortIsRefusedByDefault
+remark: The default, as in OpenJPEG and OpenJPH: every decode refuses a codestream cut short with an
+    error that wraps ErrTruncated. Strict holds a decode to it whatever SetDefaultTolerance says.

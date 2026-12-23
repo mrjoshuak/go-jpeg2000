@@ -3231,14 +3231,15 @@ GOEOF
 	fi
 	# The tests need no oracle: the rasters are committed.
 	if named_tests TestACodestreamCutShortIsRefusedByDefault TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd \
-		TestACodestreamTruncatedAsTheStandardAllowsDecodesByDefault TestSetDefaultTolerance TestAReportIsEmptiedByEachDecode; then
-		pass "codestream cut short: refused by default at every entry point and wherever it ends, a truncation the standard allows decodes, Strict holds under a tolerant default"
+		TestEveryCutIsRefusedByDefaultAndDecodedOnRequest TestACodestreamTruncatedAsTheStandardAllowsDecodesByDefault \
+		TestSetDefaultTolerance TestAReportIsEmptiedByEachDecode; then
+		pass "codestream cut short: refused by default at every entry point and at every byte, a truncation the standard allows decodes, Strict holds under a tolerant default"
 	else
 		fail "codestream cut short, default: $(printf '%s\n' "$out" | grep -E '^\s+tolerance_test' | head -1 | cut -c1-200)"
 	fi
 	if named_tests TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode \
 		TestATolerantDecodeKeepsWhatACutPacketDelivered TestATolerantDecodeReadsNoByteTwice; then
-		pass "codestream cut short, tolerant: equal to OpenJPEG's and OpenJPH's partial decodes at 6 references; a cut packet gives only what it delivered"
+		pass "codestream cut short, tolerant: equal to OpenJPEG's and OpenJPH's partial decodes at 8 references; a cut packet gives only what it delivered whole"
 	else
 		fail "codestream cut short, tolerant: $(printf '%s\n' "$out" | grep -E '^\s+tolerance_test' | head -1 | cut -c1-200)"
 	fi

@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**80 defects: 14 open, 57 fixed, 8 refused, 1 held. 66 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**80 defects: 13 open, 58 fixed, 8 refused, 1 held. 67 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -24,7 +24,6 @@ security defect found from now on is listed without its details until the releas
 | [15](defects/015.txt) | wrong-data | Decode clamps the negative samples of a signed component to zero                                    | 2026-12-19  | unscheduled |
 | [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601             | 2026-12-19  | unscheduled |
 | [18](defects/018.txt) | wrong-data | Straight alpha is written with no channel definition box, and decodes as premultiplied              | 2026-12-19  | unscheduled |
-| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                                    | 2026-12-19  | v1.6.0      |
 | [45](defects/045.txt) | wrong-data | Integer samples deeper than 24 bits lose their low bits                                             | 2026-12-19  | unscheduled |
 | [47](defects/047.txt) | wrong-data | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                               | 2026-12-19  | unscheduled |
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                              | 2026-12-19  | unscheduled |
@@ -61,6 +60,7 @@ without the fix.
 | [26](defects/026.txt) | wrong-data | Lossy files from other encoders decoded wrong: discarded coding passes were decoded anyway     | [30e7642] | `TestTruncatedPassesMatchOpenJPEG`, `TestTruncatedPassesThroughDecodeConfig`                                                                                                                                               |
 | [27](defects/027.txt) | wrong-data | Lossless encodes of some full-range images could not be read back by any decoder               | [c456cd9] | `TestLosslessQCDDeclaresEveryBitPlane`, `TestLosslessFullRangeRoundTripsExactly`, `TestReversibleExponentsMatchOpenJPEG`                                                                                                   |
 | [29](defects/029.txt) | wrong-data | ProgressiveDecoder gave a different image from run to run for a file with quality layers       | [2d735b6] | `TestTruncatedPassesThroughProgressiveDecoder`, `TestProgressiveDecoderReadsLayersInOrder`, `TestAuditProgressiveMultiLayerRepeatable`                                                                                     |
+| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                               | [7c48e7a] | `TestACodestreamCutShortIsRefusedByDefault`, `TestEveryCutIsRefusedByDefaultAndDecodedOnRequest`                                                                                                                           |
 | [32](defects/032.txt) | wrong-data | ProgressiveDecoder misplaced code-blocks when a precinct was smaller than a code-block         | [7516679] | `TestProgressiveDecoderPlacesClippedCodeBlocks`                                                                                                                                                                            |
 | [33](defects/033.txt) | wrong-data | DecodeInt16 saturated at the range of int16, whatever depth the file declared                  | [ccb845c] | `TestDecodeInt16SaturatesAtTheDeclaredDepth`                                                                                                                                                                               |
 | [40](defects/040.txt) | wrong-data | RPCL files with components on different grids decoded wrong                                    | [7516679] | `TestRPCLWalksImagePositions`                                                                                                                                                                                              |
@@ -144,6 +144,7 @@ still there.
 [5b0b486]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b0b486
 [6b90086]: https://github.com/mrjoshuak/go-jpeg2000/commit/6b90086
 [7516679]: https://github.com/mrjoshuak/go-jpeg2000/commit/7516679
+[7c48e7a]: https://github.com/mrjoshuak/go-jpeg2000/commit/7c48e7a
 [7cce264]: https://github.com/mrjoshuak/go-jpeg2000/commit/7cce264
 [915938a]: https://github.com/mrjoshuak/go-jpeg2000/commit/915938a
 [91963f5]: https://github.com/mrjoshuak/go-jpeg2000/commit/91963f5

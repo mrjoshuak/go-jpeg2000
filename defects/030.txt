@@ -1,8 +1,12 @@
 id: 30
 title: A truncated codestream decodes to wrong samples with a nil error
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: v1.6.0
-note: 2,157 of 2,232 prefixes of a raw codestream return wrong samples and no error. Needs a decision:
-    report truncation unless a Config field allows it, or return the image with an error to test for.
+fixed-by: 7c48e7a
+fixed-in: unreleased
+tests: TestACodestreamCutShortIsRefusedByDefault,
+    TestEveryCutIsRefusedByDefaultAndDecodedOnRequest
+note: 2,157 of 2,232 prefixes of a raw codestream returned wrong samples and no error. Every decode now
+    refuses a codestream cut short with ErrTruncated, as both references do by default; Tolerance or
+    SetDefaultTolerance asks for the partial image, and Config.Report says what was missing.

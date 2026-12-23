@@ -2308,8 +2308,7 @@ Class 0, the profile-0 reduced-resolution cases and the nine JP2 files
    component, and OpenJPEG by layer. A flags type now
    (`TileParts TilePartDivision`) costs callers one line; changing a released
    `bool` later breaks them. `design/SPEC-deferred-dicom.md` has the shape.
-5. **A codestream that ends early** (defect 30). JPEG 2000 is built so a prefix
-   decodes to something, and the tile-part split in #5 depends on that. But a
-   file cut off by a failed transfer now returns wrong samples and a nil
-   error. Either `Decode` reports truncation unless a `Config` field allows it,
-   or it returns the image with an error value a caller can test for.
+5. **A codestream that ends early** (defect 30). Decided: refused by default
+   with `ErrTruncated`, decoded on request with `Config.Tolerance` or
+   `SetDefaultTolerance`, and reported in `Config.Report`. A truncation the
+   standard allows, and a prefix that ends after a whole tile-part, decode.

@@ -480,6 +480,11 @@ func DefaultOptions() *Options {
 // image.Image cannot hold and DecodeFloat returns as they are. The same holds
 // for every Decode function in this package.
 //
+// A codestream cut short, one that ends before its own markers say it does,
+// is refused with an error that wraps ErrTruncated, unless the decode is
+// tolerant: see Tolerance and SetDefaultTolerance. So is it by every Decode
+// function in this package.
+//
 // What a decode builds follows what it is given. The planes it returns may
 // hold 2^28 samples in all, and more is refused with an error that says so.
 // The precincts a header describes are set up as their packets are read, so

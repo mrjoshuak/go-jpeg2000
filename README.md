@@ -123,6 +123,24 @@ if errors.Is(err, jpeg2000.ErrUnsupportedFeature) {
 `DecodeMetadata` reads the header of such a file as it does any other. Known
 Limitations lists what is refused.
 
+A codestream cut short, one that ends before its own markers say, is refused
+with an error that wraps `ErrTruncated`. A truncation the standard allows, with
+the tile-part lengths saying what remains, decodes. To get what a cut file
+holds, ask for it, for one decode or for the program (which `image.Decode`
+follows, with no report):
+
+```go
+var report jpeg2000.Report
+img, err := jpeg2000.DecodeConfig(file, &jpeg2000.Config{Tolerance: jpeg2000.Tolerant, Report: &report})
+// report.Tolerated lists what was missing.
+
+jpeg2000.SetDefaultTolerance(jpeg2000.Tolerant)
+```
+
+A tolerant decode keeps whole contributions of a cut packet and drops the one
+the cut falls in, as OpenJPH's resilient mode does. `Tolerance: jpeg2000.Strict`
+refuses whatever the default.
+
 ### Encoding
 
 ```go
@@ -594,9 +612,8 @@ This implementation aims to conform to:
   is given: 1.1 KiB for a byte at the most measured. `AllAddresses`
   returns an address for every packet the headers describe, whatever the
   codestream holds
-- A codestream cut inside a packet, as opposed to between packets, is read
-  on from inside that packet (defect 63): an HT codestream cut that way is
-  often refused, and the packet index misplaces what follows the cut
+- The packet index of a codestream cut inside a packet misplaces what follows
+  the cut (defect 63)
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md), and
   [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the command
