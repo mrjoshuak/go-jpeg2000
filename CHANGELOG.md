@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **The runaway of 2026-12-22 is given at the size the system reported,**
+  about 515 GiB, in the four places that gave its resident size, 36 GB: the
+  heap guard's comment, the header sweep's, the plan and `CONTRIBUTING.md`.
 - **A defect register, `DEFECTS.md`, held by the gate.** One record a defect
   under `defects/`, and `scripts/defects.py` generates the document from them.
   It fails if a record is malformed, names a test or an inventory row that

@@ -373,8 +373,9 @@ func extremes() []extreme {
 	// The component is 8,421,505 samples a side, which every decode refuses
 	// for its samples, in 88,889 precincts of 32768x32768 that hold 17
 	// thousand million code-blocks between them. The index has no sample
-	// limit, and set all of them up: it was this header that took 36 GB of
-	// the machine. It sets up none now.
+	// limit, and set all of them up: it was this header that took about 515
+	// GiB of the machine, of which 36 GB showed as resident. It sets up none
+	// now.
 	// The top of the grid with each.
 	atTop := func(s *headerSpec, n uint32) {
 		s.xsiz, s.ysiz, s.xtsiz, s.ytsiz = top, top, top, top

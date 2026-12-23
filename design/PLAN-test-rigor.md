@@ -419,8 +419,14 @@ run of it was killed at a 6 GiB cap.
 
 The sweep protects the machine it runs on, which it did not at first. It was
 run once on the host after the index's rule had been loosened, that header
-ran away in the index, and the test process held 36 GB before it was stopped
-by hand. Every call in it now runs under a heap guard
+ran away in the index, and the test process held about 515 GiB before it was
+stopped by hand: that is the system's own figure
+(`JetsamEvent-2026-12-22-063419.ips`, 33,755,168 pages of 16 KiB), with
+the compressor at 70 GiB, swap exhausted and 757 other processes killed for
+it. The resident size, which is what was read at the time and what this
+paragraph first gave, said 36 GB, because pages of zeroes compress to almost
+nothing and a compressed page is not resident. Every call in it now runs
+under a heap guard
 (`underHeapGuard`): a goroutine reads the heap every two milliseconds and
 ends the test binary, naming the header and the entry point, once it has
 grown by a gigabyte, where the most any of the 48 allocates by right is 151

@@ -17,7 +17,9 @@ import (
 // then fail: on the day it has something to report, the call it is measuring
 // does not come back. The header sweep was run once after a bound had been
 // loosened, with nothing of this kind around it, and one 96-byte header took
-// 36 GB of the machine before it was stopped by hand.
+// about 515 GiB of the machine, by the system's own report, before it was
+// stopped by hand. Its resident size, which is what was being read, said 36
+// GB: the pages were zeroes, and the system had compressed them.
 //
 // underHeapGuard is the cap such a test runs under. It runs f, and ends the
 // test binary if the heap grows past limit while f runs: a message that names

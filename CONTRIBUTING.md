@@ -183,10 +183,11 @@ So when you touch the codec:
   wrong, and a test that measures afterwards and then fails has nothing to
   say on that day, because the call does not come back. The header sweep was
   once run with no cap after a bound had been loosened, and a 96-byte header
-  took 36 GB of the machine before it was stopped by hand. Run the call
-  inside `underHeapGuard` (`heapguard_test.go`), which ends the test binary,
-  naming what was running, once the heap grows past a figure the test
-  chooses; and run anything new of this kind in a container with a memory
+  took about 515 GiB of the machine, by the system's own report, before it
+  was stopped by hand. Run the call inside `underHeapGuard`
+  (`heapguard_test.go`), which ends the test binary, naming what was
+  running, once the heap grows past a figure the test chooses; and run
+  anything new of this kind in a container with a memory
   limit before it is ever run on a machine that matters. The same goes for a
   measurement made by hand. The guard is itself held to this by
   `TestTheHeapGuardStopsARunaway`, which starts the test binary again as a

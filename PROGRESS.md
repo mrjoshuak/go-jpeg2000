@@ -1,5 +1,15 @@
 # go-jpeg2000 Progress
 
+## Fuses, 2026-12-22
+
+Branch `test/fuses` opened from `main` at 87e3006 in the worktree
+`.worktrees/test-fuses`. Its commits are made on 704db6d, where `main`
+stood when the work was done. Not merged by the session that wrote it. One
+commit for each item.
+
+- [x] The runaway of 2026-12-22 at the size the system reported, about 515
+      GiB, in the four places that gave its resident size, 36 GB.
+
 ## A tool for testing candidates, 2026-12-22
 
 Branch `feat/candidate-tool` opened from `main` (2895168), in the worktree
