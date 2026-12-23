@@ -3129,7 +3129,9 @@ GOEOF
 		# what holds it to the code: every codestream in testdata, whole and
 		# cut to eighths, the headers of the sweep, and the layered files cut
 		# after and inside every packet, each read both ways and held to the
-		# same samples, errors and index.
+		# same samples, errors and index. Each is read a third way besides,
+		# with packet headers read along the grid: see the row after the
+		# positional orders.
 		if named_tests TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader \
 			TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut \
 			TestTheLayeredFixturesAreWhatTheyAreKeptFor; then
@@ -3166,6 +3168,33 @@ GOEOF
 			pass "positional orders: the walk visits what the loops of B.12.1.3 to B.12.1.5 visit, and RPCL, PCRL and CPRL take the time LRCP takes for as many packets"
 		else
 			fail "positional orders: $(printf '%s\n' "$out" | grep -E '^\s+position_walk_test|^panic:|^heap guard' | head -1 | cut -c1-200)"
+		fi
+
+		# A packet header is read by going down the inclusion tag tree to the
+		# code-blocks it lets the reading reach, and a code-block has a state,
+		# and a tag tree a node, from the packet that first comes to it. A
+		# reader used to look at every code-block of every band for each
+		# packet that was not empty, with a state and its share of two trees
+		# built for each (defect 59): one byte that names the largest
+		# precinct there can be cost the index 6,144 MiB, and a thousand
+		# packets of a byte each on a precinct of 2048x2048 code-blocks 26.6
+		# s. That the reading down the tree reads the same is an argument
+		# from B.10.2, and these hold it to the code: the reading as it was is
+		# kept in a test and both are given the same bytes, written and
+		# drawn, whole and cut at every byte, and compared state by state and
+		# node by node; a tile-part that ends inside a packet with another
+		# after it, where the index reads a precinct again after a header has
+		# run out, answers the same both ways at every entry point; the
+		# code-blocks are decoded in the order of the grid; and a packet costs
+		# what it includes, in bytes and in time.
+		if named_tests TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid \
+			TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays \
+			TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays \
+			TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed \
+			TestAPacketCostsWhatItIncludes TestAPacketThatIncludesNothingIsReadInNoTime; then
+			pass "packet headers read down the tag tree: what is read and what is left behind are what looking at every code-block read and left, on written and drawn packets and on tile-parts cut short, and a packet costs what it includes"
+		else
+			fail "packet headers read down the tag tree: $(printf '%s\n' "$out" | grep -E '^\s+lazy_(blocks|precincts)_test|^panic:|^heap guard' | head -1 | cut -c1-200)"
 		fi
 
 		# Signal: the comparison must be able to report a difference. The
