@@ -1,0 +1,9 @@
+id: 75
+title: A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image
+kind: other
+status: open
+found: 2026-12-22
+target: unscheduled
+note: 256x192 8-bit RGB, Options{Quality: q}. A smooth image is 170,075 bytes at Quality 100, 147,456 raw,
+    and decodes exactly at every Quality down to 40 (46,550 bytes), where the budget is 32 counts: the
+    planes dropped are below 8 bits. Noise on a ramp: 289,396 at 100. v1.5.12: the same sizes, error 2.
