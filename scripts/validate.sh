@@ -222,6 +222,28 @@ else
 fi
 unset long
 
+# And no script decides on a grep -q at the end of a pipe, which is how the
+# row above came to be needed: it stops at the first match, and the writer
+# it leaves is ended, so under pipefail the line was there and the pipeline
+# failed. The matcher is shown a planted line first, and a "||" before a
+# grep -q that reads a file, which is fine, has to be let through.
+quiet_grep_in_pipe() {
+	grep -nE '(^|[^|])\|[[:space:]]*grep([[:space:]]+-[[:alnum:]]+)*[[:space:]]+(-[[:alpha:]]*q|--quiet|--silent)' "$@" |
+		grep -vE '^([^:]*:)?[0-9]+:[[:space:]]*#'
+}
+qg_dir=$(mktemp -d "${TMPDIR:-/tmp}/go-jpeg2000-quietgrep.XXXXXX")
+bar='|'
+printf 'if go test ./... %s grep -Eq "^ok"; then :; fi\n[ -s f ] %s%s grep -q x f\n# a comment may say %s grep -q\n' "$bar" "$bar" "$bar" "$bar" >"$qg_dir/planted.sh"
+planted=$(quiet_grep_in_pipe "$qg_dir/planted.sh" | grep -c .)
+found=$(quiet_grep_in_pipe scripts/*.sh)
+if [ "$planted" != 1 ]; then
+	fail "the matcher for a grep -q at the end of a pipe found $planted of the one planted line"
+elif [ -n "$found" ]; then
+	fail "a script decides on a grep -q at the end of a pipe; use has: $(printf '%s\n' "$found" | head -1 | cut -c1-100)"
+else
+	pass "no script decides on a grep -q at the end of a pipe, and the matcher finds one that is planted"
+fi
+
 echo
 echo "=== test suite ==="
 if out=$(go test ./... 2>&1); then
