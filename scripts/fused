@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""fused: run a command under a memory ceiling and a time ceiling.
+
+    scripts/fused --memory 4G --time 20m -- command [arguments...]
+    scripts/fused --for gate -- command [arguments...]
+    scripts/fused --ceilings
+
+The command runs in a process group of its own. The fuse looks at the group
+every --interval, adds up what every process in it holds, and when the sum
+passes the memory ceiling, or the command has run past the time ceiling, it
+kills the whole group, says on standard error which ceiling was passed, and
+exits with status 125 for memory and 124 for time. Otherwise it exits as the
+command did, and kills whatever the command left running in the group.
+
+What is added up is not the resident size. On 2026-12-22 a test binary run
+on a developer's machine with nothing around it came to hold about 515 GiB,
+by the system's own report (JetsamEvent-2026-12-22-063419.ips): swap was
+exhausted and 757 other processes were killed to make room. What its
+resident size showed at the time was 36 GB. Pages a program has only zeroed
+compress to almost nothing, and macOS counts a compressed page as not
+resident, so the resident size understated what the process held fourteen
+times over. The figure that counts such a page is the physical footprint,
+which is what Activity Monitor and top show as memory. On macOS this reads
+it for each process with proc_pid_rusage (ri_phys_footprint), through
+libproc and without a compiler. On Linux a page is resident or in swap, and
+this adds VmRSS and VmSwap from /proc/PID/status.
+
+The ceilings of what this repository runs are in one table, CEILINGS below,
+by name: --for takes a name, and --ceilings prints them all, with the
+ceiling a test binary has from the fuse of its own (internal/testfuse),
+which does not need this one. CONTRIBUTING.md has what each reached when it
+was measured, with the day, and how the ceilings follow from that. To run
+something under other ceilings, run it under this with those: a script of
+this repository that finds FUSED in its environment does not start a fuse of
+its own.
+
+Between two looks a process takes what it can allocate and write in that
+time. At the default interval of a fiftieth of a second, a program doing
+nothing else was ended 5 to 422 MiB past its ceiling, over eighteen runs on
+macOS and Linux.
+A look that costs the fuse much of a processor is followed by a wait twenty
+times what it cost, and never by one of more than five intervals: it is the
+processor's time that is counted and not the clock's, because a look is
+slowest when the machine is short of memory, which is when the next one must
+not be put off.
+
+What leaves the group leaves the fuse: a process that starts a session of
+its own (setsid, a daemon, another fuse), and a container, whose memory is
+the container runtime's and is capped there (docker run --memory).
+
+A command past its time is asked to end before it is killed, and so is one
+whose fuse is sent a signal: the group gets SIGTERM, or the signal the fuse
+got, and is killed five seconds later if it is still there. The mutation
+harness puts back the source it has changed when it is asked to end, and
+cannot when it is killed. The group is watched through those seconds as
+before, and past the memory ceiling there is no asking.
+
+The fuse does not outlive the thing it watches, and the thing does not
+outlive the fuse: a second process, in a session of its own, waits for this
+one to end by any means, a kill included, and kills the group when it does.
+
+FUSED is set in the command's environment to "memory:time", in bytes and
+seconds.
+"""
+import os
+import re
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+# The ceilings, in one place: memory and time for each thing this repository
+# runs through the fuse. Memory is for the whole tree of processes.
+#
+# Each was measured on macOS, on 2026-12-22, and the comment gives the most
+# the tree reached there and the longest it took, over four runs, the last
+# two on a machine busy with other work. The memory is about four times that
+# and not twice, which is the rule for a test binary's own ceiling, because
+# these run in CI on Linux, where the race detector's shadow and the
+# processes of a build are charged differently and neither was measured: the
+# plain suite's binaries are charged the same there, within a tenth. The
+# time is a fuse against a hang and not a measure of speed, so it is set from
+# CI, which is the slow one: about four times the longest of fourteen runs
+# there, 943 seconds for the gate and 667 for the mutation harness, and ten
+# minutes at the least. CI runs the two with FUSED_REPORT set, so the last
+# line of each step's log is the measurement to set these from.
+CEILINGS = {
+    # scripts/validate.sh: every go build, test binary, helper and oracle it
+    # starts. 1,383 MiB, under the race detector, and 755 seconds.
+    "gate": ("6G", "75m"),
+    # scripts/mutation/run.py: one mutant's build and tests at a time. 1,335
+    # MiB and 347 seconds.
+    "mutation": ("5G", "45m"),
+    # scripts/coverage.sh: the suite once, instrumented. 758 MiB and 50
+    # seconds.
+    "coverage": ("3G", "10m"),
+    # scripts/capabilities.py: the probe helper and the oracles, a probe at a
+    # time. 704 MiB and 15 seconds, in one run.
+    "inventory": ("3G", "10m"),
+}
+
+EXIT_TIME, EXIT_MEMORY, EXIT_USAGE = 124, 125, 2
+
+# The seconds a command has to end in once it has been asked to.
+GRACE = 5.0
+USAGE = __doc__.split("\n\n")[1] + "\n"
+
+
+def size(text):
+    """Bytes from 512M, 4G, 1048576K or a plain number of bytes."""
+    unit = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}.get(text[-1:].upper())
+    n = float(text[:-1] if unit else text) * (unit or 1)
+    if not 0 < n < float("inf"):
+        raise ValueError(text)
+    return int(n)
+
+
+def seconds(text):
+    """Seconds from 90, 90s, 20m or 2h."""
+    unit = {"S": 1, "M": 60, "H": 3600}.get(text[-1:].upper())
+    n = float(text[:-1] if unit else text) * (unit or 1)
+    if not 0 < n < float("inf"):
+        raise ValueError(text)
+    return n
+
+
+def mib(n):
+    return "%d MiB" % (n >> 20)
+
+
+class Darwin:
+    """The physical footprint of each process of a group, by libproc."""
+
+    what = "footprint"
+
+    def __init__(self):
+        # Loaded here and not at the top: Linux needs none of it.
+        global ctypes
+        import ctypes
+        self.lib = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        self.usage = ctypes.create_string_buffer(512)
+        self.pids = (ctypes.c_int * 65536)()
+        self.text = ctypes.create_string_buffer(64)
+
+    def group(self, pgid):
+        n = self.lib.proc_listpgrppids(ctypes.c_int(pgid), self.pids, ctypes.sizeof(self.pids))
+        return [p for p in self.pids[:max(n, 0)] if p > 0]
+
+    def holds(self, pid):
+        # struct rusage_info_v2: a 16-byte uuid, then 64-bit fields, of which
+        # the eighth is ri_phys_footprint. A process that has gone holds nothing.
+        if self.lib.proc_pid_rusage(ctypes.c_int(pid), ctypes.c_int(2), self.usage) != 0:
+            return 0
+        return struct.unpack_from("<Q", self.usage.raw, 16 + 7 * 8)[0]
+
+    def name(self, pid):
+        n = self.lib.proc_name(ctypes.c_int(pid), self.text, ctypes.sizeof(self.text))
+        return self.text.raw[:max(n, 0)].decode("utf-8", "replace") or "?"
+
+
+class Linux:
+    """The resident set and the swap of each process of a group, from /proc."""
+
+    what = "resident set and swap"
+
+    def group(self, pgid):
+        # One call for each process on the machine, and no file: a look has to
+        # be cheap where there are hundreds that are none of this fuse's.
+        out = []
+        for name in os.listdir("/proc"):
+            if not name.isdigit():
+                continue
+            try:
+                if os.getpgid(int(name)) == pgid:
+                    out.append(int(name))
+            except OSError:
+                continue
+        return out
+
+    def holds(self, pid):
+        total = 0
+        try:
+            with open("/proc/%d/status" % pid) as fh:
+                for line in fh:
+                    if line.startswith(("VmRSS:", "VmSwap:")):
+                        total += int(line.split()[1]) << 10
+        except OSError:
+            return 0
+        return total
+
+    def name(self, pid):
+        try:
+            with open("/proc/%d/comm" % pid) as fh:
+                return fh.read().strip() or "?"
+        except OSError:
+            return "?"
+
+
+def watcher():
+    if sys.platform == "darwin":
+        return Darwin()
+    if sys.platform.startswith("linux"):
+        return Linux()
+    sys.exit("fused: this has no way to read what a process holds on %s, so nothing was run. "
+             "Run it in a container with a memory limit." % sys.platform)
+
+
+def test_binary_ceiling():
+    """The ceiling a test binary has from its own fuse, read from its source."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "testfuse", "testfuse.go")
+    with open(path, encoding="utf-8") as fh:
+        m = re.search(r"^const DefaultCeiling uint64 = (\d+) << 20$", fh.read(), re.M)
+    if not m:
+        sys.exit("fused: internal/testfuse/testfuse.go does not state DefaultCeiling as a number of MiB")
+    return int(m.group(1))
+
+
+def dead_mans_switch(pgid):
+    """Start the process that kills the group when this one is gone.
+
+    It holds the reading end of a pipe whose writing end only this process
+    has, so it learns of this process's end however that comes. It is in a
+    session of its own, so that whatever ends this process and its group does
+    not end it too."""
+    r, w = os.pipe()
+    if os.fork():
+        os.close(r)
+        return w
+    try:
+        os.setsid()
+        os.close(w)
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, signal.SIG_IGN)
+        while True:
+            try:
+                if not os.read(r, 1):
+                    break
+            except InterruptedError:
+                continue
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+    finally:
+        os._exit(0)
+
+
+def main(argv):
+    memory = limit = None
+    interval = 0.02
+    args = argv[1:]
+    while args and args[0] != "--":
+        flag = args.pop(0)
+        try:
+            if flag == "--ceilings":
+                for name, (m, t) in CEILINGS.items():
+                    print("%-12s %5s %5s" % (name, m, t))
+                print("%-12s %5s" % ("test binary", "%dM" % test_binary_ceiling()))
+                return 0
+            if flag == "--for":
+                memory, limit = CEILINGS[args.pop(0)]
+                memory, limit = size(memory), seconds(limit)
+            elif flag == "--memory":
+                memory = size(args.pop(0))
+            elif flag == "--time":
+                limit = seconds(args.pop(0))
+            elif flag == "--interval":
+                interval = seconds(args.pop(0))
+            else:
+                raise KeyError(flag)
+        except (IndexError, ValueError, KeyError) as e:
+            sys.stderr.write("fused: %s is not something this takes here (%s)\n%s" % (flag, e, USAGE))
+            return EXIT_USAGE
+    command = args[1:]
+    if memory is None or limit is None or not command:
+        sys.stderr.write("fused: a memory ceiling, a time ceiling and a command are all needed\n" + USAGE)
+        return EXIT_USAGE
+
+    watch = watcher()
+    env = dict(os.environ, FUSED="%d:%d" % (memory, limit))
+    try:
+        child = subprocess.Popen(command, env=env, start_new_session=True)
+    except OSError as e:
+        sys.stderr.write("fused: %s: %s\n" % (command[0], e))
+        return 127
+    pgid = child.pid
+    switch = dead_mans_switch(pgid)  # held open until this process ends
+
+    def kill():
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    def ask(signum):
+        try:
+            os.killpg(pgid, signum)
+        except OSError:
+            pass
+
+    sent = []  # the first signal this fuse was sent, if it has been sent one
+
+    def note(signum, frame):
+        if not sent:
+            sent.append(signum)
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, note)
+    # A fuse that is suspended from the keyboard watches nothing, and the
+    # command, in another session, would go on.
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+
+    what = " ".join(" ".join(command).split())[:80]
+    started = time.monotonic()
+    peak = looks = 0
+    wait = interval
+    # Once the command has been asked to end: when it is killed if it has
+    # not, the status this exits with, and what this says.
+    asked = None
+    while True:
+        status = child.poll()
+        if status is not None:
+            break
+        look = time.process_time()
+        held = [(watch.holds(p), p) for p in watch.group(pgid)]
+        total = sum(h for h, _ in held)
+        peak = max(peak, total)
+        looks += 1
+        now = time.monotonic()
+        ran = now - started
+        if total > memory:
+            most, pid = max(held)
+            largest = watch.name(pid)
+            kill()
+            child.wait()
+            sys.stderr.write("fused: memory: the %d processes of `%s` hold %s (%s), past the ceiling of %s; the largest, "
+                             "%s (pid %d), holds %s. All were killed.\n"
+                             % (len(held), what, mib(total), watch.what, mib(memory), largest, pid, mib(most)))
+            return EXIT_MEMORY
+        if asked is None and sent:
+            asked = (now + GRACE, 128 + sent[0], "")
+            ask(sent[0])
+        elif asked is None and ran > limit:
+            asked = (now + GRACE, EXIT_TIME,
+                     "fused: time: `%s` has run %d seconds, past the ceiling of %d. Its %d processes were asked to end, "
+                     "and killed %d seconds later if they had not.\n" % (what, ran, limit, len(held), GRACE))
+            ask(signal.SIGTERM)
+        elif asked is not None and now > asked[0]:
+            kill()
+            child.wait()
+            break
+        wait = min(max(interval, 20 * (time.process_time() - look)), 5 * interval)
+        time.sleep(wait)
+    # The command is done; nothing it left running in its group outlives it.
+    kill()
+    if asked is not None:
+        sys.stderr.write(asked[2])
+        return asked[1]
+    if os.environ.get("FUSED_REPORT"):
+        sys.stderr.write("fused: `%s` reached %s (%s) under a ceiling of %s, in %d seconds of %d; %d looks, the last wait %d ms, "
+                         "%d ms of processor for the fuse\n"
+                         % (what, mib(peak), watch.what, mib(memory), time.monotonic() - started, limit, looks,
+                            wait * 1000, time.process_time() * 1000))
+    os.close(switch)
+    return status if status >= 0 else 128 - status
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

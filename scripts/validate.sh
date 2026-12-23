@@ -265,6 +265,75 @@ else
 	fail "fuse, test binaries: $(printf '%s\n' "$out" | grep -E '_test\.go|^FAIL' | head -1 | cut -c1-120)"
 fi
 
+# What is not a test binary is run under scripts/fused: it runs a command in
+# a process group of its own and adds up what the whole group holds, the
+# footprint with compressed pages counted on macOS and the resident set with
+# swap on Linux. The runaway writes to every page it takes, 16 MiB every five
+# milliseconds, and stops by itself at 2 GiB, so that a fuse that does not
+# work is a failed row and not a machine out of memory. The files this writes
+# stay in a directory of their own for the system to clear: nothing here
+# removes anything. The sleeps carry this script's process number, so that
+# two gates on one machine do not see each other's.
+fuse_bad=""
+fuse_dir=$(mktemp -d "${TMPDIR:-/tmp}/go-jpeg2000-fuse.XXXXXX")
+FUSED_REPORT= python3 scripts/fused --memory 256M --time 60 -- python3 -c '
+import time
+keep, held = [], 0
+while held < 2048 << 20:
+    b = bytearray(16 << 20); b[::4096] = bytes([1]) * (len(b) // 4096); keep.append(b); held += len(b)
+    time.sleep(0.005)
+print("the runaway came to its own end")' >"$fuse_dir/runaway.out" 2>"$fuse_dir/runaway.err"
+st=$?
+if [ "$st" != 125 ] || ! grep -q '^fused: memory: ' "$fuse_dir/runaway.err" || grep -q 'its own end' "$fuse_dir/runaway.out"; then
+	fuse_bad="a runaway past a ceiling of 256 MiB ended with status $st: $(head -1 "$fuse_dir/runaway.err" | cut -c1-80)"
+fi
+if [ -z "$fuse_bad" ]; then
+	# The time, and the children with the parent. A command past its time
+	# is asked to end before it is killed, which is what lets the mutation
+	# harness put back the source it has changed: this one leaves a file
+	# when it is asked.
+	FUSED_REPORT= python3 scripts/fused --memory 1G --time 2 -- bash -c "trap 'echo asked >\"$fuse_dir/asked\"; exit 0' TERM; sleep 31557.$$ & sleep 31558.$$ & wait" 2>"$fuse_dir/time.err"
+	st=$?
+	sleep 0.3
+	if [ "$st" != 124 ] || ! grep -q '^fused: time: ' "$fuse_dir/time.err"; then
+		fuse_bad="a command past a ceiling of 2 seconds ended with status $st"
+	elif [ ! -s "$fuse_dir/asked" ]; then
+		fuse_bad="a command past its time was killed without being asked to end"
+	elif pgrep -f "sleep 3155[78]\.$$" >/dev/null 2>&1; then
+		fuse_bad="the children of a command that was ended are still running"
+	fi
+fi
+if [ -z "$fuse_bad" ]; then
+	FUSED_REPORT= python3 scripts/fused --memory 1G --time 30 -- sh -c 'exit 7'
+	[ $? = 7 ] || fuse_bad="a command's own status did not come through"
+fi
+if [ -z "$fuse_bad" ]; then
+	# A fuse that is killed takes what it was watching with it. Whatever ends
+	# a command by killing what it started, a timeout or a person, reaches
+	# the fuse and not the command, which is in a group of its own; left
+	# running, the command would be past every ceiling with nothing looking.
+	FUSED_REPORT= python3 scripts/fused --memory 1G --time 120 -- bash -c "sleep 31561.$$ & sleep 31562.$$ & wait" 2>/dev/null &
+	fuse_pid=$!
+	sleep 1
+	if ! pgrep -f "sleep 3156[12]\.$$" >/dev/null 2>&1; then
+		fuse_bad="the command a fuse was given did not start"
+	else
+		kill -KILL "$fuse_pid" 2>/dev/null
+		wait "$fuse_pid" 2>/dev/null
+		sleep 0.5
+		if pgrep -f "sleep 3156[12]\.$$" >/dev/null 2>&1; then
+			fuse_bad="a command outlived the fuse that was killed over it"
+			# Nothing else will end it now.
+			pkill -f "sleep 3156[12]\.$$" 2>/dev/null
+		fi
+	fi
+fi
+if [ -z "$fuse_bad" ]; then
+	pass "fuse, scripts: scripts/fused ends a runaway at its memory ceiling (status 125) and a command at its time (124), asking that one first, kills their children, passes a status through, and takes its command with it when it is killed"
+else
+	fail "fuse, scripts: $fuse_bad"
+fi
+
 echo
 echo "=== coverage floor ==="
 # Every package at or above 90% on its own tests. This is a floor, not a

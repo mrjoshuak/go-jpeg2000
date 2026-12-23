@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **`scripts/fused --memory M --time T -- command`** runs a command under a
+  ceiling on what its process group holds, compressed pages and swap counted,
+  and on its time; it exits 125 or 124 and says which was passed.
 - **`J2K_HEADER_EXTREMES=all` runs only under the ceiling it states,**
   `J2K_TEST_FUSE_MIB=12800`, and stops before its first header under any
   other, the default included.

@@ -17,6 +17,8 @@ commit for each item.
 - [x] The header sweep's on-request mode states its ceiling, 12,800 MiB for
       the 6,423 it reaches, and stops before its first header under any
       other. One test, one mutation.
+- [x] `scripts/fused`: a command in its own process group under a ceiling
+      on what the group holds and on its time. One gate row (619 checks).
 
 ## A tool for testing candidates, 2026-12-22
 
