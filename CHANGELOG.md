@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`cmd/candidate`: test your module against a release before it is one.**
+  `go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@latest` runs your tests against each
+  release candidate you do not use yet, on a copy of your `go.mod`; the README has a daily job.
 - **`Options.TilePartsPerResolution`: one tile-part per resolution level**,
   lowest first — OpenJPH's `-tileparts R`. With `WritePacketLengths` the TLM
   marker then lists each resolution's tile-part, so where every resolution

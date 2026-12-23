@@ -64,6 +64,24 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 go get github.com/mrjoshuak/go-jpeg2000
 ```
 
+## Test a release before it is one
+
+A candidate, tagged `vX.Y.Z-rc.N`, is a release offered for testing before it is made. The
+release is that same commit, with nothing added. `go get github.com/mrjoshuak/go-jpeg2000@beta`
+follows the newest. The last line of this job, run in your module by hand or daily as here, tests
+it against each candidate you do not use yet, on a copy of your `go.mod`, and fails if your tests do:
+
+```yaml
+on: {schedule: [{cron: "17 6 * * *"}]}
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: actions/setup-go@v5, with: {go-version: stable}}
+      - run: go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@latest
+```
+
 ## Usage
 
 ### Decoding

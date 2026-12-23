@@ -1,5 +1,21 @@
 # go-jpeg2000 Progress
 
+## A tool for testing candidates, 2026-12-22
+
+Branch `feat/candidate-tool` opened from `main` (2895168), in the worktree
+`.worktrees/candidate-tool`, and rebased onto the head of
+`refactor/lazy-code-blocks` (2add792), which lands first. Not merged by the
+session that wrote it.
+
+- [x] `cmd/candidate`: run in a user's module, it tests that module against
+      each release candidate newer than the version it uses whose release
+      is not out, on copies of `go.mod` and `go.sum`. What it picks is
+      tested on written lists, with the go command behind one function;
+      one mutation; `scripts/coverage.sh` holds `cmd/` to the floor. No
+      gate row and no dependency added.
+- [x] A README section with a daily GitHub Actions job, and a changelog
+      line.
+
 ## Code-blocks as their packets include them, 2026-12-22
 
 Branch `refactor/lazy-code-blocks` opened from `main` at 87e3006, in the
