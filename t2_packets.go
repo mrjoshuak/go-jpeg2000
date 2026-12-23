@@ -1531,25 +1531,26 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	return nil
 }
 
-// takeCut keeps of a packet the data ends inside only the bytes it delivered
-// (r.cut has what it did not). A code-block the packet gave nothing to is
-// left with the coding passes it had before, so that it decodes as at the
-// end of the packet before. The one the data ends inside, in a body, is
-// given what bytes there are, and a Part 1 block decodes them as far as they
-// go, the arithmetic decoder extending them with 0xFF (ISO/IEC 15444-1
-// D.4.1). An HT block cannot be decoded from part of its bytes (its cleanup
-// segment is read from both ends, 15444-15 7.1), and is left as before.
+// takeCut keeps of a packet the data ends inside only the contributions it
+// delivered whole (r.cut has the rest). A code-block it did not is left with
+// the coding passes it had before, so that it decodes as it would where the
+// packet begins, and so does the one the data ends inside: what there is of
+// its bytes is not used.
+//
+// That is what OpenJPH's resilient mode does, and what OpenJPEG's partial
+// mode does but for one thing: OpenJPEG decodes every code-block the cut
+// packet names to zero, with what earlier packets gave it. A Part 1 block
+// could be decoded from part of its bytes, the arithmetic decoder extending
+// them with 0xFF (ISO/IEC 15444-1 D.4.1). Over every cut of a Part 1 file
+// that came further from the source than OpenJPEG's partial decode at 322 of
+// the 986 it decodes, and up to 20.75 counts further on average over the
+// image than this; this is never further than OpenJPEG. An HT block cannot be
+// decoded from part of its bytes (15444-15 7.1).
 func takeCut(r *pktReader, bands []*bandGeometry, keep bool) {
-	for i, ct := range r.cut {
-		if !keep {
-			break
+	if keep {
+		for _, ct := range r.cut {
+			bands[ct.band].states[ct.state].numPasses -= ct.passes
 		}
-		cb := &bands[ct.band].states[ct.state]
-		if i == 0 && r.short && !r.ht && ct.length > 0 {
-			cb.data = append(cb.data, r.data[r.pos:]...)
-			continue
-		}
-		cb.numPasses -= ct.passes
 	}
 	r.cut = nil
 }

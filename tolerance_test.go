@@ -21,7 +21,7 @@ import (
 // true of OpenJPH 0.33.0. testdata/cut/README.md has the commands.
 
 var cutFiles = []string{
-	"p1-between.j2k", "p1-header.j2k", "p1-body.j2k",
+	"p1-between.j2k", "p1-header.j2k", "p1-body.j2k", "p1-l0-header.j2k", "p1-l0-body.j2k",
 	"ht-between.j2c", "ht-header.j2c", "ht-body.j2c",
 }
 
@@ -202,9 +202,10 @@ func TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd(t *testing.T) {
 // tolerant decode of each cut file to every reference decoder that returns
 // an image for it, sample for sample, and its report to one ErrTruncated.
 //
-// The two Part 1 cuts inside a packet are not held here: OpenJPEG's partial
-// decode drops every code-block the cut packet names, with what earlier
-// packets gave it (TestATolerantDecodeKeepsWhatACutPacketDelivered).
+// The two Part 1 cuts inside a packet of the second layer are not held here:
+// OpenJPEG's partial decode drops every code-block the cut packet names, with
+// what the first layer gave it (TestATolerantDecodeKeepsWhatACutPacketDelivered).
+// In the first layer there is nothing earlier to drop, and the two agree.
 func TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode(t *testing.T) {
 	held := 0
 	for _, name := range cutFiles {
@@ -231,8 +232,8 @@ func TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode(t *testing.
 			}
 		}
 	}
-	if held != 6 {
-		t.Errorf("held to %d references; testdata/cut has 6 for these cuts", held)
+	if held != 8 {
+		t.Errorf("held to %d references; testdata/cut has 8 for these cuts", held)
 	}
 }
 
@@ -255,17 +256,52 @@ func TestATolerantDecodeReadsNoByteTwice(t *testing.T) {
 	}
 }
 
+// TestEveryCutIsRefusedByDefaultAndDecodedOnRequest cuts the longest files
+// of testdata/cut at every byte after the main header. Each prefix is refused
+// by default with ErrTruncated, and a tolerant decode returns an image and a
+// report of one ErrTruncated. Over every such prefix of the whole files,
+// OpenJPH's resilient mode returned what the tolerant decode returns at each
+// of the 1,358 of ht.j2c, and OpenJPEG's partial mode at each of the 1,339 of
+// it that it reads.
+//
+// A walk that went on after a packet the data ends inside read the rest of
+// it as more packets, and refused 47 of 168 cuts of 24 HT files for a
+// feature they do not have (defect 63).
+func TestEveryCutIsRefusedByDefaultAndDecodedOnRequest(t *testing.T) {
+	for _, name := range []string{"p1-body.j2k", "ht-body.j2c"} {
+		cs := readCut(t, name)
+		sot := bytes.Index(cs, []byte{0xFF, 0x90, 0x00, 0x0A})
+		for n := sot + 2; n < len(cs); n++ {
+			// Under the race detector, one in eight.
+			if underRaceDetector && n%8 != 0 {
+				continue
+			}
+			c := cs[:n]
+			if _, err := Decode(bytes.NewReader(c)); !errors.Is(err, ErrTruncated) {
+				t.Fatalf("%s cut to %d bytes: Decode returned %v; want ErrTruncated", name, n, err)
+			}
+			var report Report
+			if _, err := DecodeConfig(bytes.NewReader(c), &Config{Tolerance: Tolerant, Report: &report}); err != nil {
+				t.Fatalf("%s cut to %d bytes: tolerant DecodeConfig: %v", name, n, err)
+			}
+			if len(report.Tolerated) != 1 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+				t.Fatalf("%s cut to %d bytes: the report holds %v", name, n, report.Tolerated)
+			}
+		}
+	}
+}
+
 // TestATolerantDecodeKeepsWhatACutPacketDelivered holds what a tolerant
-// decode makes of the packet a Part 1 cut falls in. A header the data ends
-// inside gives nothing, so the decode is the one at the packet's start. A
-// body the data ends inside gives the code-blocks before the cut their bytes
-// and the one it falls in what there is of its bytes, which the arithmetic
-// decoder extends with 0xFF (ISO/IEC 15444-1 D.4.1), so the decode is closer
-// to the source than the one at the packet's start.
+// decode makes of the packet a Part 1 cut in the second layer falls in. A
+// header the data ends inside gives nothing, so the decode is the one at the
+// packet's start. A body the data ends inside gives the code-blocks before
+// the cut their bytes, so the decode is closer to the source than that one,
+// and gives the one it falls in nothing, so a byte fewer of it is the same
+// decode.
 //
 // OpenJPEG's partial decode is further from the source at both: it marks
 // every code-block the cut packet names as corrupt and decodes it to zero,
-// with what earlier packets gave it (opj_t2_read_packet_data and
+// with what the first layer gave it (opj_t2_read_packet_data and
 // opj_t1_clbl_decode_processor, t2.c and t1.c of OpenJPEG 2.5.4).
 func TestATolerantDecodeKeepsWhatACutPacketDelivered(t *testing.T) {
 	src := cutSource()
@@ -281,10 +317,9 @@ func TestATolerantDecodeKeepsWhatACutPacketDelivered(t *testing.T) {
 		t.Errorf("cut inside a body: %.3f from the source, against %.3f at the packet's start; want closer",
 			meanError(body, src), meanError(start, src))
 	}
-	// A byte fewer of the block the cut falls in is a different decode.
 	cs := readCut(t, "p1-body.j2k")
-	if bytes.Equal(decodeCut(t, cs[:len(cs)-1], tolerant), body) {
-		t.Error("cut inside a body: a byte fewer of the code-block decodes the same, so its bytes were not used")
+	if !bytes.Equal(decodeCut(t, cs[:len(cs)-1], tolerant), body) {
+		t.Error("cut inside a body: a byte fewer of the code-block it falls in is another decode, so its bytes were used")
 	}
 	for name, got := range map[string][]byte{"p1-header.j2k": header, "p1-body.j2k": body} {
 		opj := cutReference(t, name+".opj.pgm")

@@ -518,5 +518,10 @@ int16/
   Signed codestreams from OpenJPEG and OpenJPH; scripts/mkint16fixtures.sh
   rebuilds them.
 
+cut/
+  The first bytes of a file from OpenJPEG and of one from OpenJPH, cut short,
+  with each reference decoder's partial decode of each. It has its own
+  README.md and a script that rebuilds it.
+
 8bit_GRAY_DWT.jp2, fuzz/
   Not described here; see the tests that read them.

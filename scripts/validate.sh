@@ -3173,6 +3173,76 @@ GOEOF
 		trunc_check g16_irrev_r6 gray16.pgm 3 1 "" "-I" "-r 6"
 	fi
 
+	# ---- a codestream cut short (defects 30 and 63) ------------------------
+	#
+	# A decode refuses a codestream cut short by default, as both references
+	# do, and a tolerant one returns what a reference's partial mode returns.
+	# testdata/cut holds the cut files and each reference's partial decode of
+	# each. Here the references on PATH are held to those files, in both modes,
+	# and then the tests hold this library to them.
+	#
+	#   control   OpenJPH decodes the whole HT file to its source, and OpenJPEG
+	#             reads its own whole Part 1 file.
+	#   default   each reference refuses every cut file.
+	#   partial   each reference's partial decode is the committed raster.
+	if ! have opj_compress || ! have opj_decompress || ! have ojph_compress || ! have ojph_expand; then
+		gap "codestream cut short: OpenJPEG or OpenJPH is not installed"
+	else
+		CUT="$WORK/cut"
+		mkdir -p "$CUT"
+		python3 testdata/truncated/mksrc.py "$CUT" >/dev/null 2>&1
+		if ! opj_compress -i "$CUT/gray8.pgm" -o "$CUT/p1.j2k" -n 3 -r 20,5,1 >/dev/null 2>&1 ||
+			! opj_decompress -i "$CUT/p1.j2k" -o "$CUT/p1.pgm" >/dev/null 2>&1 ||
+			! ojph_compress -i "$CUT/gray8.pgm" -o "$CUT/ht.j2c" -reversible true -num_decomps 2 >/dev/null 2>&1 ||
+			! ojph_expand -i "$CUT/ht.j2c" -o "$CUT/ht.pgm" >/dev/null 2>&1 ||
+			! cmp -s <(tail -c 6144 "$CUT/ht.pgm") <(tail -c 6144 "$CUT/gray8.pgm"); then
+			gap "codestream cut short: oracle control failed, measurement would be meaningless"
+		else
+			cut_bad=""
+			for f in testdata/cut/*.j2k testdata/cut/*.j2c; do
+				name=${f##*/}
+				if opj_decompress -i "$f" -o "$CUT/strict.pgm" >/dev/null 2>&1; then
+					cut_bad="$cut_bad $name:opj-default-decodes"
+				fi
+				if [ "${name##*.}" = j2c ] && ojph_expand -i "$f" -o "$CUT/strict.pgm" >/dev/null 2>&1; then
+					cut_bad="$cut_bad $name:ojph-default-decodes"
+				fi
+				if [ -f "$f.opj.pgm" ]; then
+					if ! opj_decompress -allow-partial -i "$f" -o "$CUT/o.pgm" >/dev/null 2>&1 ||
+						! cmp -s <(tail -c 6144 "$CUT/o.pgm") <(tail -c 6144 "$f.opj.pgm"); then
+						cut_bad="$cut_bad $name:opj-partial"
+					fi
+				elif opj_decompress -allow-partial -i "$f" -o "$CUT/o.pgm" >/dev/null 2>&1; then
+					cut_bad="$cut_bad $name:opj-partial-has-no-reference"
+				fi
+				if [ -f "$f.ojph.pgm" ]; then
+					if ! ojph_expand -resilient true -i "$f" -o "$CUT/h.pgm" >/dev/null 2>&1 ||
+						! cmp -s <(tail -c 6144 "$CUT/h.pgm") <(tail -c 6144 "$f.ojph.pgm"); then
+						cut_bad="$cut_bad $name:ojph-resilient"
+					fi
+				fi
+			done
+			if [ -n "$cut_bad" ]; then
+				fail "codestream cut short: the references on PATH do not give testdata/cut's results:$cut_bad"
+			else
+				pass "codestream cut short: OpenJPEG and OpenJPH refuse each cut in testdata/cut by default, and their partial decodes are its rasters"
+			fi
+		fi
+	fi
+	# The tests need no oracle: the rasters are committed.
+	if named_tests TestACodestreamCutShortIsRefusedByDefault TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd \
+		TestACodestreamTruncatedAsTheStandardAllowsDecodesByDefault TestSetDefaultTolerance TestAReportIsEmptiedByEachDecode; then
+		pass "codestream cut short: refused by default at every entry point and wherever it ends, a truncation the standard allows decodes, Strict holds under a tolerant default"
+	else
+		fail "codestream cut short, default: $(printf '%s\n' "$out" | grep -E '^\s+tolerance_test' | head -1 | cut -c1-200)"
+	fi
+	if named_tests TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode \
+		TestATolerantDecodeKeepsWhatACutPacketDelivered TestATolerantDecodeReadsNoByteTwice; then
+		pass "codestream cut short, tolerant: equal to OpenJPEG's and OpenJPH's partial decodes at 6 references; a cut packet gives only what it delivered"
+	else
+		fail "codestream cut short, tolerant: $(printf '%s\n' "$out" | grep -E '^\s+tolerance_test' | head -1 | cut -c1-200)"
+	fi
+
 	# Tiled Part 1: same geometry, MQ-coded rather than HT.
 	for tile in 8 16 12 13; do
 		f="$WORK/pt_$tile.j2k"

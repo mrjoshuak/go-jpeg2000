@@ -37,11 +37,15 @@ W, H = 96, 64
 # (whole file, cut name, length). The packet each cut falls in begins at 517
 # in p1.j2k (resolution 1 of layer 1, 248 bytes) and at 502 in ht.j2c
 # (resolution 1, 368 bytes): "between" ends where it begins, "header" two
-# bytes into its header, "body" half-way through it.
+# bytes into its header, "body" half-way through it. The two "l0" cuts are in
+# p1.j2k's packet of resolution 1 of layer 0, which begins at 217: two bytes
+# into its header, and at 260, inside the last of its code-blocks' bytes.
 CUTS = [
     ("p1.j2k", "p1-between.j2k", 517),
     ("p1.j2k", "p1-header.j2k", 519),
     ("p1.j2k", "p1-body.j2k", 517 + 124),
+    ("p1.j2k", "p1-l0-header.j2k", 219),
+    ("p1.j2k", "p1-l0-body.j2k", 260),
     ("ht.j2c", "ht-between.j2c", 502),
     ("ht.j2c", "ht-header.j2c", 504),
     ("ht.j2c", "ht-body.j2c", 502 + 184),

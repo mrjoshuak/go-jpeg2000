@@ -6129,14 +6129,14 @@
     {
       "id": "tolerant-cut-header-counts-its-passes",
       "codec": "strictness",
-      "description": "The coding passes a packet header the data ends inside names are kept, so blocks decode passes the file does not hold",
-      "spec": "Defect 63: a packet header the data ends inside delivers nothing. Reading on gave the Part 1 cut further from the source than the cut at the packet's start (2.892 mean error against the source at the start; OpenJPH's resilient mode uses nothing of such a packet).",
+      "description": "The coding passes a cut packet names for code-blocks it does not deliver are kept, so they decode passes the file does not hold",
+      "spec": "Defect 63: a packet header the data ends inside delivers nothing, and a body the data ends inside delivers only the contributions it holds whole; OpenJPH's resilient mode uses nothing more. Keeping them gave testdata/cut's Part 1 header cut 4.425 counts from the source on average and its body cut 5.860, where the cut at the packet's start is 2.892.",
       "symmetric": false,
       "edits": [
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\tcb.numPasses -= ct.passes\n",
+          "old": "\t\t\tif r.cut != nil {\n\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n",
           "new": ""
         }
       ],
@@ -6158,17 +6158,17 @@
       }
     },
     {
-      "id": "tolerant-cut-body-bytes-dropped",
+      "id": "tolerant-cut-body-bytes-used",
       "codec": "strictness",
-      "description": "The bytes of the code-block a Part 1 packet body is cut inside are dropped, where the arithmetic decoder can use them",
-      "spec": "ISO/IEC 15444-1 D.4.1: the decoder extends the bit stream with 0xFF bytes as necessary, so a Part 1 block decodes from part of its bytes; the cut body then decodes closer to the source than the cut at the packet's start (2.562 against 2.892).",
+      "description": "What there is of the bytes after a cut packet header is given to the code-blocks the packet names",
+      "spec": "Defect 63: a contribution the data ends inside is not used. OpenJPH's resilient mode and OpenJPEG's partial mode use none of it. Decoded from part of its bytes with the 0xFF extension of ISO/IEC 15444-1 D.4.1, a Part 1 block came further from the source than OpenJPEG's partial decode at 322 of the 986 cuts of testdata/cut's p1.j2k that OpenJPEG decodes, and up to 20.75 counts further on average over the image than with the block left as before.",
       "symmetric": false,
       "edits": [
         {
           "file": "t2_packets.go",
           "count": 1,
-          "old": "\t\tif i == 0 && r.short && !r.ht && ct.length > 0 {",
-          "new": "\t\tif i < 0 && r.short && !r.ht && ct.length > 0 {"
+          "old": "\t\t\tbands[ct.band].states[ct.state].numPasses -= ct.passes\n",
+          "new": "\t\t\tbands[ct.band].states[ct.state].data = append(bands[ct.band].states[ct.state].data, r.data[r.pos:]...)\n"
         }
       ],
       "existing_tests": [
@@ -6192,7 +6192,7 @@
       "id": "tolerant-walk-reads-on-after-a-cut",
       "codec": "strictness",
       "description": "The packet walk goes on after a packet the data ends inside, reading what follows the cut as packets",
-      "spec": "Defect 63: what follows a cut inside a packet is the rest of that packet, not another; both references' partial modes stop there.",
+      "spec": "Defect 63: what follows a cut inside a packet is the rest of that packet, not another; both references' partial modes stop there. Reading on, a tolerant decode refused 486 of the 1,465 cuts of testdata/cut's ht.j2c for refinement passes the file does not have, and changed the samples of 507 of the 1,110 of p1.j2k.",
       "symmetric": false,
       "edits": [
         {
@@ -6211,7 +6211,7 @@
       "added_tests": [
         {
           "pkg": "./",
-          "run": "TestATolerantDecodeReadsNoByteTwice"
+          "run": "TestEveryCutIsRefusedByDefaultAndDecodedOnRequest"
         }
       ],
       "expect": {

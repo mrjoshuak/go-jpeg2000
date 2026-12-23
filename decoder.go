@@ -208,6 +208,12 @@ func (d *decoder) readFormat() error {
 	// Peek at first bytes to detect format
 	magic, err := d.r.Peek(12)
 	if err != nil {
+		// Fewer bytes than a JP2 signature box: the start of one, or of a
+		// codestream, is a file cut short.
+		if n := len(magic); n > 0 && (bytes.HasPrefix(jp2Signature, magic) ||
+			bytes.HasPrefix(magic, []byte{0xFF, 0x4F}) || bytes.Equal(magic, []byte{0xFF})) {
+			return fmt.Errorf("jpeg2000: the file ends %d bytes in: %w", n, ErrTruncated)
+		}
 		return err
 	}
 
@@ -227,6 +233,9 @@ func (d *decoder) readFormat() error {
 
 	return fmt.Errorf("unrecognized file format")
 }
+
+// jp2Signature is the JP2 signature box (ISO/IEC 15444-1 I.5.1).
+var jp2Signature = []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}
 
 // readJP2 reads a JP2 file.
 func (d *decoder) readJP2() error {
@@ -1121,7 +1130,7 @@ func firstSOT(cs []byte) int {
 	if len(cs) < 4 || cs[0] != 0xFF || cs[1] != 0x4F {
 		return 0
 	}
-	for pos := 2; pos+4 <= len(cs); {
+	for pos := 2; pos+2 <= len(cs); {
 		marker := binary.BigEndian.Uint16(cs[pos : pos+2])
 		if marker == uint16(codestream.SOT) {
 			return pos
@@ -1130,6 +1139,9 @@ func firstSOT(cs []byte) int {
 		if codestream.Marker(marker).IsReserved() {
 			pos += 2
 			continue
+		}
+		if pos+4 > len(cs) {
+			return 0
 		}
 		segLen := int(binary.BigEndian.Uint16(cs[pos+2 : pos+4]))
 		if marker>>8 != 0xFF || segLen < 2 {
