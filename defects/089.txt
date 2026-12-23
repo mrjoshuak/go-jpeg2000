@@ -1,0 +1,7 @@
+id: 89
+title: Tile-part headers could cost a reader far more than their size
+kind: security
+status: open
+embargo: until-release
+found: 2026-12-22
+target: v1.6.0

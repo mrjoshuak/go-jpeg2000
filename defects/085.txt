@@ -1,0 +1,7 @@
+id: 85
+title: A malformed main header could crash a reader
+kind: security
+status: open
+embargo: until-release
+found: 2026-12-22
+target: v1.6.0

@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**74 defects: 14 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**79 defects: 19 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -30,6 +30,11 @@ security defect found from now on is listed without its details until the releas
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                              | 2026-12-19  | unscheduled |
 | [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                                    | 2026-12-19  | unscheduled |
 | [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
+| [85](defects/085.txt) | security   | A malformed main header could crash a reader (details follow with the fix)                          | 2026-12-22  | v1.6.0      |
+| [86](defects/086.txt) | security   | Some main headers cost a reader far more memory than their size (details follow with the fix)       | 2026-12-22  | v1.6.0      |
+| [87](defects/087.txt) | security   | Some codestreams took a decode a long time to scan for tile-parts (details follow with the fix)     | 2026-12-22  | v1.6.0      |
+| [88](defects/088.txt) | security   | Some small codestreams took a decode seconds to refuse (details follow with the fix)                | 2026-12-22  | v1.6.0      |
+| [89](defects/089.txt) | security   | Tile-part headers could cost a reader far more than their size (details follow with the fix)        | 2026-12-22  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
