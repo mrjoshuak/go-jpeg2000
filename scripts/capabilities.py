@@ -3609,5 +3609,20 @@ def main(argv):
     return 1 if failed else 0
 
 
+def under_a_fuse(name):
+    """Start this script again under scripts/fused unless a fuse is around it.
+
+    Nothing here runs without one: every build, test binary, helper and oracle
+    this starts is one tree of processes, held to a ceiling on what it holds
+    and on how long it runs. scripts/fused says what it watches and why that
+    is not the resident size. It sets FUSED, to its two ceilings, for what it
+    runs, so a fuse that is there already is not doubled."""
+    if re.fullmatch(r"[0-9]+:[0-9]+", os.environ.get("FUSED", "")):
+        return
+    fused = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fused")
+    os.execv(sys.executable, [sys.executable, fused, "--for", name, "--", sys.executable] + sys.argv)
+
+
 if __name__ == "__main__":
+    under_a_fuse("inventory")
     sys.exit(main(sys.argv[1:]))

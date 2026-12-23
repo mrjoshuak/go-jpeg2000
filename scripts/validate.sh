@@ -22,6 +22,16 @@ set -uo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO" || exit 1
 
+# Nothing here runs without a fuse. Every go build, test binary, helper and
+# oracle this script starts is one tree of processes, and the tree is held to
+# a ceiling on what it holds and on how long it runs: scripts/fused, which
+# says what it watches and why that is not the resident size. It sets FUSED,
+# to its two ceilings, for what it runs, so a fuse that is around this script
+# already is not doubled.
+if ! [[ "${FUSED:-}" =~ ^[0-9]+:[0-9]+$ ]]; then
+	exec python3 "$REPO/scripts/fused" --for gate -- bash "$REPO/scripts/validate.sh" "$@"
+fi
+
 FAILURES=0
 CHECKS=0
 GAPS=0
@@ -332,6 +342,25 @@ if [ -z "$fuse_bad" ]; then
 	pass "fuse, scripts: scripts/fused ends a runaway at its memory ceiling (status 125) and a command at its time (124), asking that one first, kills their children, passes a status through, and takes its command with it when it is killed"
 else
 	fail "fuse, scripts: $fuse_bad"
+fi
+
+# And everything goes through one or the other. This script is under
+# scripts/fused, or it would have started itself there; so are the mutation
+# harness and the inventory runner when they are run by themselves, which is
+# asked of each here with nothing around it, and the coverage script, which
+# is read.
+fuse_bad=""
+[[ "${FUSED:-}" =~ ^[0-9]+:[0-9]+$ ]] || fuse_bad="this script"
+for s in "python3 scripts/mutation/run.py --check" "python3 scripts/capabilities.py --check"; do
+	# shellcheck disable=SC2086
+	out=$(env -u FUSED FUSED_REPORT=1 $s 2>&1)
+	printf '%s\n' "$out" | has '^fused: .* reached .* under a ceiling of' || fuse_bad="$fuse_bad ${s#python3 }"
+done
+grep -q 'scripts/fused" --for coverage' scripts/coverage.sh || fuse_bad="$fuse_bad scripts/coverage.sh"
+if [ -n "$fuse_bad" ]; then
+	fail "fuse, everything through it: not under a fuse: $fuse_bad"
+else
+	pass "fuse, everything through it: the gate (${FUSED%%:*} bytes, ${FUSED##*:} seconds), the mutation harness, the inventory runner and the coverage script start themselves under scripts/fused"
 fi
 
 echo

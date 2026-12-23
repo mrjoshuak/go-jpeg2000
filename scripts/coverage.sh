@@ -24,6 +24,16 @@ FLOOR=${1:-90}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO" || exit 2
 
+# Nothing here runs without a fuse. Every go build, test binary, helper and
+# oracle this script starts is one tree of processes, and the tree is held to
+# a ceiling on what it holds and on how long it runs: scripts/fused, which
+# says what it watches and why that is not the resident size. It sets FUSED,
+# to its two ceilings, for what it runs, so a fuse that is around this script
+# already is not doubled.
+if ! [[ "${FUSED:-}" =~ ^[0-9]+:[0-9]+$ ]]; then
+	exec python3 "$REPO/scripts/fused" --for coverage -- bash "$REPO/scripts/coverage.sh" "$@"
+fi
+
 out=$(go test -count=1 -cover . ./internal/... ./cmd/... 2>&1)
 status=$?
 if [ $status -ne 0 ]; then

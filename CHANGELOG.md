@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **The gate, the coverage script, the mutation harness and the inventory
+  start themselves under `scripts/fused`,** at the ceilings
+  `scripts/fused --ceilings` prints; CI's two steps log what they reached.
 - **`scripts/fused --memory M --time T -- command`** runs a command under a
   ceiling on what its process group holds, compressed pages and swap counted,
   and on its time; it exits 125 or 124 and says which was passed.

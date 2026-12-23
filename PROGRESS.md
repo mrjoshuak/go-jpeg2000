@@ -19,6 +19,9 @@ commit for each item.
       other. One test, one mutation.
 - [x] `scripts/fused`: a command in its own process group under a ceiling
       on what the group holds and on its time. One gate row (619 checks).
+- [x] The gate, the coverage script, the mutation harness and the inventory
+      start themselves under `scripts/fused`, at ceilings in one table. One
+      gate row (620 checks).
 
 ## A tool for testing candidates, 2026-12-22
 

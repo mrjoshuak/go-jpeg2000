@@ -195,10 +195,18 @@ jobs:
       # historically hidden defect, which pre-existing round-trip test survives
       # it — the self-referentiality being measured — and which anchored test
       # kills it. Both or neither.
+      # Both start themselves under scripts/fused, which holds everything they
+      # run to a ceiling on memory and on time. FUSED_REPORT has it say, as the
+      # last line of the step, what the processes reached here and how long
+      # they took: the ceilings were set from a Mac, and this is the figure to
+      # set them from.
       - name: Run the mutation harness
+        env:
+          FUSED_REPORT: "1"
         run: python3 scripts/mutation/run.py
 
       - name: Run the conformance gate
         env:
           STRICT: "1"
+          FUSED_REPORT: "1"
         run: bash scripts/validate.sh
