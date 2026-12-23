@@ -864,6 +864,17 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	// last is the most recent tile-part recorded, so that its range can be cut
 	// short if the next one turns out to start inside it.
 	lastTile, lastEnd := -1, 0
+	// leadsTo holds, for each marker segment a rejected walk stepped on,
+	// where the chain of segments from it reaches SOD, or -1 where it does
+	// not. The chain from a position is fixed by the bytes, and Psot only
+	// says how far along it a walk may go, so a later walk that steps on one
+	// of these knows its answer there. Without it each SOT candidate inside a
+	// long run of segments walked the rest of the run again: the scan was
+	// quadratic in the run, 0.2 s for 192 KB and 16 times that for each
+	// fourfold length.
+	var leadsTo map[int]int
+	var walked []int
+	end := lastTilePartEnd(cs)
 	for i := firstSOT(cs); i+14 <= len(cs); i++ {
 		// Look for SOT marker (0xFF90)
 		if cs[i] != 0xFF || cs[i+1] != 0x90 {
@@ -885,7 +896,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		// passed over as a false SOT, so the tile decoded to nothing with no
 		// error.
 		psot := binary.BigEndian.Uint32(cs[i+6 : i+10])
-		tpEnd := lastTilePartEnd(cs)
+		tpEnd := end
 		if psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {
 			tpEnd = i + int(psot)
 		}
@@ -900,11 +911,21 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		// bytes correctly. Scanning for the SOD bytes instead would be no
 		// better: a PLT body is seven-bit groups with a continuation bit and
 		// can legitimately contain 0xFF93.
-		dataStart := -1
-		for p := i + 12; p+1 < tpEnd; {
+		//
+		// The chain is followed to where it ends whatever Psot says, and the
+		// tile-part is one when it ends on an SOD that Psot reaches past:
+		// every segment before that SOD then lies inside Psot too.
+		sod := -1
+		walked = walked[:0]
+		for p := i + 12; p+1 < end; {
+			if to, ok := leadsTo[p]; ok {
+				sod = to
+				break
+			}
+			walked = append(walked, p)
 			m := binary.BigEndian.Uint16(cs[p : p+2])
 			if m == uint16(codestream.SOD) {
-				dataStart = p + 2
+				sod = p
 				break
 			}
 			// A reserved marker has no segment to step over (A.1).
@@ -912,21 +933,28 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 				p += 2
 				continue
 			}
-			if m>>8 != 0xFF || p+4 > tpEnd {
+			if m>>8 != 0xFF || p+4 > end {
 				break
 			}
 			segLen := int(binary.BigEndian.Uint16(cs[p+2 : p+4]))
-			if segLen < 2 || p+2+segLen > tpEnd {
+			if segLen < 2 || p+2+segLen > end {
 				break
 			}
 			p += 2 + segLen
 		}
-		if dataStart < 0 {
+		if sod < 0 || sod+1 >= tpEnd {
 			// Not a tile-part header after all; this SOT was a false positive
 			// in compressed data, which is what the old SOD check screened
 			// for.
+			if leadsTo == nil {
+				leadsTo = map[int]int{}
+			}
+			for _, p := range walked {
+				leadsTo[p] = sod
+			}
 			continue
 		}
+		dataStart := sod + 2
 		dataEnd := tpEnd
 		if dataEnd < dataStart {
 			dataEnd = dataStart // present but empty

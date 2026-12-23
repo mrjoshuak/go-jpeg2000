@@ -58,3 +58,29 @@ func TestTLMSegmentsAreJoinedOnce(t *testing.T) {
 		t.Errorf("a %d-byte codestream with 256 TLM segments cost DecodeMetadata %d KiB, past %d", len(cs), alloc>>10, limit>>10)
 	}
 }
+
+// TestTheTilePartScanWalksASegmentOnce: the decoder finds tile-parts by
+// looking for SOT and walking the marker segments after it to SOD. Here
+// every segment is itself an SOT segment and none leads to SOD, so each is a
+// candidate whose walk fails, and each walk went on through every segment
+// after it: 0.19 s for 16,000 of them, 16 times that for each fourfold
+// count. 96,000, 1.1 MB, took about 7 s. A walk now stops where an earlier
+// one has already been.
+func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
+	s := baseHeader(64, 64)
+	s.tiles = 0
+	cs := s.codestream()
+	cs = cs[:len(cs)-2]
+	for k := 0; k < 96000; k++ {
+		// SOT, Lsot 10, Isot 0, Psot 0, TPsot 0, TNsot 1.
+		cs = append(cs, 0xFF, 0x90, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1)
+	}
+	cs = append(cs, 0xFF, 0xD9)
+	_, took, _ := costOf("96,000 SOT segments with no SOD", 256<<20, func() error {
+		_, err := Decode(bytes.NewReader(cs))
+		return err
+	})
+	if limit := time.Second * allocBudgetScale; took > limit {
+		t.Errorf("decoding %d bytes of SOT segments that reach no SOD took %v, past %v", len(cs), took, limit)
+	}
+}

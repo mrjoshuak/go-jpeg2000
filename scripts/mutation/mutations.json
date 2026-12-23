@@ -66,8 +66,8 @@
         {
           "file": "decoder.go",
           "count": 1,
-          "old": "\t\tfor p := i + 12; p+1 < tpEnd; {",
-          "new": "\t\tfor p := i + 12; p+1 < tpEnd && p == i+12; {"
+          "old": "\t\tfor p := i + 12; p+1 < end; {",
+          "new": "\t\tfor p := i + 12; p+1 < end && p == i+12; {"
         }
       ],
       "existing_tests": [
@@ -5747,6 +5747,37 @@
         {
           "pkg": "./",
           "run": "TestTLMSegmentsAreJoinedOnce"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tile-part-scan-walks-again",
+      "codec": "decoder",
+      "description": "The tile-part scan walks a chain of marker segments again from every SOT candidate inside it",
+      "spec": "A measurement, not a clause. The chain of segments from a position is fixed by the bytes and Psot only cuts it short, so a walk that reaches a position an earlier rejected walk stepped on has its answer. Without that the scan is quadratic in a run of segments that reaches no SOD: 96,000 SOT segments, 1.1 MB, about 7 s.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\t\tif to, ok := leadsTo[p]; ok {",
+          "new": "\t\t\tif to, ok := leadsTo[p]; ok && p < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecodeTilePartScanIsLinear"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTheTilePartScanWalksASegmentOnce"
         }
       ],
       "expect": {
