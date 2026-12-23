@@ -1154,6 +1154,14 @@ func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(r
 		if rg.compEnd == 0 || rg.compEnd > numComp {
 			rg.compEnd = numComp
 		}
+		// An entry that names no resolution, or no component, adds nothing.
+		// The loop below charges the budget for each resolution of each
+		// component, so it charged such an entry nothing while it went
+		// through every component of its range: 29,124 entries of 16,384
+		// components each, over four tiles, kept the index 2.7 s.
+		if rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd {
+			continue
+		}
 
 		// What this entry adds. An entry that adds nothing is not walked, and
 		// one that adds something is walked no further than its last packet.

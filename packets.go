@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -505,11 +506,58 @@ func layersOf(h *codestream.Header, numRes, numComp, res, comp int) int {
 // packetsDescribed is how many packets a tile's walk visits by its header:
 // for each precinct, the layers layersOf gives. It is held at the largest
 // int.
+//
+// The layers are worked out a resolution at a time, the entries taken from
+// the most layers down, each giving its count to the components of its
+// range that no entry before it reached; next skips those, so a component
+// is given its count once. Asking layersOf for each component and
+// resolution went through every entry each time: 29,124 entries of 16,384
+// components over four tiles kept the index a second.
 func packetsDescribed(h *codestream.Header, numRes, numComp int, numPrec func(res, comp int) int) int {
+	numLayers := h.CodingStyle.Layers()
+	pocs := h.ProgressionOrderChanges
+	byLayers := make([]int, len(pocs))
+	for i := range byLayers {
+		byLayers[i] = i
+	}
+	sort.SliceStable(byLayers, func(a, b int) bool { return pocs[byLayers[a]].LayerEnd > pocs[byLayers[b]].LayerEnd })
+	layers := make([]int, numComp)
+	next := make([]int, numComp+1)
+	find := func(c int) int {
+		for next[c] != c {
+			next[c] = next[next[c]]
+			c = next[c]
+		}
+		return c
+	}
 	total := uint64(0)
-	for c := 0; c < numComp; c++ {
-		for r := 0; r < numRes; r++ {
-			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))
+	for r := 0; r < numRes; r++ {
+		for c := range layers {
+			layers[c] = 0
+			if len(pocs) == 0 {
+				layers[c] = numLayers
+			}
+		}
+		for c := range next {
+			next[c] = c
+		}
+		for _, i := range byLayers {
+			poc := pocs[i]
+			compEnd := int(poc.ComponentEnd)
+			if compEnd == 0 || compEnd > numComp {
+				compEnd = numComp
+			}
+			if r < int(poc.ResolutionStart) || r >= min(int(poc.ResolutionEnd), numRes) || int(poc.ComponentStart) >= compEnd {
+				continue
+			}
+			n := min(int(poc.LayerEnd), numLayers)
+			for c := find(int(poc.ComponentStart)); c < compEnd; c = find(c + 1) {
+				layers[c] = n
+				next[c] = c + 1
+			}
+		}
+		for c, n := range layers {
+			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))
 		}
 	}
 	return int(min(total, uint64(math.MaxInt)))

@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // These tests hold reader costs that follow from how often a header repeats
@@ -193,6 +195,87 @@ func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
 		_, _, err := costOf("255 tile-part headers of 4,096 components, "+entry.name, 512<<20, entry.run)
 		if !errors.Is(err, errTileHeaderBudget) {
 			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
+		}
+	}
+}
+
+// pocCodestream writes tiles tiles of 8x8 samples and comps components, one
+// resolution each and a byte of data each, under entries POC entries in RPCL
+// that name resolutions 1 to 1, which is none, of every component.
+func pocCodestream(comps, tiles, entries int) []byte {
+	s := baseHeader(uint32(tiles*8), 8)
+	s.xtsiz, s.ytsiz = 8, 8
+	s.comps, s.levels = comps, 0
+	s.tiles = tiles
+	s.data = []byte{0}
+	for e := 0; e < entries; {
+		n := min(entries-e, 7281)
+		s.segments = append(s.segments, 0xFF, 0x5F)
+		s.segments = binary.BigEndian.AppendUint16(s.segments, uint16(2+9*n))
+		for i := 0; i < n; i++ {
+			// RSpoc 1, CSpoc 0, LYEpoc 1, REpoc 1, CEpoc, RPCL: CSpoc and
+			// CEpoc are two bytes from 257 components (A.6.6).
+			s.segments = append(s.segments, 1, 0, 0, 0, 1, 1, byte(comps>>8), byte(comps), 2)
+		}
+		e += n
+	}
+	return s.codestream()
+}
+
+// TestAProgressionEntryThatNamesNothingCostsNothing: a POC entry is
+// charged against pocBudget for each resolution of each component it
+// names, and one that names no resolution was charged nothing while the
+// walk went through every component of its range for it, in every tile;
+// the index then asked every entry again for each component and resolution
+// to count the packets described. 29,124 such entries of 16,384
+// components over four tiles, 311 KB, kept the index 2.7 s and a decode 1.7.
+func TestAProgressionEntryThatNamesNothingCostsNothing(t *testing.T) {
+	cs := pocCodestream(16384, 4, 29124)
+	for _, entry := range []struct {
+		name string
+		run  func() error
+	}{
+		{"DecodeFloat", func() error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+		{"BuildPacketIndex", func() error { _, err := BuildPacketIndex(cs); return err }},
+	} {
+		_, took, _ := costOf("29,124 POC entries that name nothing, "+entry.name, 512<<20, entry.run)
+		if limit := 300 * time.Millisecond * allocBudgetScale; took > limit {
+			t.Errorf("%s: a %d-byte codestream took %v, past %v", entry.name, len(cs), took, limit)
+		}
+	}
+}
+
+// TestThePacketsDescribedAreCountedAsLayersOfSays: packetsDescribed counts
+// each precinct's layers by painting the entries' ranges, and layersOf asks
+// every entry for one component and resolution. They are two ways to one
+// number (A.6.6), compared here on random entries.
+func TestThePacketsDescribedAreCountedAsLayersOfSays(t *testing.T) {
+	rng := uint64(1)
+	next := func(n int) int {
+		rng = rng*6364136223846793005 + 1442695040888963407
+		return int((rng >> 33) % uint64(n))
+	}
+	for trial := 0; trial < 200; trial++ {
+		numRes, numComp := 1+next(6), 1+next(9)
+		h := &codestream.Header{}
+		h.CodingStyle.NumLayers = uint16(1 + next(7))
+		for e := next(6); e > 0; e-- {
+			h.ProgressionOrderChanges = append(h.ProgressionOrderChanges, codestream.ProgressionOrderChange{
+				ResolutionStart: uint8(next(numRes + 1)), ResolutionEnd: uint8(next(numRes + 2)),
+				ComponentStart: uint16(next(numComp + 1)), ComponentEnd: uint16(next(numComp + 2)),
+				LayerEnd: uint16(next(9)),
+			})
+		}
+		numPrec := func(r, c int) int { return 1 + (r*7+c*3)%4 }
+		want := 0
+		for c := 0; c < numComp; c++ {
+			for r := 0; r < numRes; r++ {
+				want += numPrec(r, c) * layersOf(h, numRes, numComp, r, c)
+			}
+		}
+		if got := packetsDescribed(h, numRes, numComp, numPrec); got != want {
+			t.Fatalf("trial %d: %d resolutions, %d components, %d layers, entries %+v: packetsDescribed %d, layersOf gives %d",
+				trial, numRes, numComp, h.CodingStyle.NumLayers, h.ProgressionOrderChanges, got, want)
 		}
 	}
 }

@@ -3541,8 +3541,8 @@
         {
           "file": "packets.go",
           "count": 1,
-          "old": "\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))",
-          "new": "\t\t\ttotal = addSat(total, mulSat(min(uint64(numPrec(r, c)), 1), uint64(layersOf(h, numRes, numComp, r, c))))"
+          "old": "\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
+          "new": "\t\t\ttotal = addSat(total, mulSat(min(uint64(numPrec(r, c)), 1), uint64(n)))"
         }
       ],
       "existing_tests": [
@@ -5871,6 +5871,68 @@
         {
           "pkg": "./",
           "run": "TestTheIndexAppliesTileHeadersWithinABudget"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "poc-entry-naming-nothing-walks-its-components",
+      "codec": "T2",
+      "description": "A POC entry that names no resolution is gone through component by component with nothing charged to the budget",
+      "spec": "A measurement, not a clause. forEachTilePacket charges pocBudget for each resolution of each component an entry names, so an entry whose resolution range is empty (A.6.6 lets REpoc be at or below RSpoc) was charged nothing while its component range was gone through, in every tile. 29,124 such entries of 16,384 components over four tiles, 311 KB, kept a decode 1.7 s.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tif rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd {",
+          "new": "\t\tif (rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd) && numComp < 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestPOCProgressionsAreBounded"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAProgressionEntryThatNamesNothingCostsNothing"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "packets-described-asks-every-entry",
+      "codec": "index",
+      "description": "The index counts the packets a tile describes by asking every POC entry for each component and resolution",
+      "spec": "A measurement, not a clause. layersOf goes through every entry, and packetsDescribed asked it for each component and resolution of each tile: entries times components times resolutions. 29,124 entries of 16,384 components over four tiles kept the index a second.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "packets.go",
+          "count": 1,
+          "old": "\t\tfor c, n := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
+          "new": "\t\tfor c := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAProgressionEntryThatNamesNothingCostsNothing"
         }
       ],
       "expect": {
