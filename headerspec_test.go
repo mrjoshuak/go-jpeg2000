@@ -41,6 +41,10 @@ type headerSpec struct {
 	guard    int
 	exponent int // every subband's
 
+	// segments is written at the end of the main header, after QCD: marker
+	// segments whole, marker and length included.
+	segments []byte
+
 	// Tile-parts: one for each of the first tiles tiles, in order, each the
 	// first and only tile-part of its tile and each holding data. psot is
 	// the Psot written: psotExact for the tile-part's real length, or a
@@ -142,6 +146,7 @@ func (s headerSpec) codestream() []byte {
 			cs = append(cs, byte(s.exponent<<3))
 		}
 	}
+	cs = append(cs, s.segments...)
 
 	// SOT (Lsot, Isot, Psot, TPsot, TNsot), SOD and the data, for each tile.
 	for i := 0; i < s.tiles; i++ {

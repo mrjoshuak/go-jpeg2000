@@ -393,6 +393,24 @@ func extremes() []extreme {
 		s.xcb, s.ycb, s.layers = 2, 2, 65535
 	})
 
+	// ---- marker segments in the main header -------------------------------
+	// A segment's length is 16 bits, so one costs at most 64 KiB; what is
+	// held here is a length that does not cover the segment's own fields,
+	// a length past the bytes there are, and a segment repeated as often as
+	// its index allows. The first was a panic in every entry point (defect
+	// 85) and the last 128 times its bytes (defect 86).
+	add("a TLM segment shorter than its fixed fields", false, func(s *headerSpec) {
+		s.segments = []byte{0xFF, 0x55, 0, 2, 0, 0}
+	})
+	add("256 TLM segments of four entries", false, func(s *headerSpec) {
+		for z := 0; z < 256; z++ {
+			s.segments = append(s.segments, 0xFF, 0x55, 0, 12, byte(z), 0, 0, 1, 0, 2, 0, 3, 0, 4)
+		}
+	})
+	add("a COM segment of 65,535 bytes that holds four", false, func(s *headerSpec) {
+		s.segments = []byte{0xFF, 0x64, 0xFF, 0xFF, 0, 1, 'a', 'b', 'c', 'd'}
+	})
+
 	// ---- time ------------------------------------------------------------
 	// Defect 67. In PCRL and CPRL the position is outside the resolution, and
 	// the walk used to step a lattice fine enough for every resolution of
