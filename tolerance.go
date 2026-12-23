@@ -28,8 +28,8 @@ const (
 	Strict Tolerance = iota + 1
 
 	// Tolerant decodes what can be read of such input, and lists what it went
-	// past in Config.Report. The samples it could not read are those an
-	// absent packet leaves, as other decoders' partial modes leave them.
+	// past in Config.Report. What it could not read whole is left as if it
+	// were absent, as OpenJPH's resilient mode leaves it.
 	Tolerant
 )
 
