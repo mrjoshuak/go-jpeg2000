@@ -1423,8 +1423,8 @@
         {
           "file": "decoder.go",
           "count": 1,
-          "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {",
-          "new": "\td.checkSupported()\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {"
+          "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {",
+          "new": "\td.checkSupported()\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {"
         }
       ],
       "existing_tests": [
@@ -5933,6 +5933,347 @@
         {
           "pkg": "./",
           "run": "TestAProgressionEntryThatNamesNothingCostsNothing"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "strict-psot-past-the-end-accepted",
+      "codec": "strictness",
+      "description": "A tile-part whose Psot runs past the end of the codestream is decoded as what there is of it, with no error, by default",
+      "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. A Psot past the end is a file cut short (defect 30). Both references refuse it by default: opj_decompress says \"Tile part length size inconsistent with stream length\" and ojph_expand \"error reading from file\". TestTilePartsPrefixIsLowResolution reads prefixes whose lengths are right and cannot see it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\t\tif i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {",
+          "new": "\t\tif i < 0 && uint64(i)+uint64(psot) > uint64(len(cs)) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPrefixIsLowResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedByDefault"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "strict-tile-part-header-cut-accepted",
+      "codec": "strictness",
+      "description": "A codestream that ends inside the SOT segment or header of a tile-part where one has to begin decodes with no error",
+      "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. An SOT segment is 12 bytes and SOD follows the tile-part header (A.4.2, A.4.3); a codestream that ends before them, where the lengths before say a tile-part begins, was cut there.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&",
+          "new": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 < 0 &&"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPrefixIsLowResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "strict-open-tile-part-cut-body-accepted",
+      "codec": "strictness",
+      "description": "In a tile-part whose Psot of 0 runs to an EOC marker that is not there, a packet body the data ends inside is not reported",
+      "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. A Psot of 0 says the tile-part runs to EOC (A.4.2), which shall be the last marker (A.4.4). With no EOC, a packet the data stops inside is the only sign of the cut; a legal truncation would carry its EOC.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\tif open && (r.overrun || r.short) {",
+          "new": "\tif open && r.overrun {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPrefixIsLowResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "strict-default-is-tolerant",
+      "codec": "strictness",
+      "description": "The package default is tolerant: a decode that does not choose decodes a codestream cut short with no error",
+      "spec": "The owner's rule (.claude/decisions/policy-decisions-2026-12-22.md, B): strict by default, tolerance by deliberate choice. Both references refuse these files in their default modes.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "tolerance.go",
+          "count": 1,
+          "old": "\t\treturn defaultTolerant.Load()",
+          "new": "\t\treturn true"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPrefixIsLowResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedByDefault"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "strict-config-strict-follows-the-default",
+      "codec": "strictness",
+      "description": "Config.Tolerance Strict is taken as the package default, so a tolerant default makes it tolerant",
+      "spec": "Tolerance's contract: Strict refuses whatever the package default is, so that a caller who must be strict can say so though any package in the program may call SetDefaultTolerance (.claude/audits/policy-design-review-2026-12-22.md, flaw 5). Under the strict default the two cannot be told apart.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "tolerance.go",
+          "count": 1,
+          "old": "\tif cfg == nil || cfg.Tolerance == 0 {",
+          "new": "\tif cfg == nil || cfg.Tolerance != Tolerant {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedByDefault"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestSetDefaultTolerance"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tolerant-report-not-emptied",
+      "codec": "strictness",
+      "description": "A Config's Report is not emptied when a decode starts, so a reused Config reports what an earlier decode tolerated",
+      "spec": "Config.Report's contract: it is emptied when the decode starts and lists what that decode went past.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "tolerance.go",
+          "count": 1,
+          "old": "\t\t*d.report = Report{}\n",
+          "new": ""
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAReportIsEmptiedByEachDecode"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tolerant-cut-header-counts-its-passes",
+      "codec": "strictness",
+      "description": "The coding passes a packet header the data ends inside names are kept, so blocks decode passes the file does not hold",
+      "spec": "Defect 63: a packet header the data ends inside delivers nothing. Reading on gave the Part 1 cut further from the source than the cut at the packet's start (2.892 mean error against the source at the start; OpenJPH's resilient mode uses nothing of such a packet).",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tcb.numPasses -= ct.passes\n",
+          "new": ""
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATolerantDecodeKeepsWhatACutPacketDelivered"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tolerant-cut-body-bytes-dropped",
+      "codec": "strictness",
+      "description": "The bytes of the code-block a Part 1 packet body is cut inside are dropped, where the arithmetic decoder can use them",
+      "spec": "ISO/IEC 15444-1 D.4.1: the decoder extends the bit stream with 0xFF bytes as necessary, so a Part 1 block decodes from part of its bytes; the cut body then decodes closer to the source than the cut at the packet's start (2.562 against 2.892).",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\tif i == 0 && r.short && !r.ht && ct.length > 0 {",
+          "new": "\t\tif i < 0 && r.short && !r.ht && ct.length > 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATolerantDecodeKeepsWhatACutPacketDelivered"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "tolerant-walk-reads-on-after-a-cut",
+      "codec": "strictness",
+      "description": "The packet walk goes on after a packet the data ends inside, reading what follows the cut as packets",
+      "spec": "Defect 63: what follows a cut inside a packet is the rest of that packet, not another; both references' partial modes stop there.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "t2_packets.go",
+          "count": 1,
+          "old": "\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n\t\t\treturn false",
+          "new": "\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n\t\t\treturn true"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTilePartsPrefixIsLowResolution"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestATolerantDecodeReadsNoByteTwice"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "jp2-cut-codestream-box-not-named",
+      "codec": "strictness",
+      "description": "A JP2 codestream box shorter than its length is refused without naming the cut, and a tolerant decode cannot read it",
+      "spec": "ISO/IEC 15444-1 I.4: a box's length is its size; a contiguous codestream box shorter than it is a file cut short.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "b.Type == box.TypeContCodestream && errors.Is(err, io.ErrUnexpectedEOF) {",
+          "new": "b.Type == box.TypeContCodestream && errors.Is(err, io.EOF) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_TruncatedFtypBox"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "main-header-cut-not-named",
+      "codec": "strictness",
+      "description": "A codestream that ends inside its main header is refused without an error that wraps ErrTruncated",
+      "spec": "ISO/IEC 15444-1 A.4: the main header runs from SOC to the first SOT; a codestream that ends before it was cut short, and ErrTruncated's contract names it.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "decoder.go",
+          "count": 1,
+          "old": "\tif errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {",
+          "new": "\tif errors.Is(err, io.EOF) && errors.Is(err, io.ErrUnexpectedEOF) {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestDecode_TruncatedFtypBox"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
         }
       ],
       "expect": {

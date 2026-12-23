@@ -236,6 +236,25 @@ func TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode(t *testing.
 	}
 }
 
+// TestATolerantDecodeReadsNoByteTwice holds a tolerant decode of each cut
+// file to entropy-decoding at most the bytes its tile-part holds after the
+// SOT segment and SOD. A walk that went on after a packet the data ends
+// inside read the rest of that packet as more packets, and gave the same
+// bytes to a code-block of each (defect 63).
+func TestATolerantDecodeReadsNoByteTwice(t *testing.T) {
+	for _, name := range cutFiles {
+		cs := readCut(t, name)
+		sot := bytes.Index(cs, []byte{0xFF, 0x90, 0x00, 0x0A})
+		_, cost, err := DecodeConfigCost(bytes.NewReader(cs), &Config{Tolerance: Tolerant})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if held := len(cs) - sot - 14; cost.Decoded > held {
+			t.Errorf("%s: %d bytes of code-blocks decoded from a tile-part that holds %d", name, cost.Decoded, held)
+		}
+	}
+}
+
 // TestATolerantDecodeKeepsWhatACutPacketDelivered holds what a tolerant
 // decode makes of the packet a Part 1 cut falls in. A header the data ends
 // inside gives nothing, so the decode is the one at the packet's start. A
@@ -261,6 +280,11 @@ func TestATolerantDecodeKeepsWhatACutPacketDelivered(t *testing.T) {
 	if meanError(body, src) >= meanError(start, src) {
 		t.Errorf("cut inside a body: %.3f from the source, against %.3f at the packet's start; want closer",
 			meanError(body, src), meanError(start, src))
+	}
+	// A byte fewer of the block the cut falls in is a different decode.
+	cs := readCut(t, "p1-body.j2k")
+	if bytes.Equal(decodeCut(t, cs[:len(cs)-1], tolerant), body) {
+		t.Error("cut inside a body: a byte fewer of the code-block decodes the same, so its bytes were not used")
 	}
 	for name, got := range map[string][]byte{"p1-header.j2k": header, "p1-body.j2k": body} {
 		opj := cutReference(t, name+".opj.pgm")
