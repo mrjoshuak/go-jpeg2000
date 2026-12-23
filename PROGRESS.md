@@ -1,5 +1,20 @@
 # go-jpeg2000 Progress
 
+## Header sizes, 2026-12-22
+
+Branch `fix/header-sizes` opened from `main` at 690f3e9 in the worktree
+`.worktrees/header-sizes`, rebased onto e94ab83. Not merged by the session
+that wrote it.
+
+- [x] An audit of what a reader sizes or loops over from a header: the JP2
+      box reader, the main-header parser, tile-part headers, the tile-part
+      scan, the resolution budget, POC and the packet index.
+- [x] Defects 85 to 90, each recorded, fixed with a test under the heap
+      guard and a mutation, and marked fixed.
+- [x] The header sweep writes main-header marker segments: three headers.
+- [ ] `AllAddresses` needs an API decision; a whole-read budget is designed
+      and not built.
+
 ## Release discipline, 2026-12-22
 
 Branch `ci/release-discipline` opened from `main` at 690f3e9 in the worktree
