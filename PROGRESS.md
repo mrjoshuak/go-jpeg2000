@@ -1,5 +1,25 @@
 # go-jpeg2000 Progress
 
+## Release discipline, 2026-12-22
+
+Branch `ci/release-discipline` opened from `main` at 690f3e9 in the worktree
+`.worktrees/release-discipline`. Not merged by the session that wrote it.
+
+- [x] `scripts/release-check.sh` takes `vX.Y.Z-beta.N`, `vX.Y.Z-rc.N` or
+      `vX.Y.Z`, and asks that HEAD is the commit `origin/main` holds rather
+      than that the branch is named `main`. `--quick` for the cheap half.
+      `scripts/defects.py --stamped` for the candidate's register.
+- [x] `scripts/apicompat.sh`: gorelease, pinned, against the newest release
+      tag, on a copy of the tree. Two gate rows (622 checks).
+- [x] Pipelines that decide on a reader that stops early: none left after
+      3f16116; a gate row refuses `grep -q` at the end of a pipe (623 checks).
+- [x] CI tests the Go `go.mod` declares, 1.21, and the newest. The suite
+      builds, vets and passes on 1.21.13, plain and poisoned.
+- [x] `TestResultsAreTheSameOnEveryPlatform`: nine cases agree on darwin
+      and linux arm64, amd64 (v1 and v3) and 386. A wider search found
+      defect 80, a lossy color encode that differs on arm64.
+- [x] `RELEASING.md`.
+
 ## Fuses, 2026-12-22
 
 Branch `test/fuses` opened from `main` at 87e3006 in the worktree

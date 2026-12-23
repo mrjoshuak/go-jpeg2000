@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`RELEASING.md`: the channels and how a version is tagged.** Betas, then
+  candidates, then the release each candidate becomes on the same commit;
+  `scripts/release-check.sh` decides each tag.
 - **`cmd/candidate`: test your module against a release before it is one.**
   `go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@beta` runs your tests against each
   release candidate you do not use yet, on a copy of your `go.mod`; the README has a daily job.
@@ -1181,6 +1184,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **`scripts/release-check.sh` takes a beta, a candidate or a release.** A
+  candidate also needs its changelog section and the register stamped; a
+  release, only to be its newest candidate's commit. HEAD, not a branch name.
+- **The public API is held to the last release tag** by a pinned gorelease
+  (`scripts/apicompat.sh`); an addition passes, and a removal planted in a copy fails.
+- **No script decides on `grep -q` at the end of a pipe**, which fails the
+  pipeline under `pipefail` when it stops early; the matcher is shown a planted one.
+- **Results are the same on every platform CI runs:** nine encodes and
+  decodes, lossless and 9/7, Part 1 and HT, against stored hashes.
+- **CI tests the Go that `go.mod` declares, 1.21, and the newest,** in place
+  of 1.23 and 1.24.
+- **`scripts/defects.py --stamped vX.Y.Z`**: the register is as
+  `--release vX.Y.Z --at HEAD` leaves it, which a candidate needs.
 - **Nothing is run on a developer's machine without a fuse.**
   `CONTRIBUTING.md` has the rule, what each fuse watches and cannot see, the
   measurements, and how fuzzing has to be run.
@@ -1810,6 +1826,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   HT.
 
 ### Known limitations
+- **A lossy color encode can write a different file on arm64 than on amd64**
+  (defect 80): 1 to 6 samples, up to 4 counts, in 8 of 400 small images
+  with one resolution. A file decodes alike on both.
 - **What a header alone can still make a reader build.** The planes a decode
   returns may hold 2^28 samples. A precinct is set up when a packet names
   it, and costs under a kilobyte where its bands are one code-block each. A
