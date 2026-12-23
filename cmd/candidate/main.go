@@ -10,6 +10,11 @@
 // release is not out yet and runs "go test ./..." against it, on copies of
 // go.mod and go.sum, so the module's own are left as they are. It prints a
 // line for each candidate and exits 1 if the tests failed against any.
+//
+// The run is of this module alone, against what the candidate brings. A
+// go.work workspace is set aside for it (GOWORK=off), and says so in the
+// first line; a vendor directory is not used (-mod=readonly to ask for the
+// versions, -mod=mod to test). Neither is changed.
 package main
 
 import (
@@ -26,11 +31,13 @@ import (
 
 const module = "github.com/mrjoshuak/go-jpeg2000"
 
-// run runs a command in dir and returns everything it printed. Nothing else
-// here starts a process, so a test can put written answers in its place.
-var run = func(dir, name string, args ...string) (string, error) {
+// run runs a command in dir, with env added to the environment, and returns
+// everything it printed. Nothing else here starts a process, so a test can
+// put written answers in its place.
+var run = func(dir string, env []string, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -52,10 +59,11 @@ func candidate(dir string, args []string, w io.Writer) int {
 		test = []string{"./..."}
 	}
 	// Two questions for the go command: the version in use, and every one published, in order.
-	out, err := run(dir, "go", "list", "-m", "-f", "{{.Version}}{{if .Replace}} (replaced){{end}}", module)
+	// -mod=readonly because a vendor directory cannot answer the second, and nothing may be written.
+	out, err := run(dir, nil, "go", "list", "-m", "-mod=readonly", "-f", "{{.Version}}{{if .Replace}} (replaced){{end}}", module)
 	using := strings.TrimSpace(out)
 	if err == nil {
-		out, err = run(dir, "go", "list", "-m", "-versions", "-f", "{{range .Versions}}{{.}} {{end}}", module)
+		out, err = run(dir, nil, "go", "list", "-m", "-mod=readonly", "-versions", "-f", "{{range .Versions}}{{.}} {{end}}", module)
 	}
 	if err != nil {
 		fmt.Fprintf(w, "%scandidate: go list did not say which version of %s this module uses and which are published\n", out, module)
@@ -69,6 +77,10 @@ func candidate(dir string, args []string, w io.Writer) int {
 	if len(picked) == 0 {
 		fmt.Fprintf(w, "no candidate newer than %s\n", using)
 		return 0
+	}
+	// A workspace decides which versions are built whatever a go.mod says, the copy included.
+	if work, _ := run(dir, nil, "go", "env", "GOWORK"); strings.TrimSpace(work) != "" && strings.TrimSpace(work) != "off" {
+		fmt.Fprintf(w, "workspace %s set aside: each candidate is tested with this module alone\n", strings.TrimSpace(work))
 	}
 	status := 0
 	for _, version := range picked {
@@ -133,6 +145,9 @@ func minor(release string) string {
 // try runs the tests of the module in dir against one version of this module
 // and returns what the go command printed. It works on copies of go.mod and
 // go.sum in a directory of its own, which -modfile points the go command at.
+// The copy is all that may decide the versions: no workspace, and for the
+// tests no vendor directory, which the copy no longer matches. go get has no
+// -mod flag and never reads one.
 func try(dir, version string, test []string) (string, error) {
 	tmp, err := os.MkdirTemp("", "candidate-")
 	if err != nil {
@@ -148,9 +163,10 @@ func try(dir, version string, test []string) (string, error) {
 			return "", err
 		}
 	}
+	alone := []string{"GOWORK=off"}
 	modfile := "-modfile=" + filepath.Join(tmp, "go.mod")
-	if out, err := run(dir, "go", "get", modfile, module+"@"+version); err != nil {
+	if out, err := run(dir, alone, "go", "get", modfile, module+"@"+version); err != nil {
 		return out, err
 	}
-	return run(dir, "go", append([]string{"test", modfile}, test...)...)
+	return run(dir, alone, "go", append([]string{"test", "-mod=mod", modfile}, test...)...)
 }

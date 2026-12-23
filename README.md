@@ -66,10 +66,10 @@ go get github.com/mrjoshuak/go-jpeg2000
 
 ## Test a release before it is one
 
-A candidate, tagged `vX.Y.Z-rc.N`, is a release offered for testing before it is made. The
-release is that same commit, with nothing added. `go get github.com/mrjoshuak/go-jpeg2000@beta`
-follows the newest. The last line of this job, run in your module by hand or daily as here, tests
-it against each candidate you do not use yet, on a copy of your `go.mod`, and fails if your tests do:
+A candidate, `vX.Y.Z-rc.N`, is a release offered for testing before it is made. The release is that
+same commit, with nothing added. `go get github.com/mrjoshuak/go-jpeg2000@beta` follows the newest.
+This job's last line, run in your module, tests it against each candidate you do not use yet and
+fails if your tests do, on a copy of your `go.mod` with a workspace or `vendor` directory left out:
 
 ```yaml
 on: {schedule: [{cron: "17 6 * * *"}]}

@@ -71,21 +71,25 @@ func TestPick(t *testing.T) {
 }
 
 // answers stands in for the go command. It says which version the module
-// uses and which are published, and fails the tests against one version if
-// told to. It keeps every command it was given, and what each copy of go.mod
-// it was pointed at held when `go get` ran, then writes to the copy as go get
+// uses, which are published and whether a workspace is in effect, and fails
+// the tests against one version if told to. It keeps every command it was
+// given with the environment added for it, and what each copy of go.mod it
+// was pointed at held when `go get` ran, then writes to the copy as go get
 // would.
 type answers struct {
 	using, versions string
-	listFails       int // 1 or 2: that `go list` fails
+	workspace       string // what `go env GOWORK` prints
+	listFails       int    // 1 or 2: that `go list` fails
 	failing         string
 	lists           int
 	commands        [][]string // each as the program name and its arguments
+	envs            [][]string // what each was given beside the environment
 	copies          []string
 }
 
-func (a *answers) run(dir, name string, args ...string) (string, error) {
+func (a *answers) run(dir string, env []string, name string, args ...string) (string, error) {
 	a.commands = append(a.commands, append([]string{name}, args...))
+	a.envs = append(a.envs, env)
 	switch args[0] {
 	case "list":
 		if a.lists++; a.lists == a.listFails {
@@ -95,6 +99,8 @@ func (a *answers) run(dir, name string, args ...string) (string, error) {
 			return a.using + "\n", nil
 		}
 		return a.versions + "\n", nil
+	case "env":
+		return a.workspace + "\n", nil
 	case "get":
 		modfile := strings.TrimPrefix(args[1], "-modfile=")
 		data, err := os.ReadFile(modfile)
@@ -139,7 +145,7 @@ func command(t *testing.T, a *answers, dir string, args ...string) (int, string)
 const theirMod = "module example.com/theirs\n\ngo 1.21\n\nrequire github.com/mrjoshuak/go-jpeg2000 v1.6.2\n"
 
 func TestCandidateSaysWhenThereIsNothingToTest(t *testing.T) {
-	a := &answers{using: "v1.6.2", versions: "v1.6.1 v1.6.2-rc.1 v1.6.2"}
+	a := &answers{using: "v1.6.2", versions: "v1.6.1 v1.6.2-rc.1 v1.6.2", workspace: "/work/go.work"}
 	status, out := command(t, a, moduleDir(t, theirMod, ""))
 	if status != 0 || out != "no candidate newer than v1.6.2\n" {
 		t.Errorf("status %d, output %q", status, out)
@@ -156,17 +162,37 @@ func TestCandidateTestsEachCandidateAndReportsEach(t *testing.T) {
 	if want := "v1.6.3-rc.1: ok\n--- FAIL: TestTheirs (0.00s)\nFAIL\nv1.7.0-rc.2: FAIL\n"; status != 1 || out != want {
 		t.Errorf("status %d, output %q; want 1 and %q", status, out, want)
 	}
-	// The commands: each candidate fetched and then tested, in order, through a go.mod that is not the module's own.
-	if len(a.commands) != 6 {
+	// The commands: the two lists and the workspace asked for, as the module stands; then each candidate
+	// fetched and tested, in order, through a go.mod that is not the module's own.
+	if len(a.commands) != 7 {
 		t.Fatalf("ran %q", a.commands)
 	}
+	for i := 0; i < 3; i++ {
+		if a.envs[i] != nil {
+			t.Errorf("%q was asked with %q added to the environment, and is asked of the module as it stands", a.commands[i], a.envs[i])
+		}
+	}
+	// -mod=readonly for the lists: with a vendor directory the go command will not say which versions
+	// are published without it, and with -mod=mod it could write to the module's own go.mod.
+	for i := 0; i < 2; i++ {
+		if list := a.commands[i]; len(list) < 4 || list[1] != "list" || list[2] != "-m" || list[3] != "-mod=readonly" {
+			t.Errorf("the go command was asked %q, and needs -mod=readonly to answer beside a vendor directory", list)
+		}
+	}
 	for i, version := range []string{"v1.6.3-rc.1", "v1.7.0-rc.2"} {
-		get, test := a.commands[2+2*i], a.commands[3+2*i]
+		get, test := a.commands[3+2*i], a.commands[4+2*i]
 		if len(get) != 4 || get[1] != "get" || get[3] != module+"@"+version {
 			t.Errorf("fetching %s ran %q", version, get)
 		}
-		if len(test) != 4 || test[1] != "test" || test[2] != get[2] || test[3] != "./..." {
+		// -mod=mod for the tests: a vendor directory holds the version in use, not the candidate.
+		if len(test) != 5 || test[1] != "test" || test[2] != "-mod=mod" || test[3] != get[2] || test[4] != "./..." {
 			t.Errorf("testing %s ran %q after %q", version, test, get)
+		}
+		// GOWORK=off for both: a workspace would choose the versions whatever the copy says.
+		for _, n := range []int{3 + 2*i, 4 + 2*i} {
+			if !reflect.DeepEqual(a.envs[n], []string{"GOWORK=off"}) {
+				t.Errorf("%q ran with %q added to the environment, and needs GOWORK=off", a.commands[n][:2], a.envs[n])
+			}
 		}
 		modfile := strings.TrimPrefix(get[2], "-modfile=")
 		if modfile == get[2] || filepath.Dir(modfile) == dir || filepath.Base(modfile) != "go.mod" {
@@ -187,13 +213,27 @@ func TestCandidateTestsEachCandidateAndReportsEach(t *testing.T) {
 	}
 }
 
+func TestCandidateSaysFirstThatAWorkspaceIsSetAside(t *testing.T) {
+	for workspace, first := range map[string]string{
+		"/work/go.work": "workspace /work/go.work set aside: each candidate is tested with this module alone\n",
+		"off":           "", // GOWORK=off in the environment: no workspace is in effect
+		"":              "",
+	} {
+		a := &answers{using: "v1.6.2", versions: "v1.6.2 v1.6.3-rc.1", workspace: workspace}
+		status, out := command(t, a, moduleDir(t, theirMod, ""))
+		if status != 0 || out != first+"v1.6.3-rc.1: ok\n" {
+			t.Errorf("go env GOWORK printing %q: status %d, output %q", workspace, status, out)
+		}
+	}
+}
+
 func TestCandidatePassesItsArgumentsToGoTest(t *testing.T) {
 	a := &answers{using: "v1.6.2", versions: "v1.6.2 v1.6.3-rc.1 v1.7.0-beta.1 v1.7.0-rc.1"}
 	status, out := command(t, a, moduleDir(t, theirMod, ""), "-line", "--", "-race", "./codec/...")
 	if status != 0 || out != "v1.6.3-rc.1: ok\n" {
 		t.Errorf("-line: status %d, output %q", status, out)
 	}
-	if got := a.commands[len(a.commands)-1]; len(got) != 5 || got[3] != "-race" || got[4] != "./codec/..." {
+	if got := a.commands[len(a.commands)-1]; len(got) != 6 || got[1] != "test" || got[4] != "-race" || got[5] != "./codec/..." {
 		t.Errorf("go test was run as %q", got)
 	}
 	a = &answers{using: "v1.6.2", versions: "v1.6.2 v1.7.0-beta.1"}
@@ -234,12 +274,12 @@ func TestCandidateStopsWhenTheGoCommandCannotAnswer(t *testing.T) {
 	}
 }
 
-// The one function the tests above replace, run for real on a command that
-// needs no network.
+// The one function the tests above replace, run for real on commands that
+// need no network.
 func TestRunReturnsWhatACommandPrints(t *testing.T) {
 	// In the directory it is given: there the go command finds this go.mod and no other.
 	dir := moduleDir(t, "module example.com/theirs\n", "")
-	out, err := run(dir, "go", "env", "GOMOD")
+	out, err := run(dir, nil, "go", "env", "GOMOD")
 	if err != nil {
 		t.Fatalf("go env GOMOD: %v\n%s", err, out)
 	}
@@ -248,7 +288,11 @@ func TestRunReturnsWhatACommandPrints(t *testing.T) {
 	if err1 != nil || err2 != nil || !os.SameFile(found, made) {
 		t.Errorf("go env GOMOD in %s printed %q, which is not the go.mod there (%v, %v)", dir, out, err1, err2)
 	}
-	if out, err := run(t.TempDir(), "go", "no-such-command"); err == nil || !strings.Contains(out, "no-such-command") {
+	// With what it is given added to the environment: the go command reports the workspace switched off.
+	if out, err := run(dir, []string{"GOWORK=off"}, "go", "env", "GOWORK"); err != nil || strings.TrimSpace(out) != "off" {
+		t.Errorf("go env GOWORK with GOWORK=off added printed %q (%v)", out, err)
+	}
+	if out, err := run(t.TempDir(), nil, "go", "no-such-command"); err == nil || !strings.Contains(out, "no-such-command") {
 		t.Errorf("a command that fails returned %q and %v", out, err)
 	}
 }
