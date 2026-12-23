@@ -104,6 +104,7 @@ func (p *Parser) ReadHeader() (*Header, error) {
 			}
 		case SOT:
 			// Start of tile-part header - main header is complete
+			p.joinTLM()
 			p.header.CalculateDerivedValues()
 			if err := p.header.Validate(); err != nil {
 				return nil, fmt.Errorf("invalid header: %w", err)
@@ -637,6 +638,11 @@ func (p *Parser) readTLM() error {
 	if err != nil {
 		return err
 	}
+	// Ltlm counts itself, Ztlm and Stlm. Less than that left the entry count
+	// negative, and make panicked on it.
+	if err := checkSegmentLen("TLM", length, 4); err != nil {
+		return err
+	}
 
 	ztlm, err := p.readByte()
 	if err != nil {
@@ -716,13 +722,19 @@ func (p *Parser) readTLM() error {
 		entries = append(entries, tl)
 	}
 	p.tlm[ztlm] = entries
+	return nil
+}
+
+// joinTLM makes the TLM segments read into the one list A.7.1 describes, in
+// the order of their Ztlm. It is done once, at the end of the main header:
+// joining at every segment copied the list so far each time, which for 256
+// segments is 128 times what they hold.
+func (p *Parser) joinTLM() {
 	var joined []TileLength
 	for _, seg := range p.tlm {
 		joined = append(joined, seg...)
 	}
 	p.header.TileLengths = joined
-
-	return nil
 }
 
 // readPLM reads the PLM (packet lengths, main header) marker segment.

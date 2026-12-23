@@ -1126,3 +1126,26 @@ func declaresHT(h *Header) bool {
 	}
 	return false
 }
+
+// TestATLMSegmentShorterThanItsFixedFieldsIsRefused: Ltlm counts itself,
+// Ztlm and Stlm, so it is at least 4 (A.7.1, Table A.33). Each of these was
+// read as a list of -1 or -2 entries, or of none with Ztlm and Stlm taken
+// from the segment after it, and a negative count was a panic in make. Stlm
+// 0 is ST = 0 and SP = 0, entries of two bytes.
+func TestATLMSegmentShorterThanItsFixedFieldsIsRefused(t *testing.T) {
+	for _, ltlm := range []string{"0000", "0001", "0002", "0003"} {
+		stream := specStream(hexSIZ1, hexCOD, hexQCD, "ff55 "+ltlm+" 00 00")
+		var err error
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Fatalf("Ltlm 0x%s: ReadHeader panicked: %v", ltlm, p)
+				}
+			}()
+			_, err = NewParser(bytes.NewReader(stream)).ReadHeader()
+		}()
+		if err == nil || !strings.Contains(err.Error(), "TLM marker segment length") {
+			t.Errorf("Ltlm 0x%s: error %v, want the TLM segment refused as too short", ltlm, err)
+		}
+	}
+}
