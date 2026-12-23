@@ -4850,7 +4850,7 @@
       "id": "tile-part-data-runs-through-the-eoc-marker",
       "codec": "codestream",
       "description": "A tile-part that runs to the end of the codestream is given the EOC marker as its last two bytes of data",
-      "spec": "ISO/IEC 15444-1 A.4.2: a tile-part with a Psot of 0 contains all the data until the EOC marker. The marker is 0xFFD9, and its two bytes handed to the packet reader are a packet that is not empty: 0xFF begins with a 1. For a codestream that holds every packet its headers describe the walk has ended before it reaches them, so no whole file shows it. For a header with nothing after SOD they name the first precinct of the lowest resolution, which is then built: 24 MiB of code-blocks in the packet index of the largest image SIZ holds here.",
+      "spec": "ISO/IEC 15444-1 A.4.2: a tile-part with a Psot of 0 contains all the data until the EOC marker. The marker is 0xFFD9, and its two bytes handed to the packet reader are a packet that is not empty: 0xFF begins with a 1. For a codestream that holds every packet its headers describe the walk has ended before it reaches them, so no whole file shows it. For a header with nothing after SOD they name the first precinct of the lowest resolution, and while a precinct was built whole that was 24 MiB of code-blocks in the packet index of the largest image SIZ holds here, which is how it was found. A code-block is set up when a packet includes it now and the marker's bits run out first, so what shows it is a precinct with no code-block, whose packet is one bit: after the one empty packet of a 1x1 image in two resolutions, the marker is listed as the higher resolution's packet.",
       "symmetric": false,
       "edits": [
         {

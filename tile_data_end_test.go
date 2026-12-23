@@ -18,10 +18,20 @@ import (
 // The header is the largest image SIZ holds here, 2^31-1 square in six
 // resolutions, with nothing after SOD. A precinct is at most 32768x32768
 // samples (Table A.21), so the first of its lowest resolution is that, in
-// 512x512 code-blocks, and a reader that takes the marker for a packet
-// builds it: 24 MiB in the packet index, which has no sample limit to refuse
-// the image first. With no packet there is nothing to build, and the index
-// costs what reading 96 bytes costs.
+// 512x512 code-blocks, and while a precinct was built whole a reader that
+// took the marker for a packet built it: 24 MiB in the packet index, which
+// has no sample limit to refuse the image first. That cost is how this was
+// found and it is gone: a code-block is set up when a packet includes it,
+// and the marker's bits run out before they include one. With no packet
+// there is nothing to build, and the index costs what reading 96 bytes
+// costs.
+//
+// So the second header is one where the marker reads as a whole packet: a
+// 1x1 image in two resolutions, the higher of which has no code-block in
+// any band, holding one empty packet for the lower. A packet for a precinct
+// with no code-block is one bit, and after a byte of 0xFF the reader steps
+// over the byte that follows (B.10.1), so a reader that takes 0xFFD9 for
+// data lists it as the higher resolution's packet.
 //
 // The control is that nothing a codestream holds is lost by it. A file
 // OpenJPEG wrote is given a Psot of 0, with its EOC and without, and each
@@ -54,6 +64,32 @@ func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
 		}
 		if limit := uint64(1<<20) * allocBudgetScale; grew > limit {
 			t.Errorf("indexing a %d-byte codestream with no byte after SOD allocated %d KiB; the EOC marker is not a packet", len(cs), grew>>10)
+		}
+	})
+
+	t.Run("a marker that reads as a whole packet", func(t *testing.T) {
+		s := baseHeader(1, 1)
+		s.levels = 1
+		s.data, s.psot = []byte{0x00}, 0
+		cs := s.codestream()
+		if !bytes.HasSuffix(cs, []byte{0xFF, 0x93, 0x00, 0xFF, 0xD9}) {
+			t.Fatalf("the codestream does not end with SOD, one empty packet and EOC: % x", cs[len(cs)-5:])
+		}
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			t.Fatalf("BuildPacketIndex: %v", err)
+		}
+		// One layer, two resolutions, one component, one precinct each
+		// (B.12.1.1): the lower resolution's packet and then the higher's.
+		addrs := idx.AllAddresses()
+		if len(addrs) != 2 || addrs[0].Resolution != 0 || addrs[1].Resolution != 1 {
+			t.Fatalf("the index lists %+v; the header describes one packet for each of two resolutions", addrs)
+		}
+		if got, ok := idx.Range(addrs[0]); !ok || got != (PacketRange{Offset: len(cs) - 3, Length: 1}) {
+			t.Errorf("the lower resolution's packet is at %+v (%v); it is the one byte at %d", got, ok, len(cs)-3)
+		}
+		if got, ok := idx.Range(addrs[1]); ok {
+			t.Errorf("the index lists the higher resolution's packet at %+v; the data ends with the lower's, and those bytes are the EOC marker", got)
 		}
 	})
 
