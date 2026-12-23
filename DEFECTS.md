@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**73 defects: 13 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**74 defects: 14 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -34,6 +34,7 @@ security defect found from now on is listed without its details until the releas
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
 | [75](defects/075.txt) | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
+| [80](defects/080.txt) | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
 
 ## Fixed, not yet released
 

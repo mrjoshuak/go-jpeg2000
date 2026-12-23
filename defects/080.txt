@@ -1,0 +1,9 @@
+id: 80
+title: A lossy color encode can write a different file on arm64 than on amd64
+kind: other
+status: open
+found: 2026-12-22
+target: unscheduled
+note: 8 of 400 small lossy encodes differed, all RGB with one resolution (no wavelet) at Quality 70 to
+    100: 1 to 6 samples off after decoding, by up to 4 counts. Each file decoded alike on both. The
+    arm64 build fuses multiply-adds in the color transform and quantization; amd64 does not.
