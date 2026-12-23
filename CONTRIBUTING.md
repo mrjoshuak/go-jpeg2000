@@ -548,19 +548,17 @@ When implementing features, refer to:
 
 ## Release Process
 
-Releases are managed by maintainers. Version numbers follow [Semantic Versioning](https://semver.org/):
+Releases are managed by maintainers, and [RELEASING.md](RELEASING.md) says
+how: betas, candidates and the release each candidate becomes. Versions
+follow [Semantic Versioning](https://semver.org/) and there is no v2: nothing
+exported is removed or changed, and the gate holds the public API to the last
+release.
 
-- MAJOR: Incompatible API changes
-- MINOR: New functionality, backward compatible
-- PATCH: Bug fixes, backward compatible
-
-Before a version is tagged, `scripts/release-check.sh vX.Y.Z` has to print
-`READY`. It runs the gate in strict mode and the mutation harness, and adds
-what only a release needs: the tree is clean and is what `origin/main` holds,
-`go mod tidy` changes nothing, the changelog has a dated section for the
-version with nothing left under Unreleased, and no function is still marked
-for deletion in `scripts/deadcode-known.txt`. Code may be staged for removal
-between releases; it does not ship in one.
+Before a beta or a candidate is tagged, `scripts/release-check.sh` has to
+print `READY` for it. Besides the gate in strict mode and the mutation
+harness, it asks that no function is still marked for deletion in
+`scripts/deadcode-known.txt`: code may be staged for removal between
+releases; it does not ship in one.
 
 ## Getting Help
 
