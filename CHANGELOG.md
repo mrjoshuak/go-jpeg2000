@@ -389,6 +389,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the four signatures and from every call.
 
 ### Fixed
+- **A packet costs what it includes** (defect 59). One byte could make
+  `BuildPacketIndex` allocate 6 GiB, and a kilobyte of packets that include
+  nothing keep it 26 s; both now cost what their bytes hold.
 - **PCRL and CPRL are read in the time of their packets.** The walk of the
   two orders that put position outside resolution stepped a lattice fine
   enough for the precincts of every resolution of every component at once,
@@ -1298,12 +1301,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   past the end of a codestream: left out, not known to `GetPacket`, counted
   one precinct to a resolution, counted for one tile, and counted for every
   layer where a progression reaches fewer. One is the progression budget
-  asked after the precincts, one the two tag-tree nodes of a one-block band
+  asked after the precincts, one the two tag trees of a band
   taken for each other, one the EOC marker handed to a tile-part as data,
   and one the wavelet's pool overwriting what it is given back in an
   ordinary build.
+- **The packet header read is held to the reading it replaced: 1 row.** The
+  old reading is kept in a test and both are compared on written and drawn
+  packets cut at every byte, and at every entry point on every fixture.
 - **Every entry point is held to what a header declares.**
-  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 61 headers field by
+  `TestHeaderExtremesCostNoMoreThanTheyDeclare` writes 62 headers field by
   field, with a tile-part that holds a few bytes or nothing, each field at
   the most the header checks admit, alone and in the pairs that multiply
   (dimensions, components, tiles, subsampling and the top of the reference
@@ -1323,19 +1329,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TestAScratchBufferLeftInThePoolCostsALaterDecodeNoTime` makes that
   sequence in an ordinary build, with no collection between, and holds the
   components to the time they take from empty pools: 81 ms, and 82 to 98
-  after the row. The term for resolutions goes when defect 65 is closed. 54 run
-  in the suite and so on every platform CI has; seven declare as much as the
+  after the row. The term for resolutions goes when defect 65 is closed. 57 run
+  in the suite and so on every platform CI has; five declare as much as the
   limits allow and run on request. It found defects 59, 60, 64 and 66, holds
-  two headers to their time for defect 67, and with
+  two headers to their time for defect 67 and one for defect 59, and with
   the precinct budget gone it found what the budget had been bounding
-  besides: the tile itself, which is the budget that remains. 59 is open at
-  one precinct where it was at all of them: a code-block's state is set up
-  with its precinct, so one byte that names a precinct of 512x512
-  code-blocks costs the index 24 MiB, six bytes that reach the highest
-  resolution of 4096x4096 in 4x4 code-blocks cost 72, and one byte that
-  names the largest precinct there can be, 2^26 code-blocks, costs 6 GiB.
-  Four headers are marked as that defect, two of them in the suite, and
-  fail when they stop showing it. Every
+  besides: the tile itself, which is the budget that remains. The four
+  headers that were marked as defect 59 are held to their allowance like
+  the rest. Every
   call in it runs under a heap guard that ends the test binary, naming the
   header, once the heap has grown by a gigabyte, so a bound that
   stops holding fails the test in seconds and does not take the machine:
@@ -1795,25 +1796,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a codestream with fewer bytes than its headers describe packets, which
   cannot be complete, may give its tiles 2^19 of those between them: from 38
   MiB in a decode, for one tile of 16,384 components in 33 resolutions, to
-  166 for 33 tiles of 16,384 components. One thing is not bounded (defect
-  59): the state of the code-blocks of a precinct that a packet has named,
-  96 bytes each with its share of the two tag trees, wherever the sample
-  limit does not reach. That is
-  `BuildPacketIndex` and `ExtractPackets`, which have no sample limit
-  because an index of an image too large to decode is what they are for,
-  and every decode given a `Config` with `ReduceResolution` above zero,
-  whose sample limit is applied to the reduced planes. It takes a packet
-  now, where it took only the header, and a header with nothing behind it
-  costs its samples and no more at every entry point. A file that carries a
-  few bytes into one large precinct can still have that precinct's
-  code-blocks set up: one byte that names a precinct of 512x512 code-blocks
-  costs the index 24 MiB; six bytes that reach the
-  highest resolution of 4096x4096 in 4x4 code-blocks cost it, and a decode
-  at a reduction of four, 72 MiB, and of 16384x16384, 1,152 and 1,161; and
-  one byte after an 81-byte header for 32768x32768 in one resolution of 4x4
-  code-blocks costs the index 6,144 MiB. That last is the most one precinct
-  can hold, 2^26 code-blocks: a precinct is at most 32768x32768 samples. A
-  decode at full resolution is bounded by its samples. `AllAddresses`
+  166 for 33 tiles of 16,384 components. Past the samples and the tiles,
+  what a reader builds follows the bytes of the packets it is given, in a
+  decode and in `BuildPacketIndex` and `ExtractPackets`, which have no
+  sample limit because an index of an image too large to decode is what
+  they are for: 1.1 KiB for a byte at the most measured, where each byte
+  names a precinct of its own. `AllAddresses`
   returns an address for every packet the headers describe and has no error
   to refuse with: see its documentation before calling it on an index of
   input that was not written by the caller.

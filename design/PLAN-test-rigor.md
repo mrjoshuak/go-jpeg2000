@@ -458,26 +458,27 @@ no effect of the layers. The walk now ends where the data does
 (`TestTheTileWalkEndsWhereTheDataDoes`), and a corpus of 27,552 results is
 unchanged by it.
 
-Defect 59 is open, and this is how it was found; what it is since precincts
-are built as their packets arrive is further down. A code-block's state is
-set up with its precinct, 96 bytes each with its share of the tag trees as
-measured below, and the smallest code-block is 4x4 samples. At full
-resolution that is about 6 bytes a sample and the sample limit
-bounds it with the samples. Two paths are outside that. A decode at a reduced resolution is
-held to the samples of the planes it returns and sets up the code-blocks of
-every resolution; and the packet index has no sample limit at all, because
-indexing an image too large to decode is what it is for. One precinct to a
-resolution, 4x4 code-blocks, a 96-byte file: `BuildPacketIndex` allocates
-96 MiB at 4096x4096, 1,536 at 16384x16384 and 6,144 at 32768x32768, and
-`DecodeConfig` at a reduction of four 97, 1,545 and 6,180, four times for
-each doubling and nothing in the way of the next. The byte count cannot
+Defect 59 was found this way; what it was once precincts were built as
+their packets arrive, and how it was closed, are further down. A
+code-block's state was set up with its precinct, 96 bytes each with its
+share of the tag trees as measured below, and the smallest code-block is
+4x4 samples. At full resolution that was about 6 bytes a sample and the
+sample limit bounded it with the samples. Two paths were outside that. A
+decode at a reduced resolution is held to the samples of the planes it
+returns and set up the code-blocks of every resolution; and the packet
+index has no sample limit at all, because indexing an image too large to
+decode is what it is for. One precinct to a resolution, 4x4 code-blocks, a
+96-byte file: `BuildPacketIndex` allocated 96 MiB at 4096x4096, 1,536 at
+16384x16384 and 6,144 at 32768x32768, and `DecodeConfig` at a reduction of
+four 97, 1,545 and 6,180, four times for each doubling and nothing in the
+way of the next. The byte count cannot
 tell these files apart as it does for precincts, because a code-block that
 contributes nothing costs a file nothing. Building a precinct's code-blocks
 when its first packet is read, the fix planned for 57, covers this too; a
 budget in the meantime would be a count of code-blocks with no test of
 completeness to soften it, and would refuse valid images, so none was
-added. The suite carries one such header marked as this defect, which fails
-when it stops costing more than its allowance.
+added. The suite carried one such header marked as this defect, to fail
+when it stopped costing more than its allowance.
 
 So what was and was not bounded when `fix/position-walk-32bit` landed was
 this. The planes a decode
@@ -621,33 +622,31 @@ it, since its walk has ended before it reaches them, and a file given a
 Psot of 0, with its EOC and without, reads as it did. The sweep's headers
 now hold one byte, an empty packet, so that a decode opens the tile.
 
-What is left of defect 59 is one precinct where it was all of them. A
-precinct that a packet names is built whole, a state for each code-block
-and its tag trees, 96 bytes a code-block. A header with nothing behind it
-costs its samples and no more at every entry point. One byte that names a
-precinct of 512x512 code-blocks costs the index 24 MiB; six bytes that
-reach the highest resolution of 4096x4096 in 4x4 code-blocks cost the index
-72 MiB and a decode at a reduction of four 73, and of 16384x16384 1,152 and
-1,161; and one byte after an 81-byte header for 32768x32768 in one
-resolution of 4x4 code-blocks costs the index 6,144 MiB, which is the most a
-precinct can hold: a precinct is at most 32768x32768 samples (Table A.21)
-and a code-block at least 4x4, 2^26 to a band. Four headers of the sweep are
-marked as this defect and fail when they stop showing it. Allocating a
-code-block's state when it is first included is not enough to close it,
-which is why it is its own branch: every packet that is not empty visits
-every code-block of its bands in the header loop, and the block decode
-visits them again, so the time stays proportional to the code-blocks a
-precinct has even when nothing is allocated for them. The header loop has to
-pass over what a tag tree has ruled out, the included blocks have to be kept
-in an ordered sparse set, and tag-tree nodes allocated when a decode first
-descends to them, inside 2% on ordinary files and exact to the bit.
+What was left of defect 59 then was one precinct where it had been all of
+them. A precinct that a packet named was built whole, a state for each
+code-block and its tag trees, 96 bytes a code-block. A header with nothing
+behind it cost its samples and no more at every entry point. One byte that
+named a precinct of 512x512 code-blocks cost the index 24 MiB; six bytes
+that reach the highest resolution of 4096x4096 in 4x4 code-blocks cost the
+index 72 MiB and a decode at a reduction of four 73, and of 16384x16384
+1,152 and 1,161; and one byte after an 81-byte header for 32768x32768 in
+one resolution of 4x4 code-blocks cost the index 6,144 MiB, which is the
+most a precinct can hold: a precinct is at most 32768x32768 samples (Table
+A.21) and a code-block at least 4x4, 2^26 to a band. Four headers of the
+sweep were marked as this defect, to fail when they stopped showing it.
+Allocating a code-block's state when it is first included was not enough
+to close it, which is why it was its own branch: every packet that was not
+empty visited every code-block of its bands in the header loop, and the
+block decode visited them again, so the time would have stayed
+proportional to the code-blocks a precinct has even with nothing allocated
+for them. How it was closed is below, after defect 67.
 
 A band of one code-block, which is three bands of every four under 2x2
-precincts and the lowest resolution of most images, keeps the one node of
+precincts and the lowest resolution of most images, kept the one node of
 each of its tag trees in the band: a precinct of three such bands was 1,690
-bytes in 46 allocations and is 876 in 10.
+bytes in 46 allocations and became 876 in 10.
 
-The sweep is now 59 headers through eight entry points, each held to a fixed
+The sweep was then 59 headers through eight entry points, each held to a fixed
 16 MiB, 64 bytes for each sample of the planes it returns and 320 for each
 resolution of a component of a tile it opens, and to nothing for its
 precincts. 52 run in the suite; seven cost gigabytes by right or by
@@ -803,8 +802,8 @@ a second before, half a millisecond now. The sweep has `ExtractPackets` as
 a ninth entry point, which it had not been run through, with 32 bytes
 allowed for each packet it returns, and two headers of 90 bytes for this
 defect, PCRL and CPRL over two subsampled components, which took it 37 and
-36 s against the sweep's 20 and take 3 ms. It is 61 headers and 494
-measurements now, under the cap as before (145 s, 5.3 GiB at the most):
+36 s against the sweep's 20 and take 3 ms. It was 61 headers and 494
+measurements then, under the cap as before (145 s, 5.3 GiB at the most):
 329 returned, 158 refused, and seven marked defect 59, the byte that names
 the largest image's precinct costing `ExtractPackets` what it costs the
 index. Where a precinct starts is said in one place, the grid
@@ -821,6 +820,35 @@ by grid, and the start at a tile's corner left out. The files above with
 the fix:
 1 to 5 ms to list, 19 ms to index 131 KB (17 in LRCP), 37 ms for the reduced
 decode, and 0.065 s for RPCL's 2,492,000.
+
+Defect 59 was closed last (`refactor/lazy-code-blocks`). A code-block has a
+state from the packet that first includes it, a tag tree its nodes from the
+packet that first comes down to them, and a packet header is read down the
+inclusion tree and not along the grid: a node that is not known and has
+reached the layer's threshold says of every code-block under it that the
+packet does not include it, with no bit read (B.10.2), so the reading leaves
+it and all that is under it. The bits read are the same, in the same order.
+What changes is that a header is read in time that follows its length, and
+that what is built follows what the packets include. The reading it replaced
+is kept in a test (`gridReadPacketBody`): both are given the same bytes,
+written and drawn, cut at every byte, and compared state by state and node
+by node after every packet
+(`TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid`), and through
+`eagerPacketBody` every input of the two-way test is read a third way. One
+step is not in B.10.2: what a reading leaves in the trees after its bytes
+have run out, which the reading along the grid left by going on to the end
+of the band. It is read again by the packet index, at the end of a tile-part
+that has another after it. Three faults in that step passed every other
+test, and `TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays`
+kills them. A decode's walk reads it too where it goes back to an SOP
+segment, by reading: 4,800 drawn codestreams with SOP segments showed none
+of the three.
+The sweep's marks are gone: 62 headers, 499 measurements, none over its
+allowance, and the seven that were marked the only ones whose cost moved by
+half a megabyte. Ordinary decodes are within -0.7% and +1.1% of `main` at
+2895168 over ten benchmarks, by six randomized link layouts and the mean of
+each layout's best of eight runs; the one slower at every layout is HT in
+32x32 code-blocks over four components, by 1.1%.
 
 Defect 29 was made repeatable first and right afterwards. A precinct's packets
 are now read together in quality-layer order, as far as they have arrived

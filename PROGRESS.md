@@ -1,5 +1,26 @@
 # go-jpeg2000 Progress
 
+## Code-blocks as their packets include them, 2026-12-22
+
+Branch `refactor/lazy-code-blocks` opened from `main` at 87e3006, in the
+worktree `.worktrees/lazy-code-blocks`, and rebased onto 2895168, 3f16116
+and bd01e3f as `fix/plt-order-and-sop`, the gate's fix and the defect
+register landed. Not merged by the session that wrote it.
+
+- [x] Defect 59: a code-block has its state from the packet that first
+      includes it, a tag tree its nodes from the packet that first comes
+      down to them, and a packet header is read down the inclusion tree,
+      so a packet costs what it includes. One byte cost the index 6,144
+      MiB and costs it 7 KB; a kilobyte of packets that include nothing
+      kept it 26.6 s, which nothing had measured. The reading it replaced
+      is kept in a test and both are held to the same answers; the sweep's
+      seven marks are gone; seven mutations and a gate row (617 checks).
+- [x] What a reading leaves in a tag tree after its bytes have run out is
+      read again by the packet index at a tile-part's end. No test reached
+      it: three faults in that step passed the whole suite, and are killed
+      now. A decode's walk reads it too where it goes back to an SOP
+      segment, by reading; no file was found to show that.
+
 ## Four built programs tracked at the root, 2026-12-22
 
 Branch `chore/remove-built-programs` opened from `main` at 0f17661 in
@@ -107,6 +128,8 @@ ahead of the code-blocks, which get that name again. Rebased onto 53fd23c
 once `fix/ht-cleanup-placement` and `ci/race-timeout` had landed there. Not
 merged by the session that wrote it.
 
+Merged 87e3006 by the lead on 2026-12-22, closed.
+
 - [x] Defect 67, measured before anything was written: in PCRL and CPRL
       the walk stepped a lattice that a file can leave almost empty, and
       its time followed the lattice. 87 bytes kept `ExtractPackets` 4.3 s,
@@ -183,11 +206,11 @@ Merged d9b1daf by the lead on 2026-12-22, closed.
 - [x] Under POC the walk asked its budget after looking at a progression's
       precincts, which for a header with 2^60 of them never came. It asks
       first.
-- [ ] Defect 59, what is left of it: the code-blocks of a precinct that a
+- [x] Defect 59, what is left of it: the code-blocks of a precinct that a
       packet has named are all set up, and every packet that is not empty
       walks all of them. Needs block state and tag-tree nodes on first
       touch and a packet header read that skips what a tag tree has ruled
-      out.
+      out. Done on `refactor/lazy-code-blocks`, the first section above.
 - [ ] Defect 65: set a tile's components up as their packets arrive
       (`internal/tcd`), which is what would let the resolution budget go.
 ## PLT lengths and the packet index, 2026-12-22

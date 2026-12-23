@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**72 defects: 13 open, 50 fixed, 8 refused, 1 held. 59 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**72 defects: 12 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,21 +19,20 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                     | Kind       | What you would see                                                                            | Known since | Planned for |
-| --------------------- | ---------- | --------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [15](defects/015.txt) | wrong-data | Decode clamps the negative samples of a signed component to zero                              | 2026-12-19  | unscheduled |
-| [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601       | 2026-12-19  | unscheduled |
-| [18](defects/018.txt) | wrong-data | Straight alpha is written with no channel definition box, and decodes as premultiplied        | 2026-12-19  | unscheduled |
-| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                              | 2026-12-19  | v1.6.0      |
-| [45](defects/045.txt) | wrong-data | Integer samples deeper than 24 bits lose their low bits                                       | 2026-12-19  | unscheduled |
-| [47](defects/047.txt) | wrong-data | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                         | 2026-12-19  | unscheduled |
-| [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                        | 2026-12-19  | unscheduled |
-| [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                              | 2026-12-19  | unscheduled |
-| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                           | 2026-12-22  | v1.6.0      |
-| [59](defects/059.txt) | security   | A few bytes naming one large precinct make the packet index or a reduced decode use gigabytes | 2026-12-22  | v1.6.0      |
-| [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                      | 2026-12-19  | unscheduled |
-| [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact             | 2026-12-19  | unscheduled |
-| [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                           | 2026-12-19  | unscheduled |
+| #                     | Kind       | What you would see                                                                      | Known since | Planned for |
+| --------------------- | ---------- | --------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [15](defects/015.txt) | wrong-data | Decode clamps the negative samples of a signed component to zero                        | 2026-12-19  | unscheduled |
+| [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601 | 2026-12-19  | unscheduled |
+| [18](defects/018.txt) | wrong-data | Straight alpha is written with no channel definition box, and decodes as premultiplied  | 2026-12-19  | unscheduled |
+| [30](defects/030.txt) | wrong-data | A truncated codestream decodes to wrong samples with a nil error                        | 2026-12-19  | v1.6.0      |
+| [45](defects/045.txt) | wrong-data | Integer samples deeper than 24 bits lose their low bits                                 | 2026-12-19  | unscheduled |
+| [47](defects/047.txt) | wrong-data | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                   | 2026-12-19  | unscheduled |
+| [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                  | 2026-12-19  | unscheduled |
+| [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                        | 2026-12-19  | unscheduled |
+| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                     | 2026-12-22  | v1.6.0      |
+| [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                | 2026-12-19  | unscheduled |
+| [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact       | 2026-12-19  | unscheduled |
+| [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                     | 2026-12-19  | unscheduled |
 
 ## Fixed, not yet released
 
@@ -82,6 +81,7 @@ without the fix.
 | [56](defects/056.txt) | security   | A small file made BuildPacketIndex allocate without limit                                      | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                    |
 | [57](defects/057.txt) | security   | A header of 210 bytes made every decode entry point allocate 10.5 GiB                          | [0643e4d] | `TestAHeaderWithNoPacketsSetsUpNoPrecinct`, `TestAPacketSetsUpItsOwnPrecinctAndNoOther`                                                                                                                                    |
 | [58](defects/058.txt) | security   | ProgressiveDecoder took 20 seconds to reconstruct a valid 128x128 image                        | [289a005] | `TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce`                                                                                                                                                                    |
+| [59](defects/059.txt) | security   | A few bytes naming one large precinct made the packet index or a reduced decode use gigabytes  | [5b08b58] | `TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid`, `TestAPacketCostsWhatItIncludes`, `TestAPacketThatIncludesNothingIsReadInNoTime`, `TestHeaderExtremesCostNoMoreThanTheyDeclare`                                |
 | [60](defects/060.txt) | security   | A 103-byte file kept a decode walking packets for six seconds                                  | [4a01f4e] | `TestTheTileWalkEndsWhereTheDataDoes`                                                                                                                                                                                      |
 | [64](defects/064.txt) | security   | Decode refused a component count it cannot return only after decoding the whole image          | [cc7c0ab] | `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork`                                                                                                                                                               |
 | [67](defects/067.txt) | security   | A PCRL or CPRL file of under 100 bytes took seconds to list its packets                        | [7cce264] | `TestThePositionWalkVisitsWhatTheStandardsLoopsVisit`, `TestThePositionWalkTakesTheTimeOfWhatItVisits`, `TestAPositionalOrderIsReadInTheTimeOfItsPackets`                                                                  |
@@ -129,6 +129,7 @@ still there.
 [461659d]: https://github.com/mrjoshuak/go-jpeg2000/commit/461659d
 [4a01f4e]: https://github.com/mrjoshuak/go-jpeg2000/commit/4a01f4e
 [524afd2]: https://github.com/mrjoshuak/go-jpeg2000/commit/524afd2
+[5b08b58]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b08b58
 [5b0b486]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b0b486
 [6b90086]: https://github.com/mrjoshuak/go-jpeg2000/commit/6b90086
 [7516679]: https://github.com/mrjoshuak/go-jpeg2000/commit/7516679
