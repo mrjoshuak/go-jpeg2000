@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/testfuse"
 )
 
 // A header is a few dozen bytes of the file's choosing, and every field in it
@@ -477,14 +480,29 @@ var extremeEntries = []struct {
 	}},
 }
 
+// extremesAllCeilingMiB is what the test binary's fuse has to be set to for
+// J2K_HEADER_EXTREMES=all, in MiB. The headers marked heavy cost gigabytes by
+// right: with them the binary reached 6,423 MiB by the fuse's own report, in
+// each of three runs on the day this was set, and the figure is about twice
+// that. The mode takes this ceiling and no other. Under the default the fuse
+// would end it at a header that is within its rights, and a ceiling raised
+// out of the way is no fuse.
+const extremesAllCeilingMiB = 12800
+
 // TestHeaderExtremesCostNoMoreThanTheyDeclare runs every extreme through
 // every entry point and holds each to its allowance and to a time.
 //
-// J2K_HEADER_EXTREMES=all runs the headers marked heavy as well; run that
-// under a memory cap. J2K_HEADER_EXTREMES_TABLE names a file to write every
-// measurement to.
+// J2K_HEADER_EXTREMES=all runs the headers marked heavy as well, and runs
+// them only where J2K_TEST_FUSE_MIB is extremesAllCeilingMiB: the mode says
+// what it needs and is given exactly that. J2K_HEADER_EXTREMES_TABLE names a
+// file to write every measurement to.
 func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 	all := os.Getenv("J2K_HEADER_EXTREMES") == "all"
+	if got := testfuse.Ceiling() >> 20; all && got != extremesAllCeilingMiB {
+		t.Fatalf("J2K_HEADER_EXTREMES=all runs the headers that cost gigabytes by right, under a fuse of %d MiB "+
+			"and no other. This binary's is at %d MiB: run it with %s=%d",
+			extremesAllCeilingMiB, got, testfuse.EnvCeiling, extremesAllCeilingMiB)
+	}
 	var table []string
 	for _, e := range extremes() {
 		if e.heavy && !all {
@@ -589,5 +607,35 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 		if err := os.WriteFile(path, []byte(strings.Join(table, "\n")+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestTheHeavyHeadersRunUnderTheirOwnCeilingOnly: the sweep's on-request
+// mode says what it needs and stops before its first header under anything
+// else. The child is this binary in that mode under the default ceiling; it
+// has to fail, to name the ceiling to run it with, and to have run no header.
+func TestTheHeavyHeadersRunUnderTheirOwnCeilingOnly(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("no path to the test binary, to run the child from: %v", err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestHeaderExtremesCostNoMoreThanTheyDeclare$", "-test.count=1", "-test.v")
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, testfuse.EnvCeiling+"=") && !strings.HasPrefix(kv, testfuse.EnvReport+"=") && !strings.HasPrefix(kv, "J2K_HEADER_EXTREMES") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, "J2K_HEADER_EXTREMES=all")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("the heavy headers ran under the default ceiling of %d MiB:\n%s", testfuse.DefaultCeiling>>20, out)
+	}
+	if want := fmt.Sprintf("run it with %s=%d", testfuse.EnvCeiling, extremesAllCeilingMiB); !strings.Contains(string(out), want) {
+		t.Errorf("the child does not say %q:\n%s", want, out)
+	}
+	// Under -test.v a header is named before it is run, and the refusal is
+	// the one line this file may have written.
+	if n := strings.Count(string(out), "header_extremes_test.go:"); n != 1 {
+		t.Errorf("the child wrote %d lines from the sweep, want the refusal alone:\n%s", n, out)
 	}
 }

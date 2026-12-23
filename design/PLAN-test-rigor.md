@@ -409,7 +409,10 @@ planes it returns within the sample limit, and 2,560 for each precinct
 within the budget. 48 of the 55 run in the suite
 (`TestHeaderExtremesCostNoMoreThanTheyDeclare`), and so on linux/386; the
 other seven declare as much as the limits allow, cost gigabytes by right,
-and run on request under a memory cap (10.7 GiB at the most, of 18). None
+and run on request (`J2K_HEADER_EXTREMES=all`) under the ceiling the mode
+states and no other: 12,800 MiB on the test binary's fuse, about twice the
+6,423 MiB the binary reaches with them, where the first run of them took
+10.7 GiB of a container's 18. None
 panics. All 411 measurements are
 within their allowance but six, which are defect 59. One header is kept out
 of the packet index altogether: a grid of 2^31-1 under a component

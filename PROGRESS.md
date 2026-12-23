@@ -14,6 +14,9 @@ commit for each item.
       Go runtime holds, about twice the 735 MiB the suite reached at the
       most, and names the tests that were running. Three mutations, one
       gate row (618 checks), two functions held on the dead-code list.
+- [x] The header sweep's on-request mode states its ceiling, 12,800 MiB for
+      the 6,423 it reaches, and stops before its first header under any
+      other. One test, one mutation.
 
 ## A tool for testing candidates, 2026-12-22
 

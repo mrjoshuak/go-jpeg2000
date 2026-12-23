@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **`J2K_HEADER_EXTREMES=all` runs only under the ceiling it states,**
+  `J2K_TEST_FUSE_MIB=12800`, and stops before its first header under any
+  other, the default included.
 - **Every test binary runs under a fuse.** Each package's `TestMain` arms
   `internal/testfuse`, which ends the binary past 1,536 MiB of what the Go
   runtime holds and names the running tests; `J2K_TEST_FUSE_MIB` sets another.
