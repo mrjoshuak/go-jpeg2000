@@ -438,6 +438,31 @@ else
 fi
 
 echo
+echo "=== public API ==="
+# Nothing exported is removed or changed in v1. scripts/apicompat.sh has the
+# pinned gorelease compare the tree with the newest release tag; an addition
+# passes. It needs the tags and the module proxy, so without them it is a
+# gap. Then the same check on a copy with one exported name taken away.
+out=$(bash scripts/apicompat.sh 2>&1)
+case $? in
+0) pass "$(printf '%s\n' "$out" | tail -1)" ;;
+3) gap "public API: $(printf '%s\n' "$out" | tail -1 | sed 's/^apicompat: //')" ;;
+*)
+	fail "public API: an exported name was removed or changed"
+	printf '%s\n' "$out" | head -20
+	;;
+esac
+out=$(bash scripts/apicompat.sh --self-test 2>&1)
+case $? in
+0) pass "$(printf '%s\n' "$out" | tail -1)" ;;
+3) gap "public API, its check: $(printf '%s\n' "$out" | tail -1 | sed 's/^apicompat: //')" ;;
+*)
+	fail "public API: its check does not fail on a planted removal"
+	printf '%s\n' "$out" | head -5
+	;;
+esac
+
+echo
 echo "=== external oracles ==="
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/go-jpeg2000-validate.XXXXXX")

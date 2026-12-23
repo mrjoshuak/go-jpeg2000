@@ -137,8 +137,10 @@ jobs:
     steps:
       # The whole history and the tags, not the one commit a checkout fetches
       # by default: the gate holds each record of the defect register to the
-      # commit it names and to the release tags (scripts/defects.py), and
-      # under STRICT a clone too shallow to ask is a failure.
+      # commit it names and to the release tags (scripts/defects.py), and the
+      # public API to the newest release tag (scripts/apicompat.sh, which
+      # fetches that release from the module proxy). Under STRICT a clone too
+      # shallow to ask is a failure.
       - name: Checkout code
         uses: actions/checkout@v4
         with:
