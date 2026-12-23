@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **Nothing is run on a developer's machine without a fuse.**
+  `CONTRIBUTING.md` has the rule, what each fuse watches and cannot see, the
+  measurements, and how fuzzing has to be run.
 - **The gate, the coverage script, the mutation harness and the inventory
   start themselves under `scripts/fused`,** at the ceilings
   `scripts/fused --ceilings` prints; CI's two steps log what they reached.

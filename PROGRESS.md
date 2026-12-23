@@ -22,6 +22,9 @@ commit for each item.
 - [x] The gate, the coverage script, the mutation harness and the inventory
       start themselves under `scripts/fused`, at ceilings in one table. One
       gate row (620 checks).
+- [x] `CONTRIBUTING.md`: nothing is run on a developer's machine without a
+      fuse. The gate compares the table of ceilings it prints with
+      `scripts/fused --ceilings`.
 
 ## A tool for testing candidates, 2026-12-22
 

@@ -348,7 +348,8 @@ fi
 # scripts/fused, or it would have started itself there; so are the mutation
 # harness and the inventory runner when they are run by themselves, which is
 # asked of each here with nothing around it, and the coverage script, which
-# is read.
+# is read. The ceilings are in one table, and the one CONTRIBUTING.md prints
+# is that table.
 fuse_bad=""
 [[ "${FUSED:-}" =~ ^[0-9]+:[0-9]+$ ]] || fuse_bad="this script"
 for s in "python3 scripts/mutation/run.py --check" "python3 scripts/capabilities.py --check"; do
@@ -359,8 +360,12 @@ done
 grep -q 'scripts/fused" --for coverage' scripts/coverage.sh || fuse_bad="$fuse_bad scripts/coverage.sh"
 if [ -n "$fuse_bad" ]; then
 	fail "fuse, everything through it: not under a fuse: $fuse_bad"
+elif ! python3 scripts/fused --ceilings >"$fuse_dir/ceilings.txt" 2>&1; then
+	fail "fuse, everything through it: scripts/fused --ceilings: $(head -1 "$fuse_dir/ceilings.txt" | cut -c1-120)"
+elif ! awk '/^<!-- ceilings: the output of scripts\/fused --ceilings -->$/ {on = 1; next} on && /^```/ {n++; next} on && n == 1 {print} n == 2 {exit}' CONTRIBUTING.md | cmp -s - "$fuse_dir/ceilings.txt"; then
+	fail "fuse, everything through it: the ceilings CONTRIBUTING.md prints are not the ones scripts/fused --ceilings prints"
 else
-	pass "fuse, everything through it: the gate (${FUSED%%:*} bytes, ${FUSED##*:} seconds), the mutation harness, the inventory runner and the coverage script start themselves under scripts/fused"
+	pass "fuse, everything through it: the gate (${FUSED%%:*} bytes, ${FUSED##*:} seconds), the mutation harness, the inventory runner and the coverage script start themselves under scripts/fused, at the ceilings CONTRIBUTING.md prints"
 fi
 
 echo

@@ -448,6 +448,18 @@ child that keeps a megabyte more each millisecond under a guard of 32 MiB,
 and the child has to have been ended by the guard, with its exit status and
 its message, before the heap has grown by 128. With the guard's comparison
 taken out, the child reaches the 512 MiB it gives up at and the test fails.
+
+A guard is asked for by the test that needs one, and the run of 2026-12-22
+was of a sweep that had none yet. So every test binary of the module is now
+under a fuse no test asks for: `internal/testfuse`, armed by each package's
+`TestMain`, ends the binary once the Go runtime holds more than 1,536 MiB
+from the system, about twice the 735 MiB the suite reaches at the most, and
+names the tests that were running. What is not a test binary is run under
+`scripts/fused`, which holds a tree of processes to a ceiling on what the
+system has charged to it, compressed pages counted, and to a time.
+`CONTRIBUTING.md` has the rule, "nothing is run on a developer's machine
+without a fuse", with the measurements and what each fuse cannot see, and
+the gate ends a planted runaway with each of them every time it runs.
 A header marked with an open defect is let have a little over what the
 defect is measured to cost: 8 bytes for each sample of the whole image,
 where defect 59 measures 6. Without that the run of every header on request

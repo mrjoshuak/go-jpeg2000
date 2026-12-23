@@ -186,12 +186,14 @@ So when you touch the codec:
   took about 515 GiB of the machine, by the system's own report, before it
   was stopped by hand. Run the call inside `underHeapGuard`
   (`heapguard_test.go`), which ends the test binary, naming what was
-  running, once the heap grows past a figure the test chooses; and run
-  anything new of this kind in a container with a memory
-  limit before it is ever run on a machine that matters. The same goes for a
-  measurement made by hand. The guard is itself held to this by
-  `TestTheHeapGuardStopsARunaway`, which starts the test binary again as a
-  child that allocates without end and requires the guard to have ended it.
+  running, once the heap grows past a figure the test chooses. The guard is
+  itself held to this by `TestTheHeapGuardStopsARunaway`, which starts the
+  test binary again as a child that allocates without end and requires the
+  guard to have ended it. Behind the guard is the fuse every test binary
+  runs under, which no test has to ask for, and which names the test where
+  the guard names the case. And nothing is run with no fuse at all, a
+  measurement made by hand included: see "Nothing runs without a fuse"
+  under Development Setup.
 - Prove a new test can fail. `scripts/mutation/` in the sibling go-openexr
   repository shows the pattern: break the subject deliberately and confirm the
   test dies. A test that cannot fail is not coverage.
@@ -333,6 +335,141 @@ cd go-jpeg2000
 go build ./...
 ```
 
+### Nothing runs without a fuse
+
+**Nothing is run on a developer's machine without a fuse.** This library
+allocates what a file tells it to, and much of the work here is finding the
+files for which that is too much. On the day a bound is wrong, the run that
+would have shown it does not come back: it goes on until the machine has
+nothing left.
+
+On 2026-12-22 a test was run on a developer's machine with nothing around
+it, and ran away. The system's own report
+(`JetsamEvent-2026-12-22-063419.ips`) has the test binary at about 515 GiB,
+most of it compressed, with the compressor at 70 GiB, 0.1 GiB free, swap
+exhausted, and 757 other processes killed to make room. What was read at the
+time was its resident size, 36 GB, and that was taken for the size of it.
+**Resident size is not the thing to watch**: pages a program has only zeroed
+compress to almost nothing, a compressed page is not resident, and so the
+resident size understated what the process held fourteen times over.
+
+There are two fuses, and neither reads the resident size.
+
+**Every test binary has one, and a test does not ask for it.** Each
+package's `TestMain` (its `fuse_test.go`) arms `internal/testfuse` before any
+test runs. Two hundred times a second it reads the Go runtime's own account
+of what the binary holds from the system, everything the runtime has mapped
+less what it has given back, which counts a page the same whether the system
+has compressed it or not. Past the ceiling it ends the binary with status 3
+and a line that names the tests that were running. The ceiling is 1,536 MiB,
+and `J2K_TEST_FUSE_MIB` sets another. A package that gets tests gets a
+`fuse_test.go` like the others, and the gate fails for one that has none.
+The fuse has two limits. It counts memory the runtime has mapped and nothing
+has written to, so it errs toward ending a binary early. And it does not see
+what the runtime did not map: a child process, and the race detector's shadow
+of the heap, with which the suite's processes held 1,094 MiB where the
+largest binary's own account was 323.
+
+**Everything else is run under `scripts/fused`:**
+
+```bash
+scripts/fused --memory 2G --time 10m -- go run ./scripts/j2kbench image.pgm 5 ht
+```
+
+It runs the command in a process group of its own and, fifty times a second,
+adds up what every process in the group holds. Past the memory ceiling, or
+the time, it kills the whole group and says which, with status 125 for
+memory and 124 for time; otherwise the command's own status comes through.
+What it adds up is the physical footprint on macOS, which counts compressed
+pages and is what Activity Monitor shows as memory, and the resident set
+plus swap on Linux. A command past its time, or one whose fuse is
+interrupted, is asked to end first and killed five seconds later, so that
+the mutation harness puts back the source it has changed; past the memory
+ceiling there is no asking. A fuse that is itself killed takes its command
+with it. It has no way to read a process on Windows and runs nothing there.
+`scripts/validate.sh`, `scripts/coverage.sh`, `scripts/mutation/run.py` and
+`scripts/capabilities.py` start themselves under it, at ceilings kept in one
+table in `scripts/fused`, which `scripts/fused --ceilings` prints with the
+test binaries' own:
+
+<!-- ceilings: the output of scripts/fused --ceilings -->
+```
+gate            6G   75m
+mutation        5G   45m
+coverage        3G   10m
+inventory       3G   10m
+test binary  1536M
+```
+
+To run one of those under other ceilings, run it under `scripts/fused` with
+them: a script that finds a fuse around it does not start another.
+
+A container with a memory limit (`docker run --memory`) is one way to have a
+fuse, and not the only one. It is the one for a program neither fuse above
+can hold, and it is needed for whatever runs in a container anyway, since
+that has left the group `scripts/fused` watches.
+
+What a fuse leaves open is what happens between two looks. A program that
+does nothing but take memory was ended 5 to 422 MiB past its ceiling by
+`scripts/fused`, and a test that does nothing else 3 to 93 MiB past by the
+test binary's. Each ceiling is that far and much more below what a machine
+has. `underHeapGuard` (under Testing, above) is the finer instrument, for one
+call, with the name of the case; the fuse is the one that cannot be
+forgotten.
+
+**A ceiling comes from a measurement of what the thing reaches when nothing
+is wrong.** It is made again when a ceiling is changed:
+`J2K_TEST_FUSE_REPORT=file` has every test binary add a line to the file with
+what it reached and in which tests, and `FUSED_REPORT=1` has `scripts/fused`
+say what the tree reached and how long it took. Run the tests with
+`-count=1` for it, since a result the go command has kept runs no binary
+and adds no line. One run is not the measurement. The root package's binary
+reached anything from 277 to 735 MiB over 39 runs of the suite on one tree,
+by when the collector ran while the concurrency audit had 48 decodes going,
+and the most while the machine was busy with other work: 540 MiB was the
+most in the first 33 runs. A quiet machine is not the measurement either.
+
+A test binary's ceiling is about twice the most the largest reaches. The
+scripts' are about four times the most their trees reached over four runs,
+because they were measured on macOS and run in CI on Linux. Their times are
+a fuse against a hang, and are about four times the longest CI has taken,
+943 seconds for the gate and 667 for the mutation harness, with ten minutes
+at the least. The plain suite's processes are charged alike on the two,
+306 to 375 MiB in a Linux container where the root binary's own account was
+298 to 381, but the race detector's shadow and the processes of a build could
+not be measured there. CI runs the gate and the mutation harness with
+`FUSED_REPORT` set, and the last line of each step's log is the figure to
+bring those ceilings down to twice with.
+
+On 2026-12-22, on the 16 processors of an Apple M-series machine with Go
+1.27:
+
+| What                                                           | Reached                                         | Ceiling                |
+| -------------------------------------------------------------- | ----------------------------------------------- | ---------------------- |
+| The largest test binary, the root package's, plain or poisoned | 277 to 735 MiB by its own account               | 1,536 MiB              |
+| The same under the race detector                               | 283 to 367 MiB, and the suite's processes 1,108 | 1,536 MiB              |
+| The same with the heavy headers                                | 6,423 MiB in each of three runs                 | 12,800 MiB             |
+| A fuzz run's coordinating process, with 4 workers and with 16  | 425 MiB and 1,762 MiB                           | 1,536 MiB, or as given |
+| `scripts/validate.sh` with `STRICT=1`                          | 1,383 MiB and 755 seconds at the most           | 6 GiB and 75 minutes   |
+| `scripts/mutation/run.py`                                      | 1,335 MiB and 347 seconds at the most           | 5 GiB and 45 minutes   |
+| `scripts/coverage.sh`                                          | 758 MiB and 50 seconds at the most              | 3 GiB and 10 minutes   |
+| `scripts/capabilities.py`                                      | 704 MiB in 15 seconds                           | 3 GiB and 10 minutes   |
+
+**A mode that needs more by right says how much and takes exactly that.**
+The headers the sweep marks heavy cost gigabytes by right, and run only so:
+
+```bash
+J2K_TEST_FUSE_MIB=12800 J2K_HEADER_EXTREMES=all go test -count=1 -run '^TestHeaderExtremesCostNoMoreThanTheyDeclare$' .
+```
+
+Under any other ceiling, the default included, the mode stops before its
+first header and says this.
+
+The gate holds both fuses every time it runs. A planted runaway in a test
+binary and one under `scripts/fused` each have to be ended at their ceiling,
+as child processes, and every package's test binary has to be under the
+first.
+
 ### Running Tests
 
 ```bash
@@ -362,8 +499,24 @@ go test -bench=. -benchmem ./...
 ### Fuzz Testing
 
 ```bash
-go test -fuzz=FuzzDecode -fuzztime=60s
-go test -fuzz=FuzzHTDecode ./internal/entropy/ -fuzztime=60s
+scripts/fused --memory 2G --time 10m -- go test -fuzz=FuzzDecode -fuzztime=60s -parallel 4
+scripts/fused --memory 2G --time 10m -- go test -fuzz=FuzzHTDecode ./internal/entropy/ -fuzztime=60s -parallel 4
+```
+
+A fuzz run is a tree of processes, the one that coordinates and a worker for
+each of `-parallel`, so it goes under `scripts/fused`. Each of them is the
+test binary and under its own fuse as well, and that is what makes fuzzing
+safe to leave: an input that makes a worker allocate without end gets the
+worker ended at its ceiling, and Go's fuzzing records the input as a failure.
+
+Go's fuzzing keeps about 110 MiB in the coordinating process for each
+worker, by the runtime's account. With four workers that process reached 425
+MiB and the tree 711; with eight, 881 and 1,112; with sixteen, 1,762 MiB and
+2,233 in one run, which is past the default ceiling of a test binary. For
+more than eight workers, give the run its ceilings:
+
+```bash
+J2K_TEST_FUSE_MIB=3600 scripts/fused --memory 5G --time 10m -- go test -fuzz=FuzzDecode -fuzztime=60s
 ```
 
 ## Project Structure
@@ -380,7 +533,8 @@ go-jpeg2000/
     ├── dwt/             # Wavelet transform
     ├── entropy/         # MQ coder, EBCOT, HTJ2K
     ├── mct/             # Color transform
-    └── tcd/             # Tile coding
+    ├── tcd/             # Tile coding
+    └── testfuse/        # The fuse every test binary runs under (tests only)
 ```
 
 ## JPEG 2000 Standards Reference
