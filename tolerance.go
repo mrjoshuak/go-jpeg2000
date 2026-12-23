@@ -55,7 +55,9 @@ func SetDefaultTolerance(t Tolerance) {
 // declares, a tile-part header or marker segment the data stops inside, a
 // packet the data stops inside where the tile-part runs to an EOC marker that
 // is not there, or a JP2 codestream box shorter than its length. Test for it
-// with errors.Is.
+// with errors.Is. A codestream that ends inside its main header is refused
+// with it whatever the tolerance, since nothing can be decoded without that
+// header; so is its DecodeMetadata.
 //
 // A codestream truncated as ISO/IEC 15444-1 B.11 allows, with its tile-part
 // lengths corrected to what remains, is not cut short and decodes. So does one

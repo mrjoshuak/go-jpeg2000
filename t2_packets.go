@@ -40,8 +40,13 @@ type pktReader struct {
 	lastFF  bool
 	overrun bool
 	// short says a packet body ran past the end of the data: the header
-	// named more bytes than there are.
+	// named more bytes than there are. cut is what the packet just read said
+	// of code-blocks whose bytes it did not deliver: every one its header
+	// named, when the data ends inside the header, and the one the data ends
+	// inside and those after it, when it ends inside the body. Only a
+	// decode's walk reads it (takeCut).
 	short  bool
+	cut    []packetPart
 	useSOP bool
 	useEPH bool
 	ht     bool
@@ -1331,7 +1336,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			perr = err
 			return false
 		}
-		if err != nil || r.overrun || (r.useSOP && sops.overran()) {
+		if err != nil || r.overrun || r.short || (r.useSOP && sops.overran()) {
 			// With SOP the next packet boundary is findable, so a damaged
 			// packet costs its own contents rather than the rest of the tile.
 			// Without it there is nothing to look for and the error stands:
@@ -1339,6 +1344,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			// structure would turn a reported failure into a silent one, which
 			// is the worse outcome of the two.
 			if r.useSOP && sops.recover(start) {
+				r.short, r.cut = false, nil
 				return true
 			}
 			if err != nil {
@@ -1346,7 +1352,15 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 				return false
 			}
 		}
-		return !r.overrun
+		// A packet that runs past the end of the data is the last there is,
+		// and what follows its cut is not a packet.
+		if r.overrun || r.short {
+			if r.cut != nil {
+				takeCut(r, grid.set(c, res).at(prec), keep)
+			}
+			return false
+		}
+		return true
 	}
 	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), visit); err != nil {
 		return err
@@ -1517,6 +1531,29 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	return nil
 }
 
+// takeCut keeps of a packet the data ends inside only the bytes it delivered
+// (r.cut has what it did not). A code-block the packet gave nothing to is
+// left with the coding passes it had before, so that it decodes as at the
+// end of the packet before. The one the data ends inside, in a body, is
+// given what bytes there are, and a Part 1 block decodes them as far as they
+// go, the arithmetic decoder extending them with 0xFF (ISO/IEC 15444-1
+// D.4.1). An HT block cannot be decoded from part of its bytes (its cleanup
+// segment is read from both ends, 15444-15 7.1), and is left as before.
+func takeCut(r *pktReader, bands []*bandGeometry, keep bool) {
+	for i, ct := range r.cut {
+		if !keep {
+			break
+		}
+		cb := &bands[ct.band].states[ct.state]
+		if i == 0 && r.short && !r.ht && ct.length > 0 {
+			cb.data = append(cb.data, r.data[r.pos:]...)
+			continue
+		}
+		cb.numPasses -= ct.passes
+	}
+	r.cut = nil
+}
+
 // readPacketInto reads one packet of precinct prec of one resolution of one
 // component of a tile, leaving the reader on the packet that follows, and
 // builds the precinct, and its resolution's partition, if this is the first
@@ -1575,22 +1612,30 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		for y := 0; y < bg.cbY; {
 			y = h.row(tagRoot, h.levels-1, 0, 0, y, 0)
 			if h.done {
+				if r.overrun {
+					r.cut = h.parts
+				}
 				return h.err
 			}
 		}
+	}
+	// A header the data ends inside has no body after it.
+	if r.overrun {
+		r.cut = h.parts
+		return nil
 	}
 
 	r.align()
 	r.skipEPH()
 
-	for _, ct := range h.parts {
+	for i, ct := range h.parts {
 		// A length that runs past the data is a codestream that ends early.
 		// It is held against what is left, and not added to the position: a
 		// length is up to 32 bits of the file's choosing, and in a 32-bit int
 		// the sum wrapped for one near 2^31, passed this test, and the slice
 		// below it stopped the program.
 		if ct.length < 0 || ct.length > len(r.data)-r.pos {
-			r.short = true
+			r.short, r.cut = true, h.parts[i:]
 			return nil
 		}
 		if keep {
@@ -1645,6 +1690,7 @@ type headerRead struct {
 type packetPart struct {
 	band, state int32
 	length      int
+	passes      int
 }
 
 // row reads what the header says of the code-blocks of row y of the band
@@ -1770,7 +1816,7 @@ func (h *headerRead) part(state int32) {
 	}
 	nbits := uint(cb.lblock) + uint(log2Floor(passes))
 	length := int(r.readBits(nbits))
-	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length})
+	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length, passes: passes})
 	if r.overrun {
 		h.done = true
 	}

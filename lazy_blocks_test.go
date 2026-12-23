@@ -123,13 +123,10 @@ func newGridBand(cbX, cbY int) *gridBand {
 // gridReadPacketBody is readPacketBody as it was before the reading went
 // down the tree: every code-block of every band in turn.
 func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) error {
-	type contrib struct {
-		cb     *gridBlock
-		length int
-	}
-	var order []contrib
+	var order []gridContrib
+	gridCut = nil
 
-	for _, bg := range bands {
+	for band, bg := range bands {
 		for cby := 0; cby < bg.cbY; cby++ {
 			for cbx := 0; cbx < bg.cbX; cbx++ {
 				cb := bg.blocks[cby*bg.cbX+cbx]
@@ -184,19 +181,26 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 				}
 				nbits := uint(cb.lblock) + uint(log2Floor(passes))
 				length := int(r.readBits(nbits))
-				order = append(order, contrib{cb: cb, length: length})
+				order = append(order, gridContrib{band: band, cb: cb, length: length, passes: passes})
 				if r.overrun {
+					gridCut = order
 					return nil
 				}
 			}
 		}
 	}
 
+	if r.overrun {
+		gridCut = order
+		return nil
+	}
+
 	r.align()
 	r.skipEPH()
 
-	for _, ct := range order {
+	for i, ct := range order {
 		if ct.length < 0 || ct.length > len(r.data)-r.pos {
+			r.short, gridCut = true, order[i:]
 			return nil
 		}
 		if keep {
@@ -206,6 +210,19 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 	}
 	return nil
 }
+
+// gridContrib is one code-block's contribution to a packet read along the
+// grid: which band, the block, its length and its coding passes.
+type gridContrib struct {
+	band           int
+	cb             *gridBlock
+	length, passes int
+}
+
+// gridCut is, after gridReadPacketBody, what it read of a packet the data
+// ends inside and did not deliver, which gridPacketBody gives the reader as
+// readPacketBody gives it (pktReader.cut).
+var gridCut []gridContrib
 
 // treeNodeAt returns node (nx, ny) of one level of a tag tree made on
 // descent, level 0 being the leaves, and whether anything has come down to
@@ -554,6 +571,12 @@ func gridPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 			s := &bg.states[b.state]
 			s.zeroPlanes, s.lblock, s.data = b.zeroPlanes, b.lblock, b.data
 			s.numPasses, s.passesSeen = b.numPasses, b.passesSeen
+		}
+	}
+	if gridCut != nil {
+		r.cut = make([]packetPart, len(gridCut))
+		for i, ct := range gridCut {
+			r.cut[i] = packetPart{band: int32(ct.band), state: ct.cb.state, length: ct.length, passes: ct.passes}
 		}
 	}
 	return err

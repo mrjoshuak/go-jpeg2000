@@ -95,6 +95,9 @@ func NewReader(r io.Reader) *Reader {
 }
 
 // ReadBox reads the next box from the stream.
+//
+// A box whose contents end before its length says is returned with what
+// there is of them and an error that wraps io.ErrUnexpectedEOF.
 func (r *Reader) ReadBox() (*Box, error) {
 	// Read box length and type
 	header := make([]byte, 8)
@@ -151,8 +154,9 @@ func (r *Reader) ReadBox() (*Box, error) {
 	n64, err := io.CopyN(&buf, r.r, int64(contentLen))
 	if err != nil {
 		if err == io.EOF {
-			return nil, fmt.Errorf("reading box contents: box declares %d bytes but only %d are present: %w",
-				contentLen, n64, io.ErrUnexpectedEOF)
+			return &Box{Type: boxType, Length: length, Contents: buf.Bytes()},
+				fmt.Errorf("reading box contents: box declares %d bytes but only %d are present: %w",
+					contentLen, n64, io.ErrUnexpectedEOF)
 		}
 		return nil, fmt.Errorf("reading box contents: %w", err)
 	}

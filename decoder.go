@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -236,6 +237,16 @@ func (d *decoder) readJP2() error {
 		if err == io.EOF {
 			break
 		}
+		// A codestream box that ends before its length says is a codestream
+		// cut short: a tolerant decode reads what there is of it.
+		if err != nil && b != nil && b.Type == box.TypeContCodestream && errors.Is(err, io.ErrUnexpectedEOF) {
+			if err := d.tolerate(fmt.Errorf("jpeg2000: the codestream box is %d bytes long, "+
+				"and the file ends %d bytes into its contents: %w", b.Length, len(b.Contents), ErrTruncated)); err != nil {
+				return err
+			}
+			d.codestream = b.Contents
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -296,6 +307,12 @@ func (d *decoder) parseCodestream() error {
 
 	parser := codestream.NewParser(bytes.NewReader(d.codestream))
 	header, err := parser.ReadHeader()
+	// The main header ends at the first SOT marker, and a codestream that
+	// ends before one has been cut short. There is nothing to decode without
+	// the header, tolerant or not.
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("jpeg2000: the codestream ends inside its main header: %w: %w", err, ErrTruncated)
+	}
 	if err != nil {
 		return err
 	}
@@ -1056,12 +1073,12 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		}
 		i = next - 1
 	}
-	// Where a tile-part has to begin there is less than a tile-part header:
-	// the codestream ends inside an SOT marker segment.
+	// Where a tile-part has to begin there is less than the smallest
+	// tile-part header, an SOT segment and SOD: the codestream ends inside it.
 	if expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&
 		cs[expect] == 0xFF && (expect+1 == len(cs) || cs[expect+1] == 0x90) {
-		d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: the codestream ends inside an SOT marker "+
-			"segment, %d bytes after it begins: %w", len(cs)-expect, ErrTruncated))
+		d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: the codestream ends %d bytes into "+
+			"a tile-part header: %w", len(cs)-expect, ErrTruncated))
 	}
 	return out
 }
