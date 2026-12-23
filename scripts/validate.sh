@@ -143,6 +143,36 @@ else
 	fail "assembly and prebuilt objects are not the files listed here: found ${found:-none}"
 fi
 
+# A built program is not source. Four of the gate's own helpers, built at the
+# root by `go build ./scripts/<name>` and committed with everything else, were
+# tracked from August to December 2026 and went out in every release's module
+# archive: 12.9 MB of arm64 executables beside a library of 26,000 lines. The
+# check reads the first bytes of each tracked file outside the fixtures.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+	built=$(git ls-files -z | python3 -c '
+import sys
+magic = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf",
+         b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe", b"MZ")
+for name in sys.stdin.buffer.read().split(b"\0"):
+    if not name or name.startswith((b"testdata/", b"reference/")) or b"/testdata/" in name:
+        continue
+    try:
+        with open(name, "rb") as f:
+            head = f.read(4)
+    except OSError:
+        continue
+    if head.startswith(magic):
+        print(name.decode("utf-8", "replace"))
+' | tr '\n' ' ')
+	if [ -z "$built" ]; then
+		pass "no compiled program is tracked outside the fixtures"
+	else
+		fail "compiled programs are tracked: ${built% }"
+	fi
+else
+	gap "not a git checkout: cannot say whether a compiled program is tracked"
+fi
+
 # named_tests PREFIX...: run the root package's tests whose names begin with
 # any of the prefixes, leaving the verbose output in $out. It succeeds only if
 # the run passed and every prefix has at least one top-level test that printed

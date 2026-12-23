@@ -126,12 +126,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both architectures, because this package carries per-architecture
-          # assembly (internal/dwt has amd64 and arm64 implementations,
-          # internal/entropy an amd64 one) and a defect can live in one build
-          # and not the other. The sibling repository's first amd64 gate run
-          # found two assembly declaration errors its arm64 machine had never
-          # built; the same hole is closed here the same way.
+          # Both architectures, because a defect can live in one build and not
+          # the other. The package carried per-architecture assembly until
+          # December 2026 and has none now; what still differs is the
+          # compiler's own arithmetic, the runner and its timing.
           - arch: amd64
             runner: ubuntu-latest
           - arch: arm64

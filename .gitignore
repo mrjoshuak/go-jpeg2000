@@ -23,3 +23,9 @@ coverage.html
 *.so
 *.dylib
 /decodecmp
+# What `go build ./scripts/<name>` leaves at the root. The gate fails on a
+# compiled program that is tracked, whatever its name.
+/floatpfm
+/layercmp
+/matrixgen
+/sopgen

@@ -244,6 +244,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BuildPacketIndex` indexes what `ExtractPackets` refuses.
 
 ### Removed
+- **Four built programs that were tracked by mistake**, 12.9 MB of arm64
+  executables at the root, the first since v1.5.1. The module archive shrinks
+  by that much, and the gate now fails on a compiled program that is tracked.
 - **The code nothing reached.** Every function the public API could not reach
   is deleted, 125 that the gate's list had marked and four the deletion left
   with nothing to do, with the types, fields and constants only they used.

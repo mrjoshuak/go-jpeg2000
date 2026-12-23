@@ -1,10 +1,26 @@
 # go-jpeg2000 Progress
 
+## Four built programs tracked at the root, 2026-12-22
+
+Branch `chore/remove-built-programs` opened from `main` at 0f17661 in
+`.worktrees/remove-built`, by the lead. Found by an independent review of the
+day's decisions.
+
+- [x] `floatpfm`, `layercmp`, `matrixgen` and `sopgen`, arm64 executables
+      built from `scripts/` and committed in August, are removed: 12.9 MB
+      that every release's module archive carried. Nothing ran them; the
+      gate uses `go run ./scripts/<name>`.
+- [x] One gate row fails on a compiled program that is tracked outside the
+      fixtures (616 checks). A comment in CI that still spoke of assembly is
+      corrected.
+
 ## The defect register, 2026-12-22
 
 Branch `docs/defect-register` opened from `main` (2895168), in the worktree
 `.worktrees/defect-register`, and rebased onto 3f16116 once the gate's pipe
 fix had landed there. Not merged by the session that wrote it.
+
+Merged 0f17661 by the lead on 2026-12-22, closed.
 
 - [x] `defects/`: one record a defect, 72 of them. The 71 rows of the plan's
       table keep their numbers, and 74 is the `ihdr` sign bit of pull
