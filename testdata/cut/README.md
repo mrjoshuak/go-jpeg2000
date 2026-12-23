@@ -27,16 +27,16 @@ and update the script.
 Each is cut in the packet that begins at 517 in `p1.j2k` (resolution 1 of
 layer 1, 248 bytes) and at 502 in `ht.j2c` (resolution 1, 368 bytes):
 
-| cut              | bytes | ends                     | references                                      |
-| ---------------- | ----- | ------------------------ | ----------------------------------------------- |
-| `p1-between.j2k` | 517   | where the packet begins  | `opj_decompress -allow-partial`                 |
-| `p1-header.j2k`  | 519   | two bytes into its header | `opj_decompress -allow-partial`                |
-| `p1-body.j2k`    | 641   | half-way through its body | `opj_decompress -allow-partial`                |
-| `p1-l0-header.j2k` | 219 | two bytes into the header of the packet at 217 | `opj_decompress -allow-partial` |
-| `p1-l0-body.j2k` | 260   | in the last code-block of the packet at 217 | `opj_decompress -allow-partial` |
-| `ht-between.j2c` | 502   | where the packet begins  | `opj_decompress -allow-partial`, `ojph_expand -resilient true` |
-| `ht-header.j2c`  | 504   | two bytes into its header | `ojph_expand -resilient true`                  |
-| `ht-body.j2c`    | 686   | half-way through its body | `opj_decompress -allow-partial`, `ojph_expand -resilient true` |
+| cut                | bytes | ends                                           | references                                                     |
+| ------------------ | ----- | ---------------------------------------------- | -------------------------------------------------------------- |
+| `p1-between.j2k`   | 517   | where the packet begins                        | `opj_decompress -allow-partial`                                |
+| `p1-header.j2k`    | 519   | two bytes into its header                      | `opj_decompress -allow-partial`                                |
+| `p1-body.j2k`      | 641   | half-way through its body                      | `opj_decompress -allow-partial`                                |
+| `p1-l0-header.j2k` | 219   | two bytes into the header of the packet at 217 | `opj_decompress -allow-partial`                                |
+| `p1-l0-body.j2k`   | 260   | in the last code-block of the packet at 217    | `opj_decompress -allow-partial`                                |
+| `ht-between.j2c`   | 502   | where the packet begins                        | `opj_decompress -allow-partial`, `ojph_expand -resilient true` |
+| `ht-header.j2c`    | 504   | two bytes into its header                      | `ojph_expand -resilient true`                                  |
+| `ht-body.j2c`      | 686   | half-way through its body                      | `opj_decompress -allow-partial`, `ojph_expand -resilient true` |
 
 The packet at 217 is resolution 1 of layer 0 (58 bytes). `opj_decompress
 -allow-partial` refuses `ht-header.j2c`, so it has no OpenJPEG reference. In
