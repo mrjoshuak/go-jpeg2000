@@ -5563,6 +5563,103 @@
         "added": "killed",
         "existing": "survived"
       }
+    },
+    {
+      "id": "test-fuse-never-ends-the-binary",
+      "codec": "fuse",
+      "description": "The fuse of a test binary reads what the binary holds and never ends it",
+      "spec": "A measurement, not a clause. On 2026-12-22 a test binary run on a developer's machine with nothing around it came to hold about 515 GiB by the system's own report (JetsamEvent-2026-12-22-063419.ips), with swap exhausted and 757 other processes killed, while its resident size said 36 GB. Every test binary of the module now runs under internal/testfuse, which ends it past a ceiling on what the Go runtime holds from the system. A fuse that looks and stops nothing passes every test that stays within the ceiling, which is all of them on a good day. The test starts its own binary again as a child with a ceiling of 64 MiB and a test that allocates to 768 MiB, and requires the fuse's status, its message naming the test, and an end below 512 MiB; a second holds the same inside the process, where a fuse past its ceiling has to call what stops the binary.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/testfuse/testfuse.go",
+          "count": 1,
+          "old": "\tif now > f.limit {",
+          "new": "\tif now > f.limit && f.limit == 0 {"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/testfuse",
+          "run": "TestTheFuseLeavesAloneWhatIsWithinItsCeiling"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/testfuse",
+          "run": "TestTheFuseStopsARunaway"
+        },
+        {
+          "pkg": "./internal/testfuse",
+          "run": "TestABlownFuseSaysWhatWasRunning"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "test-fuse-look-allocates",
+      "codec": "fuse",
+      "description": "Each look of a test binary's fuse makes the two samples it reads into, where they are made once before the first test",
+      "spec": "A measurement, not a clause. The fuse looks two hundred times a second under every test, and tests of this module hold a call to what the whole process allocates while it runs (allocatedBy reads runtime.MemStats.TotalAlloc before and after). The first form of the fuse allocated in its looks, and a megabyte it made to read the stacks into for a report failed TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork, which lets a refused header 1,024 KiB: 1,040 KiB were counted, in one run of the suite of thirteen. A fuse that allocates still ends a runaway, so the test of that passes. The test counts the allocations of a look, and of a look that reads the stacks, and requires none.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "internal/testfuse/testfuse.go",
+          "count": 1,
+          "old": "\tnow, err := held(f.samples)",
+          "new": "\tnow, err := held(append([]metrics.Sample(nil), f.samples...))"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./internal/testfuse",
+          "run": "TestTheFuseStopsARunaway"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./internal/testfuse",
+          "run": "TestALookAllocatesNothing"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
+    },
+    {
+      "id": "test-binary-not-under-the-fuse",
+      "codec": "fuse",
+      "description": "The root package's TestMain runs its tests without arming the fuse",
+      "spec": "A measurement, not a clause. The fuse is the one cap a test does not have to ask for, and it is that only while every package's TestMain arms it: the run of 2026-12-22 that took about 515 GiB of a developer's machine was of a test that had a cap to ask for and was run without one. A test binary with no fuse passes every test that stays within its bounds, the heap guard's own included, since that guards one call inside a binary and not the binary. Each package has a test that fails where testfuse.Ceiling is zero, which it is until Main has armed the fuse, and the gate counts those tests against the packages that have tests.",
+      "symmetric": false,
+      "edits": [
+        {
+          "file": "fuse_test.go",
+          "count": 1,
+          "old": "func TestMain(m *testing.M) { os.Exit(testfuse.Main(m)) }",
+          "new": "func TestMain(m *testing.M) { os.Exit(m.Run()) }"
+        }
+      ],
+      "existing_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTheHeapGuardStopsARunaway"
+        }
+      ],
+      "added_tests": [
+        {
+          "pkg": "./",
+          "run": "TestTheFuseIsArmed"
+        }
+      ],
+      "expect": {
+        "added": "killed",
+        "existing": "survived"
+      }
     }
   ]
 }

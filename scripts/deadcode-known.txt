@@ -60,3 +60,10 @@ held decoder.go: decoder.truncatedBlocks  # TestTruncatedFixturesAreTruncated re
 # Held: a slice that is another's memory. Storing through it is the effect,
 # and the third pass counts a store as a write.
 held encoder.go: irrevPart.indices  # the component plane of an untiled image, or a tile's plane kept in irrevTiles: quantizing stores each index through it, and the block coder reads the plane under its other name
+
+# Held: the fuse of the test binaries. A _test.go file cannot be shared
+# between packages, so what every package's TestMain calls is a package of
+# its own that only test files import. Nothing of it reaches a program that
+# uses the library.
+held internal/testfuse/testfuse.go: Main  # every package's TestMain is os.Exit(testfuse.Main(m)): the watch that ends a test binary past its memory ceiling
+held internal/testfuse/testfuse.go: Ceiling  # each package's TestTheFuseIsArmed reads it, and the header sweep's on-request mode, which runs under the ceiling it states and no other

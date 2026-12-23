@@ -234,6 +234,38 @@ else
 fi
 
 echo
+echo "=== fuses ==="
+
+# Nothing is run on a developer's machine without a fuse, and a fuse nobody
+# has seen blow is a wire. On 2026-12-22 a test binary run with nothing
+# around it came to hold about 515 GiB before the machine gave out, while its
+# resident size, which is what was being watched, said 36 GB. So a planted
+# runaway is ended here by each fuse there is, as a child process, every time
+# the gate runs.
+#
+# Every test binary of the module has one: each package's TestMain arms it
+# (internal/testfuse), it reads the Go runtime's own account of what it has
+# taken from the system, and it ends the binary at a ceiling, naming the
+# tests that were running. The child is the test binary itself with a ceiling
+# of 64 MiB and a test that allocates without end. Then every package that
+# has tests is asked whether its binary is under the fuse, by a test that
+# fails where no TestMain armed it; a package that has tests and no such test
+# is one a runaway could start in.
+out=$(go test ./internal/testfuse -count=1 -v -run '^(TestTheFuseStopsARunaway|TestTheFuseLeavesAloneWhatIsWithinItsCeiling|TestTheCeilingIsWhatTheEnvironmentSays)$' 2>&1)
+if printf '%s\n' "$out" | has '^ok' && [ "$(printf '%s\n' "$out" | grep -c '^--- PASS: ')" = 3 ]; then
+	tested=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -c .)
+	out=$(go test ./... -count=1 -v -run '^TestTheFuseIsArmed$' 2>&1)
+	armed=$(printf '%s\n' "$out" | grep -c '^--- PASS: TestTheFuseIsArmed')
+	if [ "$tested" -gt 0 ] && [ "$armed" = "$tested" ] && ! printf '%s\n' "$out" | has '^FAIL'; then
+		pass "fuse, test binaries: a planted runaway in a test binary is ended at its ceiling with the test's name, and the binary of each of the $tested packages that have tests is under it"
+	else
+		fail "fuse, test binaries: $tested packages have tests and $armed of their binaries are under the fuse: $(printf '%s\n' "$out" | grep -E '^(FAIL|ok .*no tests to run)' | head -3 | tr '\n\t' '  ' | cut -c1-200)"
+	fi
+else
+	fail "fuse, test binaries: $(printf '%s\n' "$out" | grep -E '_test\.go|^FAIL' | head -1 | cut -c1-120)"
+fi
+
+echo
 echo "=== coverage floor ==="
 # Every package at or above 90% on its own tests. This is a floor, not a
 # measure of the tests: see scripts/coverage.sh for what it does not say. It is

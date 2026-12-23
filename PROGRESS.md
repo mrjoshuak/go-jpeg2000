@@ -9,6 +9,11 @@ commit for each item.
 
 - [x] The runaway of 2026-12-22 at the size the system reported, about 515
       GiB, in the four places that gave its resident size, 36 GB.
+- [x] A fuse in every test binary: `internal/testfuse`, armed by a
+      `TestMain` in each package, ends the binary past 1,536 MiB of what the
+      Go runtime holds, about twice the 735 MiB the suite reached at the
+      most, and names the tests that were running. Three mutations, one
+      gate row (618 checks), two functions held on the dead-code list.
 
 ## A tool for testing candidates, 2026-12-22
 

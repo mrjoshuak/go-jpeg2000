@@ -1181,6 +1181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **Every test binary runs under a fuse.** Each package's `TestMain` arms
+  `internal/testfuse`, which ends the binary past 1,536 MiB of what the Go
+  runtime holds and names the running tests; `J2K_TEST_FUSE_MIB` sets another.
 - **The runaway of 2026-12-22 is given at the size the system reported,**
   about 515 GiB, in the four places that gave its resident size, 36 GB: the
   heap guard's comment, the header sweep's, the plan and `CONTRIBUTING.md`.
