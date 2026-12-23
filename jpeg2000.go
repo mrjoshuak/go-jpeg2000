@@ -240,6 +240,17 @@ type Config struct {
 	// QualityLayers specifies the number of quality layers to decode.
 	// 0 means all layers.
 	QualityLayers int
+
+	// Tolerance says whether the decode refuses input that is not what the
+	// standard allows, such as a codestream cut short (ErrTruncated), or
+	// decodes what it can of it. The zero value is the package default; see
+	// SetDefaultTolerance.
+	Tolerance Tolerance
+
+	// Report, when not nil, is emptied when the decode starts and then lists
+	// what a tolerant decode went past. A Config with a Report is not for two
+	// decodes at once.
+	Report *Report
 }
 
 // PrecinctSize is one resolution's precinct partition, as base-2 exponents.
@@ -503,14 +514,14 @@ type DecodeCost struct {
 // DecodeConfigCost decodes with the given configuration and reports what the
 // decode cost, for callers measuring the saving a region buys.
 func DecodeConfigCost(r io.Reader, cfg *Config) (image.Image, DecodeCost, error) {
-	d := newDecoder(r)
+	d := newDecoderConfig(r, cfg)
 	img, err := d.decode(cfg)
 	return img, DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes, Resyncs: d.resyncs}, err
 }
 
 // DecodeConfig decodes a JPEG 2000 image with the specified configuration.
 func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
-	d := newDecoder(r)
+	d := newDecoderConfig(r, cfg)
 	return d.decode(cfg)
 }
 
@@ -604,7 +615,7 @@ func DecodeInt16(r io.Reader) (*Int16Image, error) {
 // DecodeInt16Config decodes a signed integer JPEG 2000 image with the
 // specified configuration.
 func DecodeInt16Config(r io.Reader, cfg *Config) (*Int16Image, error) {
-	d := newDecoder(r)
+	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeInt16(cfg)
 	if img != nil {
 		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}
@@ -623,7 +634,7 @@ func DecodeHalf(r io.Reader) (*HalfImage, error) {
 // DecodeHalfConfig decodes a half-float JPEG 2000 image with the specified
 // configuration.
 func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
-	d := newDecoder(r)
+	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeHalf(cfg)
 	if img != nil {
 		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}
@@ -640,7 +651,7 @@ func DecodeFloat(r io.Reader) (*FloatImage, error) {
 // DecodeFloatConfig decodes a JPEG 2000 image with the specified configuration,
 // returning a FloatImage that preserves float precision.
 func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
-	d := newDecoder(r)
+	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeFloat(cfg)
 	if img != nil {
 		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}

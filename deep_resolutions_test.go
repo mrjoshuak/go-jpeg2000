@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"testing"
 )
@@ -339,8 +340,9 @@ func TestDecodeAtTheTopOfTheReferenceGrid(t *testing.T) {
 
 // A tile-part's length, Psot, is 32 bits of the file's choosing (A.4.2), and
 // the reader adds it to the tile-part's offset to find where it ends. A Psot
-// that runs past the end of the codestream is a file that ends early: the
-// tile-part is what there is of it, which here is all of it, because only
+// that runs past the end of the codestream is a file that ends early, which
+// a decode refuses by default (ErrTruncated). A tolerant decode takes the
+// tile-part for what there is of it, which here is all of it, because only
 // the length was changed.
 //
 // In a 32-bit int the sum wrapped once Psot was within the offset of 2^31.
@@ -348,9 +350,10 @@ func TestDecodeAtTheTopOfTheReferenceGrid(t *testing.T) {
 // SOT in compressed data, and the image decoded to nothing with no error.
 // Like the rest of this file, that is seen only where an int has 32 bits.
 //
-// OpenJPH reads these files as this expects: ojph_expand says "File
-// terminated early" and returns the source from each. opj_decompress refuses
-// them ("Tile part length size inconsistent with stream length").
+// OpenJPH reads these files as the tolerant decode does: ojph_expand says
+// "File terminated early" and returns the source from each. opj_decompress
+// refuses them ("Tile part length size inconsistent with stream length"), as
+// the default does.
 func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 	df := deepFixtures[0]
 	for _, psot := range []uint32{1<<31 - 1, 1 << 31, 1<<32 - 1} {
@@ -360,10 +363,17 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 			t.Fatalf("%s: expected one tile-part that ends at EOC", df.name(RPCL))
 		}
 		binary.BigEndian.PutUint32(cs[sot+6:], psot)
-		got, err := DecodeFloat(bytes.NewReader(cs))
+		if _, err := DecodeFloat(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) {
+			t.Errorf("Psot %d: DecodeFloat returned %v; want ErrTruncated", psot, err)
+		}
+		var report Report
+		got, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant, Report: &report})
 		if err != nil {
-			t.Errorf("Psot %d: DecodeFloat: %v", psot, err)
+			t.Errorf("Psot %d: tolerant DecodeFloatConfig: %v", psot, err)
 			continue
+		}
+		if len(report.Tolerated) != 1 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+			t.Errorf("Psot %d: the report holds %v; want the one tile-part cut short", psot, report.Tolerated)
 		}
 		df.compare(t, got, 0, 0, df.w, df.h)
 	}
@@ -376,8 +386,8 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 // passed the check, and stopped the program at the slice that followed.
 //
 // A length that runs past the data is how a codestream that ends early looks,
-// and this package reads such a codestream as far as it goes. These hold the
-// 32-bit build to the same reading. Neither oracle reads the first file at
+// and a tolerant decode reads such a codestream as far as it goes. These hold
+// the 32-bit build to the same reading. Neither oracle reads the first file at
 // all: opj_decompress and ojph_expand both refuse a contribution longer than
 // the codestream.
 
@@ -388,10 +398,12 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 // length is 31 one bits, 2^31-1. With the bit after each 0xFF byte stuffed
 // (B.10.1), that is the nine bytes below.
 //
-// No coefficient arrives, so every one is zero, the inverse transform of
-// zeros is zeros, and the level shift of an unsigned 8-bit component makes
-// each sample 2^7 (G.1.2). The index still lists the tile's 33 packets, one a
-// resolution (B.6).
+// The tile-part runs to an EOC marker that is not there, so the packet the
+// data ends inside is the codestream cut short, and a decode refuses it by
+// default. A tolerant one gets no coefficient, so every one is zero, the
+// inverse transform of zeros is zeros, and the level shift of an unsigned
+// 8-bit component makes each sample 2^7 (G.1.2). The index still lists the
+// tile's 33 packets, one a resolution (B.6).
 func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 	df := deepFixtures[0]
 	cs := df.read(t, RPCL)
@@ -403,9 +415,12 @@ func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 	cs = append(cs[:sod+2:sod+2], 0xEF, 0xFF, 0x7F, 0xFF, 0x5F, 0xFF, 0x7F, 0xFF, 0x70)
 	binary.BigEndian.PutUint32(cs[sot+6:], 0) // Psot of 0: to the end of the codestream
 
-	got, err := DecodeFloat(bytes.NewReader(cs))
+	if _, err := DecodeFloat(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) {
+		t.Errorf("DecodeFloat returned %v; want ErrTruncated", err)
+	}
+	got, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant})
 	if err != nil {
-		t.Fatalf("DecodeFloat: %v", err)
+		t.Fatalf("tolerant DecodeFloatConfig: %v", err)
 	}
 	for i, v := range got.Components[0] {
 		if v != 128 {

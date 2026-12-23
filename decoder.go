@@ -68,6 +68,17 @@ type decoder struct {
 	// exists for: the finest resolution alone carries about 72% of a
 	// codestream's code-block bytes and the next about 22%.
 	reduceRes int
+
+	// tolerant says the decode goes past a deviation from the standard
+	// rather than refusing it, and report, when the caller gave one, is
+	// where it lists them; see tolerate. cuts holds what indexTileParts found
+	// cut short, and openTile the tile whose last tile-part runs to an EOC
+	// marker the codestream does not have, -1 for none: a packet the walk of
+	// that tile finds cut is the codestream cut short.
+	tolerant bool
+	report   *Report
+	cuts     []error
+	openTile int
 }
 
 // newDecoder creates a new decoder.
@@ -578,6 +589,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
+	if err := d.checkCut(); err != nil {
+		return nil, err
+	}
 	h := d.header
 	if err := checkImageComponents(h); err != nil {
 		return nil, err
@@ -883,7 +897,18 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	var leadsTo map[int]int
 	var walked []int
 	end := lastTilePartEnd(cs)
-	for i := firstSOT(cs); i+14 <= len(cs); i++ {
+	// expect is where a tile-part has to begin, by the lengths of what came
+	// before it: the first SOT segment, and then the end of each tile-part
+	// whose length checks out. An SOT segment there that the codestream ends
+	// inside, or that claims more than the codestream holds, is the
+	// codestream cut short. -1 is nowhere: the main header could not be
+	// walked, and the scan is a search.
+	d.cuts, d.openTile = nil, -1
+	expect := firstSOT(cs)
+	if expect == 0 {
+		expect = -1
+	}
+	for i := max(expect, 0); i+14 <= len(cs); i++ {
 		// Look for SOT marker (0xFF90)
 		if cs[i] != 0xFF || cs[i+1] != 0x90 {
 			continue
@@ -907,6 +932,10 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		tpEnd := end
 		if psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {
 			tpEnd = i + int(psot)
+		}
+		if i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {
+			d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: tile %d: tile-part %d declares %d bytes, "+
+				"and the codestream holds %d of them: %w", isot, cs[i+10], psot, len(cs)-i, ErrTruncated))
 		}
 		// Walk the tile-part header's marker segments to SOD.
 		//
@@ -951,6 +980,13 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			p += 2 + segLen
 		}
 		if sod < 0 || sod+1 >= tpEnd {
+			// A tile-part header that runs to the end of the codestream
+			// without its SOD, where a tile-part has to begin, is one the
+			// codestream ends inside. A Psot past the end is reported above.
+			if i == expect && psot == 0 && sod < 0 && end == len(cs) {
+				d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: tile %d: the codestream ends inside "+
+					"the header of tile-part %d: %w", isot, cs[i+10], ErrTruncated))
+			}
 			// Not a tile-part header after all; this SOT was a false positive
 			// in compressed data, which is what the old SOD check screened
 			// for.
@@ -988,6 +1024,11 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		} else {
 			out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
 			lastTile, lastEnd = isot, dataEnd
+			// A tile-part that runs to an EOC marker the codestream does not
+			// have may have lost its end, and only its packets can say.
+			if psot == 0 && dataEnd == len(cs) {
+				d.openTile = isot
+			}
 			// The marker segments between the SOT segment and SOD, where
 			// there are any. They are read by checkSupported, not here: this
 			// scan only finds where things are.
@@ -1005,11 +1046,22 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		// start of the data so that a later tile is still found — never from
 		// inside the header, whose segments hold arbitrary bytes.
 		next := dataStart
+		expect = -1
 		if dataEnd >= len(cs) || (dataEnd+2 <= len(cs) && cs[dataEnd] == 0xFF &&
 			(cs[dataEnd+1] == 0x90 || cs[dataEnd+1] == 0xD9)) {
 			next = dataEnd
+			expect = dataEnd
+		} else if dataEnd+2 > len(cs) && dataEnd < len(cs) && cs[dataEnd] == 0xFF {
+			expect = dataEnd // one byte of a marker, and then nothing
 		}
 		i = next - 1
+	}
+	// Where a tile-part has to begin there is less than a tile-part header:
+	// the codestream ends inside an SOT marker segment.
+	if expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&
+		cs[expect] == 0xFF && (expect+1 == len(cs) || cs[expect+1] == 0x90) {
+		d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: the codestream ends inside an SOT marker "+
+			"segment, %d bytes after it begins: %w", len(cs)-expect, ErrTruncated))
 	}
 	return out
 }
@@ -1134,6 +1186,18 @@ func (d *decoder) checkSupported() error {
 	return nil
 }
 
+// checkCut refuses a codestream that the tile-part index found cut short, or,
+// for a tolerant decode, reports it. It follows checkSupported, which builds
+// the index.
+func (d *decoder) checkCut() error {
+	for _, err := range d.cuts {
+		if err := d.tolerate(err); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // decodeTileData decodes one tile's packets into its component coefficient
 // arrays.
 //
@@ -1147,7 +1211,7 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 	if len(tileData) == 0 {
 		return nil // No tile data
 	}
-	return d.decodeStandardTileData(h, tile, tileData, qualityLimit)
+	return d.decodeStandardTileData(h, tile, tileData, qualityLimit, tileIdx == d.openTile)
 }
 
 // clampBitPlanes bounds a file-supplied magnitude bit-plane count against the
@@ -1484,6 +1548,9 @@ func (d *decoder) inverseNLT(componentData [][]int32) error {
 // and HalfImage decode paths.
 func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, height int, err error) {
 	if err := d.checkSupported(); err != nil {
+		return nil, 0, 0, err
+	}
+	if err := d.checkCut(); err != nil {
 		return nil, 0, 0, err
 	}
 	h := d.header

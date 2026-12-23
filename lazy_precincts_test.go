@@ -102,13 +102,16 @@ func everyAnswer(data []byte) []string {
 			return pixels(img), nil
 		}
 	}
+	// A codestream cut short is refused by default, so the configured
+	// decodes are tolerant: they are what reads such a codestream's packets.
 	area := image.Rect(3, 2, 19, 13)
 	add("Decode", decode(nil))
-	add("DecodeConfig reduced", decode(&Config{ReduceResolution: 1}))
-	add("DecodeConfig area", decode(&Config{DecodeArea: &area}))
-	add("DecodeConfig one layer", decode(&Config{QualityLayers: 1}))
+	add("DecodeConfig tolerant", decode(&Config{Tolerance: Tolerant}))
+	add("DecodeConfig reduced", decode(&Config{ReduceResolution: 1, Tolerance: Tolerant}))
+	add("DecodeConfig area", decode(&Config{DecodeArea: &area, Tolerance: Tolerant}))
+	add("DecodeConfig one layer", decode(&Config{QualityLayers: 1, Tolerance: Tolerant}))
 	add("DecodeFloat", func() (string, error) {
-		img, err := DecodeFloat(bytes.NewReader(data))
+		img, err := DecodeFloatConfig(bytes.NewReader(data), &Config{Tolerance: Tolerant})
 		if err != nil {
 			return "", err
 		}

@@ -39,9 +39,12 @@ type pktReader struct {
 	bitCnt  uint
 	lastFF  bool
 	overrun bool
-	useSOP  bool
-	useEPH  bool
-	ht      bool
+	// short says a packet body ran past the end of the data: the header
+	// named more bytes than there are.
+	short  bool
+	useSOP bool
+	useEPH bool
+	ht     bool
 }
 
 // newPktReader reads the packets of a tile coded as h describes.
@@ -1233,7 +1236,11 @@ func pocBudget(n int) int {
 //
 // h is the header in force for this tile, which is the main header unless the
 // tile's own tile-part headers replace part of it.
-func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, tileData []byte, qualityLimit int) error {
+//
+// open says the tile's last tile-part runs to an EOC marker the codestream
+// does not have, so that a packet the data ends inside is the codestream cut
+// short.
+func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, tileData []byte, qualityLimit int, open bool) error {
 	numRes := int(h.CodingStyle.NumDecompositions) + 1
 	if numRes < 1 || numRes > codestream.MaxDecompositionLevels+1 {
 		return fmt.Errorf("jpeg2000: COD declares %d resolution levels", numRes)
@@ -1348,6 +1355,13 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		return perr
 	}
 	d.resyncs += sops.resyncs
+	if open && (r.overrun || r.short) {
+		err := fmt.Errorf("jpeg2000: the codestream ends inside a packet, in a tile-part that runs "+
+			"to an EOC marker it does not have: %w", ErrTruncated)
+		if err := d.tolerate(err); err != nil {
+			return err
+		}
+	}
 
 	// Decode every contributing code-block and scatter its coefficients.
 	for c := 0; c < len(tile.Components); c++ {
@@ -1576,6 +1590,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		// the sum wrapped for one near 2^31, passed this test, and the slice
 		// below it stopped the program.
 		if ct.length < 0 || ct.length > len(r.data)-r.pos {
+			r.short = true
 			return nil
 		}
 		if keep {

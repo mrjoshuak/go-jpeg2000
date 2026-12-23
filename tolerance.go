@@ -1,0 +1,106 @@
+package jpeg2000
+
+// What a decode does with input that is not what the standard allows.
+//
+// The default is to refuse it with an error that names what is wrong, since
+// an image and a nil error say the samples are the file's. A caller who would
+// rather have what can be read asks for Tolerant, for one decode in Config or
+// for the program with SetDefaultTolerance, and learns from a Report what the
+// decode went past.
+//
+// One deviation is tolerated today: a codestream cut short (ErrTruncated).
+
+import (
+	"errors"
+	"io"
+	"sync/atomic"
+)
+
+// Tolerance says whether a decode refuses input that is not what the standard
+// allows or decodes what it can of it. The zero value means the package
+// default, which is Strict unless SetDefaultTolerance has changed it. A value
+// other than zero, Strict and Tolerant is Strict.
+type Tolerance int
+
+const (
+	// Strict refuses input that is not what the standard allows, whatever
+	// the package default is.
+	Strict Tolerance = iota + 1
+
+	// Tolerant decodes what can be read of such input, and lists what it went
+	// past in Config.Report. The samples it could not read are those an
+	// absent packet leaves, as other decoders' partial modes leave them.
+	Tolerant
+)
+
+// defaultTolerant is the package default: false is Strict.
+var defaultTolerant atomic.Bool
+
+// SetDefaultTolerance sets the tolerance of every decode whose Config does not
+// choose one, which includes every decode through the standard library's
+// image.Decode. Tolerant makes that default tolerant; any other value,
+// the zero value included, makes it Strict again. It is safe for concurrent
+// use, and it changes the default for the whole program, every package in it
+// included.
+//
+// A decode through image.Decode cannot be given a Config, so under a tolerant
+// default it returns a partial image with a nil error and no report of what
+// was missing. A caller that has to know uses DecodeConfig with a Report.
+func SetDefaultTolerance(t Tolerance) {
+	defaultTolerant.Store(t == Tolerant)
+}
+
+// ErrTruncated is wrapped by the error a decode returns for a codestream that
+// ends before its own markers say it does: a tile-part shorter than its Psot
+// declares, a tile-part header or marker segment the data stops inside, a
+// packet the data stops inside where the tile-part runs to an EOC marker that
+// is not there, or a JP2 codestream box shorter than its length. Test for it
+// with errors.Is.
+//
+// A codestream truncated as ISO/IEC 15444-1 B.11 allows, with its tile-part
+// lengths corrected to what remains, is not cut short and decodes. So does one
+// that ends after a whole tile-part without an EOC marker, as a prefix of a
+// file written with Options.TilePartsPerResolution does.
+var ErrTruncated = errors.New("jpeg2000: codestream is cut short")
+
+// Report is what a tolerant decode went past.
+type Report struct {
+	// Tolerated holds, in the order found, the error a strict decode would
+	// have returned for each deviation a tolerant one went past. Each wraps
+	// the error that names its kind, today always ErrTruncated. It is empty
+	// after a decode that went past nothing, and after a strict one.
+	Tolerated []error
+}
+
+// tolerant reports whether a decode under cfg is tolerant.
+func tolerant(cfg *Config) bool {
+	if cfg == nil || cfg.Tolerance == 0 {
+		return defaultTolerant.Load()
+	}
+	return cfg.Tolerance == Tolerant
+}
+
+// tolerate is the one place a decode decides what to do with a deviation: a
+// strict decode returns err, and a tolerant one adds it to the report, if the
+// caller asked for one, and goes on.
+func (d *decoder) tolerate(err error) error {
+	if !d.tolerant {
+		return err
+	}
+	if d.report != nil {
+		d.report.Tolerated = append(d.report.Tolerated, err)
+	}
+	return nil
+}
+
+// newDecoderConfig is newDecoder for a decode under cfg: it takes the
+// tolerance cfg chooses and empties the report cfg points at.
+func newDecoderConfig(r io.Reader, cfg *Config) *decoder {
+	d := newDecoder(r)
+	d.tolerant = tolerant(cfg)
+	if cfg != nil && cfg.Report != nil {
+		d.report = cfg.Report
+		*d.report = Report{}
+	}
+	return d
+}
