@@ -493,6 +493,14 @@ func (d *decoder) checkResolutions() error {
 		resolutions = addSat(resolutions, n)
 		packets = addSat(packets, mulSat(precincts, uint64(th.CodingStyle.Layers())))
 		tiles++
+		// Both sums only grow, so once they pass what resolutionRefusal
+		// allows the answer is known. Counting on cost a tile's components
+		// times its resolutions for every tile with data before the refusal
+		// it was counting towards: 11.8 s for 4,096 tiles of 16,384
+		// components in 110 KB.
+		if resolutions > maxDecodedResolutions && packets > uint64(len(d.codestream)) {
+			break
+		}
 	}
 	return resolutionRefusal(tiles, resolutions, packets, len(d.codestream))
 }

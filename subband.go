@@ -208,7 +208,13 @@ func precinctCount(h *codestream.Header, tx0, ty0, tx1, ty1, comp, res int) uint
 // it.
 func tileResolutions(h *codestream.Header, tx0, ty0, tx1, ty1 int) (resolutions, precincts uint64) {
 	numRes := h.CodingStyle.NumResolutions()
-	for c := range h.ComponentInfo {
+	for c, ci := range h.ComponentInfo {
+		// A component with no sample in the tile has none at any resolution
+		// (B-12, B-14), so its resolutions are not asked one by one.
+		dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
+		if ceilDivInt(tx0, dx) >= ceilDivInt(tx1, dx) || ceilDivInt(ty0, dy) >= ceilDivInt(ty1, dy) {
+			continue
+		}
 		for r := 0; r < numRes; r++ {
 			n := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
 			if n == 0 {

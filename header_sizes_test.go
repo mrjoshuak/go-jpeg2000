@@ -84,3 +84,29 @@ func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
 		t.Errorf("decoding %d bytes of SOT segments that reach no SOD took %v, past %v", len(cs), took, limit)
 	}
 }
+
+// TestCountingTheResolutionsStopsAtTheRefusal: before it sets a tile up, a
+// decode counts the resolutions of components of every tile with data, to
+// refuse a codestream with more than maxDecodedResolutions of them and fewer
+// bytes than their packets. It counted every tile to the end before
+// deciding: 4,096 tiles of one sample, 16,384 components and 33 resolutions,
+// 110 KB, took 11.8 s to be refused. The sums only grow, and the count
+// stops once they decide.
+func TestCountingTheResolutionsStopsAtTheRefusal(t *testing.T) {
+	s := baseHeader(64, 64)
+	s.xtsiz, s.ytsiz = 1, 1
+	s.comps, s.levels = 16384, 32
+	s.tiles = 64 * 64
+	s.data = []byte{0}
+	cs := s.codestream()
+	_, took, err := costOf("4,096 tiles of 16,384 components", 256<<20, func() error {
+		_, err := DecodeFloat(bytes.NewReader(cs))
+		return err
+	})
+	if err == nil {
+		t.Fatal("DecodeFloat decoded 4,096 tiles of 16,384 components from 110 KB")
+	}
+	if limit := 2 * time.Second * allocBudgetScale; took > limit {
+		t.Errorf("a %d-byte codestream took %v to be refused (%v), past %v", len(cs), took, err, limit)
+	}
+}
