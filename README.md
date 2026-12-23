@@ -66,10 +66,10 @@ go get github.com/mrjoshuak/go-jpeg2000
 
 ## Test a release before it is one
 
-A candidate, `vX.Y.Z-rc.N`, is a release offered for testing before it is made. The release is that
-same commit, with nothing added. `go get github.com/mrjoshuak/go-jpeg2000@beta` follows the newest.
-This job's last line, run in your module, tests it against each candidate you do not use yet and
-fails if your tests do, on a copy of your `go.mod` with a workspace or `vendor` directory left out:
+A candidate, `vX.Y.Z-rc.N`, is a release offered for testing, and the release is that same commit
+with nothing added. `@beta` names the newest beta or candidate, in `go get` as in this job's last
+line. Run in your module, it tests against each candidate you do not use, on a copy of your
+`go.mod`, and fails if a test does. While a release is in beta, the flag `-beta` picks its tags up.
 
 ```yaml
 on: {schedule: [{cron: "17 6 * * *"}]}
@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - {uses: actions/setup-go@v5, with: {go-version: stable}}
-      - run: go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@latest
+      - run: go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@beta
 ```
 
 ## Usage

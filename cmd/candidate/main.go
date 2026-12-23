@@ -1,7 +1,10 @@
 // Command candidate tests the module in the current directory against the
 // release candidates of go-jpeg2000 that it does not use yet.
 //
-//	go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@latest [-beta] [-line] [-- arguments for go test]
+//	go run github.com/mrjoshuak/go-jpeg2000/cmd/candidate@beta [-beta] [-line] [-- arguments for go test]
+//
+// @beta is a branch that sits on the newest beta or candidate, so this
+// command is there before the first release that holds it.
 //
 // A release of go-jpeg2000 is the commit of its last candidate, vX.Y.Z-rc.N,
 // with nothing added. A module that runs its own tests against each candidate
@@ -49,7 +52,7 @@ func main() { os.Exit(candidate(".", os.Args[1:], os.Stdout)) }
 func candidate(dir string, args []string, w io.Writer) int {
 	flags := flag.NewFlagSet("candidate", flag.ContinueOnError)
 	flags.SetOutput(w)
-	beta := flags.Bool("beta", false, "test betas, vX.Y.Z-beta.N, as well as candidates")
+	beta := flags.Bool("beta", false, "test betas, vX.Y.Z-beta.N, as well as candidates: while a release is in beta they are all it has")
 	line := flags.Bool("line", false, "keep to the minor line the module uses")
 	if flags.Parse(args) != nil {
 		return 2
@@ -60,10 +63,12 @@ func candidate(dir string, args []string, w io.Writer) int {
 	}
 	// Two questions for the go command: the version in use, and every one published, in order.
 	// -mod=readonly because a vendor directory cannot answer the second, and nothing may be written.
+	// -retracted because the list leaves a retracted version out without it, and a module on
+	// one is the module that most needs the next candidate.
 	out, err := run(dir, nil, "go", "list", "-m", "-mod=readonly", "-f", "{{.Version}}{{if .Replace}} (replaced){{end}}", module)
 	using := strings.TrimSpace(out)
 	if err == nil {
-		out, err = run(dir, nil, "go", "list", "-m", "-mod=readonly", "-versions", "-f", "{{range .Versions}}{{.}} {{end}}", module)
+		out, err = run(dir, nil, "go", "list", "-m", "-mod=readonly", "-retracted", "-versions", "-f", "{{range .Versions}}{{.}} {{end}}", module)
 	}
 	if err != nil {
 		fmt.Fprintf(w, "%scandidate: go list did not say which version of %s this module uses and which are published\n", out, module)

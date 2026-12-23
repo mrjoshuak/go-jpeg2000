@@ -179,6 +179,11 @@ func TestCandidateTestsEachCandidateAndReportsEach(t *testing.T) {
 			t.Errorf("the go command was asked %q, and needs -mod=readonly to answer beside a vendor directory", list)
 		}
 	}
+	// -retracted for the list of versions: without it the go command leaves a retracted version
+	// out, and a module that uses one would be told its version is not a published one.
+	if list := strings.Join(a.commands[1], " "); !strings.Contains(list, " -retracted ") || !strings.Contains(list, " -versions ") {
+		t.Errorf("the published versions were asked for with %q, and need -retracted to hold a retracted one", list)
+	}
 	for i, version := range []string{"v1.6.3-rc.1", "v1.7.0-rc.2"} {
 		get, test := a.commands[3+2*i], a.commands[4+2*i]
 		if len(get) != 4 || get[1] != "get" || get[3] != module+"@"+version {
