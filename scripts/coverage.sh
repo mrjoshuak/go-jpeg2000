@@ -6,8 +6,9 @@
 #
 # The floor is 90 unless given. Each package is measured on its own tests, which
 # is what `go test -cover ./...` reports, so a package cannot borrow coverage
-# from the tests of the package that calls it. The scripts under scripts/ are
-# commands with no tests and are left out.
+# from the tests of the package that calls it. The commands under cmd/ ship to
+# users and are held like the library. The scripts under scripts/ are commands
+# with no tests and are left out.
 #
 # This is a floor and nothing more. In December 2026 the root package stood at
 # 88% while seven of eight deliberately planted defects passed its tests, every
@@ -23,7 +24,7 @@ FLOOR=${1:-90}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO" || exit 2
 
-out=$(go test -count=1 -cover . ./internal/... 2>&1)
+out=$(go test -count=1 -cover . ./internal/... ./cmd/... 2>&1)
 status=$?
 if [ $status -ne 0 ]; then
 	echo "$out" | grep -E '^(---|FAIL|ok)' | head -20
