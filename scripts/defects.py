@@ -4,6 +4,7 @@
     scripts/defects.py --check                        the records hold together and DEFECTS.md is what they generate
     scripts/defects.py --write                        rewrite DEFECTS.md from the records
     scripts/defects.py --release vX.Y.Z --at COMMIT   write the version into every record that release fixes
+    scripts/defects.py --stamped vX.Y.Z               --check, and the register is as --release vX.Y.Z --at HEAD leaves it
     scripts/defects.py --self-test                    show that the check fails on faults planted in a register
 
 The defects the December 2026 audit found were a table inside a plan of 2,300
@@ -55,6 +56,10 @@ whose fix one of those tags holds is still unreleased or names another
 release than the first to hold it, and if a release, from v1.6.0 on, is not
 on the very commit of one of its candidates. A shallow clone has no history
 to ask: that is a gap, and a failure under STRICT=1 as in scripts/validate.sh.
+
+--stamped is what scripts/release-check.sh asks before a candidate is
+tagged: --check, with no gap allowed, and no record left unreleased or naming
+a release after the one being cut.
 
 How a test is found, what the inventory's rows are and how a table is padded
 are scripts/capabilities.py's, imported here and not written again.
@@ -430,6 +435,20 @@ def release(version, at, root=REPO, names=None, say=print):
     return 0
 
 
+def unstamped(records, version):
+    """What keeps the register from being as --release version --at HEAD leaves it. Every fixed-by is a
+    commit behind HEAD (check_history), so no record may be unreleased, and none may name a later release."""
+    problems = []
+    for rec in records:
+        said = rec["fixed-in"]
+        if said == "unreleased":
+            problems.append(f"{rec.rel}: fixed-in is unreleased: run scripts/defects.py --release {version} --at HEAD "
+                            "and commit what it writes before the candidate is tagged")
+        elif VERSION.fullmatch(said) and version_key(said) > version_key(version):
+            problems.append(f"{rec.rel}: fixed-in is {said}, a release after {version}")
+    return problems
+
+
 # --------------------------------------------------------------------------
 # The check, checked
 # --------------------------------------------------------------------------
@@ -576,6 +595,9 @@ def self_test(say=print):
         # and no other. The stamped register then has to pass three times: before any tag of
         # v9.1.0 exists, with the candidate's tag on the commit that holds the stamp, and with
         # the release's tag on that same commit.
+        if not any("003.txt: fixed-in is unreleased" in p for p in unstamped(load(root)[0], "v9.1.0")):
+            say("self-test: a register with a record unreleased passes as stamped: NOT SO")
+            ok = False
         copy = os.path.join(base, "release")
         shutil.copytree(root, copy)
         for version, at, rc_due, third in (("v9.1.0-rc.1", landed, 1, "unreleased"), ("v9.1.0", first, 0, "unreleased"),
@@ -584,6 +606,11 @@ def self_test(say=print):
             got = {r["id"]: r["fixed-in"] for r in load(copy)[0]}
             if rc != rc_due or got != {"1": "v9.0.0", "2": "", "3": third, "4": ""}:
                 say(f"self-test: --release {version} --at {at[:9]}: NOT SO. It returned {rc} and left {got}")
+                ok = False
+        for version, expect in (("v9.1.0", []), ("v9.0.0", ["003.txt: fixed-in is v9.1.0, a release after v9.0.0"])):
+            got = unstamped(load(copy)[0], version)
+            if [p.split("/", 1)[1] for p in got] != expect:
+                say(f"self-test: the register --release v9.1.0 stamped, as stamped for {version}: NOT SO. It gave {got}")
                 ok = False
         for what, commands in (("before its candidate is tagged", []),
                                ("as the candidate", [("add", "-A"), ("commit", "-q", "-m", "stamp"), ("tag", "v9.1.0-rc.1")]),
@@ -597,8 +624,9 @@ def self_test(say=print):
     if ok:
         say(f"defects: the check passes a register made for it, an embargoed record and a beta's tag in it, and fails "
             f"on each of {len(cases)} faults planted in it, a test that does not exist and a stale document among "
-            "them; --release stamps the records a commit holds and no other, and the stamped register passes as the "
-            "candidate and as the release on the same commit")
+            "them; --release stamps the records a commit holds and no other, --stamped tells a stamped register "
+            "from one that is not, and the stamped register passes as the candidate and as the release on the "
+            "same commit")
     return ok
 
 
@@ -608,6 +636,7 @@ def main(argv):
     mode.add_argument("--check", action="store_true", help="the default")
     mode.add_argument("--write", action="store_true", help=f"rewrite {DOCUMENT} from the records")
     mode.add_argument("--release", metavar="vX.Y.Z", help="set fixed-in on the records fixed at or behind --at")
+    mode.add_argument("--stamped", metavar="vX.Y.Z", help="--check, and the register is stamped for that release")
     mode.add_argument("--self-test", action="store_true", help="check the check, and nothing else")
     ap.add_argument("--at", metavar="COMMIT", help="with --release: the commit the release is cut from")
     args = ap.parse_args(argv)
@@ -624,6 +653,10 @@ def main(argv):
                 fh.write(generate(records))
             print(f"defects: wrote {DOCUMENT} from {len(records)} records")
     records, problems, gaps = check()
+    if args.stamped:
+        problems += [f"{g}: a candidate is not cut from such a clone" for g in gaps]
+        problems += unstamped(records, args.stamped) if VERSION.fullmatch(args.stamped) else [
+            f"{args.stamped!r} is not a version, vX.Y.Z"]
     for line in gaps:
         print("gap: " + line)
     for line in problems:
@@ -636,7 +669,8 @@ def main(argv):
           f"and {count['held']} held; every test and inventory row they name exists, "
           + ("the history could not be asked, " if gaps else
              "every fix is a commit behind HEAD and in the release its record says, ")
-          + f"and {DOCUMENT} is what they generate")
+          + f"and {DOCUMENT} is what they generate"
+          + (f"; each names a release, none after {args.stamped}" if args.stamped else ""))
     return 1 if STRICT and gaps else 0
 
 
