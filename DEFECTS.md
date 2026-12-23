@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**72 defects: 13 open, 50 fixed, 8 refused, 1 held. 59 of those fixed, refused or held are on `main` and not yet in a release.**
+**72 defects: 13 open, 50 fixed, 8 refused, 1 held. 59 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -94,6 +94,9 @@ without the fix.
 | [66](defects/066.txt) | other      | A tile-part that runs to the end of the file was given the end-of-codestream marker as data    | [b30144c] | `TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker`                                                                                                                                                                     |
 
 ## Fixed, by release
+
+A version is the release a fix is in. Until that release is made it means fixed in its candidate,
+which becomes the release unchanged.
 
 None.
 

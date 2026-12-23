@@ -28,8 +28,9 @@ carries `embargo: until-release` and a general title, and gets the details in
 the release that fixes it. No record becomes `fixed`, `refused` or `held`
 without the test that holds it and the commit that did it; a commit cannot
 name itself, so the one after it does, and again after a rebase. Nobody types
-a release: `scripts/defects.py --release vX.Y.Z --at COMMIT` writes it at the
-final tag.
+a release: `scripts/defects.py --release vX.Y.Z --at COMMIT` writes it when a
+candidate is cut, and the candidate's tag goes on the commit that holds the
+result, since the release is that candidate unchanged.
 
 ### Suggesting Features
 

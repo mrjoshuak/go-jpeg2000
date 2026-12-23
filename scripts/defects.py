@@ -33,8 +33,10 @@ starts with white space continues the value above it.
   fixed-by   the commit that made the status true, seven hex digits or more.
              Not for an open record
   fixed-in   the first release with that commit, or "unreleased". Written by
-             --release at a release's final tag, not by hand; a candidate's
-             tag sets nothing. Not for an open record
+             --release, not by hand, when a candidate of that release is
+             cut: a release is a candidate promoted unchanged, so the tree
+             the candidate's tag goes on already says it. Not for an open
+             record
   target     the release an open defect is planned for, or "unscheduled".
              Only for an open record
   tests      what holds it: test functions by name and rows of the capability
@@ -45,10 +47,14 @@ starts with white space continues the value above it.
 
 --check fails if a record is malformed, an id is not its file's number (so
 no two share one), a test or an inventory row it names does not exist, a
-fixed-by is not a commit behind HEAD (as after a rebase), a fixed-in
-disagrees with the release tags, DEFECTS.md is not what the records generate,
-or the README does not link to it. A shallow clone has no history to ask:
-that is a gap, and a failure under STRICT=1 as in scripts/validate.sh.
+fixed-by is not a commit behind HEAD (as after a rebase), DEFECTS.md is not
+what the records generate, or the README does not link to it. It reads the
+tags too. A release's are vX.Y.Z and its candidates' vX.Y.Z-rc.N; any other,
+a beta's for one, sets nothing and asks for nothing. It fails if a record
+whose fix one of those tags holds is still unreleased or names another
+release than the first to hold it, and if a release, from v1.6.0 on, is not
+on the very commit of one of its candidates. A shallow clone has no history
+to ask: that is a gap, and a failure under STRICT=1 as in scripts/validate.sh.
 
 How a test is found, what the inventory's rows are and how a table is padded
 are scripts/capabilities.py's, imported here and not written again.
@@ -74,6 +80,8 @@ FIELDS = ["id", "title", "kind", "status", "embargo", "found", "fixed-by", "fixe
 KINDS = ["wrong-data", "security", "refusal", "other"]
 STATUSES = ["open", "fixed", "refused", "held"]
 VERSION = re.compile(r"v\d+\.\d+\.\d+")
+CANDIDATE = re.compile(r"(v\d+\.\d+\.\d+)-rc\.\d+")
+PROMOTED_FROM = (1, 6, 0)       # the first release that is a candidate promoted unchanged
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 STRICT = os.environ.get("STRICT", "0") == "1"
 
@@ -233,13 +241,31 @@ def version_key(version):
 
 
 def check_history(records, root):
-    """(problems, gaps): each fixed-by is a commit behind HEAD, and each fixed-in is what the tags say."""
+    """(problems, gaps): each fixed-by is a commit behind HEAD, each fixed-in is what the tags say, and
+    each release is one of its candidates, promoted."""
     if not has_history(root):
         return [], ["this is a shallow clone or no clone, so whether each fixed-by is a commit behind HEAD "
                     "and each fixed-in is what the release tags say was not checked"]
     behind = commits_behind(root, "HEAD")
-    tags = {t: commits_behind(root, t) for t in (git(root, "tag", "--list", "v*") or "").split() if VERSION.fullmatch(t)}
+    # holds[version] is every commit behind that release's tag or behind one of its candidates';
+    # final[version] is the commit its own tag is on, and candidates[version] those its candidates' are on.
+    holds, final, candidates = {}, {}, {}
+    for tag in (git(root, "tag", "--list", "v*") or "").split():
+        m = CANDIDATE.fullmatch(tag)
+        version = m.group(1) if m else tag
+        if not VERSION.fullmatch(version):
+            continue
+        holds.setdefault(version, set()).update(commits_behind(root, tag))
+        at = git(root, "rev-parse", "--verify", "--end-of-options", tag + "^{commit}")
+        if m:
+            candidates.setdefault(version, set()).add(at)
+        else:
+            final[version] = at
     problems = []
+    for version in sorted(final, key=version_key):
+        if version_key(version) >= PROMOTED_FROM and final[version] not in candidates.get(version, ()):
+            problems.append(f"the tag {version} is not on the commit of a candidate of its own, a {version}-rc.N: "
+                            "a release is a candidate promoted unchanged")
     for rec in records:
         sha, said = rec["fixed-by"], rec["fixed-in"]
         if not COMMIT.fullmatch(sha):
@@ -249,15 +275,17 @@ def check_history(records, root):
             problems.append(f"{rec.rel}: fixed-by {sha} is not one commit behind HEAD: the fix was rebased, "
                             "is on another branch, or the digits are wrong")
             continue
-        # The first release tag that holds the fix, if any does yet. A version with no tag here
-        # cannot be asked, and is taken at its word until the tag exists.
-        first = min((t for t in tags if full in tags[t]), key=version_key, default=None)
+        # The first release to hold the fix, by its own tag or a candidate's. A release that is
+        # not made yet may get another candidate, so a record that names it is taken at its word.
+        first = min((v for v in holds if full in holds[v]), key=version_key, default=None)
         if said == "unreleased" and first:
-            problems.append(f"{rec.rel}: fixed-in is unreleased, and {first} holds its fix: run "
-                            f"scripts/defects.py --release {first} --at {first}")
-        elif said != "unreleased" and first != said and (first or said in tags):
-            problems.append(f"{rec.rel}: fixed-in is {said}, and the first release with {sha} is "
-                            f"{first or 'none of the tags here'}")
+            problems.append(f"{rec.rel}: fixed-in is unreleased, and a tag of {first} holds its fix. The register is "
+                            f"stamped before a candidate is cut: run scripts/defects.py --release {first} --at HEAD, "
+                            "and put the next candidate on the commit that holds the result")
+        elif said != "unreleased" and first and first != said:
+            problems.append(f"{rec.rel}: fixed-in is {said}, and the first release to hold {sha} is {first}")
+        elif said in final and not first:
+            problems.append(f"{rec.rel}: fixed-in is {said}, and the tag {said} does not hold {sha}")
     return problems, []
 
 
@@ -307,7 +335,8 @@ def generate(records):
            f"[open an issue]({site}/issues) with the file or the call",
            "and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).", "",
            f"**{len(records)} defects: {count['open']} open, {count['fixed']} fixed, {count['refused']} refused, "
-           f"{count['held']} held. {waiting} of those fixed, refused or held are on `main` and not yet in a release.**", "",
+           f"{count['held']} held. {waiting} of those fixed, refused or held are on `main` and in no release or "
+           "candidate yet.**", "",
            "Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a",
            "crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid",
            "input refused, or an invalid one accepted without harm to samples; **other** is the rest. A",
@@ -322,7 +351,9 @@ def generate(records):
             "On `main`. \"Held by\" is the test, or the row of [CAPABILITIES.md](CAPABILITIES.md), that fails",
             "without the fix.", ""]
     out += fixed([r for r in is_fixed if r["fixed-in"] == "unreleased"])
-    out += ["", "## Fixed, by release", ""]
+    out += ["", "## Fixed, by release", "",
+            "A version is the release a fix is in. Until that release is made it means fixed in its candidate,",
+            "which becomes the release unchanged.", ""]
     released = sorted({r["fixed-in"] for r in is_fixed if VERSION.fullmatch(r["fixed-in"])}, key=version_key, reverse=True)
     for version in released:
         out += [f"### {version}", ""] + fixed([r for r in is_fixed if r["fixed-in"] == version]) + [""]
@@ -366,7 +397,8 @@ def check(root=REPO, names=None):
 
 
 def release(version, at, root=REPO, names=None, say=print):
-    """Write version into every record that is unreleased and whose fix is the commit at or behind it."""
+    """Write version into every record that is unreleased and whose fix is the commit at or behind it.
+    For when a candidate of that release is cut: its tag goes on the commit that holds the result."""
     records, problems = load(root)
     problems += check_records(records, *(names or known()))
     if not VERSION.fullmatch(version):
@@ -393,7 +425,8 @@ def release(version, at, root=REPO, names=None, say=print):
         fh.write(generate(records))
     left = sum(1 for rec in records if rec["fixed-in"] == "unreleased")
     say(f"defects: fixed-in is {version} on {len(done)} record(s) fixed at or behind {at}"
-        f"{': ' + ', '.join(done) if done else ''}; {left} still unreleased; {DOCUMENT} rewritten")
+        f"{': ' + ', '.join(done) if done else ''}; {left} still unreleased; {DOCUMENT} rewritten. Commit both, "
+        "and put the candidate's tag on that commit")
     return 0
 
 
@@ -437,18 +470,27 @@ def self_test(say=print):
     def second_file(copy):
         shutil.copy(os.path.join(copy, DIR, "001.txt"), os.path.join(copy, DIR, "005.txt"))
 
+    def tag(*args):
+        """A fault that is a tag: git tag NAME [COMMIT], made in the copy."""
+        return lambda copy: sh(copy, "tag", *args)
+
+    def both(*plants):
+        return lambda copy: [plant(copy) for plant in plants]
+
     names = ({"TestPlanted"}, {"planted.row"})
     ok = True
     with tempfile.TemporaryDirectory(prefix="defects-selftest-") as base:
-        # History: a first fix, tagged v9.0.0; a second, which was rebased, so that the commit
-        # it was first made as is on a branch aside and the one that landed is at the head,
-        # where a release candidate is tagged. A candidate's tag is not a release: record 3,
-        # whose fix it holds, is unreleased, and the register as made has to pass like that.
+        # History: a first fix, in v9.0.0, which is its candidate promoted: both tags are on one
+        # commit. A second, which was rebased, so that the commit it was first made as is on a
+        # branch aside and the one that landed is at the head, where a beta is tagged. A beta
+        # sets nothing and asks for nothing: record 3, whose fix it holds, is unreleased, and
+        # the register as made has to pass like that.
         root = os.path.join(base, "made")
         os.makedirs(os.path.join(root, DIR))
         sh(root, "init", "-q")
         sh(root, "commit", "-q", "--allow-empty", "-m", "first fix")
         first = git(root, "rev-parse", "HEAD")
+        sh(root, "tag", "v9.0.0-rc.1")
         sh(root, "tag", "v9.0.0")
         sh(root, "commit", "-q", "--allow-empty", "-m", "second fix")
         rebased_away = git(root, "rev-parse", "HEAD")
@@ -456,7 +498,7 @@ def self_test(say=print):
         sh(root, "reset", "-q", "--hard", first)
         sh(root, "commit", "-q", "--allow-empty", "-m", "second fix, as landed")
         landed = git(root, "rev-parse", "HEAD")
-        sh(root, "tag", "v9.1.0-rc1")
+        sh(root, "tag", "v9.1.0-beta.1")
         write(root, "README.md", f"The defects are in [{DOCUMENT}]({DOCUMENT}).\n")
         write(root, f"{DIR}/001.txt", self_record(1, status="fixed", tests="TestPlanted",
                                                   **{"fixed-by": first[:9], "fixed-in": "v9.0.0"}))
@@ -471,6 +513,7 @@ def self_test(say=print):
         if "case 4 (details follow with the fix)" not in document:
             say(f"self-test: {DOCUMENT} says of an embargoed record that its details follow: NOT SO")
             ok = False
+        stamped = edit(f"{DIR}/003.txt", "unreleased", "v9.1.0")
         cases = [
             ("a record names a test that does not exist", edit(f"{DIR}/001.txt", "TestPlanted", "TestGone"),
              "names TestGone, which does not exist"),
@@ -503,11 +546,16 @@ def self_test(say=print):
             ("a fix that was rebased away", edit(f"{DIR}/003.txt", landed[:9], rebased_away[:9]),
              "is not one commit behind HEAD"),
             ("a release typed in by hand that does not hold the fix", edit(f"{DIR}/003.txt", "unreleased", "v9.0.0"),
-             "the first release with"),
+             "the tag v9.0.0 does not hold"),
             ("a release typed in by hand that is later than the one with the fix", edit(f"{DIR}/001.txt", "v9.0.0", "v9.5.0"),
-             "the first release with"),
+             "the first release to hold"),
             ("a fix that a release holds and its record calls unreleased", edit(f"{DIR}/001.txt", "v9.0.0", "unreleased"),
-             "run scripts/defects.py --release v9.0.0"),
+             "a tag of v9.0.0 holds its fix"),
+            ("a candidate cut before the register was stamped", tag("v9.1.0-rc.1"), "a tag of v9.1.0 holds its fix"),
+            ("a release that was never a candidate", both(stamped, tag("v9.1.0")),
+             "v9.1.0 is not on the commit of a candidate"),
+            ("a release on another commit than its candidate", both(stamped, tag("v9.1.0-rc.1", first), tag("v9.1.0")),
+             "v9.1.0 is not on the commit of a candidate"),
             ("a README with no link", edit("README.md", f"]({DOCUMENT})", "](elsewhere.md)"), "does not link to"),
         ]
         _, problems, gaps = check(root, names)
@@ -522,26 +570,35 @@ def self_test(say=print):
             if not any(expect in p for p in problems):
                 say(f"self-test: {what}: NOT SO. The check gave {problems or 'no problem'}, and should say {expect!r}")
                 ok = False
-        # --release for a candidate is refused and sets nothing. At the tagged commit it changes
-        # nothing: record 1 has its release, and record 3's fix is not behind that commit. At the
-        # head it sets record 3, and no other.
+        # The release step, as it is run when a candidate is cut. A candidate's name is not a
+        # release's and is refused. At the first commit nothing changes: record 1 has its
+        # release, and record 3's fix is not behind that commit. At the head record 3 is stamped
+        # and no other. The stamped register then has to pass three times: before any tag of
+        # v9.1.0 exists, with the candidate's tag on the commit that holds the stamp, and with
+        # the release's tag on that same commit.
         copy = os.path.join(base, "release")
         shutil.copytree(root, copy)
-        for version, at, rc_due, third in (("v9.1.0-rc1", landed, 1, "unreleased"), ("v9.1.0", first, 0, "unreleased"),
+        for version, at, rc_due, third in (("v9.1.0-rc.1", landed, 1, "unreleased"), ("v9.1.0", first, 0, "unreleased"),
                                            ("v9.1.0", landed, 0, "v9.1.0")):
             rc = release(version, at, copy, names, say=lambda line: None)
             got = {r["id"]: r["fixed-in"] for r in load(copy)[0]}
             if rc != rc_due or got != {"1": "v9.0.0", "2": "", "3": third, "4": ""}:
                 say(f"self-test: --release {version} --at {at[:9]}: NOT SO. It returned {rc} and left {got}")
                 ok = False
-        _, problems, _ = check(copy, names)
-        if problems:
-            say(f"self-test: the register after --release: NOT SO. The check gave {problems}")
-            ok = False
+        for what, commands in (("before its candidate is tagged", []),
+                               ("as the candidate", [("add", "-A"), ("commit", "-q", "-m", "stamp"), ("tag", "v9.1.0-rc.1")]),
+                               ("as the release, on its candidate's commit", [("tag", "v9.1.0")])):
+            for command in commands:
+                sh(copy, *command)
+            _, problems, _ = check(copy, names)
+            if problems:
+                say(f"self-test: the stamped register {what}: NOT SO. The check gave {problems}")
+                ok = False
     if ok:
-        say(f"defects: the check passes a register made for it, an embargoed record and a candidate's tag in it, "
-            f"and fails on each of {len(cases)} faults planted in it, a test that does not exist and a stale "
-            "document among them; --release sets the version on the records a commit holds and no other")
+        say(f"defects: the check passes a register made for it, an embargoed record and a beta's tag in it, and fails "
+            f"on each of {len(cases)} faults planted in it, a test that does not exist and a stale document among "
+            "them; --release stamps the records a commit holds and no other, and the stamped register passes as the "
+            "candidate and as the release on the same commit")
     return ok
 
 

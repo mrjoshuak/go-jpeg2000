@@ -1176,7 +1176,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under `defects/`, and `scripts/defects.py` generates the document from them.
   It fails if a record is malformed, names a test or an inventory row that
   does not exist or a commit that is not behind HEAD, or gives a release the
-  tags contradict. The 71 rows of the table in `design/PLAN-test-rigor.md` are
+  tags contradict; and, since a release is a candidate promoted unchanged, if
+  a candidate's tag holds a fix whose record is still unreleased or a release
+  is not on the commit of one of its candidates. The 71 rows of the table in `design/PLAN-test-rigor.md` are
   its first records, with the `ihdr` sign bit as defect 74, and the table is
   gone. Each record has a kind (wrong-data, security, refusal, other), and an
   open security defect may be listed under embargo, without its details,

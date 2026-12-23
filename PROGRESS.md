@@ -16,7 +16,10 @@ fix had landed there. Not merged by the session that wrote it.
       check allows that on an open security record and nowhere else. None
       of the 72 is embargoed: their details were public already.
 - [x] `scripts/defects.py` generates `DEFECTS.md` from them, checks them
-      (`--check`), and writes a release into them (`--release`). Two gate
+      (`--check`), and writes a release into them (`--release`) when its
+      candidate is cut: the check fails once an `-rc.N` tag holds a fix
+      whose record is still unreleased, and if a release from v1.6.0 on is
+      not on the commit of one of its candidates. Two gate
       rows (615 checks), the second a self-test: the check has to fail on
       each fault planted in a register made for it. CI's gate job fetches
       the whole history, which the check asks.
