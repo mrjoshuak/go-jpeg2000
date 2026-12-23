@@ -1,7 +1,11 @@
 id: 85
-title: A malformed main header could crash a reader
+title: A TLM segment shorter than its own fixed fields crashed every reader
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-22
-target: v1.6.0
+fixed-by: 1233b6c
+fixed-in: unreleased
+tests: TestATLMSegmentShorterThanItsFixedFieldsIsRefused
+note: An Ltlm below 4 left the entry count negative and make panicked on it (A.7.1). Six bytes in a
+    main header did it in Decode, DecodeMetadata, the packet index and the progressive decoder. In
+    every release that reads TLM.

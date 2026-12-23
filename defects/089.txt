@@ -1,7 +1,11 @@
 id: 89
-title: Tile-part headers could cost a reader far more than their size
+title: Tile-part headers were applied over every component with no budget
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-22
-target: v1.6.0
+fixed-by: 3c2e108
+fixed-in: unreleased
+tests: TestADecodeAppliesTileHeadersWithinABudget, TestTheIndexAppliesTileHeadersWithinABudget
+note: Each is a pass over every component and a header kept for its tile. 16,384 tiles of 16,384
+    components, 557 KB: a decode took 4.1 s and 300 MiB before refusing it; the index applied them
+    again at each tile-part, 1.1 GiB for 137 KB. Now held to 2^19 unless the bytes are there.

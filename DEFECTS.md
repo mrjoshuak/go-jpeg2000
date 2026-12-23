@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**79 defects: 19 open, 51 fixed, 8 refused, 1 held. 60 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**79 defects: 14 open, 56 fixed, 8 refused, 1 held. 65 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -30,11 +30,6 @@ security defect found from now on is listed without its details until the releas
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                              | 2026-12-19  | unscheduled |
 | [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                                    | 2026-12-19  | unscheduled |
 | [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
-| [85](defects/085.txt) | security   | A malformed main header could crash a reader (details follow with the fix)                          | 2026-12-22  | v1.6.0      |
-| [86](defects/086.txt) | security   | Some main headers cost a reader far more memory than their size (details follow with the fix)       | 2026-12-22  | v1.6.0      |
-| [87](defects/087.txt) | security   | Some codestreams took a decode a long time to scan for tile-parts (details follow with the fix)     | 2026-12-22  | v1.6.0      |
-| [88](defects/088.txt) | security   | Some small codestreams took a decode seconds to refuse (details follow with the fix)                | 2026-12-22  | v1.6.0      |
-| [89](defects/089.txt) | security   | Tile-part headers could cost a reader far more than their size (details follow with the fix)        | 2026-12-22  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
@@ -92,6 +87,11 @@ without the fix.
 | [60](defects/060.txt) | security   | A 103-byte file kept a decode walking packets for six seconds                                  | [4a01f4e] | `TestTheTileWalkEndsWhereTheDataDoes`                                                                                                                                                                                      |
 | [64](defects/064.txt) | security   | Decode refused a component count it cannot return only after decoding the whole image          | [cc7c0ab] | `TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork`                                                                                                                                                               |
 | [67](defects/067.txt) | security   | A PCRL or CPRL file of under 100 bytes took seconds to list its packets                        | [7cce264] | `TestThePositionWalkVisitsWhatTheStandardsLoopsVisit`, `TestThePositionWalkTakesTheTimeOfWhatItVisits`, `TestAPositionalOrderIsReadInTheTimeOfItsPackets`                                                                  |
+| [85](defects/085.txt) | security   | A TLM segment shorter than its own fixed fields crashed every reader                           | [1233b6c] | `TestATLMSegmentShorterThanItsFixedFieldsIsRefused`                                                                                                                                                                        |
+| [86](defects/086.txt) | security   | Many TLM segments cost the parser over a hundred times what they hold                          | [1233b6c] | `TestTLMSegmentsAreJoinedOnce`                                                                                                                                                                                             |
+| [87](defects/087.txt) | security   | The decoder's search for tile-parts took the square of the time in some files                  | [ba1e655] | `TestTheTilePartScanWalksASegmentOnce`                                                                                                                                                                                     |
+| [88](defects/088.txt) | security   | A decode counted every tile in full before refusing a file that declares too much              | [df8fb81] | `TestCountingTheResolutionsStopsAtTheRefusal`                                                                                                                                                                              |
+| [89](defects/089.txt) | security   | Tile-part headers were applied over every component with no budget                             | [3c2e108] | `TestADecodeAppliesTileHeadersWithinABudget`, `TestTheIndexAppliesTileHeadersWithinABudget`                                                                                                                                |
 | [31](defects/031.txt) | refusal    | A decode failed where a tile or a subsampled component held no samples                         | [e558e45] | `TestReducedDecodeWhereATileReducesToNothing`, `TestInitTile_ComponentWithNoSamples`                                                                                                                                       |
 | [35](defects/035.txt) | refusal    | A COC segment with precinct sizes was read two bytes too long, and the header failed to parse  | [fba38e3] | `TestCOCPrecinctSizesEndWithTheSegment`                                                                                                                                                                                    |
 | [24](defects/024.txt) | other      | The PLT writer dropped packet lengths past its 256th segment, with no error                    | [0f7911b] | `TestGeneratePLTRefusesWhatItCannotWrite`                                                                                                                                                                                  |
@@ -128,10 +128,12 @@ still there.
 [0643e4d]: https://github.com/mrjoshuak/go-jpeg2000/commit/0643e4d
 [0ba43d8]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ba43d8
 [0f7911b]: https://github.com/mrjoshuak/go-jpeg2000/commit/0f7911b
+[1233b6c]: https://github.com/mrjoshuak/go-jpeg2000/commit/1233b6c
 [289a005]: https://github.com/mrjoshuak/go-jpeg2000/commit/289a005
 [2d735b6]: https://github.com/mrjoshuak/go-jpeg2000/commit/2d735b6
 [30e7642]: https://github.com/mrjoshuak/go-jpeg2000/commit/30e7642
 [38c2ccd]: https://github.com/mrjoshuak/go-jpeg2000/commit/38c2ccd
+[3c2e108]: https://github.com/mrjoshuak/go-jpeg2000/commit/3c2e108
 [45bba54]: https://github.com/mrjoshuak/go-jpeg2000/commit/45bba54
 [461659d]: https://github.com/mrjoshuak/go-jpeg2000/commit/461659d
 [4a01f4e]: https://github.com/mrjoshuak/go-jpeg2000/commit/4a01f4e
@@ -151,6 +153,7 @@ still there.
 [b30144c]: https://github.com/mrjoshuak/go-jpeg2000/commit/b30144c
 [b8b9283]: https://github.com/mrjoshuak/go-jpeg2000/commit/b8b9283
 [b9a6a12]: https://github.com/mrjoshuak/go-jpeg2000/commit/b9a6a12
+[ba1e655]: https://github.com/mrjoshuak/go-jpeg2000/commit/ba1e655
 [baed434]: https://github.com/mrjoshuak/go-jpeg2000/commit/baed434
 [c048f24]: https://github.com/mrjoshuak/go-jpeg2000/commit/c048f24
 [c160907]: https://github.com/mrjoshuak/go-jpeg2000/commit/c160907
@@ -161,6 +164,7 @@ still there.
 [ccb845c]: https://github.com/mrjoshuak/go-jpeg2000/commit/ccb845c
 [d54fbcc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d54fbcc
 [dab8852]: https://github.com/mrjoshuak/go-jpeg2000/commit/dab8852
+[df8fb81]: https://github.com/mrjoshuak/go-jpeg2000/commit/df8fb81
 [e558e45]: https://github.com/mrjoshuak/go-jpeg2000/commit/e558e45
 [e943d2c]: https://github.com/mrjoshuak/go-jpeg2000/commit/e943d2c
 [e968960]: https://github.com/mrjoshuak/go-jpeg2000/commit/e968960

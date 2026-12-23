@@ -1,7 +1,11 @@
 id: 86
-title: Some main headers cost a reader far more memory than their size
+title: Many TLM segments cost the parser over a hundred times what they hold
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-22
-target: v1.6.0
+fixed-by: 1233b6c
+fixed-in: unreleased
+tests: TestTLMSegmentsAreJoinedOnce
+note: The TLM list was joined again at each segment, copying every segment before it. 256 segments:
+    52 KB cost DecodeMetadata 109 MiB, and 1 MB 2.6 GiB, all of it garbage. Joined once at the end
+    of the main header, 1 MB costs 26 MiB.
