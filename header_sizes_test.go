@@ -2,6 +2,8 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"runtime"
 	"testing"
 	"time"
@@ -108,5 +110,89 @@ func TestCountingTheResolutionsStopsAtTheRefusal(t *testing.T) {
 	}
 	if limit := 2 * time.Second * allocBudgetScale; took > limit {
 		t.Errorf("a %d-byte codestream took %v to be refused (%v), past %v", len(cs), took, err, limit)
+	}
+}
+
+// tileHeaderCodestream writes tiles tiles of 8x8 samples and comps
+// components, each tile in parts tile-parts whose headers hold a QCC for
+// component 0, and an RGN for it where rgn is set, and data bytes of data.
+func tileHeaderCodestream(comps, tiles, parts, data int, rgn bool) []byte {
+	s := baseHeader(uint32(tiles*8), 8)
+	s.xtsiz, s.ytsiz = 8, 8
+	s.comps, s.levels = comps, 0
+	s.tiles = 0
+	cs := s.codestream()
+	cs = cs[:len(cs)-2]
+	// Ccoc and Crgn are two bytes from 257 components (A.6.5, A.6.3).
+	comp := []byte{0}
+	if comps >= 257 {
+		comp = []byte{0, 0}
+	}
+	var hdr []byte
+	// QCC: Lqcc, Cqcc, Sqcc no quantization with two guard bits, one
+	// exponent.
+	hdr = append(hdr, 0xFF, 0x5D, 0, byte(4+len(comp)))
+	hdr = append(append(hdr, comp...), 0x40, 0x50)
+	if rgn {
+		// RGN: Lrgn, Crgn, Srgn 0, SPrgn 1.
+		hdr = append(hdr, 0xFF, 0x5E, 0, byte(4+len(comp)))
+		hdr = append(append(hdr, comp...), 0, 1)
+	}
+	for i := 0; i < tiles; i++ {
+		for p := 0; p < parts; p++ {
+			cs = append(cs, 0xFF, 0x90, 0, 10, byte(i>>8), byte(i))
+			cs = binary.BigEndian.AppendUint32(cs, uint32(12+len(hdr)+2+data))
+			cs = append(cs, byte(p), byte(parts))
+			cs = append(cs, hdr...)
+			cs = append(cs, 0xFF, 0x93)
+			cs = append(cs, make([]byte, data)...)
+		}
+	}
+	return append(cs, 0xFF, 0xD9)
+}
+
+// TestADecodeAppliesTileHeadersWithinABudget: a decode applies the
+// tile-part headers of every tile that has them before it counts what the
+// tiles cost, a pass over every component each and a region of interest
+// kept for each. 256 tiles of 4,096 components each with a QCC and an RGN
+// is 20 KB, and a million components' worth of tile headers. It is refused
+// for that, and early: 16,384 tiles of 16,384 components, 557 KB, took 4.1 s
+// and 300 MiB to be refused for its samples.
+func TestADecodeAppliesTileHeadersWithinABudget(t *testing.T) {
+	cs := tileHeaderCodestream(4096, 256, 1, 1, true)
+	for _, entry := range []struct {
+		name string
+		run  func() error
+	}{
+		{"Decode", func() error { _, err := Decode(bytes.NewReader(cs)); return err }},
+		{"DecodeFloat", func() error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+	} {
+		alloc, _, err := costOf("256 tile headers of 4,096 components, "+entry.name, 256<<20, entry.run)
+		if !errors.Is(err, errTileHeaderBudget) {
+			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
+		}
+		if limit := uint64(8<<20) * allocBudgetScale; alloc > limit {
+			t.Errorf("%s: a %d-byte codestream cost %d KiB, past %d", entry.name, len(cs), alloc>>10, limit>>10)
+		}
+	}
+}
+
+// TestTheIndexAppliesTileHeadersWithinABudget: the packet index applies a
+// tile's tile-part headers again at each tile-part, over every component.
+// 255 tile-parts of one tile of 4,096 components, each with a QCC, are 19
+// KB; 1,020 such tile-parts in 137 KB churned through 1.1 GiB.
+func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
+	cs := tileHeaderCodestream(4096, 1, 255, 4, false)
+	for _, entry := range []struct {
+		name string
+		run  func() error
+	}{
+		{"BuildPacketIndex", func() error { _, err := BuildPacketIndex(cs); return err }},
+		{"ExtractPackets", func() error { _, err := ExtractPackets(cs); return err }},
+	} {
+		_, _, err := costOf("255 tile-part headers of 4,096 components, "+entry.name, 512<<20, entry.run)
+		if !errors.Is(err, errTileHeaderBudget) {
+			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
+		}
 	}
 }

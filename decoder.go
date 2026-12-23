@@ -1105,6 +1105,7 @@ func (d *decoder) checkSupported() error {
 		}
 	}
 	sort.Ints(tiles)
+	folds := 0
 	for _, t := range tiles {
 		tph := &codestream.TilePartHeader{}
 		for _, r := range d.tilePartHeaders[t] {
@@ -1114,6 +1115,10 @@ func (d *decoder) checkSupported() error {
 		}
 		if !tph.Overrides() {
 			continue
+		}
+		folds++
+		if err := tileHeaderRefusal(folds, int(main.NumComponents), len(d.codestream)); err != nil {
+			return err
 		}
 		th, err := tileHeader(main, img, tph, t, scopeSamples)
 		if err != nil {

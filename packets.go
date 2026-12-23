@@ -193,6 +193,9 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// tile-part; walks lists them in the order their tiles first appear.
 	walks := map[uint16]*tileWalk{}
 	var walkOrder []uint16
+	// folds counts the tile-part headers applied, which tileHeaderRefusal
+	// bounds: each is applied over every component.
+	folds := 0
 	pos := headerEnd
 	for pos < len(cs) {
 		if pos+2 > len(cs) {
@@ -330,6 +333,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				return nil, fmt.Errorf("tile %d: tile-part header: %w", tileIndex, err)
 			}
 			if w.tph.Overrides() {
+				folds++
+				if err := tileHeaderRefusal(folds, int(mainHeader.NumComponents), len(cs)); err != nil {
+					return nil, err
+				}
 				th, err := tileHeader(mainHeader, header, &w.tph, int(tileIndex), scopeLayout)
 				if err != nil {
 					return nil, err

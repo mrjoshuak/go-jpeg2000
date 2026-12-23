@@ -304,6 +304,36 @@ func imageHeader(main *codestream.Header, scope featureScope) (*codestream.Heade
 	return h, nil
 }
 
+// errTileHeaderBudget is the refusal of a codestream whose tile-part headers
+// would cost a reader more to apply than it allows; see tileHeaderRefusal.
+var errTileHeaderBudget = errors.New("jpeg2000: tile-part headers past what a reader applies")
+
+// tileHeaderRefusal refuses the folds-th application of a tile-part header
+// that changes how its tile is decoded, in a codestream of comps components
+// that holds held bytes.
+//
+// Applying one costs a pass over every component, and what it makes, the
+// tile's own header, is kept for the read: tileHeader and ForTile, a region
+// of interest for each component among it. A tile-part header is a score of
+// bytes whatever the component count, so the count of them times the
+// components is the cost, and neither alone. 16,384 tiles of 16,384
+// components each with such a header, 557 KB, took a decode 4.1 s and 300
+// MiB; the packet index applies them at every tile-part, and 1,020 tile-parts
+// in 137 KB churned through 1.1 GiB.
+//
+// The budget is the one the tile set-up has, maxDecodedResolutions, and the
+// same exemption: a codestream that holds a byte for each component of each
+// such tile may be complete, since every component of a tile that has data
+// has a packet, and is not refused.
+func tileHeaderRefusal(folds, comps, held int) error {
+	work := uint64(folds) * uint64(comps)
+	if work <= maxDecodedResolutions || work <= uint64(max(held, 0)) {
+		return nil
+	}
+	return fmt.Errorf("%w: %d of them, each over %d components, are more than the %d applied for a codestream "+
+		"of %d bytes", errTileHeaderBudget, folds, comps, maxDecodedResolutions, held)
+}
+
 // tileHeader returns the header in force for one tile whose tile-part headers
 // declared tph, or refuses what they ask for. main is the main header as
 // parsed and image is what imageHeader made of it.
