@@ -1,7 +1,11 @@
 id: 90
-title: Progression order changes could cost a reader far more than their size
+title: Progression order changes that name nothing cost a reader time for every component
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-22
-target: v1.6.0
+fixed-by: 2e581fb
+fixed-in: unreleased
+tests: TestAProgressionEntryThatNamesNothingCostsNothing, TestThePacketsDescribedAreCountedAsLayersOfSays
+note: A POC entry with no resolution in its range was charged nothing to pocBudget while each tile's
+    walk went through its components, and the index asked every entry again for each component and
+    resolution. 29,124 entries of 16,384 components over four tiles, 311 KB: index 2.7 s, decode 1.7.
