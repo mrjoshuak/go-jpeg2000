@@ -1,5 +1,19 @@
 # go-jpeg2000 Progress
 
+## Cost tests that a busy machine passes, 2026-12-24
+
+Branch `test/steady-cost-tests` opened from `main` at 806eb06 in the
+worktree `.worktrees/steady-cost-tests`; it closes when it lands by
+fast-forward.
+
+- [x] The resolution count is held to the tiles its refusal says it
+      counted, not to a time.
+- [x] The POC entries that name nothing, the tile-part scan, the walk past
+      the data and the linear tile-part scan are held to a control timed
+      in the same run, not to a fixed time.
+- [ ] The header sweep's 20 s for each header and the deadlines that stop a
+      sweep or a call that does not return are fixed times still.
+
 ## No Release page for a beta, 2026-12-23
 
 Branch `docs/no-pages-for-betas` opened from `main` at 4319088 in the

@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // These tests are about how the decoder finds tile-parts, and what the encoder
@@ -374,21 +373,29 @@ func hostileMainHeader(t *testing.T) []byte {
 //
 // Each later SOT used to be checked against every tile-part range already
 // recorded, so the scan was quadratic: 6.3 s for this 2 MB input, against
-// 2 ms before tile-parts were followed at all. The bound is two orders of
-// magnitude above what a linear scan takes, so it fails for a quadratic one
-// and for nothing else.
+// 2 ms before tile-parts were followed at all.
+//
+// The control is a sixteenth of the tile-parts. A linear scan takes sixteen
+// times as long for sixteen times as many, a quadratic one 256 times, and
+// the limit is 64 times, a factor of four from each. The control goes
+// through the same scan, and is a control all the same for what is held
+// here: a scan made quadratic slows it a sixteenth as much.
 func TestDecodeTilePartScanIsLinear(t *testing.T) {
-	cs := hostileMainHeader(t)
-	for tile := 0; len(cs) < 2<<20; tile++ {
-		for part := 0; part < 256; part++ {
-			cs = append(cs, 0xFF, 0x90, 0, 10, byte(tile>>8), byte(tile), 0, 0, 0, 14, byte(part), 0, 0xFF, 0x93)
+	parts := func(size int) []byte {
+		cs := hostileMainHeader(t)
+		for tile := 0; len(cs) < size; tile++ {
+			for part := 0; part < 256; part++ {
+				cs = append(cs, 0xFF, 0x90, 0, 10, byte(tile>>8), byte(tile), 0, 0, 0, 14, byte(part), 0, 0xFF, 0x93)
+			}
 		}
+		return append(cs, 0xFF, 0xD9)
 	}
-	cs = append(cs, 0xFF, 0xD9)
-	start := time.Now()
-	_, _ = Decode(bytes.NewReader(cs))
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("decoding %d bytes of empty tile-parts took %v", len(cs), d)
+	cs, control := parts(2<<20), parts(2<<20/16)
+	took, base, ok := timesControl("150,000 empty tile-parts", 256<<20, 64,
+		func() error { _, err := Decode(bytes.NewReader(control)); return err },
+		func() error { _, err := Decode(bytes.NewReader(cs)); return err })
+	if !ok {
+		t.Errorf("decoding %d bytes of empty tile-parts took %v, and %d bytes of them %v: past 64 times", len(cs), took, len(control), base)
 	}
 }
 

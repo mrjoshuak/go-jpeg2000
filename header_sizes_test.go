@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"regexp"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 
@@ -25,16 +27,40 @@ func withMainSegments(cs, seg []byte) []byte {
 }
 
 // costOf runs f under a heap guard of limit bytes and returns what it
-// allocated, how long it took and its error.
-func costOf(what string, limit uint64, f func() error) (alloc uint64, took time.Duration, err error) {
+// allocated and its error.
+func costOf(what string, limit uint64, f func() error) (alloc uint64, err error) {
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	start := time.Now()
 	underHeapGuard(what, limit, func() { err = f() })
-	took = time.Since(start)
 	runtime.ReadMemStats(&after)
-	return after.TotalAlloc - before.TotalAlloc, took, err
+	return after.TotalAlloc - before.TotalAlloc, err
+}
+
+// timesControl reports whether f takes no more than times what control
+// takes, with the least time each took. A cost is held to a control timed
+// in the same run and not to a fixed time, which a busy machine goes past
+// with nothing wrong in the code. The two are timed in turn, so that both
+// see the machine as it is then, each under a heap guard of limit bytes;
+// and again, up to three rounds, only while f is over, the least of each
+// kept. A stall is not taken for a cost, and a cost is not waited for more
+// than three times.
+func timesControl(what string, limit uint64, times int, control, f func() error) (took, base time.Duration, ok bool) {
+	timed := func(what string, g func() error) time.Duration {
+		runtime.GC()
+		start := time.Now()
+		underHeapGuard(what, limit, func() { _ = g() })
+		return time.Since(start)
+	}
+	took, base = time.Duration(1<<62), time.Duration(1<<62)
+	for round := 0; round < 3; round++ {
+		base = min(base, timed(what+", the control", control))
+		took = min(took, timed(what, f))
+		if took <= time.Duration(times)*base {
+			return took, base, true
+		}
+	}
+	return took, base, false
 }
 
 // TestTLMSegmentsAreJoinedOnce: TLM segments are one list in the order of
@@ -51,7 +77,7 @@ func TestTLMSegmentsAreJoinedOnce(t *testing.T) {
 		seg = append(seg, make([]byte, 8)...)
 	}
 	cs := withMainSegments(baseHeader(64, 64).codestream(), seg)
-	alloc, _, err := costOf("256 TLM segments", 64<<20, func() error {
+	alloc, err := costOf("256 TLM segments", 64<<20, func() error {
 		_, err := DecodeMetadata(bytes.NewReader(cs))
 		return err
 	})
@@ -70,22 +96,36 @@ func TestTLMSegmentsAreJoinedOnce(t *testing.T) {
 // after it: 0.19 s for 16,000 of them, 16 times that for each fourfold
 // count. 96,000, 1.1 MB, took about 7 s. A walk now stops where an earlier
 // one has already been.
+//
+// The control is the same 96,000 segments as COM segments in the header of
+// one tile-part: one candidate and one walk through all of them, which no
+// candidate after it can repeat. The SOT segments take about 1.3 times as
+// long, and took two thousand times as long when each walked the rest.
+// The limit is ten times.
 func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
-	s := baseHeader(64, 64)
-	s.tiles = 0
-	cs := s.codestream()
-	cs = cs[:len(cs)-2]
-	for k := 0; k < 96000; k++ {
-		// SOT, Lsot 10, Isot 0, Psot 0, TPsot 0, TNsot 1.
-		cs = append(cs, 0xFF, 0x90, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1)
+	segments := func(marker byte, candidates int) []byte {
+		s := baseHeader(64, 64)
+		s.tiles = 0
+		cs := s.codestream()
+		cs = cs[:len(cs)-2]
+		for k := 0; k < 96000; k++ {
+			m := byte(0x90)
+			if k >= candidates {
+				m = marker
+			}
+			// SOT, Lsot 10, Isot 0, Psot 0, TPsot 0, TNsot 1; a COM
+			// carries the same ten bytes.
+			cs = append(cs, 0xFF, m, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1)
+		}
+		return append(cs, 0xFF, 0xD9)
 	}
-	cs = append(cs, 0xFF, 0xD9)
-	_, took, _ := costOf("96,000 SOT segments with no SOD", 256<<20, func() error {
-		_, err := Decode(bytes.NewReader(cs))
-		return err
-	})
-	if limit := time.Second * allocBudgetScale; took > limit {
-		t.Errorf("decoding %d bytes of SOT segments that reach no SOD took %v, past %v", len(cs), took, limit)
+	cs, control := segments(0x90, 96000), segments(0x64, 1)
+	took, base, ok := timesControl("96,000 SOT segments with no SOD", 256<<20, 10,
+		func() error { _, err := Decode(bytes.NewReader(control)); return err },
+		func() error { _, err := Decode(bytes.NewReader(cs)); return err })
+	if !ok {
+		t.Errorf("decoding %d bytes of SOT segments that reach no SOD took %v, and the same segments as COM in one "+
+			"tile-part header %v: past ten times", len(cs), took, base)
 	}
 }
 
@@ -96,6 +136,12 @@ func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
 // deciding: 4,096 tiles of one sample, 16,384 components and 33 resolutions,
 // 110 KB, took 11.8 s to be refused. The sums only grow, and the count
 // stops once they decide.
+//
+// The refusal says how many tiles were counted, and that is what is held
+// here, not a time. Every tile has its one sample in each component at its
+// full resolution, so each tile counted adds at least 16,384 resolutions and
+// as many packets, and the sums decide by the tile that takes them past
+// maxDecodedResolutions.
 func TestCountingTheResolutionsStopsAtTheRefusal(t *testing.T) {
 	s := baseHeader(64, 64)
 	s.xtsiz, s.ytsiz = 1, 1
@@ -103,15 +149,20 @@ func TestCountingTheResolutionsStopsAtTheRefusal(t *testing.T) {
 	s.tiles = 64 * 64
 	s.data = []byte{0}
 	cs := s.codestream()
-	_, took, err := costOf("4,096 tiles of 16,384 components", 256<<20, func() error {
+	_, err := costOf("4,096 tiles of 16,384 components", 256<<20, func() error {
 		_, err := DecodeFloat(bytes.NewReader(cs))
 		return err
 	})
 	if err == nil {
 		t.Fatal("DecodeFloat decoded 4,096 tiles of 16,384 components from 110 KB")
 	}
-	if limit := 2 * time.Second * allocBudgetScale; took > limit {
-		t.Errorf("a %d-byte codestream took %v to be refused (%v), past %v", len(cs), took, err, limit)
+	m := regexp.MustCompile(`the (\d+) tile\(s\) counted`).FindStringSubmatch(err.Error())
+	if m == nil {
+		t.Fatalf("DecodeFloat refused a %d-byte codestream with %v, which does not say how many tiles it counted", len(cs), err)
+	}
+	counted, _ := strconv.Atoi(m[1])
+	if most := maxDecodedResolutions/16384 + 1; counted > most {
+		t.Errorf("a %d-byte codestream was refused after %d tiles were counted, and %d decide it (%v)", len(cs), counted, most, err)
 	}
 }
 
@@ -169,7 +220,7 @@ func TestADecodeAppliesTileHeadersWithinABudget(t *testing.T) {
 		{"Decode", func() error { _, err := Decode(bytes.NewReader(cs)); return err }},
 		{"DecodeFloat", func() error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
 	} {
-		alloc, _, err := costOf("256 tile headers of 4,096 components, "+entry.name, 256<<20, entry.run)
+		alloc, err := costOf("256 tile headers of 4,096 components, "+entry.name, 256<<20, entry.run)
 		if !errors.Is(err, errTileHeaderBudget) {
 			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
 		}
@@ -192,7 +243,7 @@ func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
 		{"BuildPacketIndex", func() error { _, err := BuildPacketIndex(cs); return err }},
 		{"ExtractPackets", func() error { _, err := ExtractPackets(cs); return err }},
 	} {
-		_, _, err := costOf("255 tile-part headers of 4,096 components, "+entry.name, 512<<20, entry.run)
+		_, err := costOf("255 tile-part headers of 4,096 components, "+entry.name, 512<<20, entry.run)
 		if !errors.Is(err, errTileHeaderBudget) {
 			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
 		}
@@ -229,18 +280,26 @@ func pocCodestream(comps, tiles, entries int) []byte {
 // the index then asked every entry again for each component and resolution
 // to count the packets described. 29,124 such entries of 16,384
 // components over four tiles, 311 KB, kept the index 2.7 s and a decode 1.7.
+//
+// The control is the same tiles and components with no POC, whose packets
+// are walked in the COD's order and counted with no entry to ask. The
+// entries cost a decode about as long as the control and the index one and
+// a half times as long; when they were walked, a decode sixty times as long
+// and the index four hundred to six hundred. The limit is ten times.
 func TestAProgressionEntryThatNamesNothingCostsNothing(t *testing.T) {
-	cs := pocCodestream(16384, 4, 29124)
+	cs, control := pocCodestream(16384, 4, 29124), pocCodestream(16384, 4, 0)
 	for _, entry := range []struct {
 		name string
-		run  func() error
+		run  func([]byte) error
 	}{
-		{"DecodeFloat", func() error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
-		{"BuildPacketIndex", func() error { _, err := BuildPacketIndex(cs); return err }},
+		{"DecodeFloat", func(cs []byte) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+		{"BuildPacketIndex", func(cs []byte) error { _, err := BuildPacketIndex(cs); return err }},
 	} {
-		_, took, _ := costOf("29,124 POC entries that name nothing, "+entry.name, 512<<20, entry.run)
-		if limit := 300 * time.Millisecond * allocBudgetScale; took > limit {
-			t.Errorf("%s: a %d-byte codestream took %v, past %v", entry.name, len(cs), took, limit)
+		took, base, ok := timesControl("29,124 POC entries that name nothing, "+entry.name, 512<<20, 10,
+			func() error { return entry.run(control) },
+			func() error { return entry.run(cs) })
+		if !ok {
+			t.Errorf("%s: a %d-byte codestream took %v, and the same tiles with no POC %v: past ten times", entry.name, len(cs), took, base)
 		}
 	}
 }
