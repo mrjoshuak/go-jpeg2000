@@ -399,8 +399,8 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 		}
 		// Every other box in the header is read past. That includes the
 		// palette, component mapping and channel definition boxes, which a
-		// decoder has to apply and this one does not (defects 48 and 49 in
-		// design/PLAN-test-rigor.md), and the resolution box.
+		// decoder has to apply and this one does not (defects 48 and 49),
+		// and the resolution box.
 	}
 
 	return h, nil
