@@ -40,8 +40,7 @@ write: verified
 write-note: OpenJPEG decodes it within 3 of the source, inside the 255.9 its QCD implies
 remark: Two counts and not one, because OpenJPEG is the outlier at this depth: its own decode of a
     16-bit irreversible file is up to three counts from the source, where OpenJPH's and this
-    library's are within one (design/PLAN-test-rigor.md has the commands). On this raster it is
-    within two of this library.
+    library's are within one. On this raster it is within two of this library.
 
 id: wavelet.97.16bit.spread
 what: The same 16-bit irreversible file read by both references
@@ -201,7 +200,7 @@ remark: The style without a derived value in it: a rewrite can relabel a QCD and
 id: lossless.fullrange.8
 what: Lossless 8-bit samples arranged so that a 5/3 band overruns its nominal bit-planes
 source: T.800 E.1 (guard bits plus exponent have to hold every coefficient); the 16x16 arrangement
-    in design/PLAN-test-rigor.md
+    found for defect 27
 basis: source
 read-probe: opj adv8@16x16 -n 3 ; expect siz.depth=8 cod.levels=2
 read: exact
@@ -215,7 +214,7 @@ remark: The fixture holds only the two ends of the range, placed so the lowpass 
 
 id: lossless.fullrange.16
 what: The same arrangement at 16 bits
-source: T.800 E.1; design/PLAN-test-rigor.md, defect 27
+source: T.800 E.1; defect 27
 basis: source
 read-probe: opj adv16@16x16 -n 3 ; expect siz.depth=16 cod.levels=2
 read: exact
@@ -239,7 +238,7 @@ remark: Before defect 27 was fixed both references refused this library's HT fil
 
 id: lossless.fullrange.signed
 what: The same arrangement in signed 16-bit samples
-source: T.800 E.1; design/PLAN-test-rigor.md, defect 27
+source: T.800 E.1; defect 27
 basis: source
 read-probe: opj sadv16@16x16 -n 3 ; expect siz.signed=1 siz.depth=16
 read: exact

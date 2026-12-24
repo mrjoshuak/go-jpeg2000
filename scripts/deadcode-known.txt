@@ -8,18 +8,17 @@
 #
 # A name is a function, a Type.Method or a Type.field.
 #
-# design/PLAN-test-rigor.md, "Where the unreachable code came from", traces
-# what was here through the history. The list held 126 functions marked for
-# deletion in December 2026, most of them never reachable at any commit; they
-# were deleted that month and it has held none since.
+# The list held 126 functions marked for deletion in December 2026, most of
+# them never reachable at any commit; they were deleted that month and it has
+# held none since.
 
-# Held: written for features still on the plan, never wired in, never checked
+# Held: written for features still planned, never wired in, never checked
 # against a reference. Each goes when its feature is built or dropped.
-held internal/entropy/mqc.go: NewRawDecoder  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
-held internal/entropy/mqc.go: NewRawEncoder  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
-held internal/entropy/mqc.go: RawDecoder.DecodeBit  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
-held internal/entropy/mqc.go: RawEncoder.EncodeBit  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
-held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmetic-bypass code-block style needs (plan step C2); unverified
+held internal/entropy/mqc.go: NewRawDecoder  # the raw bit coder the arithmetic-bypass code-block style needs; unverified
+held internal/entropy/mqc.go: NewRawEncoder  # the raw bit coder the arithmetic-bypass code-block style needs; unverified
+held internal/entropy/mqc.go: RawDecoder.DecodeBit  # the raw bit coder the arithmetic-bypass code-block style needs; unverified
+held internal/entropy/mqc.go: RawEncoder.EncodeBit  # the raw bit coder the arithmetic-bypass code-block style needs; unverified
+held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmetic-bypass code-block style needs; unverified
 
 # Marked for deletion: nothing. A "delete" line is for staging a removal
 # across branches that touch the same files, and a release refuses any.
@@ -34,23 +33,23 @@ held unsupported.go: unsupportedError.Error  # error: it is the text of every re
 held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature
 
 # Held: fields the codestream parser stores from a marker segment and nothing
-# but its tests reads (design/PLAN-test-rigor.md, B4). For each, the field is
+# but its tests reads. For each, the field is
 # the one place the tests that hold its parse to a hand-assembled segment can
 # see the result, and taking it out means taking out the parse or keeping one
 # that discards what it read. Each goes with a reader, or with its parse, when
 # what is to be done with its marker is decided.
-held internal/codestream/header.go: Header.Capabilities  # CAP: only the tests of readCAP read it; the block coder is chosen from the COD code-block style since defect 41, and no plan step reads it
-held internal/codestream/header.go: CapabilitiesMarker.Pcap  # CAP: only the tests of readCAP read it; no plan step reads it
-held internal/codestream/header.go: CapabilitiesMarker.CCAPi  # CAP: only the tests of readCAP read it; no plan step reads it
-held internal/codestream/header.go: Header.TileLengths  # TLM: only the tests of readTLM read it; the decoder finds tile-parts by Psot, and no plan step reads it
-held internal/codestream/header.go: TileLength.TileIndex  # TLM: only the tests of readTLM read it; no plan step reads it
-held internal/codestream/header.go: TileLength.Length  # TLM: only the tests of readTLM read it; no plan step reads it
-held internal/codestream/header.go: Header.PacketLengths  # PLM: only the tests of readPLM read it, one of them the skipped test for defect 37; no plan step reads it
-held internal/codestream/header.go: Header.PackedPacketHeaders  # PPM: only the tests of readPPM read it; plan step C5 is its reader, and until then the decoder refuses the marker
-held internal/codestream/header.go: TilePartHeader.PackedPacketHeaders  # PPT: only the tests of readTilePartSegment read it; plan step C5 is its reader, and until then the decoder refuses the marker
-held internal/codestream/header.go: Header.CommentType  # COM: Rcom, which only the tests of readCOM read; the comment's text is returned, and no plan step reads its type
-held internal/codestream/header.go: CodingStyleComponent.ComponentIndex  # COC: only the tests of readCOCInto read it; plan step C3 may, or it goes, since the index is the key of the map the value is kept in
-held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC: only the tests of readQCC and readQCCInto read it; plan step C3 may, or it goes, since the index is the key of the map the value is kept in
+held internal/codestream/header.go: Header.Capabilities  # CAP: only the tests of readCAP read it; the block coder is chosen from the COD code-block style since defect 41, and nothing planned reads it
+held internal/codestream/header.go: CapabilitiesMarker.Pcap  # CAP: only the tests of readCAP read it; nothing planned reads it
+held internal/codestream/header.go: CapabilitiesMarker.CCAPi  # CAP: only the tests of readCAP read it; nothing planned reads it
+held internal/codestream/header.go: Header.TileLengths  # TLM: only the tests of readTLM read it; the decoder finds tile-parts by Psot, and nothing planned reads it
+held internal/codestream/header.go: TileLength.TileIndex  # TLM: only the tests of readTLM read it; nothing planned reads it
+held internal/codestream/header.go: TileLength.Length  # TLM: only the tests of readTLM read it; nothing planned reads it
+held internal/codestream/header.go: Header.PacketLengths  # PLM: only the tests of readPLM read it, one of them the skipped test for defect 37; nothing planned reads it
+held internal/codestream/header.go: Header.PackedPacketHeaders  # PPM: only the tests of readPPM read it; reading packed packet headers is its reader, and until then the decoder refuses the marker
+held internal/codestream/header.go: TilePartHeader.PackedPacketHeaders  # PPT: only the tests of readTilePartSegment read it; reading packed packet headers is its reader, and until then the decoder refuses the marker
+held internal/codestream/header.go: Header.CommentType  # COM: Rcom, which only the tests of readCOM read; the comment's text is returned, and nothing planned reads its type
+held internal/codestream/header.go: CodingStyleComponent.ComponentIndex  # COC: only the tests of readCOCInto read it; reading per-component coding styles may, or it goes, since the index is the key of the map the value is kept in
+held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC: only the tests of readQCC and readQCCInto read it; reading per-component coding styles may, or it goes, since the index is the key of the map the value is kept in
 
 # Held: read by a test on purpose. The tests are not the library, so the
 # third pass reports a field only they read.

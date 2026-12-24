@@ -36,10 +36,9 @@ direction, so a fix has to update its record and a regression cannot hide.
 Records graded "wrong" are allowed, because they are the truth today, but each
 has to carry the number of a defect in the register (defects/, DEFECTS.md).
 
-Three texts are generated from the inventory and held to it by --check:
-CAPABILITIES.md, the status table in the README, and the list in
-design/PLAN-test-rigor.md of every grade that is wrong today with the command
-that reproduces it.
+Two texts are generated from the inventory and held to it by --check:
+CAPABILITIES.md, which gives every grade that is wrong today with the probe
+that reproduces it, and the status table in the README.
 
 It also checks that the list is still the outside list: every option the
 installed opj_compress, opj_decompress, opj_dump, ojph_compress and ojph_expand
@@ -109,7 +108,6 @@ import zlib
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 INVENTORY = os.path.join(REPO, "capabilities")
 DOCUMENT = os.path.join(REPO, "CAPABILITIES.md")
-PLAN = os.path.join(REPO, "design", "PLAN-test-rigor.md")
 SNAPSHOT = os.path.join(INVENTORY, "openjpeg-api.txt")
 README = os.path.join(REPO, "README.md")
 NOT_RECORDS = ("openjpeg-api.txt",)
@@ -434,7 +432,7 @@ def make_fixture(spec):
         return Raster(w, h, comps, name, isfloat=True)
     m = re.fullmatch(r"(s?)adv(?:(\d)x)?(\d+)", name)
     if m:
-        # The arrangement design/PLAN-test-rigor.md found by search: with the
+        # An arrangement found by search (defect 27): with the
         # two ends of the range where it is true and false, the lowpass of a
         # 5/3 highpass band grows a bit past the band's nominal range, which
         # is what a lossless encoder's guard bits have to hold. One
@@ -3230,24 +3228,10 @@ def status_table(areas):
                      "Written and verified", "Written wrong", "Not offered"], rows)
 
 
-def wrong_list(records):
-    """Every grade that is wrong today, with its defect and the probe that shows it."""
-    out = []
-    for rec in records:
-        for side in ("read", "write"):
-            if grade_class(rec[side]) not in ("wrong", "crash"):
-                continue
-            nums = ", ".join(re.findall(r"\d+", rec["defect"])) or "?"
-            out.append(f"- **{nums}**, `{rec['id']}` ({side}): {rec[side + '-note']}. "
-                       f"`scripts/capabilities.py --try {side} '{rec[side + '-probe']}'`")
-    return out or ["- Nothing measures wrong."]
-
-
 # A block this program keeps in a document it does not otherwise write:
 # (path, name, what goes between the markers).
 def blocks(records, areas):
-    return [(README, "status", status_table(areas)),
-            (PLAN, "wrong", wrong_list(records))]
+    return [(README, "status", status_table(areas))]
 
 
 def markers(name):
@@ -3478,8 +3462,8 @@ def main(argv):
     problems = static_checks(records, areas, problems)
     if mode == "write":
         write_documents(records, areas)
-        print(f"capabilities: wrote {os.path.relpath(DOCUMENT, REPO)}, the README's status table and the plan's "
-              f"list of wrong grades from {len(records)} records")
+        print(f"capabilities: wrote {os.path.relpath(DOCUMENT, REPO)} and the README's status table "
+              f"from {len(records)} records")
         for p in problems:
             print("FAIL: " + p)
         return 1 if problems else 0
@@ -3490,8 +3474,8 @@ def main(argv):
         if problems:
             print(f"capabilities: {len(problems)} problem(s)")
             return 1
-        print(f"capabilities: {len(records)} records in {len(areas)} areas; CAPABILITIES.md, the README's status "
-              "table and the plan's list of wrong grades are what they generate, every wrong grade carries a "
+        print(f"capabilities: {len(records)} records in {len(areas)} areas; CAPABILITIES.md and the README's status "
+              "table are what they generate, every wrong grade carries a "
               "defect number, and the public API and OpenJPEG's header are covered")
         return 0
 

@@ -48,8 +48,7 @@
 # does not (13 bytes). Two decodes are compared by parsing both headers, never
 # from a fixed offset. A comparison of the two files from byte 13 once reported
 # 3,048 of 3,072 samples of one image as different, and the decode of a kind
-# of HT block was put off on the strength of it (defect 62 in
-# design/PLAN-test-rigor.md). The gate's comparers (cmp_raster in
+# of HT block was put off on the strength of it (defect 62). The gate's comparers (cmp_raster in
 # scripts/validate.sh, scripts/decodecmp, scripts/layercmp) and the tests'
 # readers skip comment lines.
 #

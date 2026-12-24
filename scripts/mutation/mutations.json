@@ -2,8 +2,8 @@
   "_comment": [
     "One deliberate defect per entry, applied by scripts/mutation/run.py and then reverted.",
     "",
-    "This harness exists to answer the ROADMAP item 'Retire the remaining",
-    "self-referential tests' with a measurement instead of an opinion. A test is",
+    "This harness measures which tests are self-referential, instead of taking",
+    "an opinion on it. A test is",
     "self-referential when it checks this library against itself, and the way",
     "that fails is specific: a defect applied identically to the encoder and the",
     "decoder round-trips perfectly. nltType3 is the sharpest case — it is ONE",

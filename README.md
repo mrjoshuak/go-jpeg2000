@@ -481,7 +481,7 @@ integers, which is what hid a 32-bit overflow in the wavelet: they never needed
 the 33rd magnitude bit.
 
 Still exercised only by this library's own tests, and so unverified rather than
-known-good. [ROADMAP.md](ROADMAP.md) tracks all of it:
+known-good. [ROADMAP.md](ROADMAP.md) says what is planned for it:
 
 - the HT SPP/MRP refinement passes: `HTEncoder.Encode` emits the cleanup pass
   only, which is conformant but leaves no room for quality-layer truncation
@@ -616,8 +616,8 @@ This implementation aims to conform to:
   the cut (defect 63)
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md), and
-  [design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) keeps the command
-  that reproduces each one. A JP2 palette and a channel
+  [CAPABILITIES.md](CAPABILITIES.md) gives the probe that reproduces each
+  one it grades wrong. A JP2 palette and a channel
   definition are among them: both are ignored
 
 ## Standards Compliance
@@ -633,8 +633,7 @@ decodes to wrong samples. `conformance_iso_test.go` lists each with the error
 it returns and what else it carries, and the gate fails if that list stops
 matching what the decoder does, in either direction, or if a listed file is
 anything but refused.
-[design/PLAN-test-rigor.md](design/PLAN-test-rigor.md) is the plan for closing
-it.
+[ROADMAP.md](ROADMAP.md) says what is planned for the rest.
 
 **[CAPABILITIES.md](CAPABILITIES.md) is the whole list**: every capability
 the two standards define, every option OpenJPEG and OpenJPH offer and

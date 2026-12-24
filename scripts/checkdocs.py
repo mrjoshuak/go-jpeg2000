@@ -12,15 +12,17 @@ can be checked, and this checks them in every Markdown file git tracks:
   2. a file or directory it names in backticks or links to exists;
   3. a field or method it names on one of the root package's exported types
      (`Options.TileSize`, `Config.ReduceResolution`) exists;
-  4. the conformance count it states is the one the conformance test holds;
+  4. a conformance count it states ("8 of the 23 class 1 conformance
+     codestreams") is the one the conformance test holds, and the README
+     states one;
   5. every field of Options and Config is read by production code, so that a
      documented option is one that does something.
 
 A file that records a past state is exempt from 1 to 3 if its first lines
 carry `<!-- checkdocs: historical -->`: a changelog entry naming a test that
-was later renamed is still true as history. CHANGELOG.md and PROGRESS.md are
-treated that way without the marker. Nothing is exempt from 4, because 4 only
-looks at the two places that state the current count.
+was later renamed is still true as history, and so is from 4, since the count
+it gives was true on its day. CHANGELOG.md is treated that way without the
+marker.
 
 Exit status 1 and one line per problem if anything does not hold.
 """
@@ -30,7 +32,7 @@ import subprocess
 import sys
 
 repo = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
-HISTORICAL = {"CHANGELOG.md", "PROGRESS.md"}
+HISTORICAL = {"CHANGELOG.md"}
 problems = []
 
 
@@ -121,16 +123,22 @@ if total == 0 or failing < 0:
     problems.append("conformance_iso_test.go: could not count the conformance cases; update scripts/checkdocs.py")
 else:
     conform = total - failing
-    for doc, pattern in (
-        ("README.md", r"\*\*(\d+) of the (\d+) class 1 conformance codestreams"),
-        ("ROADMAP.md", r"^### ISO conformance — (\d+) of (\d+) class 1 codestreams"),
-    ):
-        m = re.search(pattern, read(doc), re.M)
-        if not m:
-            problems.append(f"{doc}: no longer states the conformance count where scripts/checkdocs.py looks for it")
-        elif (int(m.group(1)), int(m.group(2))) != (conform, total):
-            problems.append(f"{doc}: says {m.group(1)} of {m.group(2)} conformance codestreams; "
-                            f"conformance_iso_test.go holds {conform} of {total}")
+    # Any document that states the count is held to it; a historical one
+    # records the count of its day.
+    count = re.compile(r"\b(\d+) of (?:the\s+)?(\d+)\s+class\s+1\s+(?:conformance\s+)?codestreams\b")
+    stated = False
+    for doc in docs:
+        text = read(doc)
+        if os.path.basename(doc) in HISTORICAL or "<!-- checkdocs: historical -->" in text[:600]:
+            continue
+        for m in count.finditer(text):
+            stated = stated or doc == "README.md"
+            if (int(m.group(1)), int(m.group(2))) != (conform, total):
+                n = text.count("\n", 0, m.start()) + 1
+                problems.append(f"{doc}:{n}: says {m.group(1)} of {m.group(2)} conformance codestreams; "
+                                f"conformance_iso_test.go holds {conform} of {total}")
+    if not stated:
+        problems.append("README.md: no longer states the conformance count where scripts/checkdocs.py looks for it")
 
 # 5. every documented option does something
 #

@@ -128,7 +128,7 @@ read-note: p0_03.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of
     max-shift of 7 on component 0, and a code-block carrying bit-planes below it) is not supported
 write: not offered
 remark: The files with such a POC are refused for other features they carry (a region of interest, a
-    QCC), so whether the ranges are now read as A.6.6 allows is not shown by them. The plan records
+    QCC), so whether the ranges are now read as A.6.6 allows is not shown by them. Defect 11 records
     them as fixed, with a unit test.
 
 id: packets.tag-trees
