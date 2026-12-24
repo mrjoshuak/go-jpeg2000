@@ -1,0 +1,10 @@
+id: 94
+title: With several color specification boxes the last is used, not the first
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.several
+note: T.800 I.5.3.3 has a reader ignore every such box after the first. With sYCC first and sRGB
+    second, a pixel the first box makes 241,106,9 comes back 128,64,200. A malformed later box
+    fails the decode.

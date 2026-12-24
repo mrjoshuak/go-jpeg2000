@@ -1,0 +1,10 @@
+id: 93
+title: A JP2 file with an ICC profile reports its colorspace as bilevel
+kind: other
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.icc
+note: The enumerated value is read whatever the box's method, and with a profile it is 0. A box of
+    method 3, which T.800 Table I.9 tells a reader to ignore, is read the same way. The samples
+    are not converted, so only the metadata is wrong.

@@ -1,0 +1,8 @@
+id: 92
+title: image.DecodeConfig returns no color model, and succeeds for files Decode refuses
+kind: other
+status: open
+found: 2026-12-24
+target: v1.6.0
+note: ColorModel is nil for both registered formats, so a caller that uses it panics. A file of two
+    components passes image.DecodeConfig and is refused by Decode.

@@ -1,0 +1,9 @@
+id: 91
+title: An e-sRGB JP2 file is converted to the wrong colors
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.other
+note: PIMA 7667:2001 Annex A: 12-bit white is 3576 and black 1536. Decode returns 3795 of 4095 for
+    white and 2069 for black, and converts 8-bit files, for which the standard defines no form.

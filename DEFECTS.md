@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**80 defects: 13 open, 58 fixed, 8 refused, 1 held. 67 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**85 defects: 18 open, 58 fixed, 8 refused, 1 held. 67 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -29,11 +29,16 @@ security defect found from now on is listed without its details until the releas
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                              | 2026-12-19  | unscheduled |
 | [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                                    | 2026-12-19  | unscheduled |
 | [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
+| [91](defects/091.txt) | wrong-data | An e-sRGB JP2 file is converted to the wrong colors                                                 | 2026-12-24  | v1.6.0      |
+| [94](defects/094.txt) | wrong-data | With several color specification boxes the last is used, not the first                              | 2026-12-24  | v1.6.0      |
+| [95](defects/095.txt) | wrong-data | A YCCK JP2 file decodes to an RGBA image whose alpha is the K channel                               | 2026-12-24  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
 | [75](defects/075.txt) | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
 | [80](defects/080.txt) | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
+| [92](defects/092.txt) | other      | image.DecodeConfig returns no color model, and succeeds for files Decode refuses                    | 2026-12-24  | v1.6.0      |
+| [93](defects/093.txt) | other      | A JP2 file with an ICC profile reports its colorspace as bilevel                                    | 2026-12-24  | v1.6.0      |
 
 ## Fixed, not yet released
 

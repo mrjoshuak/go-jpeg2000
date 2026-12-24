@@ -1,0 +1,9 @@
+id: 95
+title: A YCCK JP2 file decodes to an RGBA image whose alpha is the K channel
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.other
+note: A K of 0 decodes to an alpha of 0, and the colors are converted with another colorspace's
+    matrix: 152,185,58 where the definition gives 191,150,128. The same shape as defect 47.
