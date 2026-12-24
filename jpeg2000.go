@@ -729,39 +729,31 @@ type Metadata struct {
 	Comment string
 }
 
-// init registers the JPEG 2000 format with the image package.
+// init registers the JPEG 2000 format with the image package: JP2 files by
+// their signature box and raw codestreams by SOC and SIZ. image.DecodeConfig
+// gets decodeImageConfig for both.
 func init() {
-	// Register JP2 format (with signature box)
 	image.RegisterFormat("jp2",
 		"\x00\x00\x00\x0cjP  \r\n\x87\n",
 		func(r io.Reader) (image.Image, error) {
 			return Decode(r)
 		},
-		func(r io.Reader) (image.Config, error) {
-			m, err := DecodeMetadata(r)
-			if err != nil {
-				return image.Config{}, err
-			}
-			return image.Config{
-				Width:  m.Width,
-				Height: m.Height,
-			}, nil
-		})
+		decodeImageConfig)
 
-	// Register J2K format (raw codestream)
 	image.RegisterFormat("j2k",
 		"\xff\x4f\xff\x51",
 		func(r io.Reader) (image.Image, error) {
 			return Decode(r)
 		},
-		func(r io.Reader) (image.Config, error) {
-			m, err := DecodeMetadata(r)
-			if err != nil {
-				return image.Config{}, err
-			}
-			return image.Config{
-				Width:  m.Width,
-				Height: m.Height,
-			}, nil
-		})
+		decodeImageConfig)
+}
+
+// decodeImageConfig is the function image.DecodeConfig calls for this format.
+// The Config's ColorModel is that of the image Decode returns for the file,
+// and a file Decode refuses because no image.Image holds its samples (a
+// signed component, components of different precisions, a component count
+// other than one, three or four) is refused with the same error. It reads
+// the headers only. DecodeMetadata reports the dimensions of any file.
+func decodeImageConfig(r io.Reader) (image.Config, error) {
+	return newDecoder(r).imageConfig()
 }

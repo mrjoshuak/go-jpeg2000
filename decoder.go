@@ -1449,6 +1449,55 @@ func (d *decoder) createImage(
 	}
 }
 
+// imageColorModel is the color model of the image createImage returns for
+// numComp components of the given precision: 8 bits or fewer are scaled to
+// 8, more to 16, one component is gray and three or four are RGBA.
+func imageColorModel(numComp, precision int) color.Model {
+	switch {
+	case numComp == 1 && precision <= 8:
+		return color.GrayModel
+	case numComp == 1:
+		return color.Gray16Model
+	case precision <= 8:
+		return color.RGBAModel
+	}
+	return color.RGBA64Model
+}
+
+// imageConfig is what image.DecodeConfig returns for a JPEG 2000 file: its
+// dimensions and the color model of the image Decode returns for it. It reads
+// the headers only. A file Decode refuses because no image.Image holds what
+// it would return is refused here with the same error; DecodeMetadata
+// reports the header of any file. What the body holds, or whether it is
+// whole, is Decode's to find out.
+//
+// It used to return a Config with a nil ColorModel for every file, and one
+// for files Decode refuses (defect 92).
+func (d *decoder) imageConfig() (image.Config, error) {
+	if err := d.readFormat(); err != nil {
+		return image.Config{}, err
+	}
+	if err := d.parseCodestream(); err != nil {
+		return image.Config{}, err
+	}
+	h := d.header
+	if err := checkImageComponents(h); err != nil {
+		return image.Config{}, err
+	}
+	numComp, precision := int(h.NumComponents), h.ComponentInfo[0].Precision()
+	if err := checkConversion(d.getColorSpace(), numComp, precision); err != nil {
+		return image.Config{}, err
+	}
+	if err := imageComponentCount(numComp); err != nil {
+		return image.Config{}, err
+	}
+	return image.Config{
+		ColorModel: imageColorModel(numComp, precision),
+		Width:      int(h.ImageWidth - h.ImageXOffset),
+		Height:     int(h.ImageHeight - h.ImageYOffset),
+	}, nil
+}
+
 // imageComponentCount refuses a component count that createImage has no
 // image.Image for. decodeTiles asks before it does any work, and createImage
 // answers with the same error for a count that reaches it.

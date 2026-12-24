@@ -1,0 +1,31 @@
+{
+  "id": "image-config-refusal-dropped",
+  "codec": "decoder",
+  "description": "image.DecodeConfig returns a Config for a file Decode refuses because no image.Image holds its samples, signed or of mixed precisions",
+  "spec": "A signed component has no place in Go's unsigned image types and components of different precisions cannot share one (defects 15 and 16); Decode refuses both by name, and a Config for the image it will not return is one nobody can use.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif err := checkImageComponents(h); err != nil {\n\t\treturn image.Config{}, err\n",
+      "new": "\tif err := checkImageComponents(h); err != nil && h == nil {\n\t\treturn image.Config{}, err\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfig_JP2Registration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigRefusesWhatDecodeRefuses"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

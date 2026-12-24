@@ -1,0 +1,31 @@
+{
+  "id": "image-config-model-nil",
+  "codec": "decoder",
+  "description": "the function registered for image.DecodeConfig returns a Config with a nil ColorModel again, as before defect 92 was fixed",
+  "spec": "image.Config's ColorModel is the model of the image the format's decoder returns (image.RegisterFormat). A nil model is a panic for any caller that converts a colour by it, and it was nil for every JP2 and J2K file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tColorModel: imageColorModel(numComp, precision),\n",
+      "new": "\t\tColorModel: nil,\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfig_JP2Registration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigModelIsDecodes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

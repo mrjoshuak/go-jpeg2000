@@ -114,10 +114,15 @@ remark: The planar decodes return any number of components.
 
 id: api.decode.registered
 what: image.Decode and image.DecodeConfig recognize JP2 and raw codestreams once this package is imported
-source: jpeg2000.go init
+source: jpeg2000.go init, decodeImageConfig
 basis: library
 read: equivalent: Decode
 write: -
+evidence: TestImageDecodeConfigModelIsDecodes TestImageDecodeConfigRefusesWhatDecodeRefuses
+remark: image.DecodeConfig returns the color model of the image Decode returns for the file, and
+    refuses, with Decode's error, a file Decode refuses because no image.Image holds what it would
+    return. It reads the headers only. Until defect 92 its ColorModel was nil for every file, and
+    it returned a Config for files Decode refuses.
 
 id: api.decode.planar
 what: Decode to planes of float32, one per component, at each sample's own value and sign
