@@ -9,56 +9,55 @@
 | candidate | frozen: what the release will be, unless a fault is found | tags `vX.Y.Z-rc.N`   |
 | release   | a candidate, promoted                                     | tags `vX.Y.Z`        |
 
-The branch `beta` sits on the newest beta or candidate. A user can follow it,
-or run `cmd/candidate` from their own module to test against each candidate
-before it is released (see the README).
+The branch `beta` sits on the newest beta or candidate. Follow it, or run
+`cmd/candidate` to test your module against each candidate (see the README).
+
+## Versions
+
+Nothing exported is removed or changed in v1; the gate compares the public
+API with the last release (`scripts/apicompat.sh`). A patch may add API that
+changes nothing unless a caller uses it, which is the one departure from
+Semantic Versioning. A fix for a critical security defect may change or
+remove what an existing function does, without changing its name or
+signature. A default that changes, or a new refusal of input that used to
+decode, waits for a minor release. Only the newest release gets fixes.
 
 ## The rules
 
 - **Every release is first a candidate of the same version**, a patch
-  included. The release tag goes on the candidate's commit with nothing
-  added, so whoever tested the candidate has tested the release.
-- **A tag is never moved.** A fault found in a candidate is fixed
-  on `main` and becomes the next candidate, `-rc.N+1`.
-- **Nothing exported is removed or changed in v1.** The gate compares the
-  public API with the last release (`scripts/apicompat.sh`); additions pass.
-- A beta or a candidate is tagged when `scripts/release-check.sh` prints
-  `READY` for it, and the branch `beta` is then fast-forwarded to it.
-- Release notes name no one by `@handle`.
-- **A beta or a candidate gets no GitHub Release page.** It is a tag and the
-  branch `beta`, and nothing else. A page is for a release, and is published
-  only on the owner's word.
+  included, and the release tag goes on the candidate's commit with nothing
+  added. A tag is never moved: a fault found in a candidate is fixed on
+  `main` and becomes `-rc.N+1`.
+- A maintainer tags a beta or a candidate once `scripts/release-check.sh`
+  prints `READY` for it and CI is green on that commit. The owner tags a
+  release and publishes its GitHub Release page; a beta or a candidate gets
+  none. Release notes name no one by `@handle`.
 
 ## Steps
 
 A beta, from `main`:
 
 ```bash
-scripts/release-check.sh vX.Y.Z-beta.N    # the gate, the mutation harness, the dead-code check
-git tag -a vX.Y.Z-beta.N -m vX.Y.Z-beta.N && git push origin vX.Y.Z-beta.N
+scripts/release-check.sh vX.Y.Z-beta.N    # --quick first runs only the cheap checks
+git tag -a vX.Y.Z-beta.N -m "go-jpeg2000 vX.Y.Z-beta.N" && git push origin vX.Y.Z-beta.N
 git push origin vX.Y.Z-beta.N^{commit}:refs/heads/beta
 ```
 
-A candidate also carries what the release will say, so it is written first
-and lands on `main` like any change:
+A candidate first lands one documentation-only commit on `main`:
 
-1. Move the entries under `[Unreleased]` in `CHANGELOG.md` into a section
-   `## [X.Y.Z] - YYYY-MM-DD`.
+1. Move the entries under `[Unreleased]` in `CHANGELOG.md` into
+   `## [X.Y.Z] - YYYY-MM-DD`: Added and Changed, short, and a line pointing
+   to the section for vX.Y.Z under "Fixed, by release" in `DEFECTS.md`.
 2. `scripts/defects.py --release vX.Y.Z --at HEAD` writes the version into
-   every record of the register that the candidate fixes. Commit both.
-3. Once that commit is `origin/main`, `scripts/release-check.sh vX.Y.Z-rc.N`
-   adds to a beta's checks that the changelog and the register are done
-   (`scripts/defects.py --stamped vX.Y.Z`).
-4. Tag it and fast-forward `beta`, as for a beta.
+   each record the candidate fixes. Commit both.
+3. Once that commit is `origin/main` and CI is green on it, the release
+   check for `vX.Y.Z-rc.N` also checks the changelog and the register.
+4. Tag it with `-m "go-jpeg2000 vX.Y.Z-rc.N"` and move `beta`, as for a beta.
 
 A release, on the commit of the newest candidate:
 
 ```bash
 git checkout vX.Y.Z-rc.N
 scripts/release-check.sh vX.Y.Z           # HEAD is that candidate, and the tag is free
-git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
+git tag -a vX.Y.Z -m "go-jpeg2000 vX.Y.Z" && git push origin vX.Y.Z
 ```
-
-`--quick` before a version runs the checks of the tree, the tags, the
-changelog and the register alone, to see whether the long run is worth
-starting.
