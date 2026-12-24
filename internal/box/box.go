@@ -431,8 +431,9 @@ func (r *byteReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// CreateJP2Header creates a JP2 header box.
-func CreateJP2Header(width, height uint32, numComponents uint16, bitsPerComponent uint8, colorspace uint32) *Box {
+// CreateJP2Header creates a JP2 header box: the image header, the color
+// specification, and then each box of extra, in order.
+func CreateJP2Header(width, height uint32, numComponents uint16, bitsPerComponent uint8, colorspace uint32, extra ...*Box) *Box {
 	// Create image header
 	ihdr := &ImageHeaderBox{
 		Width:             width,
@@ -464,6 +465,9 @@ func CreateJP2Header(width, height uint32, numComponents uint16, bitsPerComponen
 
 	// Combine into JP2 header super-box
 	contents := append(ihdrBox.Bytes(), colrBox.Bytes()...)
+	for _, b := range extra {
+		contents = append(contents, b.Bytes()...)
+	}
 	return &Box{
 		Type:     TypeJP2Header,
 		Length:   uint64(8 + len(contents)),

@@ -1,0 +1,35 @@
+{
+  "id": "jp2-alpha-written-without-cdef",
+  "codec": "JP2",
+  "description": "Encode writes no channel definition box for an image with alpha, so a reader cannot tell the opacity from a color, nor straight from premultiplied",
+  "spec": "ITU-T T.800 I.5.3.6: without the box the fourth channel's meaning is not stated. OpenJPEG 2.5.4 writes 0:0:1,1:0:2,2:0:3,3:1:0 for the PNG testdata/oracle/alpha-straight.jp2 was made from.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "if e.opacity == 0 || e.numComponents != colors+1 {",
+      "new": "if e.opacity != 99 || e.numComponents != colors+1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColourspaceEnumerationIsCorrect"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2AllBoxes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheChannelDefinitionOpenJPEGWrites/NRGBA"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

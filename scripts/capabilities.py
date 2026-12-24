@@ -1453,6 +1453,11 @@ def expected_image(ref, facts):
     if n in (3, 4):
         if n == 3:
             planes.append([(1 << target) - 1] * (w * h))
+        # An opacity the channel definition box calls straight (type 1, T.800
+        # Table I.16) is an NRGBA type.
+        straight = any(row.split(":")[1] == "1" for row in str(facts.get("cdef", "")).split(",") if row)
+        if straight:
+            return ("*image.NRGBA64" if deep else "*image.NRGBA"), planes, w, h
         return ("*image.RGBA64" if deep else "*image.RGBA"), planes, w, h
     return None, planes, w, h
 

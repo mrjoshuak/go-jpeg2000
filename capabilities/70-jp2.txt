@@ -271,15 +271,14 @@ read-probe: opj rgba8 ; derive jp2 cdef=0:0:1,1:0:2,2:0:3,3:1:0 ; decode api=ima
     box.cdef=1
 read: exact
 read-note: 10492 samples
-write-probe: go nrgba8 Lossless=true Format=FormatJP2 ; expect box.cdef=1
-write: wrong
-write-note: the file this library wrote does not hold it: expected box.cdef=1, the file has
-    box.cdef=0
-defect: 18
-remark: Reading: the four channels arrive in order and Decode returns them as image.RGBA whatever
-    the box says about the alpha, so a straight alpha is handed back as if premultiplied. Writing: an
-    image.NRGBA and an image.RGBA are written identically, with nothing to say which the alpha is
-    (defect 18).
+write-probe: go nrgba8 Lossless=true Format=FormatJP2 ; expect cdef=0:0:1,1:0:2,2:0:3,3:1:0
+write: verified
+write-note: OpenJPEG decodes it exactly
+remark: Reading: Decode returns a straight opacity (type 1) as image.NRGBA or image.NRGBA64 and a
+    premultiplied one (type 2) as image.RGBA or image.RGBA64, and a fourth channel with no box as
+    image.RGBA, as before. Writing: an image.NRGBA or image.NRGBA64 gets the box OpenJPEG writes for
+    an image with alpha, type 1, and every other image with alpha the same box with type 2. Until
+    defect 18 was fixed neither direction told the two apart.
 
 id: jp2.cdef.order
 what: Channel definition box: color channels stored in another order

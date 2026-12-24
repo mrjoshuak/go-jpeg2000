@@ -1,0 +1,39 @@
+{
+  "id": "jp2-straight-alpha-written-as-premultiplied",
+  "codec": "JP2",
+  "description": "Encode labels the straight alpha of an image.NRGBA or image.NRGBA64 premultiplied",
+  "spec": "ITU-T T.800 I.5.3.6 Table I.16: type 1 is opacity, type 2 premultiplied. image.NRGBA holds straight alpha; OpenJPEG writes type 1 for the same pixels (testdata/oracle/alpha-straight.jp2).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 2,
+      "old": "\t\te.opacity = box.ChannelOpacity\n",
+      "new": "\t\te.opacity = box.ChannelPremultiplied\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColourspaceEnumerationIsCorrect"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2AllBoxes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheChannelDefinitionOpenJPEGWrites/NRGBA"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheChannelDefinitionOpenJPEGWrites/NRGBA64"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

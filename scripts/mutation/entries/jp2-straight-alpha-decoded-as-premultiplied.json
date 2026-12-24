@@ -1,0 +1,31 @@
+{
+  "id": "jp2-straight-alpha-decoded-as-premultiplied",
+  "codec": "JP2",
+  "description": "A channel definition box that says the opacity is straight is ignored, and the image comes back as an image.RGBA, as if premultiplied",
+  "spec": "ITU-T T.800 I.5.3.6 Table I.16: channel type 1 is opacity, type 2 premultiplied opacity. OpenJPEG writes type 1 for a PNG with alpha (opj_jp2_setup_encoder) and reads it into opj_image_comp_t.alpha (opj_jp2_apply_cdef); image.NRGBA is the Go type of straight alpha.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if err != nil || p.opacity != box.ChannelOpacity {",
+      "new": "if err != nil || p.opacity == p.opacity {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2AllBoxes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA/straight,_as_OpenJPEG_wrote_it"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

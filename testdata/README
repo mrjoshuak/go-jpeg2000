@@ -133,6 +133,20 @@ oracle/
       Config.MatchOpenJPEG to within one of esycc.ppm, and without it to the
       standard's conversion.
 
+  alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
+                                        every color no more than its alpha
+  alpha-straight.jp2                    OpenJPEG's file of it: a channel
+                                        definition box 0:0:1,1:0:2,2:0:3,3:1:0,
+                                        straight opacity for the whole image
+      python3 -c "import struct,sys,zlib; w,h=24,16; px=lambda x,y:(lambda a:((x*13+y*5)%(a+1),(x*3+y*17)%(a+1),(x*y+29)%(a+1),a))(64+(x*11+y*7)%192); raw=b''.join(b'\0'+bytes(v for x in range(w) for v in px(x,y)) for y in range(h)); ch=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)); sys.stdout.buffer.write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b''))" > oracle/alpha-straight.png
+      opj_compress -i oracle/alpha-straight.png -o oracle/alpha-straight.jp2 -n 3
+      opj_compress takes a PNG's alpha as straight (convertpng.c) and writes
+      the box for it (opj_jp2_setup_encoder). opj_decompress returns the PNG's
+      pixels from the file exactly. Read by TestStraightAlphaDecodesAsNRGBA,
+      which also changes the box's type to premultiplied and removes the box,
+      and by TestEncodeWritesTheChannelDefinitionOpenJPEGWrites, which holds
+      the box Encode writes to this one.
+
   The files below are OpenJPEG codestreams of 24x16 raw planes, each
   wrapped in a JP2 file whose boxes say what the components are. The planes
   come from this expression, for n components:

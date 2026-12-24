@@ -59,3 +59,17 @@ func ParseChannelDef(data []byte) ([]ChannelDefinition, error) {
 	}
 	return defs, nil
 }
+
+// ChannelDefBytes returns the contents of a channel definition box holding
+// defs, in order.
+func ChannelDefBytes(defs []ChannelDefinition) []byte {
+	data := make([]byte, 2+6*len(defs))
+	binary.BigEndian.PutUint16(data[0:2], uint16(len(defs)))
+	for i, d := range defs {
+		r := data[2+6*i:]
+		binary.BigEndian.PutUint16(r[0:2], d.Channel)
+		binary.BigEndian.PutUint16(r[2:4], d.Type)
+		binary.BigEndian.PutUint16(r[4:6], d.Assoc)
+	}
+	return data
+}

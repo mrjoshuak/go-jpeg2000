@@ -552,6 +552,10 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 }
 
 // Encode writes the image m to w in JPEG 2000 format with the given options.
+//
+// A JP2 file of an image with alpha carries a channel definition box that
+// says which the alpha is: straight for an *image.NRGBA or *image.NRGBA64,
+// and premultiplied for any other image, whose colors come premultiplied.
 func Encode(w io.Writer, m image.Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()

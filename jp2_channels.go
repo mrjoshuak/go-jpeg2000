@@ -45,17 +45,22 @@ type channelPlan struct {
 	// sources is the image's channels in the order the image holds them:
 	// the colors in the order of the colorspace, then the opacity if any.
 	sources []channelSource
+	// opacity is the channel definition's type for the opacity channel,
+	// box.ChannelOpacity or box.ChannelPremultiplied, and 0 when the box
+	// names none. A fourth channel of a file with no channel definition box
+	// is returned as premultiplied, as it always has been, and is 0 here.
+	opacity uint16
 }
 
 // planChannels reads the channel definition box against a codestream of
 // numComp components whose planes are width by height, and refuses what
 // cannot be returned as an image.Image.
 func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error) {
-	order, colors, _, err := d.definedChannels(numComp)
+	order, colors, opacity, err := d.definedChannels(numComp)
 	if err != nil {
 		return nil, err
 	}
-	p := &channelPlan{}
+	p := &channelPlan{opacity: opacity}
 	for _, ch := range order {
 		p.sources = append(p.sources, channelSource{comp: ch})
 	}
@@ -227,5 +232,17 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	if conv := colorConversionFor(d.getColorSpace(), matchOpenJPEG); conv != nil {
 		conv(planes, precision)
 	}
-	return d.createImage(planes, width, height, len(planes), precision)
+	img, err := d.createImage(planes, width, height, len(planes), precision)
+	if err != nil || p.opacity != box.ChannelOpacity {
+		return img, err
+	}
+	// createImage stores each channel as it is, so its pixels already hold
+	// the straight values; only the type that says so is different.
+	switch m := img.(type) {
+	case *image.RGBA:
+		return &image.NRGBA{Pix: m.Pix, Stride: m.Stride, Rect: m.Rect}, nil
+	case *image.RGBA64:
+		return &image.NRGBA64{Pix: m.Pix, Stride: m.Stride, Rect: m.Rect}, nil
+	}
+	return nil, unsupportedf("a straight opacity channel in a %T", img)
 }

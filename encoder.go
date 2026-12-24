@@ -36,6 +36,13 @@ type encoder struct {
 	componentPrecision []int
 	componentSigned    []bool
 
+	// opacity is what the fourth component of an image.Image is, as a
+	// channel definition box says it (T.800 Table I.16): box.ChannelOpacity
+	// for the straight alpha of image.NRGBA and image.NRGBA64,
+	// box.ChannelPremultiplied for every other image with alpha, whose
+	// samples come premultiplied, and 0 where there is none.
+	opacity uint16
+
 	// Per-component subsampling and the plane dimensions that follow from it.
 	// compW and compH are the size of componentData[c]; for an unsubsampled
 	// component they are the image's own width and height.
@@ -283,6 +290,7 @@ func (e *encoder) extractImageData() error {
 
 	case *image.RGBA:
 		e.numComponents = 4
+		e.opacity = box.ChannelPremultiplied
 		e.componentPrecision = []int{8, 8, 8, 8}
 		e.componentSigned = []bool{false, false, false, false}
 		e.componentData = make([][]int32, 4)
@@ -302,6 +310,7 @@ func (e *encoder) extractImageData() error {
 
 	case *image.RGBA64:
 		e.numComponents = 4
+		e.opacity = box.ChannelPremultiplied
 		e.componentPrecision = []int{16, 16, 16, 16}
 		e.componentSigned = []bool{false, false, false, false}
 		e.componentData = make([][]int32, 4)
@@ -321,6 +330,7 @@ func (e *encoder) extractImageData() error {
 
 	case *image.NRGBA:
 		e.numComponents = 4
+		e.opacity = box.ChannelOpacity
 		e.componentPrecision = []int{8, 8, 8, 8}
 		e.componentSigned = []bool{false, false, false, false}
 		e.componentData = make([][]int32, 4)
@@ -340,6 +350,7 @@ func (e *encoder) extractImageData() error {
 
 	case *image.NRGBA64:
 		e.numComponents = 4
+		e.opacity = box.ChannelOpacity
 		e.componentPrecision = []int{16, 16, 16, 16}
 		e.componentSigned = []bool{false, false, false, false}
 		e.componentData = make([][]int32, 4)
@@ -365,6 +376,7 @@ func (e *encoder) extractImageData() error {
 
 		if hasAlpha {
 			e.numComponents = 4
+			e.opacity = box.ChannelPremultiplied
 			e.componentPrecision = []int{8, 8, 8, 8}
 			e.componentSigned = []bool{false, false, false, false}
 		} else {
@@ -1943,6 +1955,7 @@ func (e *encoder) writeJP2(codestream []byte) error {
 		uint16(e.numComponents),
 		bpc,
 		colorspace,
+		e.channelDefinition(colorspace)...,
 	)
 	if err := boxWriter.WriteBox(jp2hBox); err != nil {
 		return err
@@ -1955,6 +1968,36 @@ func (e *encoder) writeJP2(codestream []byte) error {
 	}
 
 	return nil
+}
+
+// channelDefinition returns the channel definition box (T.800 I.5.3.6) for
+// an image with an opacity channel, and nothing for any other: the colors in
+// order, then the opacity, straight or premultiplied, for the whole image.
+// It is the box OpenJPEG writes for an image with alpha (opj_jp2_setup_encoder).
+// Without it a reader cannot tell the opacity from a color, nor straight from
+// premultiplied, and this package wrote image.NRGBA and image.RGBA the same.
+//
+// The box is written only where the colorspace has one color fewer than the
+// image has components, so that a file labeled CMYK, whose fourth component
+// is black, gets none.
+func (e *encoder) channelDefinition(colorspace uint32) []*box.Box {
+	colors := 3
+	switch colorspace {
+	case box.CSGray, box.CSBilevel1, box.CSBilevel2:
+		colors = 1
+	case box.CSCMYK, box.CSYCCK:
+		colors = 4
+	}
+	if e.opacity == 0 || e.numComponents != colors+1 {
+		return nil
+	}
+	defs := make([]box.ChannelDefinition, 0, e.numComponents)
+	for c := 0; c < colors; c++ {
+		defs = append(defs, box.ChannelDefinition{Channel: uint16(c), Type: box.ChannelColor, Assoc: uint16(c + 1)})
+	}
+	defs = append(defs, box.ChannelDefinition{Channel: uint16(colors), Type: e.opacity, Assoc: box.AssocWholeImage})
+	contents := box.ChannelDefBytes(defs)
+	return []*box.Box{{Type: box.TypeChannelDef, Length: uint64(8 + len(contents)), Contents: contents}}
 }
 
 // encodeCodeBlock encodes one code-block with the block coder that this
