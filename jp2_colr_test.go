@@ -297,6 +297,30 @@ func TestTheFirstColorSpecificationIsUsed(t *testing.T) {
 		}
 	}
 	requireRGB(t, decodeBytes(t, editJP2(t, file, withBox("colr", []byte{1, 0}))), w, h, rgb)
+
+	// A first box that directs a type: OpenJPEG's cmyk.jp2, then a second box
+	// too short for its method, or for the EnumCS its method calls for. The
+	// file decodes as CMYK says, to the image.CMYK of its samples. OpenJPEG
+	// decodes the second file so (cmyk.opj.ppm) and refuses the first, whose
+	// box it measures before it checks whether it is the first (jp2.c,
+	// opj_jp2_read_colr); the standard has every box after the first ignored.
+	for _, bad := range [][]byte{{1, 0}, {1, 0, 0, 0}} {
+		cmyk := editJP2(t, readOracle(t, "cmyk.jp2"), withBox("colr", bad))
+		img, err := Decode(bytes.NewReader(cmyk))
+		if err != nil {
+			t.Fatalf("CMYK, then the malformed box % x: Decode: %v", bad, err)
+		}
+		m, ok := img.(*image.CMYK)
+		if !ok {
+			t.Fatalf("CMYK, then the malformed box % x: Decode returned %T, want *image.CMYK", bad, img)
+		}
+		for c := 0; c < 4; c++ {
+			if got, want := m.Pix[c], fixturePlane(c)[0]; got != want {
+				t.Errorf("CMYK, then the malformed box % x: channel %d of the first pixel is %d, the file stores %d",
+					bad, c, got, want)
+			}
+		}
+	}
 }
 
 // TestTheConformanceFilesUseTheirFirstColorSpecification reads file5.jp2 and
