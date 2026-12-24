@@ -718,6 +718,12 @@ func (e *encoder) encodeInt16() error {
 
 // preprocess applies preprocessing transforms.
 func (e *encoder) preprocess() error {
+	// Before any work, and before a byte is written: a file the decoder would
+	// refuse to read is not written.
+	if err := e.checkColorSpaceDepth(); err != nil {
+		return err
+	}
+
 	// For float data, apply NLT Type 3 before anything else
 	if e.isFloat {
 		for c := 0; c < e.numComponents; c++ {

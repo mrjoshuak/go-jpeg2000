@@ -1,9 +1,10 @@
 // Color space conversion functions for JPEG 2000
 //
-// This file implements color space conversions from the 19 enumerated colorspaces
-// defined in ISO/IEC 15444-1 Annex M to sRGB for display. The conversions are
-// applied automatically during decoding when a JP2 file specifies a non-sRGB
-// colorspace in its Color Specification Box (colr).
+// This file implements color space conversions from the 19 enumerated
+// colorspaces of ISO/IEC 15444-1 Table I.10 and ISO/IEC 15444-2 Table M.25 to
+// sRGB for display. The conversions are applied automatically during decoding
+// when a JP2 file specifies a non-sRGB colorspace in its Color Specification
+// Box (colr).
 //
 // # Supported Colorspaces
 //
@@ -36,7 +37,9 @@
 //
 // # References
 //
-//   - ISO/IEC 15444-1:2019 Annex M - Enumerated colorspace definitions
+//   - ISO/IEC 15444-1 Table I.10 and ISO/IEC 15444-2 Table M.25 - Enumerated colorspaces
+//   - IEC 61966-2-1 Amendment 1 Annex F - sYCC
+//   - PIMA 7667:2001 - e-sRGB, and e-sYCC in its Annex B
 //   - ITU-R BT.601-7 - Studio encoding for standard definition
 //   - ITU-R BT.709-6 - Studio encoding for high definition
 //   - IEC 61966-2-1 - sRGB color space
@@ -44,7 +47,10 @@
 
 package jpeg2000
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // colorConversion defines a function that converts component data in-place from
 // a source color space to sRGB.
@@ -447,6 +453,23 @@ func convertESRGBToRGB(componentData [][]int32, precision int) {
 // channel: e-sRGB10, e-sRGB12 and e-sRGB16 (clause 4.1).
 func esrgbDepth(precision int) bool {
 	return precision == 10 || precision == 12 || precision == 16
+}
+
+// checkColorSpaceDepth refuses an encode that would label its image with a
+// colorspace at a depth the colorspace has no definition for, which
+// checkConversion would then refuse to read. Only e-sRGB has such depths,
+// and only a JP2 file carries the label. sYCC (IEC 61966-2-1 Amendment 1
+// Annex F) and e-sYCC (PIMA 7667 Annex B) are defined at every depth.
+func (e *encoder) checkColorSpaceDepth() error {
+	if e.options.Format != FormatJP2 || e.options.ColorSpace != ColorSpaceESRGB || e.numComponents < 3 {
+		return nil
+	}
+	p := e.maxPrecision()
+	if esrgbDepth(p) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: writing e-sRGB of %d bits is not supported "+
+		"(PIMA 7667 defines e-sRGB at 10, 12 and 16 bits)", p)
 }
 
 // checkConversion refuses a file whose colorspace Decode would convert, and

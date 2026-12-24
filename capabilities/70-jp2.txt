@@ -193,13 +193,14 @@ write-probe: go rgba64 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceESRG
 write: offered, unverified
 write-note: 20975 bytes written; no oracle here reads it
 evidence: TestESRGBIsConvertedAsPIMA7667Defines TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
+    TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
 remark: Reading: an n-bit sample v is the non-linear value (v - offset) / (255 * 2^(n-9)), offset
     2^(n-2) + 2^(n-3), which is sRGB's own from 0 to 1, so Decode takes off the offset and scale and
     clips. Held to the standard's table of neutral patches at 10, 12 and 16 bits. PIMA 7667 defines
     those three depths only, and Decode refuses a file of any other by name. Until defect 91 it
     mapped v / (2^n - 1) * 1.25 - 0.25 and applied the sRGB transfer function to that: 12-bit white,
-    3576, came back as 3795. Writing only labels the file, at whatever depth the image has, 8 bits
-    included.
+    3576, came back as 3795. Writing only labels the file, and Encode refuses to label three or four
+    components e-sRGB at a depth PIMA 7667 does not define, as Decode refuses to read one.
 
 id: jp2.colr.icc
 what: Color specification by ICC profile (method 2, restricted)

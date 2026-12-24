@@ -267,10 +267,11 @@ type ColorSpecBox struct {
 	ICCProfile           []byte
 }
 
-// Enumerated colorspace values per ISO/IEC 15444-1 Annex M
+// Enumerated colorspace values: 16, 17 and 18 of ISO/IEC 15444-1 Table I.10,
+// and the rest of ISO/IEC 15444-2 Table M.25, whose sources are cited below.
 const (
 	CSBilevel1  = 0  // Bi-level (black and white)
-	CSYCbCr1    = 1  // YCbCr(1) - ITU-R BT.709-5 based (sRGB primaries)
+	CSYCbCr1    = 1  // YCbCr(1) - based on ITU-R BT.709-4, video ranges
 	CSYCbCr2    = 3  // YCbCr(2) - ITU-R BT.601-5 for 625-line systems
 	CSYCbCr3    = 4  // YCbCr(3) - ITU-R BT.601-5 for 525-line systems
 	CSPhotoYCC  = 9  // PhotoYCC (Kodak Photo CD)
@@ -281,13 +282,13 @@ const (
 	CSBilevel2  = 15 // Bi-level(2) - alternative bi-level encoding
 	CSSRGB      = 16 // sRGB (IEC 61966-2-1)
 	CSGray      = 17 // Grayscale
-	CSsYCC      = 18 // sYCC (IEC 61966-2-1 Annex G)
-	CSCIEJab    = 19 // CIEJab (CIECAM02-based)
-	CSeSRGB     = 20 // e-sRGB (extended sRGB, IEC 61966-2-1 Amendment 1)
+	CSsYCC      = 18 // sYCC (IEC 61966-2-1 Amendment 1, Annex F)
+	CSCIEJab    = 19 // CIEJab (CIE Colour Appearance Model 97s, CIE 131)
+	CSeSRGB     = 20 // e-sRGB (extended sRGB, PIMA 7667:2001)
 	CSROMMRGB   = 21 // ROMM-RGB (Reference Output Medium Metric, ISO 22028-2)
-	CSYPbPr1125 = 22 // YPbPr for 1125/60 systems (SMPTE 274M)
-	CSYPbPr1250 = 23 // YPbPr for 1250/50 systems (ITU-R BT.1361)
-	CSeSYCC     = 24 // e-sYCC (extended sYCC gamut)
+	CSYPbPr1125 = 22 // YPbPr for 1125/60 systems (ITU-R BT.709-3)
+	CSYPbPr1250 = 23 // YPbPr for 1250/50 systems (ITU-R BT.709-3)
+	CSeSYCC     = 24 // e-sYCC (PIMA 7667:2001 Annex B)
 )
 
 // Parse parses the color specification box.

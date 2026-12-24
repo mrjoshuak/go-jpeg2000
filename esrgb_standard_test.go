@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -78,7 +79,9 @@ func TestESRGBIsConvertedAsPIMA7667Defines(t *testing.T) {
 }
 
 // encodeESRGB writes a JP2 labelled e-sRGB (EnumCS 20) whose samples are the
-// given 8- or 16-bit value in every channel. Writing only labels the file.
+// given 8- or 16-bit value in every channel. Encode refuses to label an 8-bit
+// image e-sRGB, so the file is written as sRGB and its colr box's EnumCS is
+// then changed to 20, as the capability runner's derive jp2 enumcs does.
 func encodeESRGB(t *testing.T, sixteen bool, v uint16) []byte {
 	t.Helper()
 	var m image.Image
@@ -96,14 +99,88 @@ func encodeESRGB(t *testing.T, sixteen bool, v uint16) []byte {
 		m = img
 	}
 	var buf bytes.Buffer
-	opts := &Options{Format: FormatJP2, Lossless: true, NumResolutions: 2, ColorSpace: ColorSpaceESRGB}
+	opts := &Options{Format: FormatJP2, Lossless: true, NumResolutions: 2, ColorSpace: ColorSpaceSRGB}
 	if err := Encode(&buf, m, opts); err != nil {
 		t.Fatal(err)
 	}
-	if md, err := DecodeMetadata(bytes.NewReader(buf.Bytes())); err != nil || md.ColorSpace != ColorSpaceESRGB {
+	data := buf.Bytes()
+	i := bytes.Index(data, []byte("colr"))
+	if i < 0 || data[i+4] != 1 || binary.BigEndian.Uint32(data[i+7:]) != 16 {
+		t.Fatal("the file has no colr box naming sRGB")
+	}
+	binary.BigEndian.PutUint32(data[i+7:], 20)
+	if md, err := DecodeMetadata(bytes.NewReader(data)); err != nil || md.ColorSpace != ColorSpaceESRGB {
 		t.Fatalf("the file is not labelled e-sRGB: %v, %v", md, err)
 	}
-	return buf.Bytes()
+	return data
+}
+
+// TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine: the library does not
+// write a file it refuses to read. Encode refuses to label an image of three
+// or four components e-sRGB in a JP2 file at a depth PIMA 7667 does not
+// define (clause 4.1: 10, 12 and 16 bits), and writes nothing: an 8-bit RGBA
+// image, and EncodeFloat's 32-bit samples. At 12 bits (Options.Precision) and
+// 16 the file is written and decodes. Where Decode converts nothing, it is
+// written as before: one component, and a raw codestream, which has no colr
+// box to carry the label.
+func TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine(t *testing.T) {
+	rgba := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	rgba64 := image.NewRGBA64(image.Rect(0, 0, 8, 8))
+	for i := 0; i < 64; i++ {
+		rgba.SetRGBA(i%8, i/8, color.RGBA{R: uint8(4 * i), G: 100, B: 200, A: 0xFF})
+		rgba64.SetRGBA64(i%8, i/8, color.RGBA64{R: uint16(1000 * i), G: 30000, B: 50000, A: 0xFFFF})
+	}
+	esrgb := func(o Options) *Options {
+		o.Lossless, o.NumResolutions, o.ColorSpace = true, 2, ColorSpaceESRGB
+		return &o
+	}
+
+	refused := map[string]func(*bytes.Buffer) error{
+		"8-bit RGBA": func(b *bytes.Buffer) error { return Encode(b, rgba, esrgb(Options{Format: FormatJP2})) },
+		"RGBA64 at Precision 8": func(b *bytes.Buffer) error {
+			return Encode(b, rgba64, esrgb(Options{Format: FormatJP2, Precision: 8}))
+		},
+		"EncodeFloat": func(b *bytes.Buffer) error {
+			f := &FloatImage{Width: 2, Height: 2, BitDepth: 32, Signed: true,
+				Components: [][]float32{{1, 2, 3, 4}, {1, 2, 3, 4}, {1, 2, 3, 4}}}
+			return EncodeFloat(b, f, esrgb(Options{Format: FormatJP2}))
+		},
+	}
+	for name, encode := range refused {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := encode(&buf)
+			if err == nil || !strings.Contains(err.Error(), "writing e-sRGB of") ||
+				!strings.Contains(err.Error(), "10, 12 and 16 bits") {
+				t.Errorf("not refused by name: %v", err)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("%d bytes written with the refusal", buf.Len())
+			}
+		})
+	}
+
+	written := map[string]func(*bytes.Buffer) error{
+		"RGBA64 at 16 bits": func(b *bytes.Buffer) error { return Encode(b, rgba64, esrgb(Options{Format: FormatJP2})) },
+		"RGBA64 at Precision 12": func(b *bytes.Buffer) error {
+			return Encode(b, rgba64, esrgb(Options{Format: FormatJP2, Precision: 12}))
+		},
+		"8-bit gray": func(b *bytes.Buffer) error {
+			return Encode(b, image.NewGray(image.Rect(0, 0, 8, 8)), esrgb(Options{Format: FormatJP2}))
+		},
+		"8-bit RGBA as J2K": func(b *bytes.Buffer) error { return Encode(b, rgba, esrgb(Options{Format: FormatJ2K})) },
+	}
+	for name, encode := range written {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := encode(&buf); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Decode(bytes.NewReader(buf.Bytes())); err != nil {
+				t.Errorf("the file written does not decode: %v", err)
+			}
+		})
+	}
 }
 
 // TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine: PIMA 7667 defines

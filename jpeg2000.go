@@ -154,13 +154,14 @@ const (
 	// YCbCr(1) of ISO/IEC 15444-2, and it is what this package wrote for sYCC
 	// before it wrote 18.
 	//
-	// Decode converts a file of this colorspace to RGB with the ITU-R BT.709
-	// matrix. OpenJPEG converts sYCC with the BT.601 one, so the two do not
-	// decode one file to the same samples.
+	// Decode converts a file of this colorspace to RGB as IEC 61966-2-1
+	// Amendment 1 Annex F defines sYCC, with the ITU-R BT.601 matrix, which
+	// is what OpenJPEG does too: the two decode one file to within one count.
 	ColorSpaceSYCC // 3 matches OPJ_CLRSPC_SYCC
 
-	// ColorSpaceEYCC is extended sYCC (enumcs 24).
-	// Extended gamut YCbCr based on sRGB.
+	// ColorSpaceEYCC is extended sYCC (enumcs 24), e-sRGB's YCC encoding as
+	// PIMA 7667:2001 Annex B defines it (ISO/IEC 15444-2 Table M.25). OpenJPEG
+	// converts it otherwise; see Config.MatchOpenJPEG.
 	ColorSpaceEYCC // 4 matches OPJ_CLRSPC_EYCC
 
 	// ColorSpaceCMYK is CMYK color space (enumcs 12).
@@ -194,11 +195,11 @@ const (
 	ColorSpaceCIELab // 12
 
 	// ColorSpaceCIEJab is CIE J*a*b* (enumcs 19).
-	// CIECAM02-based appearance model.
+	// CIE Colour Appearance Model 97s (CIE 131), per ISO/IEC 15444-2.
 	ColorSpaceCIEJab // 13
 
-	// ColorSpaceESRGB is extended sRGB (enumcs 20).
-	// Extended gamut sRGB per IEC 61966-2-1 Amendment 1.
+	// ColorSpaceESRGB is extended sRGB (enumcs 20), as PIMA 7667:2001 defines
+	// it (ISO/IEC 15444-2 Table M.25), at 10, 12 or 16 bits.
 	ColorSpaceESRGB // 14
 
 	// ColorSpaceROMMRGB is ROMM-RGB/ProPhoto RGB (enumcs 21).
@@ -206,11 +207,11 @@ const (
 	ColorSpaceROMMRGB // 15
 
 	// ColorSpaceYPbPr60 is YPbPr for 1125/60 systems (enumcs 22).
-	// HD video per SMPTE 274M.
+	// HD video per ITU-R BT.709-3, as ISO/IEC 15444-2 Table M.25 says.
 	ColorSpaceYPbPr60 // 16
 
 	// ColorSpaceYPbPr50 is YPbPr for 1250/50 systems (enumcs 23).
-	// HD video per ITU-R BT.1361.
+	// HD video per ITU-R BT.709-3, as ISO/IEC 15444-2 Table M.25 says.
 	ColorSpaceYPbPr50 // 17
 )
 
@@ -344,7 +345,10 @@ type Options struct {
 	// ImageOffset specifies the image area offset.
 	ImageOffset image.Point
 
-	// ColorSpace specifies the color space.
+	// ColorSpace specifies the color space a JP2 file is labelled with. The
+	// samples are stored as given, not converted. ColorSpaceESRGB on three or
+	// four components is refused at any depth but the 10, 12 and 16 bits PIMA
+	// 7667 defines it at, as Decode refuses to read such a file.
 	ColorSpace ColorSpace
 
 	// ICCProfile specifies an optional ICC color profile.
