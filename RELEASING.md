@@ -25,7 +25,9 @@ before it is released (see the README).
 - A beta or a candidate is tagged when `scripts/release-check.sh` prints
   `READY` for it, and the branch `beta` is then fast-forwarded to it.
 - Release notes name no one by `@handle`.
-- A GitHub Release page is published only on the owner's word.
+- **A beta or a candidate gets no GitHub Release page.** It is a tag and the
+  branch `beta`, and nothing else. A page is for a release, and is published
+  only on the owner's word.
 
 ## Steps
 

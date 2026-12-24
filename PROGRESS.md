@@ -1,5 +1,13 @@
 # go-jpeg2000 Progress
 
+## No Release page for a beta, 2026-12-23
+
+Branch `docs/no-pages-for-betas` opened from `main` at 4319088 in the
+worktree `.worktrees/no-pages`; it closes when it lands by fast-forward.
+
+- [x] `RELEASING.md` says a beta or a candidate gets no GitHub Release page:
+      the page is for a release.
+
 ## Header sizes, 2026-12-22
 
 Branch `fix/header-sizes` opened from `main` at 690f3e9 in the worktree
