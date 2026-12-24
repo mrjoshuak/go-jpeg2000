@@ -1,0 +1,35 @@
+{
+  "id": "jp2-palette-ignored",
+  "codec": "JP2",
+  "description": "The palette and component mapping boxes are ignored, and an indexed file decodes to its indices as gray",
+  "spec": "ITU-T T.800 I.5.3.4 and I.5.3.5: a component of indices becomes one channel per palette column. OpenJPEG's opj_jp2_apply_pclr returns three components for testdata/oracle/pclr.jp2, and ISO/IEC 15444-4's file9.jp2 is the reference image jp2_9.tif only so.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if h == nil || len(h.Palette)+len(h.ComponentMap) == 0 {",
+      "new": "if h != nil || len(h.Palette)+len(h.ComponentMap) == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_JP2_Format"
+    },
+    {
+      "pkg": "./internal/box/",
+      "run": "TestParseJP2Header_WithPalette"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

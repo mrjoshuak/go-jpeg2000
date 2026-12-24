@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-unchecked",
+  "codec": "JP2",
+  "description": "A palette index past the palette's entries is not refused",
+  "spec": "ITU-T T.800 I.5.3.4: the palette has NE entries and a component's value is an index into them; a value with no entry is not a color the file defines.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if v < 0 || int64(v) >= int64(len(col)) {",
+      "new": "if v < 0 && int64(v) >= int64(len(col)) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_JP2_Format"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName/an_index_past_the_palette"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

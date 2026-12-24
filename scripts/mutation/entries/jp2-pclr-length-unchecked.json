@@ -1,0 +1,31 @@
+{
+  "id": "jp2-pclr-length-unchecked",
+  "codec": "JP2",
+  "description": "The palette box's entry count is not held to the bytes the box has",
+  "spec": "ITU-T T.800 I.5.3.4: NE entries of NPC columns, each in the bytes its depth takes; a box with fewer bytes is malformed, and what a parse makes has to follow from the bytes and not from NE.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/channels.go",
+      "count": 1,
+      "old": "if len(body) < ne*row {",
+      "new": "if len(body) < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/box/",
+      "run": "TestParseJP2Header_WithPalette"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesCostWhatTheFileHolds/a_palette_of_1024_entries_of_255_columns_of_38_bits,_in_258_bytes"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

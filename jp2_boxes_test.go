@@ -9,11 +9,14 @@ package jpeg2000
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
 	"image/png"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,6 +112,15 @@ func replacedBox(typ string, body []byte) func([]jp2Child) []jp2Child {
 	return func(in []jp2Child) []jp2Child { return withBox(typ, body)(withoutBox(typ)(in)) }
 }
 
+func edits(fs ...func([]jp2Child) []jp2Child) func([]jp2Child) []jp2Child {
+	return func(in []jp2Child) []jp2Child {
+		for _, f := range fs {
+			in = f(in)
+		}
+		return in
+	}
+}
+
 // cdefBody is a channel definition box (T.800 I.5.3.6): N, then channel,
 // type and association for each.
 func cdefBody(rows ...[3]uint16) []byte {
@@ -119,6 +131,38 @@ func cdefBody(rows ...[3]uint16) []byte {
 		}
 	}
 	return b
+}
+
+// cmapBody is a component mapping box (I.5.3.5): component, mapping type and
+// palette column for each channel.
+func cmapBody(rows ...[3]int) []byte {
+	var b []byte
+	for _, r := range rows {
+		b = binary.BigEndian.AppendUint16(b, uint16(r[0]))
+		b = append(b, byte(r[1]), byte(r[2]))
+	}
+	return b
+}
+
+// pclrBody is a palette box (I.5.3.4) of entries rows whose columns have the
+// given Bi bytes, each value v(e, c) stored in the bytes its depth takes.
+func pclrBody(entries int, bi []byte, v func(e, c int) uint64) []byte {
+	b := binary.BigEndian.AppendUint16(nil, uint16(entries))
+	b = append(append(b, byte(len(bi))), bi...)
+	for e := 0; e < entries; e++ {
+		for c, x := range bi {
+			n := (int(x&0x7F) + 8) / 8
+			for k := n - 1; k >= 0; k-- {
+				b = append(b, byte(v(e, c)>>(8*k)))
+			}
+		}
+	}
+	return b
+}
+
+// enumColr is an enumerated color specification (I.5.3.3).
+func enumColr(enumCS uint32) []byte {
+	return binary.BigEndian.AppendUint32([]byte{1, 0, 0}, enumCS)
 }
 
 // oraclePPM returns the samples of a PPM OpenJPEG wrote, interleaved.
@@ -234,6 +278,45 @@ func TestChannelDefinitionOrderIsApplied(t *testing.T) {
 	requireRGB(t, decodeBytes(t, readOracle(t, "cdef-order.jp2")), w, h, rgb)
 }
 
+// TestPaletteIsApplied reads an OpenJPEG codestream of one component of
+// indices, in a file whose palette box has 256 entries of three columns and
+// whose component mapping box takes each column through it. Decode returns the
+// three colors, as OpenJPEG's decode does, where it used to return the
+// indices as gray.
+func TestPaletteIsApplied(t *testing.T) {
+	w, h, rgb := oraclePPM(t, "pclr.opj.ppm")
+	requireRGB(t, decodeBytes(t, readOracle(t, "pclr.jp2")), w, h, rgb)
+}
+
+// TestPaletteConformanceFile reads file9.jp2 of ISO/IEC 15444-4, the
+// standard's own palette file: 768x512, one component of indices, 256 entries
+// of three 8-bit columns. The expected digest is of the RGB samples of
+// opj_decompress 2.5.4's decode of it (opj_decompress -i file9.jp2 -o
+// file9.ppm), which equal every sample of the standard's reference image
+// jp2_9.tif. Skipped where the conformance data is not fetched.
+func TestPaletteConformanceFile(t *testing.T) {
+	root, err := isoConformanceRoot()
+	if err != nil {
+		t.Skip(err)
+	}
+	file, err := os.ReadFile(filepath.Join(root, "input", "conformance", "file9.jp2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := decodeBytes(t, file).(*image.RGBA)
+	if !ok || m.Bounds() != image.Rect(0, 0, 768, 512) {
+		t.Fatalf("Decode returned %T, want a 768x512 *image.RGBA", m)
+	}
+	rgb := make([]byte, 0, 768*512*3)
+	for i := 0; i < len(m.Pix); i += 4 {
+		rgb = append(rgb, m.Pix[i:i+3]...)
+	}
+	sum := sha256.Sum256(rgb)
+	if got := hex.EncodeToString(sum[:]); got != "c189c30a239bc892b01981825c8d9e0568eede7ab26e128e46315acabc1bf1e0" {
+		t.Errorf("the RGB samples hash to %s, not to those of OpenJPEG's decode and the reference image", got)
+	}
+}
+
 // TestEncodeWritesTheChannelDefinitionOpenJPEGWrites encodes the PNG
 // OpenJPEG wrote alpha-straight.jp2 from. The channel definition box written
 // for an *image.NRGBA is OpenJPEG's for the same pixels, byte for byte; for
@@ -304,9 +387,20 @@ func TestEncodeWritesTheChannelDefinitionOpenJPEGWrites(t *testing.T) {
 // another decoder could return does. Neither stops DecodeMetadata, which does
 // not read the boxes.
 func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
+	pclrFile := readOracle(t, "pclr.jp2")
 	cdefFile := readOracle(t, "cdef-order.jp2")
 	alphaFile := readOracle(t, "alpha-straight.jp2")
+	pal, _ := headerBox(t, pclrFile, "pclr")
+	cmap3 := cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2})
+	setPal := func(f func(b []byte) []byte) []byte { return f(append([]byte(nil), pal...)) }
 	rgb := func(c, t, a uint16) [3]uint16 { return [3]uint16{c, t, a} }
+
+	signedIndex := append([]byte(nil), pclrFile...)
+	if at := bytes.Index(signedIndex, []byte{0xFF, 0x51}); at < 0 {
+		t.Fatal("no SIZ in the palette fixture")
+	} else {
+		signedIndex[at+40] = 0x87 // Ssiz of component 0: signed, 8 bits (A.5.1)
+	}
 
 	cases := []struct {
 		name        string
@@ -315,6 +409,26 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		want        string
 		unsupported bool
 	}{
+		{"a palette box with no component mapping box", pclrFile, withoutBox("cmap"), "no component mapping box", false},
+		{"a component mapping box with no palette box", pclrFile, withoutBox("pclr"), "and no palette box", false},
+		{"two palette boxes", pclrFile, withBox("pclr", pal), "2 palette boxes", false},
+		{"a palette of no entries", pclrFile, replacedBox("pclr", setPal(func(b []byte) []byte { b[0], b[1] = 0, 0; return b })), "has 0 entries", false},
+		{"a palette of 1025 entries", pclrFile, replacedBox("pclr", setPal(func(b []byte) []byte { b[0], b[1] = 4, 1; return b })), "has 1025 entries", false},
+		{"a palette of no columns", pclrFile, replacedBox("pclr", setPal(func(b []byte) []byte { b[2] = 0; return b })), "has no columns", false},
+		{"a palette column 39 bits deep", pclrFile, replacedBox("pclr", setPal(func(b []byte) []byte { b[3] = 38; return b })), "39 bits deep", false},
+		{"a palette box short of its entries", pclrFile, replacedBox("pclr", pal[:len(pal)-1]), "bytes of entries", false},
+		{"a palette box of two bytes", pclrFile, replacedBox("pclr", pal[:2]), "its counts alone take 3", false},
+		{"an index past the palette", pclrFile, replacedBox("pclr", pclrBody(16, []byte{7, 7, 7}, func(e, c int) uint64 { return uint64(e) })), "holds the palette index", false},
+		{"a component mapping box of 13 bytes", pclrFile, replacedBox("cmap", append(cmap3, 0)), "is 13 bytes", false},
+		{"a channel from a component the codestream lacks", pclrFile, replacedBox("cmap", cmapBody([3]int{1, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2})), "comes from component 1", false},
+		{"a mapping of type 2", pclrFile, replacedBox("cmap", cmapBody([3]int{0, 2, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2})), "mapping type 2", false},
+		{"a palette column past the palette's", pclrFile, replacedBox("cmap", cmapBody([3]int{0, 1, 3}, [3]int{0, 1, 1}, [3]int{0, 1, 2})), "palette column 3", false},
+		{"a direct channel with a palette column", pclrFile, replacedBox("cmap", cmapBody([3]int{0, 0, 1}, [3]int{0, 1, 1}, [3]int{0, 1, 2})), "mapping type 0 and palette column 1", false},
+		{"a palette column of signed values", pclrFile, replacedBox("pclr", setPal(func(b []byte) []byte { b[3] = 0x87; return b })), "signed values", true},
+		{"palette columns of different depths", pclrFile, replacedBox("pclr", pclrBody(256, []byte{7, 7, 15}, func(e, c int) uint64 { return uint64(e) })), "different precisions", true},
+		{"a palette column of 32 bits", pclrFile, replacedBox("pclr", pclrBody(256, []byte{31, 31, 31}, func(e, c int) uint64 { return uint64(e) })), "of 32 bits", true},
+		{"a palette indexed by signed samples", signedIndex, nil, "returning signed samples as an image.Image", true},
+
 		{"a channel described twice", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(0, 0, 2), rgb(2, 0, 3))), "describes channel 0 twice", false},
 		{"a channel left out", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2))), "does not describe channel 2", false},
 		{"a channel past the last", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(3, 0, 3))), "describes channel 3, and there are 3", false},
@@ -329,6 +443,10 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		{"a channel of unspecified type", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 65535, 65535))), "unspecified type", true},
 		{"an opacity for one color", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3), rgb(3, 1, 1))), "applies to one color", true},
 		{"two opacity channels", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 1, 0), rgb(3, 2, 0))), "more than one opacity channel", true},
+		{"gray with an opacity", pclrFile, edits(
+			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1})),
+			replacedBox("colr", enumColr(17)),
+			withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 1, 0)))), "gray image with an opacity", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -355,16 +473,31 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 
 // TestJP2ColorBoxesCostWhatTheFileHolds holds the counts these boxes read from
 // the file to what the file has. Each box below declares far more than it
-// holds, and is refused before anything is made to its declared size.
+// holds, and is refused before anything is made to its declared size. A
+// palette that would turn a component that only just fits the sample budget
+// into three channels is refused before the component is decoded: the
+// codestream's SIZ says 16384x16384, and the file is 1.5 KB.
 func TestJP2ColorBoxesCostWhatTheFileHolds(t *testing.T) {
+	pclrFile := readOracle(t, "pclr.jp2")
 	cdefFile := readOracle(t, "cdef-order.jp2")
+	big := append([]byte(nil), pclrFile...)
+	at := bytes.Index(big, []byte{0xFF, 0x51})
+	if at < 0 {
+		t.Fatal("no SIZ in the palette fixture")
+	}
+	for _, off := range []int{6, 10, 22, 26} { // Xsiz, Ysiz, XTsiz, YTsiz (A.5.1)
+		binary.BigEndian.PutUint32(big[at+off:], 16384)
+	}
 	cases := []struct {
 		name string
 		file []byte
 		want string
 	}{
+		{"a palette of 1024 entries of 255 columns of 38 bits, in 258 bytes", editJP2(t, pclrFile,
+			replacedBox("pclr", append([]byte{4, 0, 255}, bytes.Repeat([]byte{37}, 255)...))), "bytes of entries"},
 		{"65535 channel definitions in 8 bytes", editJP2(t, cdefFile,
 			replacedBox("cdef", []byte{0xFF, 0xFF, 0, 0, 0, 0, 0, 1})), "records need"},
+		{"three palette channels of a component the size of the budget", big, "palette channels"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

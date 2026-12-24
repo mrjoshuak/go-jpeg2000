@@ -14,6 +14,106 @@ import (
 	"fmt"
 )
 
+// Palette box limits, I.5.3.4: NE is 1 to 1024, and a column's depth is 1 to
+// 38 bits.
+const (
+	maxPaletteEntries = 1024
+	maxPaletteDepth   = 38
+)
+
+// PaletteBox is a parsed palette box of len(Depth) columns. Entries[c][e] is
+// entry e of column c, as stored: a signed column's values are not
+// sign-extended.
+type PaletteBox struct {
+	Depth   []int
+	Signed  []bool
+	Entries [][]uint64
+}
+
+// ParsePalette parses the contents of a palette box.
+//
+// Each entry of a column is stored in the fewest whole bytes that hold its
+// depth, big-endian. Bytes after the last entry are ignored, as OpenJPEG
+// ignores them.
+func ParsePalette(data []byte) (*PaletteBox, error) {
+	if len(data) < 3 {
+		return nil, fmt.Errorf("jpeg2000: the palette box (pclr) is %d bytes, and its counts alone take 3", len(data))
+	}
+	ne := int(binary.BigEndian.Uint16(data[0:2]))
+	npc := int(data[2])
+	if ne < 1 || ne > maxPaletteEntries {
+		return nil, fmt.Errorf("jpeg2000: the palette box (pclr) has %d entries; T.800 I.5.3.4 allows 1 to %d",
+			ne, maxPaletteEntries)
+	}
+	if npc < 1 {
+		return nil, fmt.Errorf("jpeg2000: the palette box (pclr) has no columns")
+	}
+	if len(data)-3 < npc {
+		return nil, fmt.Errorf("jpeg2000: the palette box (pclr) is %d bytes, too few for the depths of its %d columns",
+			len(data), npc)
+	}
+	p := &PaletteBox{Depth: make([]int, npc), Signed: make([]bool, npc)}
+	row := 0
+	for c := 0; c < npc; c++ {
+		b := data[3+c]
+		p.Depth[c] = int(b&0x7F) + 1
+		p.Signed[c] = b&0x80 != 0
+		if p.Depth[c] > maxPaletteDepth {
+			return nil, fmt.Errorf("jpeg2000: column %d of the palette box (pclr) is %d bits deep; T.800 I.5.3.4 allows %d",
+				c, p.Depth[c], maxPaletteDepth)
+		}
+		row += (p.Depth[c] + 7) / 8
+	}
+	body := data[3+npc:]
+	// row is at most 255 columns of 5 bytes and ne at most 1024, so the
+	// product fits any int.
+	if len(body) < ne*row {
+		return nil, fmt.Errorf("jpeg2000: the palette box (pclr) holds %d bytes of entries, and %d entries of %d columns need %d",
+			len(body), ne, npc, ne*row)
+	}
+	p.Entries = make([][]uint64, npc)
+	for c := range p.Entries {
+		p.Entries[c] = make([]uint64, ne)
+	}
+	pos := 0
+	for e := 0; e < ne; e++ {
+		for c := 0; c < npc; c++ {
+			n := (p.Depth[c] + 7) / 8
+			var v uint64
+			for _, b := range body[pos : pos+n] {
+				v = v<<8 | uint64(b)
+			}
+			p.Entries[c][e] = v
+			pos += n
+		}
+	}
+	return p, nil
+}
+
+// ComponentMapping is one channel of a component mapping box: the codestream
+// component it comes from, whether that component is used as it is (Type 0)
+// or as an index into the palette (Type 1), and, for an index, the palette
+// column that gives the channel's values.
+type ComponentMapping struct {
+	Component uint16
+	Type      uint8
+	Column    uint8
+}
+
+// ParseComponentMap parses the contents of a component mapping box: one
+// four-byte record a channel, as many as the box has room for.
+func ParseComponentMap(data []byte) ([]ComponentMapping, error) {
+	if len(data) == 0 || len(data)%4 != 0 {
+		return nil, fmt.Errorf("jpeg2000: the component mapping box (cmap) is %d bytes; it holds 4 for each channel", len(data))
+	}
+	m := make([]ComponentMapping, len(data)/4)
+	for i := range m {
+		r := data[4*i:]
+		m[i] = ComponentMapping{Component: binary.BigEndian.Uint16(r[0:2]), Type: r[2], Column: r[3]}
+	}
+	return m, nil
+}
+
 // Channel types and associations of a channel definition box, I.5.3.6
 // Tables I.16 and I.17.
 const (

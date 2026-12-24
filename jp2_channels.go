@@ -33,9 +33,10 @@ import (
 )
 
 // channelSource is where one channel of the image comes from: a component of
-// the codestream.
+// the codestream, as it is or through a column of the palette.
 type channelSource struct {
-	comp int
+	comp   int
+	column int // the palette column, or -1 for the component as it is
 }
 
 // channelPlan is what a decode to an image.Image builds from the codestream's
@@ -45,29 +46,105 @@ type channelPlan struct {
 	// sources is the image's channels in the order the image holds them:
 	// the colors in the order of the colorspace, then the opacity if any.
 	sources []channelSource
+	palette *box.PaletteBox
 	// opacity is the channel definition's type for the opacity channel,
 	// box.ChannelOpacity or box.ChannelPremultiplied, and 0 when the box
 	// names none. A fourth channel of a file with no channel definition box
 	// is returned as premultiplied, as it always has been, and is 0 here.
 	opacity uint16
+	// precision is the depth of every channel, which an image of the
+	// standard library holds at one depth.
+	precision int
 }
 
-// planChannels reads the channel definition box against a codestream of
-// numComp components whose planes are width by height, and refuses what
-// cannot be returned as an image.Image.
+// planChannels reads the three boxes against a codestream of numComp
+// components whose planes are width by height, and refuses what cannot be
+// returned as an image.Image.
 func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error) {
-	order, colors, opacity, err := d.definedChannels(numComp)
+	sources, pal, err := d.mappedChannels(numComp)
 	if err != nil {
 		return nil, err
 	}
-	p := &channelPlan{opacity: opacity}
+	order, colors, opacity, err := d.definedChannels(len(sources))
+	if err != nil {
+		return nil, err
+	}
+	p := &channelPlan{palette: pal, opacity: opacity}
 	for _, ch := range order {
-		p.sources = append(p.sources, channelSource{comp: ch})
+		p.sources = append(p.sources, sources[ch])
+	}
+	if err := p.checkDepths(d); err != nil {
+		return nil, err
 	}
 	if err := p.checkShape(colors, d.jp2Header != nil && len(d.jp2Header.ChannelDef) > 0); err != nil {
 		return nil, err
 	}
+
+	// A channel through the palette is a plane of its own, besides the
+	// components the codestream decodes to.
+	planes := numComp
+	for _, s := range p.sources {
+		if s.column >= 0 {
+			planes++
+		}
+	}
+	if limit := d.sampleLimit(); planes > limit/(width*height) {
+		return nil, fmt.Errorf("jpeg2000: %d component planes and %d palette channels of %dx%d need more than "+
+			"the %d samples a decode may hold", numComp, planes-numComp, width, height, limit)
+	}
 	return p, nil
+}
+
+// mappedChannels returns the channels the palette and component mapping
+// boxes make of numComp components, or the components themselves when the
+// file has neither.
+func (d *decoder) mappedChannels(numComp int) ([]channelSource, *box.PaletteBox, error) {
+	h := d.jp2Header
+	if h == nil || len(h.Palette)+len(h.ComponentMap) == 0 {
+		src := make([]channelSource, numComp)
+		for c := range src {
+			src[c] = channelSource{comp: c, column: -1}
+		}
+		return src, nil, nil
+	}
+	switch {
+	case len(h.Palette) > 1 || len(h.ComponentMap) > 1:
+		return nil, nil, fmt.Errorf("jpeg2000: the JP2 header holds %d palette boxes (pclr) and %d component "+
+			"mapping boxes (cmap); T.800 I.5.3.4 and I.5.3.5 allow one of each", len(h.Palette), len(h.ComponentMap))
+	case len(h.ComponentMap) == 0:
+		return nil, nil, fmt.Errorf("jpeg2000: the JP2 header holds a palette box (pclr) and no component " +
+			"mapping box (cmap) to say which component indexes it; T.800 I.5.3.4 requires both")
+	case len(h.Palette) == 0:
+		return nil, nil, fmt.Errorf("jpeg2000: the JP2 header holds a component mapping box (cmap) and no " +
+			"palette box (pclr); T.800 I.5.3.5 allows one only with the other")
+	}
+	pal, err := box.ParsePalette(h.Palette[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	cmap, err := box.ParseComponentMap(h.ComponentMap[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	src := make([]channelSource, len(cmap))
+	for i, m := range cmap {
+		c := int(m.Component)
+		if c >= numComp {
+			return nil, nil, fmt.Errorf("jpeg2000: channel %d of the component mapping box (cmap) comes from "+
+				"component %d, and the codestream has %d", i, c, numComp)
+		}
+		switch {
+		case m.Type == 0 && m.Column == 0:
+			src[i] = channelSource{comp: c, column: -1}
+		case m.Type == 1 && int(m.Column) < len(pal.Depth):
+			src[i] = channelSource{comp: c, column: int(m.Column)}
+		default:
+			return nil, nil, fmt.Errorf("jpeg2000: channel %d of the component mapping box (cmap) has mapping "+
+				"type %d and palette column %d; T.800 Table I.14 has type 0 with column 0, and type 1 with "+
+				"one of the palette's %d columns", i, m.Type, m.Column, len(pal.Depth))
+		}
+	}
+	return src, pal, nil
 }
 
 // definedChannels returns, for n channels, the order the image holds them
@@ -186,6 +263,33 @@ func (d *decoder) boxColors() int {
 	return 3
 }
 
+// checkDepths sets the plan's precision, which every channel has to share,
+// and refuses a palette whose values an image.Image cannot hold.
+func (p *channelPlan) checkDepths(d *decoder) error {
+	for i, s := range p.sources {
+		ci := d.header.ComponentInfo[s.comp]
+		prec := ci.Precision()
+		if s.column >= 0 {
+			if p.palette.Signed[s.column] {
+				return unsupportedf("a palette column of signed values as an image.Image (column %d)", s.column)
+			}
+			prec = p.palette.Depth[s.column]
+			if prec > 31 {
+				return unsupportedf("a palette column of %d bits as an image.Image (column %d)", prec, s.column)
+			}
+		}
+		if i == 0 {
+			p.precision = prec
+			continue
+		}
+		if prec != p.precision {
+			return unsupportedf("returning channels of different precisions as an image.Image "+
+				"(channel %d has %d bits, channel 0 has %d)", i, prec, p.precision)
+		}
+	}
+	return nil
+}
+
 // checkShape refuses colors and an opacity that no image type of the
 // standard library holds as the file says: any count of colors but one and
 // three. A file
@@ -211,11 +315,24 @@ func (p *channelPlan) channels(componentData [][]int32) ([][]int32, error) {
 	used := make(map[int]bool, len(p.sources))
 	for i, s := range p.sources {
 		src := componentData[s.comp]
-		if used[s.comp] {
-			src = append([]int32(nil), src...)
+		if s.column < 0 {
+			if used[s.comp] {
+				src = append([]int32(nil), src...)
+			}
+			used[s.comp] = true
+			out[i] = src
+			continue
 		}
-		used[s.comp] = true
-		out[i] = src
+		col := p.palette.Entries[s.column]
+		plane := make([]int32, len(src))
+		for j, v := range src {
+			if v < 0 || int64(v) >= int64(len(col)) {
+				return nil, fmt.Errorf("jpeg2000: component %d holds the palette index %d, and the palette box "+
+					"(pclr) has %d entries", s.comp, v, len(col))
+			}
+			plane[j] = int32(col[v])
+		}
+		out[i] = plane
 	}
 	return out, nil
 }
@@ -228,6 +345,9 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	planes, err := p.channels(componentData)
 	if err != nil {
 		return nil, err
+	}
+	if p.palette != nil {
+		precision = p.precision
 	}
 	if conv := colorConversionFor(d.getColorSpace(), matchOpenJPEG); conv != nil {
 		conv(planes, precision)

@@ -167,6 +167,22 @@ oracle/
       The PPM is the planes in the order 2, 1, 0. Read by
       TestChannelDefinitionOrderIsApplied and TestJP2ColorBoxesAreRefusedByName.
 
+  pclr.jp2, pclr.opj.ppm                one component of indices, a palette
+                                        box of 256 entries of three 8-bit
+                                        columns and a component mapping box
+                                        taking each column through it
+      opj_compress -i idx.raw -o idx.j2k -F 24,16,1,8,u -n 3        (N = 1)
+      derive idx.j2k pclr=1 > oracle/pclr.jp2
+      Entry i of the palette is (7i mod 256, 13i mod 256, 255 - i), and the
+      PPM is each index through it. Read by TestPaletteIsApplied,
+      TestJP2ColorBoxesAreRefusedByName and
+      TestJP2ColorBoxesCostWhatTheFileHolds.
+
+  TestPaletteConformanceFile reads file9.jp2 of the ISO/IEC 15444-4
+  conformance data, fetched by scripts/fetch-conformance.sh, and holds it to
+  the SHA-256 of the RGB samples of opj_decompress -i file9.jp2 -o file9.ppm,
+  which equal every sample of the standard's reference image jp2_9.tif.
+
   float24x16.pfm                        the source of the two files below:
                                         24x16, one component, binary32, both
                                         signs

@@ -254,12 +254,14 @@ basis: source
 covers: OPJ_DPARAMETERS_IGNORE_PCLR_CMAP_CDEF_FLAG
 read-probe: opj gray8 ; derive jp2 pclr=1 ; decode api=image ; out converted ; expect box.pclr=1
     box.cmap=1
-read: wrong
-read-note: Decode returned *image.Gray, and the components call for *image.RGBA
+read: exact
+read-note: 10492 samples
 write: not offered
-defect: 48
-remark: Decode returns the palette indices as a grayscale image, with no error. An image.Paletted
-    given to Encode is expanded to RGB before it is coded.
+remark: Decode applies the palette through the component mapping box and returns the channels as it
+    returns a file that stores them, the channel definition box included; until defect 48 was fixed
+    it returned the indices as gray. ISO/IEC 15444-4's file9.jp2 is held to its reference image by
+    TestPaletteConformanceFile. An image.Paletted given to Encode is expanded to RGB before it is
+    coded.
 
 id: jp2.cdef.alpha
 what: Channel definition box: an opacity channel, straight or premultiplied

@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-channels-outside-the-budget",
+  "codec": "JP2",
+  "description": "The planes a palette adds are not counted against the decode's sample budget, so a 1.5 KB file declaring a component of 2^28 samples is decoded",
+  "spec": "CONTRIBUTING: what a decode builds follows from what it is given; the planes a decode holds are bounded at 2^28 samples (maxDecodedSamples), and a palette of three columns turns one plane into four.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "planes > limit/(width*height) {",
+      "new": "planes > limit {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_JP2_Format"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesCostWhatTheFileHolds/three_palette_channels_of_a_component_the_size_of_the_budget"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
