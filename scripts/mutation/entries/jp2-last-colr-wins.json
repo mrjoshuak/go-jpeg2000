@@ -1,0 +1,35 @@
+{
+  "id": "jp2-last-colr-wins",
+  "codec": "JP2",
+  "description": "Of several color specification boxes the last is used, so a later box converts the pixels the first describes",
+  "spec": "ITU-T T.800 (08/2002) I.5.3.3, p. 138: 'A conforming JP2 reader shall ignore all Colour Specification boxes after the first.' OpenJPEG quotes the sentence and does so (opj_jp2_read_colr); ISO/IEC 15444-4's file5.jp2 and file7.jp2 each hold a profile first and a number second.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/box.go",
+      "count": 1,
+      "old": "\t\t\tif h.ColorSpec != nil {\n\t\t\t\tcontinue\n\t\t\t}\n",
+      "new": "\t\t\tif h.ColorSpec != nil && h.ColorSpec == nil {\n\t\t\t\tcontinue\n\t\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/box/",
+      "run": "TestParseJP2Header"
+    },
+    {
+      "pkg": "./",
+      "run": "TestJP2ColourspaceEnumerationIsCorrect"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFirstColorSpecificationIsUsed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

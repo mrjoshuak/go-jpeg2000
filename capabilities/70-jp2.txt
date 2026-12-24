@@ -234,13 +234,17 @@ read: untested: no installed tool writes one
 write: not offered
 
 id: jp2.colr.several
-what: More than one color specification box: a reader uses the first it understands
-source: T.800 I.5.3.3
+what: More than one color specification box: a reader uses the first and ignores the rest
+source: T.800 I.5.3.3; jp2.c opj_jp2_read_colr
 basis: source
-read-probe: opj rgb8 ; derive jp2 colr2=1 ; decode api=image ; expect box.colr=2
+read-probe: opj rgb8 ; derive jp2 colr2=18 ; decode api=image ; expect box.colr=2
 read: exact
 read-note: 10492 samples
 write: not offered
+remark: The second box names sYCC, so a reader that took it would convert the sRGB samples. Until
+    defect 94 was fixed the last box was used: the record's second box named gray, which converts
+    nothing, and the grade was exact by accident. ISO/IEC 15444-4's file5.jp2 and file7.jp2 hold a
+    profile and then a number; TestTheConformanceFilesUseTheirFirstColorSpecification reads them.
 
 id: jp2.colr.unknown-flag
 what: UnkC = 1 in the image header: the colorspace is not known

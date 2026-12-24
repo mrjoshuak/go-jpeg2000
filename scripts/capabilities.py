@@ -2568,7 +2568,7 @@ def derive_jp2(data, args, ctx=None):
 
       enumcs=N     the enumerated colorspace of the colr box (default 17 or 16)
       icc=1        a restricted ICC profile in place of an enumeration (method 2)
-      colr2=1      a second colr box, which a reader is to ignore (I.5.3.3)
+      colr2=N      a second colr box, naming EnumCS N, which a reader is to ignore (I.5.3.3)
       bpcc=1       ihdr BPC = 255 and a bpcc box giving each component's depth
       unkc=1       ihdr UnkC = 1: the colorspace is not known
       ipr=1        ihdr IPR = 1 and a jp2i box
@@ -2601,8 +2601,8 @@ def derive_jp2(data, args, ctx=None):
     else:
         enumcs = int(opt.get("enumcs", 17 if channels < 3 else 16))
         inner += box("colr", b"\x01\x00\x00" + struct.pack(">I", enumcs))
-    if opt.get("colr2") == "1":
-        inner += box("colr", b"\x01\x00\x00" + struct.pack(">I", 17))
+    if opt.get("colr2"):
+        inner += box("colr", b"\x01\x00\x00" + struct.pack(">I", int(opt["colr2"])))
     if opt.get("pclr") == "1":
         entries = b"".join(bytes([(i * 7) & 255, (i * 13) & 255, 255 - i]) for i in range(256))
         inner += box("pclr", struct.pack(">HB", 256, 3) + b"\x07\x07\x07" + entries)

@@ -2,7 +2,9 @@ package jpeg2000
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"image"
 	"image/color"
 	"os"
@@ -255,6 +257,93 @@ func TestTheConformanceICCFileIsOfUnknownColorSpace(t *testing.T) {
 		if m.ColorSpace != ColorSpaceUnknown || len(m.ICCProfile) == 0 {
 			t.Errorf("%s: ColorSpace %d with a %d-byte profile, want ColorSpaceUnknown and its profile",
 				name, m.ColorSpace, len(m.ICCProfile))
+		}
+	}
+}
+
+// TestTheFirstColorSpecificationIsUsed holds a JP2 file with two color
+// specification boxes to the first, as T.800 (08/2002) I.5.3.3 says: "A
+// conforming JP2 reader shall ignore all Colour Specification boxes after the
+// first." OpenJPEG's cdef-order.jp2 names sRGB; with a second box naming sYCC
+// after it, Decode returns the samples unconverted, which is OpenJPEG's
+// decode of that file too (opj_decompress returns cdef-order.opj.ppm from
+// it), where the last box used to win and convert them as sYCC. With the
+// boxes the other way round the file is sYCC. A box after the first is not
+// read at all, so a malformed one does not stop the decode.
+func TestTheFirstColorSpecificationIsUsed(t *testing.T) {
+	file := readOracle(t, "cdef-order.jp2")
+	w, h, rgb := oraclePPM(t, "cdef-order.opj.ppm")
+	srgbFirst := editJP2(t, file, withBox("colr", enumColr(18)))
+	requireRGB(t, decodeBytes(t, srgbFirst), w, h, rgb)
+	syccFirst := editJP2(t, file, func(in []jp2Child) []jp2Child {
+		return append([]jp2Child{in[0], {"colr", enumColr(18)}}, in[1:]...)
+	})
+	for _, c := range []struct {
+		name string
+		file []byte
+		want ColorSpace
+	}{
+		{"sRGB, then sYCC", srgbFirst, ColorSpaceSRGB},
+		{"sYCC, then sRGB", syccFirst, ColorSpaceSYCC},
+		{"sRGB, then a malformed box", editJP2(t, file, withBox("colr", []byte{1, 0})), ColorSpaceSRGB},
+	} {
+		m, err := DecodeMetadata(bytes.NewReader(c.file))
+		if err != nil {
+			t.Fatalf("%s: DecodeMetadata: %v", c.name, err)
+		}
+		if m.ColorSpace != c.want {
+			t.Errorf("%s: ColorSpace %d, want %d", c.name, m.ColorSpace, c.want)
+		}
+	}
+	requireRGB(t, decodeBytes(t, editJP2(t, file, withBox("colr", []byte{1, 0}))), w, h, rgb)
+}
+
+// TestTheConformanceFilesUseTheirFirstColorSpecification reads file5.jp2 and
+// file7.jp2 of ISO/IEC 15444-4. Each gives an ICC profile first and then a
+// number, ROMM-RGB (21) and e-sRGB (20), which this package used to apply by
+// converting the pixels with its own arithmetic. By the first box each is of
+// a profile: DecodeMetadata reports ColorSpaceUnknown with it, and Decode
+// returns the samples unconverted. The digests are of opj_decompress 2.5.4's
+// decode of each file's codestream alone, the RGB samples of the PPM it
+// writes, 8 and 16 bits big-endian. Skipped where the conformance data is not
+// fetched.
+func TestTheConformanceFilesUseTheirFirstColorSpecification(t *testing.T) {
+	root, err := isoConformanceRoot()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, c := range []struct{ name, sum string }{
+		{"file5.jp2", "93fdd6ed3c35b7fdcd754935cbe9c5c9ea80bc187721106ec1497246aa08999c"},
+		{"file7.jp2", "7c38221b0d16ac930a92880e02a95ee52058034859db8dc2ce11cfef9f07b94d"},
+	} {
+		data, err := os.ReadFile(filepath.Join(root, "input", "conformance", c.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := DecodeMetadata(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if m.ColorSpace != ColorSpaceUnknown || len(m.ICCProfile) == 0 {
+			t.Errorf("%s: ColorSpace %d with a %d-byte profile, want ColorSpaceUnknown and the first box's profile",
+				c.name, m.ColorSpace, len(m.ICCProfile))
+		}
+		var rgb []byte
+		switch img := decodeBytes(t, data).(type) {
+		case *image.RGBA:
+			for i := 0; i < len(img.Pix); i += 4 {
+				rgb = append(rgb, img.Pix[i:i+3]...)
+			}
+		case *image.RGBA64:
+			for i := 0; i < len(img.Pix); i += 8 {
+				rgb = append(rgb, img.Pix[i:i+6]...)
+			}
+		default:
+			t.Fatalf("%s: Decode returned %T", c.name, img)
+		}
+		sum := sha256.Sum256(rgb)
+		if got := hex.EncodeToString(sum[:]); got != c.sum {
+			t.Errorf("%s: the RGB samples hash to %s, not to OpenJPEG's decode of the codestream", c.name, got)
 		}
 	}
 }

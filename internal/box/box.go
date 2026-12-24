@@ -405,6 +405,11 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 				return nil, err
 			}
 		case TypeColorSpec:
+			// T.800 I.5.3.3: "A conforming JP2 reader shall ignore all
+			// Colour Specification boxes after the first."
+			if h.ColorSpec != nil {
+				continue
+			}
 			h.ColorSpec = &ColorSpecBox{}
 			if err := h.ColorSpec.Parse(box.Contents); err != nil {
 				return nil, err
