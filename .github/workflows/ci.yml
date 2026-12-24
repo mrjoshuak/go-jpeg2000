@@ -6,10 +6,10 @@ on:
   pull_request:
     branches: [main]
   # Lets a maintainer run the whole workflow on any branch by hand. A pull
-  # request from a first-time contributor's fork waits for a maintainer to
-  # approve its run. Six such runs sat unapproved in November 2026; each was
-  # failed by GitHub, with no jobs started, 30 days after it was created, and a
-  # run that old cannot be re-run. See CONTRIBUTING.md, "Maintainers".
+  # request from an account that is new to GitHub waits for a maintainer to
+  # approve its run; one left unapproved is failed by GitHub, with no jobs
+  # started, 30 days after it was created, and cannot be re-run. See
+  # CONTRIBUTING.md, "Maintainers".
   workflow_dispatch:
 
 jobs:

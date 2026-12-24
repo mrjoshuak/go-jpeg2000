@@ -20,7 +20,7 @@ of ISO/IEC 15444 it comes from if you know it.
 
 ## Pull requests
 
-1. Fork, and branch from `main`.
+1. Fork, and branch from `main`. The module needs Go 1.21 or later.
 2. Make the change, with a test that fails without it, or the file that
    shows the problem. That is all a pull request from outside needs. A
    maintainer adds the mutation entry, the capability record, the defect
@@ -39,9 +39,9 @@ of ISO/IEC 15444 it comes from if you know it.
    run them locally.
 4. Write each commit message as one short line in the imperative ("Read PPT
    markers"), and do not edit `CHANGELOG.md`, `DEFECTS.md` or `defects/`.
-5. Push to your fork and open the pull request. If it is your first here, CI
-   does not start until a maintainer approves the run; a pull request that
-   shows no checks is waiting for that.
+5. Push to your fork and open the pull request. If your GitHub account is
+   new, CI does not start until a maintainer approves the run; a pull request
+   that shows no checks is waiting for that.
 
 ## How a change is recorded
 
@@ -60,9 +60,9 @@ on the same documents.
 
 A maintainer hands out defect numbers. A record is open until the commit that
 fixes it is validated; an open record needs only that the tests it names
-exist. A security defect whose details are not public yet carries
-`embargo: until-release` and a general title, and gets its details in the
-release that fixes it. The top of `scripts/defects.py` has the record format.
+exist. An open security defect with no fix yet may keep its details private:
+its record carries `embargo: until-release` and a general title. The details
+go in, and the embargo line comes out, in the commit that records the fix. The top of `scripts/defects.py` has the record format.
 
 A fix is described once, in its defect record. The changelog carries only
 what a user must read: what was added and what behaves differently, written
@@ -72,9 +72,9 @@ short. A release's list of fixes is its section of the register, which
 
 ## Maintainers: CI on pull requests from forks
 
-GitHub holds the workflow run of a first-time contributor's pull request
-until a maintainer approves it, and says nothing: the pull request shows no
-checks. A run left unapproved for 30 days is failed with no jobs started
+GitHub holds the workflow run of a pull request from an account that is new
+to GitHub until a maintainer approves it, and says nothing: the pull request
+shows no checks. A run left unapproved for 30 days is failed with no jobs started
 ("This run likely failed because of a workflow file issue") and cannot be
 re-run.
 
