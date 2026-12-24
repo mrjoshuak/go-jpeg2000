@@ -8,11 +8,12 @@
 //
 // # Supported Colorspaces
 //
-// The following colorspace families are supported:
+// The following colorspace families are supported. CMYK (enumcs 12) is not
+// converted: Decode returns it as an image.CMYK (jp2_channels.go).
 //
 //   - YCbCr variants (enumcs 1, 3, 4, 18, 24): ITU-R BT.601 and BT.709 matrices,
 //     sYCC by IEC 61966-2-1 Amendment 1 and e-sYCC by PIMA 7667:2001
-//   - CMY/CMYK (enumcs 11, 12): Subtractive color models
+//   - CMY (enumcs 11): a subtractive color model
 //   - YCCK (enumcs 13): PhotoYCC-based CMYK
 //   - CIE colorspaces (enumcs 14, 19): L*a*b* and J*a*b* with D50 illuminant
 //   - Extended gamut (enumcs 20, 21): e-sRGB and ROMM-RGB (ProPhoto)
@@ -70,8 +71,6 @@ func getColorConversion(cs ColorSpace) colorConversion {
 		return convertPhotoYCCToRGB
 	case ColorSpaceCMY:
 		return convertCMYToRGB
-	case ColorSpaceCMYK:
-		return convertCMYKToRGB
 	case ColorSpaceYCCK:
 		return convertYCCKToRGB
 	case ColorSpaceCIELab:
@@ -254,32 +253,6 @@ func convertCMYToRGB(componentData [][]int32, precision int) {
 		componentData[0][i] = maxVal - c // R
 		componentData[1][i] = maxVal - m // G
 		componentData[2][i] = maxVal - y // B
-	}
-}
-
-// convertCMYKToRGB converts CMYK to sRGB.
-// Uses the standard CMYK to RGB formula.
-func convertCMYKToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 4 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-
-	for i := range componentData[0] {
-		c := float64(componentData[0][i]) / maxVal
-		m := float64(componentData[1][i]) / maxVal
-		y := float64(componentData[2][i]) / maxVal
-		k := float64(componentData[3][i]) / maxVal
-
-		r := (1 - c) * (1 - k) * maxVal
-		g := (1 - m) * (1 - k) * maxVal
-		b := (1 - y) * (1 - k) * maxVal
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
-		// Note: 4th component is discarded after conversion
 	}
 }
 

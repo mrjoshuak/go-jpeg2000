@@ -3,7 +3,7 @@
 #about: these files are derived: an OpenJPEG codestream wrapped in a JP2 file built here, which
 #about: OpenJPEG must still decode to the same samples. Where a box changes what the samples mean (a
 #about: palette, a channel definition, a colorspace) reading is graded through Decode, against what
-#about: opj_decompress returns after applying the box. Decode applies none of them but the colorspace.
+#about: opj_decompress returns after applying the box. Decode applies each of them.
 
 id: jp2.signature
 what: JPEG 2000 signature box, file type box and a contiguous codestream box
@@ -148,15 +148,17 @@ basis: source
 covers: ColorSpaceCMYK, OPJ_CLRSPC_CMYK
 read-probe: opj rgba8 -mct 0 ; derive jp2 enumcs=12 ; decode api=image ; out converted ; tol 1 ;
     expect colr.enumcs=12
-read: wrong
-read-note: 6600 of 10492 samples differ from the oracle's decode, the largest by 255
+read: within 1
+read-note: 2116 of 10492 samples differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMYK ; out converted ;
     expect colr.enumcs=12
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
-defect: 47
-remark: Reading: OpenJPEG returns three components, RGB. Decode converts the first three and returns
-    an image.RGBA whose alpha is the K channel, so a CMYK file comes back partly transparent.
+remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb. Decode returns an
+    image.CMYK holding the four samples as stored, and the RGB of its color model is graded against
+    OpenJPEG's, which truncates where the standard library rounds. CMYK of other than 8 bits, or
+    with a fifth channel, is refused by name: image.CMYK holds neither. Until defect 47 was fixed
+    the file came back as an image.RGBA whose alpha was the K channel.
 
 id: jp2.colr.other
 what: The other enumerated colorspaces: bi-level, YCbCr(2), YCbCr(3), PhotoYCC, CMY, YCCK, CIELab,

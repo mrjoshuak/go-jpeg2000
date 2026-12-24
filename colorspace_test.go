@@ -21,7 +21,7 @@ func TestGetColorConversion(t *testing.T) {
 		{ColorSpaceYCbCr3, true, "YCbCr3"},
 		{ColorSpacePhotoYCC, true, "PhotoYCC"},
 		{ColorSpaceCMY, true, "CMY"},
-		{ColorSpaceCMYK, true, "CMYK"},
+		{ColorSpaceCMYK, false, "CMYK"},
 		{ColorSpaceYCCK, true, "YCCK"},
 		{ColorSpaceCIELab, true, "CIELab"},
 		{ColorSpaceCIEJab, true, "CIEJab"},
@@ -127,44 +127,6 @@ func TestConvertCMYToRGB(t *testing.T) {
 	}
 	if componentData[2][0] != 0 {
 		t.Errorf("B = %d, want 0", componentData[2][0])
-	}
-}
-
-func TestConvertCMYKToRGB(t *testing.T) {
-	precision := 8
-
-	// C=0, M=0, Y=0, K=0 should give white
-	componentData := [][]int32{
-		{0}, // C
-		{0}, // M
-		{0}, // Y
-		{0}, // K
-	}
-
-	convertCMYKToRGB(componentData, precision)
-
-	if componentData[0][0] != 255 {
-		t.Errorf("R = %d, want 255", componentData[0][0])
-	}
-	if componentData[1][0] != 255 {
-		t.Errorf("G = %d, want 255", componentData[1][0])
-	}
-	if componentData[2][0] != 255 {
-		t.Errorf("B = %d, want 255", componentData[2][0])
-	}
-
-	// K=255 (full black) should give black regardless of CMY
-	componentData = [][]int32{
-		{0},   // C
-		{0},   // M
-		{0},   // Y
-		{255}, // K
-	}
-
-	convertCMYKToRGB(componentData, precision)
-
-	if componentData[0][0] != 0 {
-		t.Errorf("R = %d, want 0", componentData[0][0])
 	}
 }
 
@@ -275,7 +237,6 @@ func TestColorConversionEdgeCases(t *testing.T) {
 		componentData := [][]int32{}
 		convertSYCCToRGB(componentData, 8)
 		convertCMYToRGB(componentData, 8)
-		convertCMYKToRGB(componentData, 8)
 		if len(componentData) != 0 {
 			t.Error("empty data should remain empty")
 		}

@@ -1453,8 +1453,12 @@ def expected_image(ref, facts):
     if n in (3, 4):
         if n == 3:
             planes.append([(1 << target) - 1] * (w * h))
-        # An opacity the channel definition box calls straight (type 1, T.800
-        # Table I.16) is an NRGBA type.
+        # A CMYK file is RGB from OpenJPEG (color_cmyk_to_rgb) and an
+        # image.CMYK from Decode, read back through its color model. An opacity
+        # the channel definition box calls straight (type 1, T.800 Table I.16)
+        # is an NRGBA type.
+        if facts.get("colr.enumcs") == 12:
+            return "*image.CMYK", planes, w, h
         straight = any(row.split(":")[1] == "1" for row in str(facts.get("cdef", "")).split(",") if row)
         if straight:
             return ("*image.NRGBA64" if deep else "*image.NRGBA"), planes, w, h

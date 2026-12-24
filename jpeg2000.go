@@ -501,6 +501,18 @@ func DefaultOptions() *Options {
 // those of up to 16 bits as they are, and DecodeFloat those of up to 24. The
 // refusal of a feature holds for every Decode function in this package.
 //
+// The image of a JP2 file is what its header boxes say the components are
+// (ITU-T T.800 I.5.3): a palette is applied, the channels are put in the order
+// the channel definition box gives, and an opacity that box calls straight
+// is returned as an *image.NRGBA or *image.NRGBA64, a premultiplied one as an
+// *image.RGBA or *image.RGBA64. A fourth channel with no channel definition
+// box is returned as premultiplied. A CMYK file of 8 bits is returned as an
+// *image.CMYK holding its samples. What those boxes describe that no image
+// type of the standard library holds is refused with an error that wraps
+// ErrUnsupportedFeature, and a malformed box with an error that names it.
+// The functions that return components, DecodeFloat, DecodeInt16 and
+// DecodeHalf, return the codestream's and read none of these boxes.
+//
 // A codestream cut short, one that ends before its own markers say it does,
 // is refused with an error that wraps ErrTruncated, unless the decode is
 // tolerant: see Tolerance and SetDefaultTolerance. So is it by every Decode

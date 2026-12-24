@@ -1,0 +1,31 @@
+{
+  "id": "jp2-cmyk-deep-clamped",
+  "codec": "JP2",
+  "description": "CMYK deeper than 8 bits is clamped into an image.CMYK instead of refused",
+  "spec": "image.CMYK holds 8 bits a channel and the standard library has no deeper CMYK type; a 16-bit sample clamped to 255 is not the file's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if p.precision != 8 {",
+      "new": "if p.precision > 16 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2Colorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName/CMYK_of_16_bits"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

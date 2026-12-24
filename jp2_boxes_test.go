@@ -165,6 +165,18 @@ func enumColr(enumCS uint32) []byte {
 	return binary.BigEndian.AppendUint32([]byte{1, 0, 0}, enumCS)
 }
 
+// fixturePlane is plane c of the raw source the derived fixtures were coded
+// from (testdata/README), 24x16.
+func fixturePlane(c int) []uint8 {
+	p := make([]uint8, 0, 24*16)
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 24; x++ {
+			p = append(p, uint8((x*(7+2*c)+y*(13-3*c)+(x*y)%(11+c)*17)%256))
+		}
+	}
+	return p
+}
+
 // oraclePPM returns the samples of a PPM OpenJPEG wrote, interleaved.
 func oraclePPM(t *testing.T, name string) (w, h int, rgb []int) {
 	t.Helper()
@@ -317,6 +329,53 @@ func TestPaletteConformanceFile(t *testing.T) {
 	}
 }
 
+// TestCMYKDecodesAsImageCMYK reads an OpenJPEG codestream of four 8-bit
+// components in a file whose color specification is CMYK (EnumCS 12). Decode
+// returns an *image.CMYK holding the four samples as they are stored, which is
+// what opj_decompress writes to a TIFF from the same file. The samples mean
+// what image.CMYK's do, 0 for no ink: OpenJPEG's color_cmyk_to_rgb inverts
+// each before multiplying, and the RGB image.CMYK's color model gives is
+// within one count of OpenJPEG's RGB decode of the file in every sample,
+// which is its truncation in float against the standard library's
+// arithmetic in integers.
+func TestCMYKDecodesAsImageCMYK(t *testing.T) {
+	m, ok := decodeBytes(t, readOracle(t, "cmyk.jp2")).(*image.CMYK)
+	if !ok {
+		t.Fatalf("Decode returned %T, want *image.CMYK", m)
+	}
+	planes := [4][]uint8{fixturePlane(0), fixturePlane(1), fixturePlane(2), fixturePlane(3)}
+	for i := 0; i < 24*16; i++ {
+		for c := 0; c < 4; c++ {
+			if got, want := m.Pix[4*i+c], planes[c][i]; got != want {
+				t.Fatalf("pixel %d channel %d is %d, and the file stores %d", i, c, got, want)
+			}
+		}
+	}
+	w, h, rgb := oraclePPM(t, "cmyk.opj.ppm")
+	if m.Bounds() != image.Rect(0, 0, w, h) {
+		t.Fatalf("decoded as %v, OpenJPEG's decode is %dx%d", m.Bounds(), w, h)
+	}
+	differ, peak := 0, 0
+	for i := 0; i < w*h; i++ {
+		r, g, b, _ := m.At(i%w, i/w).RGBA()
+		for c, v := range []uint32{r >> 8, g >> 8, b >> 8} {
+			d := int(v) - rgb[3*i+c]
+			if d < 0 {
+				d = -d
+			}
+			if d != 0 {
+				differ++
+			}
+			if d > peak {
+				peak = d
+			}
+		}
+	}
+	if peak > 1 {
+		t.Errorf("%d of %d RGB samples differ from OpenJPEG's, the largest by %d", differ, 3*w*h, peak)
+	}
+}
+
 // TestEncodeWritesTheChannelDefinitionOpenJPEGWrites encodes the PNG
 // OpenJPEG wrote alpha-straight.jp2 from. The channel definition box written
 // for an *image.NRGBA is OpenJPEG's for the same pixels, byte for byte; for
@@ -390,11 +449,17 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 	pclrFile := readOracle(t, "pclr.jp2")
 	cdefFile := readOracle(t, "cdef-order.jp2")
 	alphaFile := readOracle(t, "alpha-straight.jp2")
+	cmykFile := readOracle(t, "cmyk.jp2")
 	pal, _ := headerBox(t, pclrFile, "pclr")
 	cmap3 := cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2})
 	setPal := func(f func(b []byte) []byte) []byte { return f(append([]byte(nil), pal...)) }
 	rgb := func(c, t, a uint16) [3]uint16 { return [3]uint16{c, t, a} }
 
+	var cmyk16 bytes.Buffer
+	if err := Encode(&cmyk16, image.NewRGBA64(image.Rect(0, 0, 8, 8)),
+		&Options{Format: FormatJP2, Lossless: true, ColorSpace: ColorSpaceCMYK}); err != nil {
+		t.Fatal(err)
+	}
 	signedIndex := append([]byte(nil), pclrFile...)
 	if at := bytes.Index(signedIndex, []byte{0xFF, 0x51}); at < 0 {
 		t.Fatal("no SIZ in the palette fixture")
@@ -447,6 +512,13 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1})),
 			replacedBox("colr", enumColr(17)),
 			withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 1, 0)))), "gray image with an opacity", true},
+
+		{"CMYK of three channels", cdefFile, edits(withoutBox("cdef"), replacedBox("colr", enumColr(12))), "CMYK with 3 channels", true},
+		{"CMYK with a fifth channel", pclrFile, edits(
+			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2}, [3]int{0, 1, 0}, [3]int{0, 1, 1})),
+			replacedBox("colr", enumColr(12))), "CMYK with 5 channels", true},
+		{"CMYK of 16 bits", cmyk16.Bytes(), nil, "CMYK of 16 bits", true},
+		{"CMYK with an opacity", cmykFile, withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3), rgb(3, 1, 0))), "defines 3 colors", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

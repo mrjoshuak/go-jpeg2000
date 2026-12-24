@@ -52,8 +52,12 @@ type channelPlan struct {
 	// names none. A fourth channel of a file with no channel definition box
 	// is returned as premultiplied, as it always has been, and is 0 here.
 	opacity uint16
+	// cmyk is a file whose colorspace is CMYK: its four channels are
+	// returned as they are, in an image.CMYK.
+	cmyk bool
 	// precision is the depth of every channel, which an image of the
-	// standard library holds at one depth.
+	// standard library holds at one depth. Every component is unsigned:
+	// checkImageComponents refuses a signed one before the plan is made.
 	precision int
 }
 
@@ -69,7 +73,7 @@ func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error)
 	if err != nil {
 		return nil, err
 	}
-	p := &channelPlan{palette: pal, opacity: opacity}
+	p := &channelPlan{palette: pal, opacity: opacity, cmyk: d.getColorSpace() == ColorSpaceCMYK}
 	for _, ch := range order {
 		p.sources = append(p.sources, sources[ch])
 	}
@@ -291,12 +295,22 @@ func (p *channelPlan) checkDepths(d *decoder) error {
 }
 
 // checkShape refuses colors and an opacity that no image type of the
-// standard library holds as the file says: any count of colors but one and
-// three. A file
+// standard library holds as the file says: CMYK other than four channels of
+// eight bits, and any count of colors but one and three elsewhere. A file
 // with no channel definition box is held only to the count of its channels,
 // as it always has been.
 func (p *channelPlan) checkShape(colors int, defined bool) error {
 	n := len(p.sources)
+	if p.cmyk {
+		if n != 4 || colors != 4 {
+			return unsupportedf("CMYK with %d channels as an image.Image (image.CMYK holds the four colors "+
+				"and nothing else)", n)
+		}
+		if p.precision != 8 {
+			return unsupportedf("CMYK of %d bits as an image.Image (image.CMYK holds 8)", p.precision)
+		}
+		return nil
+	}
 	if !defined || colors == 3 || colors == 1 && n == 1 {
 		return imageComponentCount(n)
 	}
@@ -349,6 +363,9 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	if p.palette != nil {
 		precision = p.precision
 	}
+	if p.cmyk {
+		return cmykImage(planes, width, height), nil
+	}
 	if conv := colorConversionFor(d.getColorSpace(), matchOpenJPEG); conv != nil {
 		conv(planes, precision)
 	}
@@ -365,4 +382,23 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 		return &image.NRGBA64{Pix: m.Pix, Stride: m.Stride, Rect: m.Rect}, nil
 	}
 	return nil, unsupportedf("a straight opacity channel in a %T", img)
+}
+
+// cmykImage returns four 8-bit channels as an image.CMYK, each sample as it
+// is stored. The file's samples and image.CMYK's mean the same thing: 0 is no
+// ink, which is what OpenJPEG's color_cmyk_to_rgb takes them for when it
+// inverts each before multiplying. A sample past the range, which only a
+// lossy decode makes, is clamped to it.
+func cmykImage(planes [][]int32, width, height int) *image.CMYK {
+	img := image.NewCMYK(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		row := img.Pix[y*img.Stride:]
+		for x := 0; x < width; x++ {
+			i := y*width + x
+			for c := 0; c < 4; c++ {
+				row[4*x+c] = uint8(clampInt32(planes[c][i], 0, 255))
+			}
+		}
+	}
+	return img
 }

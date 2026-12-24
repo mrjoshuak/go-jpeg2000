@@ -1,0 +1,31 @@
+{
+  "id": "jp2-cmyk-k-as-alpha",
+  "codec": "JP2",
+  "description": "A CMYK file decodes to an image.RGBA of its stored samples, its K channel the alpha",
+  "spec": "ITU-T T.800 I.5.3.3 as amended, EnumCS 12: four colors, no opacity. OpenJPEG's opj_decompress writes the four samples unchanged to a TIFF and converts them to RGB with color_cmyk_to_rgb, inverting each (0 is no ink), which is image.CMYK's sense.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "cmyk: d.getColorSpace() == ColorSpaceCMYK}",
+      "new": "cmyk: d.getColorSpace() == ColorSpaceCMYK && false}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2Colorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCMYKDecodesAsImageCMYK"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

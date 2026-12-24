@@ -398,6 +398,19 @@ func imagePlanes(img image.Image) ([][]int32, int) {
 			}
 		}
 		return p, 16
+	case *image.CMYK:
+		// The RGB its color model gives, at 8 bits and opaque: what an
+		// oracle's decode of a CMYK file is. The stored samples are the
+		// file's, which TestCMYKDecodesAsImageCMYK holds.
+		p := mk(4)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				r, g, bl, _ := m.At(b.Min.X+x, b.Min.Y+y).RGBA()
+				i := y*w + x
+				p[0][i], p[1][i], p[2][i], p[3][i] = int32(r>>8), int32(g>>8), int32(bl>>8), 255
+			}
+		}
+		return p, 8
 	}
 	// Anything else through the color model, as 16-bit premultiplied RGBA.
 	p := mk(4)

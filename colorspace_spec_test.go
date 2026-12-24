@@ -115,44 +115,6 @@ func TestSpecCMYToRGB(t *testing.T) {
 	}
 }
 
-// TestSpecCMYKToRGB tests CMYK conversion against the standard formula.
-func TestSpecCMYKToRGB(t *testing.T) {
-	// CMYK to RGB: R = (1-C)*(1-K)*255, G = (1-M)*(1-K)*255, B = (1-Y)*(1-K)*255
-
-	tests := []struct {
-		name       string
-		c, m, y, k int32 // Input CMYK (0-255)
-		r, g, b    int32 // Expected RGB
-		tolerance  int32
-	}{
-		{"white", 0, 0, 0, 0, 255, 255, 255, 1},
-		{"black_via_K", 0, 0, 0, 255, 0, 0, 0, 1},
-		{"black_via_CMY", 255, 255, 255, 0, 0, 0, 0, 1},
-		{"red", 0, 255, 255, 0, 255, 0, 0, 1},
-		{"50%_gray", 0, 0, 0, 128, 127, 127, 127, 2},
-		{"dark_red", 0, 255, 255, 128, 127, 0, 0, 2},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			componentData := [][]int32{{tt.c}, {tt.m}, {tt.y}, {tt.k}}
-			convertCMYKToRGB(componentData, 8)
-
-			r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
-
-			if abs32(r-tt.r) > tt.tolerance {
-				t.Errorf("R = %d, want %d (±%d)", r, tt.r, tt.tolerance)
-			}
-			if abs32(g-tt.g) > tt.tolerance {
-				t.Errorf("G = %d, want %d (±%d)", g, tt.g, tt.tolerance)
-			}
-			if abs32(b-tt.b) > tt.tolerance {
-				t.Errorf("B = %d, want %d (±%d)", b, tt.b, tt.tolerance)
-			}
-		})
-	}
-}
-
 // TestSpecCIELabToRGB tests CIE L*a*b* to RGB conversion.
 func TestSpecCIELabToRGB(t *testing.T) {
 	// CIE L*a*b* test values
@@ -358,16 +320,6 @@ func TestSpec16BitPrecision(t *testing.T) {
 		r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
 		if r != maxVal || g != maxVal || b != maxVal {
 			t.Errorf("Expected 65535, got R=%d, G=%d, B=%d", r, g, b)
-		}
-	})
-
-	t.Run("CMYK_black_16bit", func(t *testing.T) {
-		componentData := [][]int32{{0}, {0}, {0}, {maxVal}}
-		convertCMYKToRGB(componentData, precision)
-
-		r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
-		if r != 0 || g != 0 || b != 0 {
-			t.Errorf("Expected 0, got R=%d, G=%d, B=%d", r, g, b)
 		}
 	})
 }

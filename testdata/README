@@ -178,6 +178,16 @@ oracle/
       TestJP2ColorBoxesAreRefusedByName and
       TestJP2ColorBoxesCostWhatTheFileHolds.
 
+  cmyk.jp2, cmyk.opj.ppm                four components coded without the
+                                        component transform, EnumCS 12, CMYK
+      opj_compress -i cmyk.raw -o cmyk.j2k -F 24,16,4,8,u -mct 0 -n 3   (N = 4)
+      derive cmyk.j2k enumcs=12 > oracle/cmyk.jp2
+      opj_decompress converts CMYK to RGB with color_cmyk_to_rgb, which
+      takes 0 for no ink, and the PPM is that conversion of the planes,
+      (int)(255 (1 - C/255)(1 - K/255)) in single precision, in every sample.
+      To a TIFF (-o cmyk.tif) it writes the four planes unconverted. Read by
+      TestCMYKDecodesAsImageCMYK and TestJP2ColorBoxesAreRefusedByName.
+
   TestPaletteConformanceFile reads file9.jp2 of the ISO/IEC 15444-4
   conformance data, fetched by scripts/fetch-conformance.sh, and holds it to
   the SHA-256 of the RGB samples of opj_decompress -i file9.jp2 -o file9.ppm,
