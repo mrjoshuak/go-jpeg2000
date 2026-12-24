@@ -1,0 +1,31 @@
+{
+  "id": "jp2-ycck-not-refused",
+  "codec": "JP2",
+  "description": "A YCCK file (EnumCS 13) is returned as an image.Image, its K channel as the alpha",
+  "spec": "EnumCS 13 is not among the values ITU-T T.800 (08/2002) Table I.10 defines (16, 17, 18), and OpenJPEG converts no YCCK (color.c has sYCC, CMYK and e-sYCC): there is no conversion to hold one to, so the decodes that return an image.Image refuse it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if d.getColorSpace() == ColorSpaceYCCK {",
+      "new": "if d.getColorSpace() == ColorSpaceYCCK && numComp < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_AllColorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName/YCCK_of_four_channels"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

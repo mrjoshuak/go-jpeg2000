@@ -9,12 +9,13 @@
 // # Supported Colorspaces
 //
 // The following colorspace families are supported. CMYK (enumcs 12) is not
-// converted: Decode returns it as an image.CMYK (jp2_channels.go).
+// converted: Decode returns it as an image.CMYK (jp2_channels.go). YCCK
+// (enumcs 13) is refused there, since no text this follows defines its
+// conversion.
 //
 //   - YCbCr variants (enumcs 1, 3, 4, 18, 24): ITU-R BT.601 and BT.709 matrices,
 //     sYCC by IEC 61966-2-1 Amendment 1 and e-sYCC by PIMA 7667:2001
 //   - CMY (enumcs 11): a subtractive color model
-//   - YCCK (enumcs 13): PhotoYCC-based CMYK
 //   - CIE colorspaces (enumcs 14, 19): L*a*b* and J*a*b* with D50 illuminant
 //   - Extended gamut (enumcs 20, 21): e-sRGB and ROMM-RGB (ProPhoto)
 //   - Video colorspaces (enumcs 9, 22, 23): PhotoYCC and YPbPr
@@ -71,8 +72,6 @@ func getColorConversion(cs ColorSpace) colorConversion {
 		return convertPhotoYCCToRGB
 	case ColorSpaceCMY:
 		return convertCMYToRGB
-	case ColorSpaceYCCK:
-		return convertYCCKToRGB
 	case ColorSpaceCIELab:
 		return convertCIELabToRGB
 	case ColorSpaceCIEJab:
@@ -253,38 +252,6 @@ func convertCMYToRGB(componentData [][]int32, precision int) {
 		componentData[0][i] = maxVal - c // R
 		componentData[1][i] = maxVal - m // G
 		componentData[2][i] = maxVal - y // B
-	}
-}
-
-// convertYCCKToRGB converts YCCK (PhotoYCC + K) to sRGB.
-// First converts YCC to CMY, then applies K.
-func convertYCCKToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 4 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-	scale := maxVal / 255.0
-
-	for i := range componentData[0] {
-		// Convert YCC to RGB first (PhotoYCC transform)
-		y := float64(componentData[0][i]) / scale
-		c1 := float64(componentData[1][i])/scale - 156.0
-		c2 := float64(componentData[2][i])/scale - 156.0
-		k := float64(componentData[3][i]) / maxVal
-
-		r := y + 1.3584*c2
-		g := y - 0.4302*c1 - 0.7915*c2
-		b := y + 2.2179*c1
-
-		// Apply K (black) channel
-		r = r * scale * (1 - k)
-		g = g * scale * (1 - k)
-		b = b * scale * (1 - k)
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
 	}
 }
 

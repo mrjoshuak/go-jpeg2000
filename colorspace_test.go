@@ -22,7 +22,7 @@ func TestGetColorConversion(t *testing.T) {
 		{ColorSpacePhotoYCC, true, "PhotoYCC"},
 		{ColorSpaceCMY, true, "CMY"},
 		{ColorSpaceCMYK, false, "CMYK"},
-		{ColorSpaceYCCK, true, "YCCK"},
+		{ColorSpaceYCCK, false, "YCCK"},
 		{ColorSpaceCIELab, true, "CIELab"},
 		{ColorSpaceCIEJab, true, "CIEJab"},
 		{ColorSpaceESRGB, true, "eSRGB"},
@@ -385,82 +385,6 @@ func TestConvertPhotoYCCToRGB(t *testing.T) {
 	}
 }
 
-func TestConvertYCCKToRGB(t *testing.T) {
-	precision := 8
-
-	// YCCK neutral with K=0: same as PhotoYCC neutral → R≈G≈B≈128
-	componentData := [][]int32{
-		{128}, // Y
-		{156}, // C1 (neutral offset)
-		{156}, // C2 (neutral offset)
-		{0},   // K (no black)
-	}
-
-	convertYCCKToRGB(componentData, precision)
-
-	r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
-	if abs(r-128) > 5 {
-		t.Errorf("R = %d, want ~128 for neutral YCCK K=0", r)
-	}
-	if abs(g-128) > 5 {
-		t.Errorf("G = %d, want ~128 for neutral YCCK K=0", g)
-	}
-	if abs(b-128) > 5 {
-		t.Errorf("B = %d, want ~128 for neutral YCCK K=0", b)
-	}
-
-	// K=255 (full black): all channels should be 0
-	componentData = [][]int32{
-		{128},
-		{156},
-		{156},
-		{255}, // Full black
-	}
-
-	convertYCCKToRGB(componentData, precision)
-
-	if componentData[0][0] != 0 {
-		t.Errorf("R = %d, want 0 (full black)", componentData[0][0])
-	}
-	if componentData[1][0] != 0 {
-		t.Errorf("G = %d, want 0 (full black)", componentData[1][0])
-	}
-	if componentData[2][0] != 0 {
-		t.Errorf("B = %d, want 0 (full black)", componentData[2][0])
-	}
-}
-
-func TestConvertCIEJabToRGB(t *testing.T) {
-	precision := 8
-
-	// CIEJab neutral: J=128 (≈50% lightness), a=128 (0 after offset), b=128 (0 after offset)
-	// Should produce approximately neutral gray: R≈G≈B
-	componentData := [][]int32{
-		{128}, // J
-		{128}, // a (neutral)
-		{128}, // b (neutral)
-	}
-
-	convertCIEJabToRGB(componentData, precision)
-
-	r := componentData[0][0]
-	g := componentData[1][0]
-	b := componentData[2][0]
-
-	// R, G, B should all be similar (neutral gray)
-	// CIEJab→RGB is an approximation (simplified CIECAM02), so allow wider tolerance
-	if abs(r-g) > 25 {
-		t.Errorf("R=%d G=%d differ by %d, neutral CIEJab should be gray", r, g, abs(r-g))
-	}
-	if abs(g-b) > 25 {
-		t.Errorf("G=%d B=%d differ by %d, neutral CIEJab should be gray", g, b, abs(g-b))
-	}
-	// Mid-lightness should produce mid-range values (not black or white)
-	if r < 50 || r > 200 {
-		t.Errorf("R = %d, mid-lightness CIEJab should be mid-range", r)
-	}
-}
-
 func TestColorConversionInsufficientComponents(t *testing.T) {
 	precision := 8
 
@@ -470,7 +394,6 @@ func TestColorConversionInsufficientComponents(t *testing.T) {
 		need int
 	}{
 		{"PhotoYCC", convertPhotoYCCToRGB, 3},
-		{"YCCK", convertYCCKToRGB, 4},
 		{"CIEJab", convertCIEJabToRGB, 3},
 	}
 

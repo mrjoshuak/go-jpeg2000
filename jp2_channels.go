@@ -65,6 +65,15 @@ type channelPlan struct {
 // components whose planes are width by height, and refuses what cannot be
 // returned as an image.Image.
 func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error) {
+	// YCCK (EnumCS 13) is not among the colorspaces T.800 defines for a JP2
+	// file (Table I.10), and OpenJPEG converts none: there is nothing to hold
+	// a conversion to RGB to, and its four channels as they are would come
+	// back with K as the alpha. Every decode to an image.Image comes here
+	// first, so it is refused whatever its channels are.
+	if d.getColorSpace() == ColorSpaceYCCK {
+		return nil, unsupportedf("YCCK (EnumCS 13) as an image.Image, whose conversion to RGB neither " +
+			"T.800 nor OpenJPEG defines")
+	}
 	sources, pal, err := d.mappedChannels(numComp)
 	if err != nil {
 		return nil, err
@@ -258,7 +267,7 @@ func (d *decoder) boxColors() int {
 		return 0
 	case ColorSpaceGray, ColorSpaceBilevel:
 		return 1
-	case ColorSpaceCMYK, ColorSpaceYCCK:
+	case ColorSpaceCMYK:
 		return 4
 	}
 	return 3

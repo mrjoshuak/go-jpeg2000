@@ -175,9 +175,11 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIELa
     expect colr.enumcs=14
 write: offered, unverified
 write-note: 9945 bytes written; no oracle here reads it
-remark: Decode converts each of these to sRGB with this package's own arithmetic, and the README
-    calls that full colorspace support. No outside implementation has been asked whether the
-    results are right. Writing only labels the file: the samples are stored as given. None of
+remark: Decode converts each of these but YCCK to sRGB with this package's own arithmetic, and the
+    README calls that full colorspace support. No outside implementation has been asked whether the
+    results are right. YCCK is refused by name: no text this package follows defines its
+    conversion, OpenJPEG makes none, and until defect 95 was fixed it came back with K as the
+    alpha. Writing only labels the file: the samples are stored as given. None of
     these numbers is among the three T.800 I.5.3.3 gives a JP2 file (16, 17, 18), and the file's
     brand is jp2 all the same. OpenJPEG reads each of them, takes the colorspace for unknown and
     returns the samples as stored, which the gate holds ("write JP2 colorspace"); CIELab is the
