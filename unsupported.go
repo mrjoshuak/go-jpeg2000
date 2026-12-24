@@ -497,7 +497,21 @@ func checkHTPlacement(planes int) error {
 // createImage scales every component by the precision of the first. Components
 // of different precisions therefore come back clamped or scaled against the
 // wrong range. DecodeFloat returns each component's samples as they are.
+//
+// Their types are unsigned as well, and a signed component has no place in
+// them that keeps its negative samples. They used to be clamped to zero:
+// 2,621 of the 2,623 samples of a signed 12-bit file from OpenJPEG differed
+// from its own decode. A signed component is refused whatever the tolerance,
+// which is about files cut short, and the error names the decodes that return
+// its samples whole.
 func checkImageComponents(h *codestream.Header) error {
+	for c, ci := range h.ComponentInfo {
+		if ci.IsSigned() {
+			return unsupportedf("returning signed samples as an image.Image (component %d is signed; "+
+				"DecodeInt16 returns signed samples of up to 16 bits as they are, "+
+				"and DecodeFloat those of up to 24 bits)", c)
+		}
+	}
 	p0 := h.ComponentInfo[0].Precision()
 	for c, ci := range h.ComponentInfo {
 		if ci.Precision() != p0 {

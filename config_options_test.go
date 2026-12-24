@@ -261,7 +261,18 @@ func TestDecodeAreaIsHonouredNotIgnored(t *testing.T) {
 		t.Errorf("float path produced %dx%d for region %v", got.Width, got.Height, region)
 	}
 
-	gi, err := DecodeConfig(bytes.NewReader(cs), &Config{DecodeArea: &region})
+	// The integer path is given an unsigned file of the same size: the float
+	// file's components are signed, which DecodeConfig refuses.
+	gray := image.NewGray(image.Rect(0, 0, w, h))
+	for i := range gray.Pix {
+		gray.Pix[i] = uint8(i)
+	}
+	var gbuf bytes.Buffer
+	if err := Encode(&gbuf, gray, &Options{Lossless: true, Format: FormatJ2K, NumResolutions: nres}); err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	gcs := gbuf.Bytes()
+	gi, err := DecodeConfig(bytes.NewReader(gcs), &Config{DecodeArea: &region})
 	if err != nil {
 		t.Fatalf("integer path: %v", err)
 	}
@@ -272,7 +283,7 @@ func TestDecodeAreaIsHonouredNotIgnored(t *testing.T) {
 	// A region outside the image is clipped to nothing, which decodes the
 	// whole image rather than failing: an empty request is not an error.
 	outside := image.Rect(1000, 1000, 1100, 1100)
-	if _, err := DecodeConfig(bytes.NewReader(cs), &Config{DecodeArea: &outside}); err != nil {
+	if _, err := DecodeConfig(bytes.NewReader(gcs), &Config{DecodeArea: &outside}); err != nil {
 		t.Errorf("a region outside the image was refused: %v", err)
 	}
 }

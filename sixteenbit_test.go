@@ -144,7 +144,7 @@ func TestCreateImage16BitScaling(t *testing.T) {
 				planes[c] = samples
 			}
 			d := &decoder{}
-			img, err := d.createImage(planes, len(samples), 1, numComp, prec, false)
+			img, err := d.createImage(planes, len(samples), 1, numComp, prec)
 			if err != nil {
 				t.Fatalf("prec %d, %d components: %v", prec, numComp, err)
 			}

@@ -477,8 +477,10 @@ func DefaultOptions() *Options {
 // A codestream that uses a part of the standard this decoder does not
 // implement is refused with an error that wraps ErrUnsupportedFeature and
 // names the feature; so are components of different precisions, which an
-// image.Image cannot hold and DecodeFloat returns as they are. The same holds
-// for every Decode function in this package.
+// image.Image cannot hold and DecodeFloat returns as they are, and signed
+// components, whose negative samples it has no place for: DecodeInt16 returns
+// those of up to 16 bits as they are, and DecodeFloat those of up to 24. The
+// refusal of a feature holds for every Decode function in this package.
 //
 // A codestream cut short, one that ends before its own markers say it does,
 // is refused with an error that wraps ErrTruncated, unless the decode is
@@ -612,7 +614,7 @@ func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 // reinterpreting samples that are not signed integers.
 //
 // Decode, by contrast, returns an image.Image, whose types are unsigned, and
-// clamps a signed component's negative samples to zero.
+// refuses a file with a signed component.
 func DecodeInt16(r io.Reader) (*Int16Image, error) {
 	return DecodeInt16Config(r, nil)
 }

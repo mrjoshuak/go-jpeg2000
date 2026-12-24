@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {",
-      "new": "\td.checkSupported()\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {"
+      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\t// Before the cut is looked at, so that a file no image.Image can hold is\n",
+      "new": "\td.checkSupported()\n\t// Before the cut is looked at, so that a file no image.Image can hold is\n"
     }
   ],
   "existing_tests": [

@@ -615,11 +615,13 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
-	if err := d.checkCut(); err != nil {
-		return nil, err
-	}
+	// Before the cut is looked at, so that a file no image.Image can hold is
+	// refused for that whatever the tolerance.
 	h := d.header
 	if err := checkImageComponents(h); err != nil {
+		return nil, err
+	}
+	if err := d.checkCut(); err != nil {
 		return nil, err
 	}
 
@@ -652,7 +654,6 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 	d.reduceRes = reduce
 	precision := h.ComponentInfo[0].Precision()
-	signed := h.ComponentInfo[0].IsSigned()
 
 	// Allocate component data. A codestream whose signalled magnitude budget
 	// passes 32 bits carries its coefficients in a parallel 64-bit plane until
@@ -735,7 +736,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 
 	// Create output image
-	return d.createImage(componentData, width, height, numComp, precision, signed)
+	return d.createImage(componentData, width, height, numComp, precision)
 }
 
 // decodeTile decodes a single tile.
@@ -1259,18 +1260,13 @@ func clampBitPlanes(n int, wide bool) int {
 	return n
 }
 
-// createImage creates the output image from component data.
-//
-// signed is not read. A signed component's negative samples are clamped to
-// zero below with every other out-of-range value, where OpenJPEG's raster
-// writers offset them into the unsigned range: defect 15, which is waiting
-// on a decision about what Decode should return for such a file. The parameter is where that decision lands.
+// createImage creates the output image from component data. Every component
+// is unsigned: checkImageComponents refuses a signed one before the decode.
 func (d *decoder) createImage(
 	componentData [][]int32,
 	width, height int,
 	numComp int,
 	precision int,
-	signed bool,
 ) (image.Image, error) {
 	// Determine scaling factor. Precision comes from Ssiz and the standard
 	// allows up to 38 bits, but the samples are int32: computing (1<<38)-1 in

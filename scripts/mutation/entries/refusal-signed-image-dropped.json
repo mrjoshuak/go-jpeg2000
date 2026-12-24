@@ -1,0 +1,31 @@
+{
+  "id": "refusal-signed-image-dropped",
+  "codec": "decoder",
+  "description": "Decode no longer refuses a signed component, and clamps its negative samples to zero as it did before defect 15 was settled",
+  "spec": "ISO/IEC 15444-1 A.5.1: bit 7 of Ssiz makes a component's samples signed. Go's image types are unsigned and have no place for a negative sample. Decode clamped every one to zero: of the 2,623 samples of a signed 12-bit file OpenJPEG 2.5.4 wrote, 2,621 differed from opj_decompress's decode of it, with a nil error. DecodeInt16 and DecodeFloat return the file's samples exactly.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if ci.IsSigned() {",
+      "new": "if ci.IsSigned() && c < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeInt16ReadsWhatTheReferencesWrite"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodesRefuseSignedComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

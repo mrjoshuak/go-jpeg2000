@@ -72,15 +72,20 @@ write: -
 
 id: api.decode.signed
 what: Decode a signed file through Decode
-source: decoder.go createImage
+source: unsupported.go checkImageComponents
 basis: library
-read-probe: opj sgray12 ; decode api=image
-read: wrong
-read-note: 2621 of 2623 samples differ from the oracle's decode, the largest by 32776
+read-probe: opj sgray12 ; decode api=image ; names signed samples
+read: refused by name
+read-note: decoding tiles: jpeg2000: returning signed samples as an image.Image (component 0 is
+    signed; DecodeInt16 returns signed samples of up to 16 bits as they are, and DecodeFloat those
+    of up to 24 bits) is not supported
 write: -
 defect: 15
-remark: Held to what OpenJPEG's raster writers do with a signed sample, which is to offset it into
-    the unsigned range. Decode sets every negative sample to zero.
+evidence: TestImageDecodesRefuseSignedComponents TestTheDecodesTheSignedRefusalNamesReturnTheSamples
+remark: An image.Image has no place for a negative sample, and Decode used to set every one to zero.
+    It now refuses a file with a signed component, whatever the tolerance, and the error names
+    DecodeInt16 (signed.12, signed.16) and DecodeFloat (signed.24), which return the samples as they
+    are.
 
 id: api.decode.mixed
 what: Decode components of different depths through Decode
