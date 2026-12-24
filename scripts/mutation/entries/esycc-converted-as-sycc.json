@@ -1,0 +1,31 @@
+{
+  "id": "esycc-converted-as-sycc",
+  "codec": "JP2",
+  "description": "e-sYCC (EnumCS 24) is converted with sYCC's inverse matrix, as OpenJPEG 2.5.4's color_esycc_to_rgb does, which gives half the chroma",
+  "spec": "ISO/IEC 15444-2 Table M.25 defines EnumCS 24 as e-sYCC of PIMA 7667:2001 Annex B, whose Equation B3 halves BT.601's chroma (Cb = (B - Y) / 3.544, Cr = (R - Y) / 2.804) and whose inverse B9 doubles the coefficients of sYCC's. With sYCC's inverse, pure red encoded by B3 comes back as about 166, 38, 37. Until defect 17 the matrix was BT.709's, which misses by as much.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tconvertYCCMatrix(componentData, precision, esyccInverse)\n",
+      "new": "\tconvertYCCMatrix(componentData, precision, syccInverse8)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestConvertEYCCToRGB"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestESYCCIsConvertedAsPIMA7667AnnexBDefines"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

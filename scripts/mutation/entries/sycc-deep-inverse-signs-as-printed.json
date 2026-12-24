@@ -1,0 +1,37 @@
+{
+  "id": "sycc-deep-inverse-signs-as-printed",
+  "codec": "JP2",
+  "description": "above 8 bits, sYCC is inverted by Equation F.3' with its two smallest coefficients positive, as the amendment prints them",
+  "spec": "IEC 61966-2-1 Amd. 1 Annex F recommends the inverse of Equation F.12 to six places above 8 bits. Its example, F.3', prints 0.000037 and 0.000135 where the inverse of F.12 has -0.0000368 and -0.0001346; as printed, a 16-bit colour encoded by F.12 came back up to 8 counts away.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\t{1, -0.000037, 1.401988},",
+      "new": "\t{1, 0.000037, 1.401988},"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\t{1, 1.771978, -0.000135},",
+      "new": "\t{1, 1.771978, 0.000135},"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSpec16BitPrecision"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsConvertedAsIECAmendment1Defines/16"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -19,9 +19,9 @@ func TestSpecYCbCrToRGB(t *testing.T) {
 	//             G = Y - 0.344136*(Cb-128) - 0.714136*(Cr-128)
 	//             B = Y + 1.772*(Cb-128)
 	//
-	// For BT.709: R = Y + 1.5748*(Cr-128)
-	//             G = Y - 0.1873*(Cb-128) - 0.4681*(Cr-128)
-	//             B = Y + 1.8556*(Cb-128)
+	// sYCC is BT.601's matrix as IEC 61966-2-1 Amendment 1 gives it, Equation
+	// F.3: R = Y + 1.4020*(Cr-128), G = Y - 0.3441*(Cb-128) - 0.7141*(Cr-128),
+	// B = Y + 1.7720*(Cb-128).
 
 	tests := []struct {
 		name      string
@@ -30,21 +30,21 @@ func TestSpecYCbCrToRGB(t *testing.T) {
 		r, g, b   int32 // Expected RGB (approximate)
 		tolerance int32
 	}{
-		// BT.709 (sYCC) - neutral gray
+		// sYCC, IEC 61966-2-1 Amendment 1 Annex F: the forward of
+		// Equations F.19 and F.20 for each 8-bit sRGB colour, and back
+		// through F.15 to F.17.
 		{"sYCC_gray", convertSYCCToRGB, 128, 128, 128, 128, 128, 128, 2},
-		// BT.709 - black
 		{"sYCC_black", convertSYCCToRGB, 0, 128, 128, 0, 0, 0, 2},
-		// BT.709 - white
 		{"sYCC_white", convertSYCCToRGB, 255, 128, 128, 255, 255, 255, 2},
-		// BT.709 - pure red: R=255, G=0, B=0
-		// Y = 0.2126*255 = 54.2, Cb = 128 - 0.1146*255 = 98.8, Cr = 128 + 0.5*255 = 255.5
-		{"sYCC_red", convertSYCCToRGB, 54, 99, 255, 255, 0, 0, 15},
-		// BT.709 - pure green: R=0, G=255, B=0
-		// Y = 0.7152*255 = 182.4, Cb = 128 - 0.3854*255 = 29.7, Cr = 128 - 0.4542*255 = 12.2
-		{"sYCC_green", convertSYCCToRGB, 182, 30, 12, 0, 255, 0, 15},
-		// BT.709 - pure blue: R=0, G=0, B=255
-		// Y = 0.0722*255 = 18.4, Cb = 128 + 0.5*255 = 255.5, Cr = 128 - 0.0458*255 = 116.3
-		{"sYCC_blue", convertSYCCToRGB, 18, 255, 116, 0, 0, 255, 15},
+		// Pure red: Y = round(0.2990*255) = 76, Cb = round(-0.1687*255 + 128)
+		// = 85, Cr = round(0.5*255 + 128) limited to 255.
+		{"sYCC_red", convertSYCCToRGB, 76, 85, 255, 255, 0, 0, 2},
+		// Pure green: Y = round(0.5870*255) = 150, Cb = round(-0.3313*255 +
+		// 128) = 44, Cr = round(-0.4187*255 + 128) = 21.
+		{"sYCC_green", convertSYCCToRGB, 150, 44, 21, 0, 255, 0, 2},
+		// Pure blue: Y = round(0.1140*255) = 29, Cb limited to 255, Cr =
+		// round(-0.0813*255 + 128) = 107.
+		{"sYCC_blue", convertSYCCToRGB, 29, 255, 107, 0, 0, 255, 2},
 
 		// BT.601 - neutral gray
 		{"BT601_gray", convertYCbCr601ToRGB, 128, 128, 128, 128, 128, 128, 2},

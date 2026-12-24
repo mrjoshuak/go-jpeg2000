@@ -112,6 +112,13 @@ oracle/
       colr box this library writes for ColorSpaceSYCC to this file's, and
       DecodeMetadata of this file to ColorSpaceSYCC.
 
+  sycc.ppm                              opj_decompress's conversion of
+                                        sycc.jp2 to RGB
+      opj_decompress -i oracle/sycc.jp2 -o oracle/sycc.ppm
+      OpenJPEG 2.5.4 converts sYCC with BT.601's inverse matrix to three
+      places, truncating. TestSYCCDecodeMatchesOpenJPEG holds Decode of
+      sycc.jp2 to within one of it.
+
   float24x16.pfm                        the source of the two files below:
                                         24x16, one component, binary32, both
                                         signs

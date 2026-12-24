@@ -86,34 +86,43 @@ basis: source
 covers: ColorSpaceSYCC, OPJ_CLRSPC_SYCC
 read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out converted ; tol 1 ;
     expect colr.enumcs=18
-read: wrong
-read-note: 6922 of 10492 samples differ from the oracle's decode, the largest by 51
+read: within 1
+read-note: 3444 of 10492 samples differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; out converted ;
     expect colr.enumcs=18
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 18
 defect: 17
-evidence: TestColorSpaceOptionWritesTheStandardsEnumeration TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt
-remark: Reading: the samples differ from OpenJPEG's conversion (defect 17: BT.709 coefficients where
-    OpenJPEG uses BT.601). Writing: the box holds 18 and the samples are stored as given. Until
-    defect 46 was fixed it held 1, which is YCbCr(1) of T.801 and no colorspace of a JP2 file, and
-    OpenJPEG returned the samples unconverted. A file that holds 1 is still read as
-    ColorSpaceSYCC.
+evidence: TestColorSpaceOptionWritesTheStandardsEnumeration
+    TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt TestSYCCIsConvertedAsIECAmendment1Defines
+    TestSYCCDecodeMatchesOpenJPEG
+remark: Reading: converted by IEC 61966-2-1 Amendment 1 Annex F, which T.800 Table I.10 names: BT.601's
+    matrix (F.12), inverted by F.3 at 8 bits and by F.12's own inverse above. OpenJPEG applies the
+    same matrix with three-place coefficients and truncates, hence within 1. Until defect 17 it was
+    BT.709's matrix, and 6922 of 10492 samples differed, by up to 51. Writing: the box holds 18 and
+    the samples are stored as given. Until defect 46 was fixed it held 1, which is YCbCr(1) of T.801
+    and no colorspace of a JP2 file, and OpenJPEG returned the samples unconverted. A file that
+    holds 1 is still read as ColorSpaceSYCC.
 
 id: jp2.colr.eycc
 what: Color specification: enumerated e-sYCC (24)
 source: T.800 I.5.3.3 (added by amendment); opj_decompress color.c color_esycc_to_rgb
 basis: source
 covers: ColorSpaceEYCC, OPJ_CLRSPC_EYCC
-read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image ; out converted ; tol 1 ;
-    expect colr.enumcs=24
-read: wrong
-read-note: 6612 of 10492 samples differ from the oracle's decode, the largest by 51
+read: untested: no oracle converts e-sYCC as PIMA 7667:2001 Annex B defines it
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceEYCC ; out converted ;
     expect colr.enumcs=24
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 24
 defect: 17
+evidence: TestESYCCIsConvertedAsPIMA7667AnnexBDefines
+remark: Reading: converted by PIMA 7667:2001 Annex B, which T.801 Table M.25 names for EnumCS 24:
+    BT.601's luma with the chroma halved (B3), inverted by B9, and the e-sRGB that gives clipped to
+    sRGB (A.3). OpenJPEG 2.5.4's color_esycc_to_rgb, adopted from Ghostscript, applies sYCC's
+    matrix to these samples, half the chroma Annex B defines: against it, 7044 of 10492 samples
+    differ, by up to 121 (probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image ; out
+    converted). Until defect 17 this was BT.709's matrix, and 6612 differed from OpenJPEG, by up
+    to 51.
 
 id: jp2.colr.cmyk
 what: Color specification: enumerated CMYK (12)

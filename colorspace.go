@@ -9,7 +9,8 @@
 //
 // The following colorspace families are supported:
 //
-//   - YCbCr variants (enumcs 1, 3, 4, 18, 24): ITU-R BT.601 and BT.709 matrices
+//   - YCbCr variants (enumcs 1, 3, 4, 18, 24): ITU-R BT.601 and BT.709 matrices,
+//     sYCC by IEC 61966-2-1 Amendment 1 and e-sYCC by PIMA 7667:2001
 //   - CMY/CMYK (enumcs 11, 12): Subtractive color models
 //   - YCCK (enumcs 13): PhotoYCC-based CMYK
 //   - CIE colorspaces (enumcs 14, 19): L*a*b* and J*a*b* with D50 illuminant
@@ -87,30 +88,63 @@ func getColorConversion(cs ColorSpace) colorConversion {
 	}
 }
 
-// convertSYCCToRGB converts sYCC (ITU-R BT.709-5) to sRGB.
-// sYCC uses sRGB primaries with the BT.709 YCbCr matrix.
+// convertSYCCToRGB converts sYCC to sRGB as IEC 61966-2-1 Amendment 1 Annex F
+// (normative) defines it, which ISO/IEC 15444-1 Table I.10 names for EnumCS
+// 18. Its luma and chroma are those of ITU-R BT.601 (Equation F.12), and the
+// inverse is Equation F.3 at 8 bits a channel. Above 8 bits the annex
+// recommends the inverse of F.12 to six decimal places, which is used there. Y is scaled by 2^N - 1 and Cb and Cr are offset by 2^(N-1)
+// (Equations F.1, F.2 and F.2'), so the scaling cancels and the matrix applies
+// to the samples once the offset is taken off. A result outside the range is
+// clipped to it, which is what OpenJPEG's color_sycc_to_rgb does.
+//
+// It used BT.709's coefficients until defect 17: 6,922 of 10,492 samples
+// differed from OpenJPEG's conversion, by up to 51.
 func convertSYCCToRGB(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
 	}
+	m := syccInverse8
+	if precision > 8 {
+		m = syccInverseN
+	}
+	convertYCCMatrix(componentData, precision, m)
+}
 
+// syccInverse8 is Equation F.3 of IEC 61966-2-1 Amendment 1, by row: R, G
+// and B from Y, Cb and Cr.
+var syccInverse8 = [3][3]float64{
+	{1, 0, 1.4020},
+	{1, -0.3441, -0.7141},
+	{1, 1.7720, 0},
+}
+
+// syccInverseN is the inverse of Equation F.12 to six decimal places, which
+// the annex recommends above 8 bits. Its example of that matrix, Equation
+// F.3', prints the two smallest coefficients, 0.000037 and 0.000135, without
+// the minus sign the inverse of F.12 gives them; with the signs as printed a
+// 16-bit colour came back up to 8 counts from the one F.12 encoded.
+var syccInverseN = [3][3]float64{
+	{1, -0.000037, 1.401988},
+	{1, -0.344113, -0.714104},
+	{1, 1.771978, -0.000135},
+}
+
+// convertYCCMatrix applies a luma-chroma inverse matrix to samples of the
+// given precision, Cb and Cr offset by 2^(precision-1), and clips the result
+// to the range.
+func convertYCCMatrix(componentData [][]int32, precision int, m [3][3]float64) {
 	maxVal := float64(int32(1)<<precision - 1)
 	halfVal := float64(int32(1) << (precision - 1))
 
 	for i := range componentData[0] {
-		// Y is [0, maxVal], Cb and Cr are centered at halfVal
 		y := float64(componentData[0][i])
 		cb := float64(componentData[1][i]) - halfVal
 		cr := float64(componentData[2][i]) - halfVal
 
-		// ITU-R BT.709-5 inverse matrix
-		r := y + 1.5748*cr
-		g := y - 0.1873*cb - 0.4681*cr
-		b := y + 1.8556*cb
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
+		for c := 0; c < 3; c++ {
+			v := m[c][0]*y + m[c][1]*cb + m[c][2]*cr
+			componentData[c][i] = clampToInt32(v, 0, maxVal)
+		}
 	}
 }
 
@@ -443,32 +477,31 @@ func convertYPbPr709ToRGB(componentData [][]int32, precision int) {
 	}
 }
 
-// convertEYCCToRGB converts e-sYCC (extended sYCC) to sRGB.
-// e-sYCC allows extended gamut YCbCr values.
+// convertEYCCToRGB converts e-sYCC to sRGB. ISO/IEC 15444-2 Table M.25 names
+// it for EnumCS 24, "e-sRGB based YCC colourspace as defined by PIMA
+// 7667:2001, Annex B". Annex B (normative) is BT.601's luma with the chroma
+// halved (Equation B3), so its inverse, Equation B9, has twice sYCC's chroma
+// coefficients. It gives e-sRGB, whose non-linear values from 0 to 1 are
+// sRGB's; Annex A.3 converts it to sRGB, which clips what lies outside. As in
+// sYCC, the scaling of Equations B7 and B8 cancels and the offset is
+// 2^(m-1).
+//
+// OpenJPEG 2.5.4 does not do this: its color_esycc_to_rgb, adopted from
+// Ghostscript, applies sYCC's inverse to e-sYCC samples, which gives half the
+// chroma Annex B defines.
 func convertEYCCToRGB(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
 	}
+	convertYCCMatrix(componentData, precision, esyccInverse)
+}
 
-	maxVal := float64(int32(1)<<precision - 1)
-	halfVal := float64(int32(1) << (precision - 1))
-
-	for i := range componentData[0] {
-		// Extended YCbCr - Y can exceed normal range
-		y := float64(componentData[0][i])
-		cb := float64(componentData[1][i]) - halfVal
-		cr := float64(componentData[2][i]) - halfVal
-
-		// Same matrix as sYCC but allowing extended values
-		r := y + 1.5748*cr
-		g := y - 0.1873*cb - 0.4681*cr
-		b := y + 1.8556*cb
-
-		// Clamp to displayable range
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
-	}
+// esyccInverse is Equation B9 of PIMA 7667:2001, by row: R, G and B from Y,
+// Cb and Cr.
+var esyccInverse = [3][3]float64{
+	{1, 0, 2.804},
+	{1, -0.6882, -1.4282},
+	{1, 3.5440, 0.0003},
 }
 
 // clampToInt32 clamps a float64 to the given range and converts to int32.
