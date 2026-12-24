@@ -1,0 +1,31 @@
+{
+  "id": "ht-block-with-no-bit-plane-not-refused",
+  "codec": "HT",
+  "description": "An HT code-block the packet header leaves no bit-plane is passed on to be skipped, as it was, and the image comes back with its coefficients zero and no error",
+  "spec": "ISO/IEC 15444-15 B.3 and 7.6: with S_blk bit-planes skipped, which for a block's first HT set is the zero-bit-plane count P of the packet header, the cleanup pass yields N_b = S_blk + 1 magnitude bits. ISO/IEC 15444-1 B.10.5 and Equation E-1: a subband has M_b bit-planes at most, and the i-th bit weighs 2^(M_b - i). With P = M_b that is M_b + 1 bits, the last weighing a half, and neither text has a rule for it. Measured on testdata/oracle/blocks16-ht.j2c, which ojph_compress 0.33.0 wrote, with every QCD exponent lowered by one: opj_decompress 2.5.4 stops (\"Malformed HT codeblock. Decoding this codeblock is stopped. There are 9 zero bitplanes in 8 bitplanes.\"), ojph_expand decodes every coefficient at half its magnitude, and this decoder returned an image 1,901 of whose 1,920 samples are not OpenJPH's, with no error. Lowered by two, both references stop.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "func checkHTPlacement(planes int) error {\n\tif planes < 1 {",
+      "new": "func checkHTPlacement(planes int) error {\n\tif planes < -64 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeHTConcurrentStable"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTCodeBlockLeftNoBitPlaneIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

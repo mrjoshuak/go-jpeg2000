@@ -1,0 +1,35 @@
+{
+  "id": "t2-dropped-layers-count-passes",
+  "codec": "T2",
+  "description": "A decode limited to the first quality layers still counts the coding passes of the layers it dropped",
+  "spec": "ISO/IEC 15444-1 B.10.6: the pass count in a packet header belongs to that packet's contribution. A decoder that keeps the bytes of the first k layers holds the passes of those k layers and no others; counting the passes of the layers it discarded sends the block decoder past the end of the bytes it kept, which is the truncated-pass defect again by another route. The reference is 'opj_decompress -l k' on a file OpenJPEG wrote.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif h.keep {\n\t\tcb.numPasses += passes",
+      "new": "\t{\n\t\tcb.numPasses += passes"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_DecodeAllLayers"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

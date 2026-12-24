@@ -1,0 +1,39 @@
+{
+  "id": "index-counts-one-precinct-a-resolution",
+  "codec": "T2",
+  "description": "The packets a codestream does not reach are counted as if every resolution were one precinct",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10: a tile has a packet for each layer of each precinct of each resolution of each component, and a resolution of trx0 <= x < trx1 has ceil(trx1/2^PPx) - floor(trx0/2^PPx) precincts across. The index counts the packets a codestream does not reach from the header, and Len is that count. One precinct to a resolution is the number it used to hold a file to (defect 56), and is right for every file with no precinct partition, and for every whole file whatever its partition, since a whole file has no packets past its end.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
+      "new": "\t\t\ttotal = addSat(total, mulSat(min(uint64(numPrec(r, c)), 1), uint64(n)))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheLayeredFixturesAreWhatTheyAreKeptFor"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/precincts"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "reduced-plane-sized-from-its-length",
+  "codec": "decode",
+  "description": "A reduced decode sizes its planes by reducing the image's width and height, as it did, where both corners of the image area reduce",
+  "spec": "ISO/IEC 15444-1 Equation B-14, from B-12: a corner at x is at ceil(x / 2^n) n resolution levels down, so the image area [X0, X1) holds ceil(X1 / 2^n) - ceil(X0 / 2^n) columns there. ceil((X1 - X0) / 2^n) is one more whenever X0 falls short of a multiple of 2^n by more than X1 does. Measured on testdata/oracle/reduce-offset.j2k, which opj_compress 2.5.4 wrote from a 45x35 image with -d 7,5: opj_decompress -r 1 returns 22x17 and -r 2 returns 11x8, and this decoder returned 23x18 and 12x9.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\twidth = reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)\n\theight = reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)\n",
+      "new": "\twidth = codestream.CeilShift(int(h.ImageWidth-h.ImageXOffset), reduce)\n\theight = codestream.CeilShift(int(h.ImageHeight-h.ImageYOffset), reduce)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

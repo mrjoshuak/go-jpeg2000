@@ -1,0 +1,39 @@
+{
+  "id": "region-ignores-image-offset",
+  "codec": "decode",
+  "description": "A region decode compares a code-block's place in the codestream's coordinates with a rectangle counted from the image's corner",
+  "spec": "ISO/IEC 15444-1 B.2: the image's corner is at (XOsiz, YOsiz) on the reference grid, and every tile, band and code-block coordinate is on that grid. Config.DecodeArea is counted from the image's corner. Compared as they stood, every block was displaced by the offset: 1,592 of the 1,600 samples of the top left 40x40 of a file opj_compress wrote with -d 97,61 came back different from a full decode, with no error. The region tests that survive decode images that begin at the origin.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tox, oy := int64(d.header.ImageXOffset), int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox",
+      "new": "\tox, oy := 0*int64(d.header.ImageXOffset), 0*int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeReadsASubset"
+    },
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeOverSubsampledComponents"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeOfAnImageWithAnOffset"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

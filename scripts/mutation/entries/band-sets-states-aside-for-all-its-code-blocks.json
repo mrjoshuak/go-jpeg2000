@@ -1,0 +1,35 @@
+{
+  "id": "band-sets-states-aside-for-all-its-code-blocks",
+  "codec": "T2",
+  "description": "The first code-block a packet includes in a band has states set aside for every code-block the band has",
+  "spec": "ISO/IEC 15444-1 B.10: what a decoder keeps of a code-block from one packet to the next is its zero bit-planes, its Lblock, its passes and its bytes, and a code-block no packet has included has none of them. A precinct is at most 32768x32768 samples and a code-block at least 4x4, so a band may hold 2^26 code-blocks; a state for each, built with the precinct, was 6,144 MiB in BuildPacketIndex for one byte after an 81-byte header (defect 59). States are kept for the code-blocks packets have included, with room for as many again at most. The test reads 24 code-blocks of 262,144 and allows 128 KiB: 51 as measured, and 16 MiB with this.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "min(bg.cbX*bg.cbY, max(4, 2*len(bg.states))))",
+      "new": "bg.cbX*bg.cbY)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_DecodeAllLayers"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketCostsWhatItIncludes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

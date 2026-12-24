@@ -1,0 +1,31 @@
+{
+  "id": "entry-progressive-header-not-checked",
+  "codec": "progressive",
+  "description": "NewProgressiveDecoder no longer refuses what its main header asks for",
+  "spec": "NewProgressiveDecoder is handed a parsed main header and is the only check a decoder built that way gets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\theader, err := imageHeader(header, scopeSamples)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tif err := checkProgressive(header); err != nil {",
+      "new": "\tif folded, err := imageHeader(header, scopeSamples); err == nil {\n\t\theader = folded\n\t}\n\tif err := checkProgressive(header); err != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

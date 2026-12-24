@@ -1,0 +1,31 @@
+{
+  "id": "main-header-cut-not-named",
+  "codec": "strictness",
+  "description": "A codestream that ends inside its main header is refused without an error that wraps ErrTruncated",
+  "spec": "ISO/IEC 15444-1 A.4: the main header runs from SOC to the first SOT; a codestream that ends before it was cut short, and ErrTruncated's contract names it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {",
+      "new": "\tif errors.Is(err, io.EOF) && errors.Is(err, io.ErrUnexpectedEOF) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_TruncatedFtypBox"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

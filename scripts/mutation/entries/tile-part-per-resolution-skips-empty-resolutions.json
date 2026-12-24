@@ -1,0 +1,31 @@
+{
+  "id": "tile-part-per-resolution-skips-empty-resolutions",
+  "codec": "T2",
+  "description": "a packet opens only its own resolution's tile-part, so a resolution with no packets gets no tile-part, as the encoder first wrote them",
+  "spec": "One tile-part per resolution is only addressable by index if tile-part k is resolution k for every tile. A tile too small to have samples at its lowest resolutions has no packets there (B.6); without an empty tile-part for each, its first tile-part is a higher resolution and TNsot is short. OpenJPH writes the empty ones. Every fixture in the original tests is large enough that no resolution is empty.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_encode.go",
+      "count": 1,
+      "old": "nextRes <= upTo; nextRes++ {",
+      "new": "nextRes <= upTo; nextRes = upTo + 1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartPerResolutionHoldsForEmptyResolutions"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

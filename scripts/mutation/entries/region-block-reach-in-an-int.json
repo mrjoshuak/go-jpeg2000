@@ -1,0 +1,36 @@
+{
+  "id": "region-block-reach-in-an-int",
+  "codec": "geometry",
+  "description": "A region decode scales a code-block's position and its filter margin up in an int",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3: a coefficient of resolution r reaches samples 2^(NL-r) times further out at full resolution, which is 2^32 for the lowest of 33. In a 32-bit int the scaled position and the margin were both 0, the block was placed at the origin and skipped for a rectangle away from it: all 90 samples of a rectangle of OpenJPH's file came back wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tmargin := int64(4) << shift\n\tx0 := int64(bx0)<<shift - margin\n\ty0 := int64(by0)<<shift - margin\n\tx1 := int64(bx1)<<shift + margin\n\ty1 := int64(by1)<<shift + margin\n",
+      "new": "\tfour := 4\n\tmargin := int64(four << shift)\n\tx0 := int64(bx0<<shift) - margin\n\ty0 := int64(by0<<shift) - margin\n\tx1 := int64(bx1<<shift) + margin\n\ty1 := int64(by1<<shift) + margin\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeAt33Resolutions"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeAt33Resolutions",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

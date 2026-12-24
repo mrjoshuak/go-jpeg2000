@@ -1,0 +1,31 @@
+{
+  "id": "strict-open-tile-part-cut-body-accepted",
+  "codec": "strictness",
+  "description": "In a tile-part whose Psot of 0 runs to an EOC marker that is not there, a packet body the data ends inside is not reported",
+  "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. A Psot of 0 says the tile-part runs to EOC (A.4.2), which shall be the last marker (A.4.4). With no EOC, a packet the data stops inside is the only sign of the cut; a legal truncation would carry its EOC.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif open && (r.overrun || r.short) {",
+      "new": "\tif open && r.overrun {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

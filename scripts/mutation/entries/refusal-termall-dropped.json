@@ -1,0 +1,35 @@
+{
+  "id": "refusal-termall-dropped",
+  "codec": "T1",
+  "description": "termination on each coding pass (code-block style 0x04) is no longer refused",
+  "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc), D.4 and B.10.7.2: every coding pass is a codeword segment with its own length in the packet header. opj_compress -M 4 gave 6119 of 6144 samples wrong with a nil error; conformance files p0_02, p0_04, p0_12 and p1_01 carry it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if bad := style & (codestream.CodeBlockBypass | codestream.CodeBlockTermination); bad != 0 {",
+      "new": "if bad := style & codestream.CodeBlockBypass; bad != 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    },
+    {
+      "pkg": "./",
+      "run": "TestOracleWrittenRefusals"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

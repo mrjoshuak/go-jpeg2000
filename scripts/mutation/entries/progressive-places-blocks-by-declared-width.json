@@ -1,0 +1,31 @@
+{
+  "id": "progressive-places-blocks-by-declared-width",
+  "codec": "progressive",
+  "description": "the progressive decoder places code-blocks by the declared width rather than the one clipped to the precinct",
+  "spec": "ISO/IEC 15444-1 B.7: the code-block partition is clipped to the precinct. Fed every packet of an opj_compress file with 32x32 and 16x16 precincts and 64x64 code-blocks, Reconstruct returned 6121 of 6144 samples different from the full decode.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\t\t\tbx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)\n\t\t\t\tbx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, sb.x1)",
+      "new": "\t\t\t\tbx0 := max(sb.x0, (bg.firstX+cbx)*cbWidth)\n\t\t\t\tbx1 := endWithin((bg.firstX+cbx)*cbWidth, cbWidth, sb.x1)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderPlacesClippedCodeBlocks"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

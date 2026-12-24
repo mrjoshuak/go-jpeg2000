@@ -1,0 +1,39 @@
+{
+  "id": "candidate-picked-though-its-release-is-out",
+  "codec": "tool",
+  "description": "cmd/candidate picks a candidate whose release is already published, so a module is sent to test v1.6.3-rc.1 with v1.6.3 out",
+  "spec": "This project's release rule, as the README states it under \"Test a release before it is one\": a release is the commit of its last candidate with nothing added. Once vX.Y.Z is published its candidates have nothing left to say: the last one is the release, and an earlier one was replaced, so a failure against it would be reported for a release that does not have the fault. The command's documentation says it takes the newest candidate \"whose release is not out yet\". The tests that survive hold lists in which no candidate's release is published, which is every list one writes before thinking of the rule.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "cmd/candidate/main.go",
+      "count": 1,
+      "old": "\t\tif !pre || released[release] || !(strings.HasPrefix(suffix, \"rc.\") || beta && strings.HasPrefix(suffix, \"beta.\")) {",
+      "new": "\t\tif !pre || !(strings.HasPrefix(suffix, \"rc.\") || beta && strings.HasPrefix(suffix, \"beta.\")) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./cmd/candidate",
+      "run": "TestPick/a_patch_candidate_on_the_line_in_use"
+    },
+    {
+      "pkg": "./cmd/candidate",
+      "run": "TestCandidateTestsEachCandidateAndReportsEach"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./cmd/candidate",
+      "run": "TestPick/a_candidate_whose_release_exists"
+    },
+    {
+      "pkg": "./cmd/candidate",
+      "run": "TestPick/a_release_out_on_one_line_and_a_candidate_waiting_on_the_next"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "tolerant-cut-body-bytes-used",
+  "codec": "strictness",
+  "description": "What there is of the bytes after a cut packet header is given to the code-blocks the packet names",
+  "spec": "Defect 63: a contribution the data ends inside is not used. OpenJPH's resilient mode and OpenJPEG's partial mode use none of it. Decoded from part of its bytes with the 0xFF extension of ISO/IEC 15444-1 D.4.1, a Part 1 block came further from the source than OpenJPEG's partial decode at 322 of the 986 cuts of testdata/cut's p1.j2k that OpenJPEG decodes, and up to 20.75 counts further on average over the image than with the block left as before.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tbands[ct.band].states[ct.state].numPasses -= ct.passes\n",
+      "new": "\t\t\tbands[ct.band].states[ct.state].data = append(bands[ct.band].states[ct.state].data, r.data[r.pos:]...)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATolerantDecodeKeepsWhatACutPacketDelivered"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

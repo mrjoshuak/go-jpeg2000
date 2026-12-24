@@ -1,0 +1,31 @@
+{
+  "id": "entry-progressive-codestream-not-checked",
+  "codec": "progressive",
+  "description": "NewProgressiveDecoderFromCodestream no longer reads the tile-part headers for what it must refuse",
+  "spec": "A feature may appear only in a tile-part header (A.4.2), and a decoder built from the main header alone decodes that tile as if it were not there.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tpd.tileHeaders = d.tileHeaders",
+      "new": "\td.checkSupported()\n\tpd.tileHeaders = d.tileHeaders"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

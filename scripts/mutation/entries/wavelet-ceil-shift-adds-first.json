@@ -1,0 +1,36 @@
+{
+  "id": "wavelet-ceil-shift-adds-first",
+  "codec": "geometry",
+  "description": "The wavelet's ceil(a/2^n) adds 2^n-1 to the coordinate first",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3.1: each level's interval is ceil of the one above halved. For a tile-component that ends at 2^31-1 the sum wraps in a 32-bit int and the level's size comes out wrong: 1,894 of the 1,905 luma samples of OpenJPH's file that ends there decoded wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/dwt/tile.go",
+      "count": 1,
+      "old": "\tq := a >> uint(n)\n\tif q<<uint(n) != a {\n\t\tq++\n\t}\n\treturn q\n}\n\n// linePhase",
+      "new": "\treturn (a + (1 << uint(n)) - 1) >> uint(n)\n}\n\n// linePhase"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+    },
+    {
+      "pkg": "./internal/dwt",
+      "run": "TestTileMatchesOriginZero"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

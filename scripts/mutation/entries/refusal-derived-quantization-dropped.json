@@ -1,0 +1,31 @@
+{
+  "id": "refusal-derived-quantization-dropped",
+  "codec": "quantization",
+  "description": "scalar derived quantization is no longer refused",
+  "spec": "ISO/IEC 15444-1 E.1.1.1, Equation E-5: with Sqcd style 1 one step size is signalled and the exponent of a subband n_b levels down is epsilon_0 - N_L + n_b. The decoder reads past the one entry: an opj_compress 9/7 file with its QCD cut down to derived form decoded with 6140 of 6144 samples different from opj_decompress, peak 3912.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 0 {",
+      "new": "h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 250 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_Lossy"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

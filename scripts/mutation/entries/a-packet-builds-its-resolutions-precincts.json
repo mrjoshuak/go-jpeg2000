@@ -1,0 +1,43 @@
+{
+  "id": "a-packet-builds-its-resolutions-precincts",
+  "codec": "T2",
+  "description": "The first packet that names a precinct of a resolution has every precinct of that resolution built",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. Building a resolution's precincts when its first packet arrives is the same cost a packet later: one byte for one precinct of 409,600 is then 650 MiB. A header with no packets cannot show it, since nothing is named.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\ts.built[p] = s.build(p)\n\treturn s.built[p]",
+      "new": "\tfor q, n := 0, s.count(); q < n; q++ {\n\t\tif q >= len(s.built) {\n\t\t\ts.built = append(s.built, nil)\n\t\t}\n\t\tif s.built[q] == nil {\n\t\t\ts.built[q] = s.build(q)\n\t\t}\n\t}\n\treturn s.built[p]"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/Decode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/BuildPacketIndex"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPacketSetsUpItsOwnPrecinctAndNoOther/ProgressiveDecoder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

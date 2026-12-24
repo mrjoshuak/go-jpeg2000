@@ -1,0 +1,39 @@
+{
+  "id": "region-ignores-subsampling",
+  "codec": "decode",
+  "description": "A region decode compares a code-block's place on its component's grid with a rectangle on the reference grid",
+  "spec": "ISO/IEC 15444-1 A.5.1: a sample of component i covers XRsiz(i) by YRsiz(i) samples of the reference grid, from its own coordinate times those. Config.DecodeArea is on the reference grid. Compared as they stood, a chroma block that reaches reference column 2c was taken to end at c, and a rectangle beyond that lost it: OpenJPEG's 128x128 file with 4:2:0 chroma came back with 772 and 784 of the 784 chroma samples of its bottom right 28x28 different from a full decode, with no error. The region tests that survive decode images whose components share a grid.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tsx, sy = max(int64(ci.SubsamplingX), 1), max(int64(ci.SubsamplingY), 1)",
+      "new": "\t\tsx, sy = 1+0*int64(ci.SubsamplingX), 1+0*int64(ci.SubsamplingY)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeReadsASubset"
+    },
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeOfAnImageWithAnOffset"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeOverSubsampledComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

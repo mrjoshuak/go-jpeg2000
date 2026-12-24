@@ -1,0 +1,31 @@
+{
+  "id": "heavy-header-sweep-runs-under-any-ceiling",
+  "codec": "fuse",
+  "description": "The header sweep's on-request mode runs its heavy headers under whatever ceiling the test binary has, where it runs them under the one it states and no other",
+  "spec": "A measurement, not a clause. The headers the sweep marks heavy declare as much as the limits allow and cost gigabytes by right: with them the test binary reached 6,423 MiB by its fuse's own report in each of three runs, against 735 MiB at the most for the suite, so the mode cannot run under the default ceiling of 1,536 MiB and has to be given another. It states 12,800 MiB, about twice what it reaches, and stops before its first header where the fuse is at anything else, so that it is not run under a ceiling raised out of the way: it was this sweep, with nothing around it, that took about 515 GiB of a machine on 2026-12-22. The sweep's own test does not run the mode. The test starts its binary again as a child in that mode under the default ceiling and requires it to fail, to name the ceiling to run it with, and to have run no header.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "header_extremes_test.go",
+      "count": 1,
+      "old": "\tif got := testfuse.Ceiling() >> 20; all && got != extremesAllCeilingMiB {",
+      "new": "\tif got := testfuse.Ceiling() >> 20; all && got == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHeaderExtremesCostNoMoreThanTheyDeclare"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheHeavyHeadersRunUnderTheirOwnCeilingOnly"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

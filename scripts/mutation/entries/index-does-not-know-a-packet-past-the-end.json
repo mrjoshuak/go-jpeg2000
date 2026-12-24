@@ -1,0 +1,35 @@
+{
+  "id": "index-does-not-know-a-packet-past-the-end",
+  "codec": "index",
+  "description": "GetPacket reports a packet the header describes and the codestream does not reach as not found",
+  "spec": "ISO/IEC 15444-1 B.10: a tile has a packet for each layer of each precinct of each resolution of each component, whether or not the codestream goes on to hold it, and A.6.6: with progression order changes, the layers each entry reaches. The index answers for all of them. The ones a codestream does not reach used to be a record each, which made the index of a file that was cut short cost what its header describes; they are now a count, from the header, and a walk made when a caller asks for every address. GetPacket returns no bytes for one, and an error only for an address the header does not describe. With the records gone that is decided by the header, and a decision that is always no is invisible to every test that asks only for packets the file holds.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif idx.describes(addr) {",
+      "new": "\t\tif idx.describes(addr) && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPrefixIndexesWhatItHolds"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

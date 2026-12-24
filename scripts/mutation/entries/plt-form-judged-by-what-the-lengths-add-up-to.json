@@ -1,0 +1,35 @@
+{
+  "id": "plt-form-judged-by-what-the-lengths-add-up-to",
+  "codec": "decode",
+  "description": "A tile-part whose PLT lengths add up to the data it has is taken as written before its bytes are looked at, so a file of v1.5.9 to v1.5.12 cut where its lengths happen to add up to what is left has every packet after the first six bytes early for each SOP",
+  "spec": "The file is testdata/releases/v1.5.12-sop-plt.j2k, written by release v1.5.12, cut short. A prefix of a file holds the same packets as the file as far as it goes: every packet begins on the SOP segment that carries its number (ISO/IEC 15444-1 A.8.1), wherever the file ends. The first tile's six lengths add up to 873 bytes and its packets take 909, so the prefix that keeps 873 bytes of that tile's data is one whose lengths add up to what is there; the index of it returned the second packet as 176 bytes beginning six bytes before the packet's SOP. The same at one length in each of the file's four tiles, and at one in v1.5.12-sop-plt-ht.j2c.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\t} else if !pltLeadsToSOPs(lens, data, first) {\n",
+      "new": "\t} else if func() bool {\n\t\tsum := 0\n\t\tfor _, n := range lens {\n\t\t\tsum += n\n\t\t}\n\t\treturn sum == len(data)\n\t}() || !pltLeadsToSOPs(lens, data, first) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTOfReleases159To1512IsRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTOnTheData"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

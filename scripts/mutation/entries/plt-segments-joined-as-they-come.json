@@ -1,0 +1,35 @@
+{
+  "id": "plt-segments-joined-as-they-come",
+  "codec": "decode",
+  "description": "The packet index joins the PLT segments of a tile-part header in the order they are written, as it did, whatever their Zplt",
+  "spec": "ISO/IEC 15444-1 A.7.3, Zplt: \"Index of this marker segment relative to all other PLT marker segments present in the current header. The sequence of (Iplt) parameters from this marker segment is concatenated, in the order of increasing Zplt, with the sequences of parameters from other marker segments.\" The lengths are OpenJPEG's own, from testdata/oracle/sop-plt.j2k, each tile-part's list cut into two segments after a completed length; what the index has to find is fixed by the SOP segments in that file. With Zplt 1 written before Zplt 0 the index put the packets at the lengths of the wrong half, with no error. Neither OpenJPEG nor OpenJPH writes PLT segments out of order, and neither uses the lengths on reading: opj_decompress 2.5.4 decodes the file with the segments swapped to the source.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\t\tzplt, lens, err := parsePLT(cs[p+4 : p+2+segLen])\n",
+      "new": "\t\t\t\t_, lens, err := parsePLT(cs[p+4 : p+2+segLen])\n\t\t\t\tzplt := len(pltSegs)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexMatchesTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTSegmentsAreJoinedByZplt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

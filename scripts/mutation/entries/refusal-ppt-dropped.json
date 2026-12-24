@@ -1,0 +1,31 @@
+{
+  "id": "refusal-ppt-dropped",
+  "codec": "T2",
+  "description": "PPT is no longer refused",
+  "spec": "ISO/IEC 15444-1 A.7.5: PPT holds a tile's packet headers in its tile-part headers. Conformance files p1_02 and p1_06 decoded to peak errors of 22740 and 1086 with a nil error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if tph.HasPackedPacketHeaders {",
+      "new": "if tph.HasPackedPacketHeaders && tile < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadTilePartHeaderWithPPT"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

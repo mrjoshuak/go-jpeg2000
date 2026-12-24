@@ -139,10 +139,11 @@ the output. So:
   `underHeapGuard` (`heapguard_test.go`), which ends the test binary and names
   the case once the heap passes a figure the test chooses.
   `TestTheHeapGuardStopsARunaway` holds the guard to that.
-- **Prove a new test can fail.** A fix comes with an entry in
-  `scripts/mutation/mutations.json` that puts the defect back, with the
-  existing test that survives it and the new one that does not. A test that
-  needs a 32-bit `int` to fail is listed with `"goarch": "386"`. A test that
+- **Prove a new test can fail.** A fix comes with an entry that puts the
+  defect back, with the existing test that survives it and the new one that
+  does not: one file, `scripts/mutation/entries/<id>.json`, named for the
+  entry's id. A test that needs a 32-bit `int` to fail is listed with
+  `"goarch": "386"`. A test that
   ran and failed is a kill, one that ran and passed a survival; a mutant that
   does not build, or a test that did not run, is an error.
 - **Do not narrow a fixture to make a test pass.** A discrepancy you cannot

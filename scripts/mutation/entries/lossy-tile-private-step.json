@@ -1,0 +1,39 @@
+{
+  "id": "lossy-tile-private-step",
+  "codec": "quant",
+  "description": "A tiled irreversible image is quantized with a private step of 1/Quality while QCD carries the per-subband steps, as it was until this branch",
+  "spec": "ISO/IEC 15444-1 Annex E: a decoder reconstructs subband b with the step size QCD or QCC carries for it (Equation E-3), so the encoder has to have quantized with that step (E-1). The tiled path transformed each tile after the main header was written and divided every coefficient by 1/Quality, a step no marker carried; QCD was written from the fallback steps nothing had been quantized with. A smooth 96x64 image at Quality 75 in 32x32 tiles decoded through OpenJPEG with a mean error of 38 and a maximum of 101, and through this library's decoder identically, because every decoder believes the marker. Encode and decode agreed with each other; only the error against the source showed it, and no test measured that for a tiled lossy image.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t\t\tdelta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))\n",
+      "new": "\t\t\tdelta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))\n\t\t\tif e.irrevTiles != nil {\n\t\t\t\tdelta = 1.0 / float64(max(e.options.Quality, 1))\n\t\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledIndicesAreQuantizedWithQCDSteps"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledRoundTripWithinQCDBound"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

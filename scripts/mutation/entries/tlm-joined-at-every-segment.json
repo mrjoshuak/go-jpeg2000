@@ -1,0 +1,31 @@
+{
+  "id": "tlm-joined-at-every-segment",
+  "codec": "codestream",
+  "description": "The TLM list is joined again at every TLM segment, copying all the segments before it",
+  "spec": "A measurement, not a clause. A.7.1 makes the TLM segments one list in the order of their Ztlm, which needs joining once the main header is read. Joining at every segment is quadratic in the segments: 256 of four entries cost about 2 MiB to read where they hold 8 KiB.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\tp.tlm[ztlm] = entries\n\treturn nil\n",
+      "new": "\tp.tlm[ztlm] = entries\n\tp.joinTLM()\n\treturn nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestTLM_HandAssembled"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTLMSegmentsAreJoinedOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

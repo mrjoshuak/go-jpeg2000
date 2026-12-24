@@ -1,0 +1,35 @@
+{
+  "id": "reading-kept-in-a-test-is-not-the-one-compared",
+  "codec": "T2",
+  "description": "The reader does not ask for the reading a test has put in its place, so the two readings a test compares are one",
+  "spec": "CONTRIBUTING, Testing: a control must not pass through the code under test. The reading of a packet header as it was, every code-block of every band looked at in turn, is kept in a test (gridReadPacketBody) and put in the reader's place through eagerPacketBody, so that every entry point can be held to the same answer both ways. If the reader does not ask for it, each of those comparisons is of the reading down the tree with itself, and passes whatever that reading does. One test counts the packets the kept reading has read and fails where there are none.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif eagerPacketBody != nil {\n\t\treturn eagerPacketBody(r, bands, layer, keep)\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+    },
+    {
+      "pkg": "./",
+      "run": "TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

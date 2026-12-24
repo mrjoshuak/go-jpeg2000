@@ -1,0 +1,36 @@
+{
+  "id": "packet-rectangle-in-an-int",
+  "codec": "geometry",
+  "description": "The rectangle a packet covers on the reference grid is scaled up in an int",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.6: a precinct at resolution r covers 2^(NL-r) times its own extent, times the subsampling. For the two lowest of 33 resolutions that is 2^31 and 2^32 times: the product wrapped on linux/386, the rectangle came out empty, and PacketsForRegion returned 31 of the 33 packets that cover a sample. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tv := (int64(a) << n) * int64(s)\n\tif v > codestream.MaxDimension {\n\t\treturn codestream.MaxDimension\n\t}\n\treturn int(v)",
+      "new": "\treturn (a << n) * s"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexAt33Resolutions"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionCoversTheRegion"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexAt33Resolutions",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

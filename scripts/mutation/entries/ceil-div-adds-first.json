@@ -1,0 +1,32 @@
+{
+  "id": "ceil-div-adds-first",
+  "codec": "geometry",
+  "description": "ceil(a/b) is written (a+b-1)/b",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.3, Equation B-12: a tile-component's rectangle is ceil(tx/XRsiz). For a tile that ends at 2^31-1 the sum a+b-1 wraps in a 32-bit int: the decoder refused OpenJPH's file whose image ends there with \"component 1 has empty bounds -2147483584x8\". The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/subband.go",
+      "count": 1,
+      "old": "func CeilDiv(a, b int) int {\n\tq := a / b\n\tif a%b > 0 {\n\t\tq++\n\t}\n\treturn q\n}",
+      "new": "func CeilDiv(a, b int) int {\n\treturn (a + b - 1) / b\n}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "style-segsym-ignored",
+  "codec": "T1",
+  "description": "the block decoder does not take the segmentation symbol out of the stream",
+  "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc) and D.5: with bit 5 set the four symbols 1010 are coded in the uniform context at the end of each cleanup pass. opj_compress -M 32 decoded with 6111 of 6144 samples wrong; conformance file p0_11 with all 128.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/t1.go",
+      "count": 1,
+      "old": "segSym := style&styleSegSym != 0",
+      "new": "segSym := false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestT1DecodeOpenJPEGBlock"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCodeBlockStylesDecodeExactly"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

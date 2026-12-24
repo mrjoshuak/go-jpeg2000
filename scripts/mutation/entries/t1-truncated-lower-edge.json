@@ -1,0 +1,39 @@
+{
+  "id": "t1-truncated-lower-edge",
+  "codec": "T1",
+  "description": "A coefficient whose low bit-planes were not decoded is reconstructed at the lower edge of its interval instead of the midpoint",
+  "spec": "ISO/IEC 15444-1 E.1.1.2: a coefficient with Mb - Nb undecoded bit-planes is reconstructed at (q + r 2^(Mb-Nb)) step sizes with 0 <= r < 1, and r = 1/2 is the midpoint OpenJPEG takes (the 'oneplushalf' and 'poshalf' of opj_t1_dec_sigpass_step and opj_t1_dec_refpass_step in t1.c). The lower edge, r = 0, biases every truncated coefficient towards zero by half its interval. A block decoded in full has no interval left, so every test of a lossless or untruncated file is blind to which is chosen.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/t1.go",
+      "count": 1,
+      "old": "\t\tm := int32(u >> 1)",
+      "new": "\t\tm := int32((u & (u - 1)) >> 1)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy",
+      "run": "TestT1DecodeOpenJPEGBlock|TestT1DecodeOpenJPEGBands"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy",
+      "run": "TestT1DecodePassesStopsAtEveryPass"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "progressive-block-coder-chosen-by-cap",
+  "codec": "progressive",
+  "description": "the progressive decoder decodes code-blocks with the HT coder whenever the codestream declares HTJ2K",
+  "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\tht := h.CodingStyle.UsesHT()\n\troiShift := 0",
+      "new": "\tht := (h.Capabilities != nil && h.Capabilities.Pcap&codestream.CapPcapHTJ2K != 0) || h.CodingStyle.UsesHT()\n\troiShift := 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

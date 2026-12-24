@@ -1,0 +1,39 @@
+{
+  "id": "tile-decoder-builds-every-precinct-from-the-header",
+  "codec": "T2",
+  "description": "The tile decoder builds every precinct a tile's header describes before it reads a packet",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The test that reads every file both ways cannot see this: it is the eager build, which is what that test compares against.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif eagerPrecincts {\n\t\tgrid.buildAll()\n\t}",
+      "new": "\tif true {\n\t\tgrid.buildAll()\n\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/DecodeInt16/one-byte"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

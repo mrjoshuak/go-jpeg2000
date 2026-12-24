@@ -1,0 +1,51 @@
+{
+  "id": "packet-header-no-bit-stuffing",
+  "codec": "T2",
+  "description": "The packet-header writer and reader both give the byte after 0xFF eight bits, with no stuffed zero",
+  "spec": "ISO/IEC 15444-1 B.10.1: a byte that follows one of 0xFF carries seven bits under a zero in its most significant bit. The edit takes the rule out of the writer and the reader alike, so this library goes on reading what it writes and every round trip passes, while a header with a byte of 0xFF in it is one no other decoder reads the same way. Six tests that decode files OpenJPEG wrote fail as well, with wrong samples; the added test is the one that states the rule, on the writer and the reader each. The rule was stated until December 2026 only on internal/bio, which no packet went through.",
+  "symmetric": true,
+  "edits": [
+    {
+      "file": "t2_encode.go",
+      "count": 1,
+      "old": "\tlimit := uint(8)\n\tif w.lastFF {\n\t\tlimit = 7\n\t}\n\tw.acc = (w.acc << 1) | (b & 1)",
+      "new": "\tlimit := uint(8)\n\tif w.lastFF {\n\t\tlimit = 8\n\t}\n\tw.acc = (w.acc << 1) | (b & 1)"
+    },
+    {
+      "file": "t2_encode.go",
+      "count": 1,
+      "old": "\t\tif w.lastFF {\n\t\t\tlimit = 7\n\t\t}",
+      "new": "\t\tif w.lastFF {\n\t\t\tlimit = 8\n\t\t}"
+    },
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tr.bitBuf = uint32(b & 0x7F)\n\t\t\tr.bitCnt = 7",
+      "new": "\t\t\tr.bitBuf = uint32(b)\n\t\t\tr.bitCnt = 8"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncode_WithDifferentProgressionOrders"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthMarkersRoundTrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketHeaderBitStuffingB101"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

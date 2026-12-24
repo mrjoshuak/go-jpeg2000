@@ -1,0 +1,39 @@
+{
+  "id": "ict-inverse-rounds-twice",
+  "codec": "decoder",
+  "description": "Decode's inverse ICT reads the 9/7 output after it has been rounded to integers, so the samples are rounded before the color transform and again after it",
+  "spec": "ISO/IEC 15444-1 G.2: R, G and B are weighted sums of Y, Cb and Cr (Equation G-6), so rounding the three first sends that rounding through the transform's coefficients, up to 0.5*(1 + 1.772) counts in blue, before the result is rounded again. OpenJPEG and OpenJPH carry floating point from the synthesis through the color transform and round once. Measured on a lossy RGB codestream written by OpenJPEG, with the truncation of ict-inverse-truncates already fixed: 3110 of 7920 samples differed from OpenJPEG's own decode, by up to 2, where a single rounding leaves 8 differing by 1.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\t\t\t\t\tictPlane[dstIdx] = tc.DataFloat[srcIdx]",
+      "new": "\t\t\t\t\t\t\tictPlane[dstIdx] = float64(tc.Data[srcIdx])"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_RGBLossy"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeFloat_Lossy"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesOtherEntryPoints"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

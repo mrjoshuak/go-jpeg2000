@@ -1,0 +1,42 @@
+{
+  "id": "tile-bounds-in-an-int",
+  "codec": "geometry",
+  "description": "A tile's far corner, XTOsiz + (p+1)*XTsiz, is formed in an int before it is clipped to the image",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.3, Equations B-7 to B-10. SIZ allows a tile larger than the image, so the sum passes 2^31-1 before the clip: with XTOsiz 2^31-128 and XTsiz 2^31-1 it wrapped on linux/386 and the decoder refused the file with \"tile 0 has empty bounds [2147483520,-129)\". The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\treturn int(min(max(uint64(off)+uint64(k)*uint64(size), uint64(first)), MaxDimension))",
+      "new": "\t\treturn max(int(off)+k*int(size), int(first))"
+    },
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\treturn int(min(uint64(off)+(uint64(k)+1)*uint64(size), uint64(end)))",
+      "new": "\t\treturn min(int(off)+(k+1)*int(size), int(end))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "tolerant-cut-header-counts-its-passes",
+  "codec": "strictness",
+  "description": "The coding passes a cut packet names for code-blocks it does not deliver are kept, so they decode passes the file does not hold",
+  "spec": "Defect 63: a packet header the data ends inside delivers nothing, and a body the data ends inside delivers only the contributions it holds whole; OpenJPH's resilient mode uses nothing more. Keeping them gave testdata/cut's Part 1 header cut 4.425 counts from the source on average and its body cut 5.860, where the cut at the packet's start is 2.892.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tif r.cut != nil {\n\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATolerantDecodeKeepsWhatACutPacketDelivered"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

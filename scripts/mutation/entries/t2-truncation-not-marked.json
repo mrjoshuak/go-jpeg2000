@@ -1,0 +1,31 @@
+{
+  "id": "t2-truncation-not-marked",
+  "codec": "T2",
+  "description": "The tile decoder does not tell the dequantizer which coefficients were cut short",
+  "spec": "As tcd-half-step-added-twice, one step earlier: the block decoder reports which coefficients already hold their midpoint and the tile decoder has to carry that to the tile-component, or dequantization adds the half step to all of them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "tc.MarkTruncated(dy*tcW + dx)",
+      "new": "_ = dy*tcW + dx"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

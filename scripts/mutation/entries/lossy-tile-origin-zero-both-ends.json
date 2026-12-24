@@ -1,0 +1,49 @@
+{
+  "id": "lossy-tile-origin-zero-both-ends",
+  "codec": "quant",
+  "description": "The encoder's quantizer and the tile decoder's dequantizer both walk the subbands of a tile as if it began at the origin",
+  "spec": "ISO/IEC 15444-1 Equation B-15, as for lossy-tile-dequantize-origin-zero, applied at both ends at once. This is the self-inverse form: each coefficient is divided and multiplied by the same wrong step size, so this library's round trip stays inside the bound its QCD implies while every other decoder applies the step sizes to the rectangles the standard defines. Measured: under this mutation TestLossyTiledRoundTripWithinQCDBound passes 132 of its 136 configurations, including every grid with odd tile origins, and fails only on tiles one sample wide, where the origin-zero walk reports an empty band and leaves real coefficients unquantized. It is the shape of defect this repository's tests were blind to for three releases, and the reason the fixtures written by OpenJPEG and OpenJPH, and the recomputation of the indices from Equation B-15, exist alongside the round trip.",
+  "symmetric": true,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 2,
+      "old": "codestream.ForEachSubbandAt(p.x0, p.y0, p.x1, p.y1, numRes, func(sb codestream.SubbandRect) {",
+      "new": "codestream.ForEachSubbandAt(0, 0, p.x1-p.x0, p.y1-p.y0, numRes, func(sb codestream.SubbandRect) {"
+    },
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\tcodestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {",
+      "new": "\tcodestream.ForEachSubbandAt(0, 0, width, height, numLevels+1, func(sb codestream.SubbandRect) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledIndicesAreQuantizedWithQCDSteps"
+    },
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestDequantize_OddOrigin"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

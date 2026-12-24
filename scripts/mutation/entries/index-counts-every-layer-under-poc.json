@@ -1,0 +1,35 @@
+{
+  "id": "index-counts-every-layer-under-poc",
+  "codec": "index",
+  "description": "Len counts every layer of every precinct past the end, where the progression order changes reach fewer",
+  "spec": "ISO/IEC 15444-1 B.10: a tile has a packet for each layer of each precinct of each resolution of each component, whether or not the codestream goes on to hold it, and A.6.6: with progression order changes, the layers each entry reaches. The index answers for all of them. The ones a codestream does not reach used to be a record each, which made the index of a file that was cut short cost what its header describes; they are now a count, from the header, and a walk made when a caller asks for every address. Len is the count and AllAddresses the walk, and they are two computations of one number. Under POC the walk visits a precinct as far as the entries that name its resolution and component reach (LYEpoc), which may be short of the layers COD declares; the count has to make the same allowance. The one POC fixture, testdata/oracle/poc.j2k, has entries that reach every layer of everything, so the two agree on it either way; the test writes a header whose one progression reaches two of three layers and four of six resolutions.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tnumLayers := h.CodingStyle.Layers()\n\tif len(h.ProgressionOrderChanges) == 0 {\n\t\treturn numLayers\n\t}\n\tn := 0",
+      "new": "\tnumLayers := h.CodingStyle.Layers()\n\tif true {\n\t\treturn numLayers\n\t}\n\tn := 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

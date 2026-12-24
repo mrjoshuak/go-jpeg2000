@@ -1,0 +1,35 @@
+{
+  "id": "progressive-builds-every-precinct-of-a-resolution",
+  "codec": "progressive",
+  "description": "The progressive decoder builds every precinct of a resolution it has a packet for",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The progressive decoder is fed packets and builds for the resolutions it has one for; a packet for one precinct of 409,600 is one precinct.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\tif eagerPrecincts {\n\t\tset.buildAll()\n\t}",
+      "new": "\tif true {\n\t\tset.buildAll()\n\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderReadsLayersInOrder"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/ProgressiveDecoder/psot0"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "dequantize-by-widest-component",
+  "codec": "quantization",
+  "description": "every component is dequantized against the widest component's dynamic range",
+  "spec": "ISO/IEC 15444-1 E.1.1.1, Equation E-3: R_b starts from the bit depth of the subband's own component. An opj_compress 9/7 file with one of three components declared 12 bits decoded with every sample of the two 8-bit components different from opj_decompress, peak 1927.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "prec = h.ComponentInfo[tc.Index].Precision()",
+      "new": "prec = h.MaxPrecision()"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_RGBLossy"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDequantizationUsesEachComponentsPrecision"
+    },
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestDequantize_ComponentBitDepth"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

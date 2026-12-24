@@ -1,0 +1,35 @@
+{
+  "id": "packet-walk-position-orders-resolution-outside-component",
+  "codec": "T2",
+  "description": "PCRL and CPRL with one precinct a resolution walk resolutions outside components",
+  "spec": "ISO/IEC 15444-1 B.12.1.4 and B.12.1.5: in both orders the component loop is outside the resolution loop. The encoder and the decoder walk packets with the one function, so the edit moves both and every round trip passes; the file is then in an order its own COD marker does not name. Run against the whole root package, the added test is the only one that fails. The sequences were asserted until December 2026 only on internal/tcd's PacketIterator, which no packet went through.",
+  "symmetric": true,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 2,
+      "old": "\t\t\tfor c := rg.compStart; c < rg.compEnd; c++ {\n\t\t\t\tfor r := rg.resStart; r < rg.resEnd; r++ {\n\t\t\t\t\tfor l := 0; l < rg.layEnd; l++ {\n\t\t\t\t\t\tfor p := 0; p < numPrec(r, c); p++ {",
+      "new": "\t\t\tfor r := rg.resStart; r < rg.resEnd; r++ {\n\t\t\t\tfor c := rg.compStart; c < rg.compEnd; c++ {\n\t\t\t\t\tfor l := 0; l < rg.layEnd; l++ {\n\t\t\t\t\t\tfor p := 0; p < numPrec(r, c); p++ {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncode_WithDifferentProgressionOrders"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCWalkOrder"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketWalkOrdersB12"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

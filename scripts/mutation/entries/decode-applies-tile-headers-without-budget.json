@@ -1,0 +1,31 @@
+{
+  "id": "decode-applies-tile-headers-without-budget",
+  "codec": "decoder",
+  "description": "The decoder applies the tile-part headers of every tile with no budget for their components",
+  "spec": "A measurement, not a clause. Applying a tile's tile-part header is a pass over every component and keeps a header for the tile, with a region of interest for each component where it has an RGN; the headers are a score of bytes each. 16,384 tiles of 16,384 components, 557 KB, took 4.1 s and 300 MiB before the decode refused the image for its samples.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tif err := tileHeaderRefusal(folds, int(main.NumComponents), len(d.codestream)); err != nil {",
+      "new": "\t\tif err := tileHeaderRefusal(folds, int(main.NumComponents), len(d.codestream)); err != nil && folds < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartQuantizationIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestADecodeAppliesTileHeadersWithinABudget"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

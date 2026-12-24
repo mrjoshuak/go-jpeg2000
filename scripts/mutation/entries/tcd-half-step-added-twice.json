@@ -1,0 +1,35 @@
+{
+  "id": "tcd-half-step-added-twice",
+  "codec": "quantization",
+  "description": "Dequantization adds its half step to an index the block decoder already placed at the midpoint of its interval",
+  "spec": "ISO/IEC 15444-1 E.1.1.2: an index with n undecoded bit-planes stands for 2^n steps and its midpoint is a whole number of steps above its decoded bits, so it is reconstructed at exactly that many steps; only an index decoded to its last plane takes (q + 1/2) steps. Adding the half step to both puts every truncated coefficient half a step off center, away from zero. OpenJPEG carries one fractional bit through its block decoder and multiplies by half the step size (opj_t1_clbl_decode_processor), which is the same rule.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\t\t\t\t\thalf = 0\n",
+      "new": "\t\t\t\t\thalf = 0.5\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestDequantizeLeavesATruncatedIndexAtItsMidpoint"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

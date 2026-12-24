@@ -1,0 +1,35 @@
+{
+  "id": "plt-of-the-old-form-read-as-written",
+  "codec": "decode",
+  "description": "The packet index adds up the PLT lengths of a file of v1.5.9 to v1.5.12 as they stand, six bytes short for each SOP, as it did",
+  "spec": "The files are this library's own: testdata/releases/v1.5.12-sop-plt.j2k and v1.5.12-sop-plt-ht.j2c were written by release v1.5.12 with EnableSOP and WritePacketLengths, and their PLT lengths leave the SOP segment out of every packet. What the index has to find in them is fixed by the files and not by their PLT: every packet begins on the SOP segment that carries its number (ISO/IEC 15444-1 A.8.1), and the same packets found by parsing their headers, with the length markers taken out, are the same bytes. Read as written, the index of the first covered 1,444 of its 1,546 bytes of packets, with 4 of 17 packets where they are, and the progressive decoder returned 1,912 of 1,920 samples other than the full decode's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\tif !sop || len(lens) == 0 {\n\t\treturn lens\n\t}\n\tif len(lens) == 1 {\n",
+      "new": "\tif !sop || len(lens) == 0 || len(data) >= 0 {\n\t\treturn lens\n\t}\n\tif len(lens) == 1 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTOfReleases159To1512IsRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTOnTheData"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

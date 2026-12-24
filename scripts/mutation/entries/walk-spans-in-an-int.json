@@ -1,0 +1,41 @@
+{
+  "id": "walk-spans-in-an-int",
+  "codec": "geometry",
+  "description": "The position walk forms XRsiz*2^(NL-r) in an int, as it did until this branch",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.12.1.3: a precinct of component i at resolution r is XRsiz(i)*2^(PPx+NL-r) reference grid samples wide, up to 255*2^47. In a 32-bit int 2^32 is 0, and the walk divided by it: OpenJPH's RPCL file with 18 resolutions and no precinct partition stopped the decoder with an integer divide by zero on linux/386, where its file with 17 decodes exactly. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\treturn int64(pi.dx[comp]) << n, int64(pi.dy[comp]) << n",
+      "new": "\treturn int64(pi.dx[comp] << n), int64(pi.dy[comp] << n)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeAt33Resolutions"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersRoundTripAt33Resolutions"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeAt33Resolutions",
+      "goarch": "386"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersRoundTripAt33Resolutions",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

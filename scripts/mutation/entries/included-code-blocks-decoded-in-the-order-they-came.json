@@ -1,0 +1,39 @@
+{
+  "id": "included-code-blocks-decoded-in-the-order-they-came",
+  "codec": "T2",
+  "description": "A band's code-blocks are decoded in the order packets first included them, and not in the order of the grid",
+  "spec": "ISO/IEC 15444-1 B.10.4 takes the code-blocks of a band row by row, and that was the order they were decoded in while every code-block of a band was looked at. A code-block has a state from the packet that first includes it and the states are kept as they come, so where a later layer includes a code-block that lies before one an earlier layer did, they are put in the grid's order to be decoded. The samples do not show the order. Which of two code-blocks that cannot be decoded is named does: of two HT code-blocks placed below the lowest bit-plane, by three and by five, the first of the grid coming in the second layer, main at 87e3006 refuses by three.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif !sorted {",
+      "new": "\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_DecodeAllLayers"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

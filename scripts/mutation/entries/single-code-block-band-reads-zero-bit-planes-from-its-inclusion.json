@@ -1,0 +1,35 @@
+{
+  "id": "single-code-block-band-reads-zero-bit-planes-from-its-inclusion",
+  "codec": "T2",
+  "description": "A band reads a code-block's zero bit-planes from the tree its inclusion was read from",
+  "spec": "ISO/IEC 15444-1 B.10.2, B.10.4 and B.10.5: a band has two tag trees in each precinct, one for the layer in which each code-block is first included and one for its number of zero bit-planes, and each keeps what it has read from one packet to the next. Both are kept in the band, each as its root with the nodes below it made when a packet first comes down to them, so a band of one code-block, which is the lowest resolution of most images, has the two roots and nothing else. Two trees kept side by side can be taken for each other. Any file read to its samples shows it; the tests that survive read a header with no packets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tv, ok = bg.imsb.decode(r, h.levels, nx, ny, th)",
+      "new": "\t\t\tv, ok = bg.incl.decode(r, h.levels, nx, ny, th)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheSmallestPrecinctsDecodeToTheirSource"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

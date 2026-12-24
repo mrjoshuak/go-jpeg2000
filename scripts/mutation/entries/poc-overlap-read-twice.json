@@ -1,0 +1,35 @@
+{
+  "id": "poc-overlap-read-twice",
+  "codec": "T2",
+  "description": "a progression visits again the packets an earlier one produced",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a progression stands for the packets of its range that no earlier progression has produced. Conformance file p0_07 follows resolutions 0 to 2 with a progression for 0 to 7.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "if layer < done[k] {",
+      "new": "if layer < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadPOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCWalkOrder"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCReplacesTheCODProgression"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

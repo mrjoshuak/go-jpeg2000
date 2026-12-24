@@ -1,0 +1,39 @@
+{
+  "id": "tile-component-with-no-samples-refused",
+  "codec": "decode",
+  "description": "The tile decoder refuses a tile-component that holds no samples (\"empty bounds\"), as it did",
+  "spec": "ISO/IEC 15444-1 Equations B-12 and B-14: a tile-component's corners are ceilings, ceil(tx / XRsiz) and then ceil of that over 2^n at a lower resolution, so two of them can coincide and the tile-component hold nothing. That is a legal layout. Measured on testdata/oracle/reduce-empty-tile.j2k, which opj_compress 2.5.4 wrote from a 45x35 image with -d 0,1 -T 0,1 -t 32,34: its last row of tiles is one line, which is nothing one level down. opj_decompress -r 1 returns 23x17, and this decoder returned \"decoding tile 2: tcd: tile 2 component 0 has empty bounds 16x0\".",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\t\tif width <= 0 || height <= 0 {\n\t\t\ttile.Components[c] = tc\n",
+      "new": "\t\tif width <= 0 || height <= 0 {\n\t\t\treturn fmt.Errorf(\"tcd: tile %d component %d has empty bounds %dx%d\", tileIndex, c, width, height)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReducedDecodeWhereATileReducesToNothing"
+    },
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestInitTile_ComponentWithNoSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderReconstructsWhereATileReducesToNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

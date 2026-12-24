@@ -1,0 +1,31 @@
+{
+  "id": "tolerant-report-not-emptied",
+  "codec": "strictness",
+  "description": "A Config's Report is not emptied when a decode starts, so a reused Config reports what an earlier decode tolerated",
+  "spec": "Config.Report's contract: it is emptied when the decode starts and lists what that decode went past.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tolerance.go",
+      "count": 1,
+      "old": "\t\t*d.report = Report{}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAReportIsEmptiedByEachDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "wavelet-line-from-its-coordinate",
+  "codec": "geometry",
+  "description": "The one-dimensional transforms loop over a signal's absolute coordinates, where its parity is all they need",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. F.3.7, F.3.8: a sample is lowpass when its coordinate is even, and the extension reflects about the signal's ends; neither changes when every coordinate moves by an even amount. The loops run up to three samples past the signal, so for one that ends at 2^31-1 the counter wrapped in a 32-bit int: decoding OpenJPH's file that ends there stopped with an index out of range on linux/386. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/dwt/tile.go",
+      "count": 1,
+      "old": "func linePhase(i0 int) int { return i0 & 1 }",
+      "new": "func linePhase(i0 int) int { return i0 }"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid"
+    },
+    {
+      "pkg": "./internal/dwt",
+      "run": "TestTileMatchesOriginZero"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAtTheTopOfTheReferenceGrid",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

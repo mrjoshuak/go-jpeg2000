@@ -1,0 +1,41 @@
+{
+  "id": "ceil-shift-forms-the-power",
+  "codec": "geometry",
+  "description": "ceil(a/2^n) is written with 1<<n and a rounded sum",
+  "spec": "ISO/IEC 15444-1 Table A.15 (up to 32 decomposition levels), Table A.21 (precinct exponents up to 15), Table A.9 (XRsiz and YRsiz up to 255), and SIZ coordinates, which this package admits up to 2^31-1. The geometry multiplies and rounds these in an int, which is 32 bits on 386 and arm. B.5, Equation B-14: a resolution's coordinates are ceil(tcx/2^(NL-r)), with NL-r up to 32. 1<<31 is negative in a 32-bit int and 1<<32 is 0, so the low resolutions of a 33-resolution codestream got the wrong rectangles: 381 of the 384 samples of OpenJPH's file decoded wrong on linux/386, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also the test listed as surviving, and why nothing saw the defect.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/subband.go",
+      "count": 1,
+      "old": "\tq := a >> uint(n)\n\tif q<<uint(n) != a {\n\t\tq++\n\t}\n\treturn q\n}\n\n// CeilDiv",
+      "new": "\treturn (a + (1 << uint(n)) - 1) >> uint(n)\n}\n\n// CeilDiv"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeAt33Resolutions"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersRoundTripAt33Resolutions"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeAt33Resolutions",
+      "goarch": "386"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexAt33Resolutions",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

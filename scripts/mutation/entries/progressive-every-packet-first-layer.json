@@ -1,0 +1,39 @@
+{
+  "id": "progressive-every-packet-first-layer",
+  "codec": "T2",
+  "description": "ProgressiveDecoder reads the packet of every quality layer as if it were the first",
+  "spec": "ISO/IEC 15444-1 B.10: a packet header is read against state the earlier layers of its precinct left behind. A code-block's first inclusion is coded in a tag tree against the layer index (B.10.4), later inclusions in one bit, and Lblock (B.10.7.1) and the pass count carry over. Read as a first layer, every packet after the first names the wrong blocks and lengths. The pre-existing tests feed single-layer codestreams, where every packet is a first layer.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "readPacketBody(r, set.at(prec), layer, true)",
+      "new": "readPacketBody(r, set.at(prec), layer*0, true)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_IncrementalQuality"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesThroughProgressiveDecoder"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderReadsLayersInOrder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

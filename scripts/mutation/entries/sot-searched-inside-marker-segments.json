@@ -1,0 +1,31 @@
+{
+  "id": "sot-searched-inside-marker-segments",
+  "codec": "decode",
+  "description": "the search for tile-parts resumes one byte after an SOT it has accepted, so it runs through that tile-part's header",
+  "spec": "A marker segment's body is arbitrary bytes, and a COM segment whose text reads as an SOT segment followed by SOD is a legal file. Searched, it is taken for the tile's next tile-part and the real one is refused as out of order. Every codestream this library writes has headers that hold no such bytes, so the tile-part tests that came with the feature pass either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\ti = next - 1\n",
+      "new": "\t\t_ = next\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeDoesNotSearchMarkerSegmentsForSOT"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

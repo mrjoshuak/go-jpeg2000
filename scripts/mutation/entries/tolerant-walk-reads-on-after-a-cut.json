@@ -1,0 +1,31 @@
+{
+  "id": "tolerant-walk-reads-on-after-a-cut",
+  "codec": "strictness",
+  "description": "The packet walk goes on after a packet the data ends inside, reading what follows the cut as packets",
+  "spec": "Defect 63: what follows a cut inside a packet is the rest of that packet, not another; both references' partial modes stop there. Reading on, a tolerant decode refused 486 of the 1,465 cuts of testdata/cut's ht.j2c for refinement passes the file does not have, and changed the samples of 507 of the 1,110 of p1.j2k.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n\t\t\treturn false",
+      "new": "\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n\t\t\treturn true"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryCutIsRefusedByDefaultAndDecodedOnRequest"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

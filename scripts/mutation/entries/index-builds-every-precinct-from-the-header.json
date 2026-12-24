@@ -1,0 +1,35 @@
+{
+  "id": "index-builds-every-precinct-from-the-header",
+  "codec": "index",
+  "description": "The packet index builds every precinct a tile's header describes when it opens the tile",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10.3: a header may declare a precinct for every 2x2 samples of an image of any size, and a packet says in its first bit whether it holds anything. A reader builds a precinct when it reads a packet for it that is not empty, so what it builds follows the codestream and not the header. Every reader used to build every precinct a tile's header describes before it read a packet: a 210-byte header for 4096x4096 under the smallest precincts cost each decode entry point 10.5 GiB, and for a time a budget of precincts refused such headers. The index has no sample limit, so for it the header's count was the whole cost: a 96-byte header with a grid of 2^31-1 took 36 GB of the machine the sweep was run on.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif eagerPrecincts {\n\t\t\twalk.grid.buildAll()\n\t\t}",
+      "new": "\t\tif true {\n\t\t\twalk.grid.buildAll()\n\t\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/BuildPacketIndex/psot0"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

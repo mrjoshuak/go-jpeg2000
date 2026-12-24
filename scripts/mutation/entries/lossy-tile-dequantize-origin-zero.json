@@ -1,0 +1,43 @@
+{
+  "id": "lossy-tile-dequantize-origin-zero",
+  "codec": "decoder",
+  "description": "TileDecoder.dequantize walks the subbands as if the tile-component began at the origin, as it did until this branch",
+  "spec": "ISO/IEC 15444-1 Equation B-15 derives a subband's coordinates from the tile-component's absolute coordinates, so a tile-component whose origin is odd at some decomposition level has detail bands one sample wider or narrower than one of the same size at the origin. The block decoder already places coefficients by those coordinates; dequantizing with the origin-zero rectangles applies the neighboring band's step size along the band edges of every such tile. Measured on OpenJPEG's own 96x64 codestream in 40x40 tiles, 3222 of 6144 samples came back different from OpenJPEG's decode where the untiled file differed on 9. The only tiled tests were reversible, where there is no step size, and the only irreversible tests were untiled.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\tcodestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {",
+      "new": "\tcodestream.ForEachSubbandAt(0, 0, width, height, numLevels+1, func(sb codestream.SubbandRect) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    },
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestApplyInverseDWT97"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledRoundTripWithinQCDBound"
+    },
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestDequantize_OddOrigin"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

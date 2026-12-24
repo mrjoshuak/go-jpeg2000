@@ -1,0 +1,31 @@
+{
+  "id": "entry-decode-not-checked",
+  "codec": "decoder",
+  "description": "Decode and DecodeConfig no longer stop at what the support check returns",
+  "spec": "Every path that returns samples has to refuse what the decoder does not implement; decodeTiles is the one Decode, DecodeConfig and DecodeConfigCost go through.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {",
+      "new": "\td.checkSupported()\n\tif err := d.checkCut(); err != nil {\n\t\treturn nil, err\n\t}\n\th := d.header\n\tif err := checkImageComponents(h); err != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

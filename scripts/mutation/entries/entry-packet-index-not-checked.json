@@ -1,0 +1,31 @@
+{
+  "id": "entry-packet-index-not-checked",
+  "codec": "T2",
+  "description": "BuildPacketIndex and ExtractPackets no longer refuse what moves packets",
+  "spec": "An index built over bypass, termination on each pass, PPM or per-component coding styles as if they were absent names the wrong bytes for every address after the first difference.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\theader, err := imageHeader(mainHeader, scopeLayout)\n\tif err != nil {\n\t\treturn nil, err\n\t}",
+      "new": "\theader, err := imageHeader(mainHeader, scopeLayout)\n\tif err != nil {\n\t\theader = mainHeader\n\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBuildPacketIndex_Basic"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "poc-ignored",
+  "codec": "T2",
+  "description": "the packet walk reads the COD's progression order whatever POC says",
+  "spec": "ISO/IEC 15444-1 A.6.6: a POC overrides the COD's progression order, in the main header for the codestream and in a tile-part header for its tile. The parser stored it and nothing read it: a three-component opj_compress -POC file decoded with 18302 of 18432 samples wrong, and conformance file p0_07 with one tile of 256.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "if len(h.ProgressionOrderChanges) == 0 {",
+      "new": "if len(h.ProgressionOrderChanges) >= 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadPOC"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncode_WithDifferentProgressionOrders"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCReplacesTheCODProgression"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

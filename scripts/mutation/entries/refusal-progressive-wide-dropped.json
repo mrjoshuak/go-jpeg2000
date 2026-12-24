@@ -1,0 +1,31 @@
+{
+  "id": "refusal-progressive-wide-dropped",
+  "codec": "progressive",
+  "description": "the progressive decoder no longer refuses coefficients wider than 32 bits",
+  "spec": "A binary32 codestream signals a magnitude budget above 31 bit-planes and needs 64-bit coefficient words (Header.WideSamples). Reconstruct decodes into the 32-bit plane and the inverse wavelet runs over the empty 64-bit one: a constant image came back as 64 values in one corner and 960 zeros.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\tif h.WideSamples() {",
+      "new": "\tif h.WideSamples() && h.NumComponents == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderRefusesWhatItDoesNotReconstruct"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

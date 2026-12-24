@@ -1,0 +1,35 @@
+{
+  "id": "position-walk-takes-a-positions-precincts-as-its-grids-come",
+  "codec": "T2",
+  "description": "Where precincts of more than one grid start at a position, the walk visits them grid by grid and not component by component with the resolutions of each in order",
+  "spec": "ISO/IEC 15444-1 B.12.1.4 (PCRL): for each position, for each component, for each resolution level. B.12.1.3 has the components in order at a position of one resolution and B.12.1.5 the resolutions in order at a position of one component. The walk keeps the resolutions of components that share a precinct grid together and merges the grids that start at one position; without the merge a position where two grids start yields the first grid's precincts and then the second's. The test writes the standard's three loop nests out, over every position of 607 tiles, and requires the same packets in the same order.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tif from > 1 {\n\t\t\t\t// Each grid's are in order; two grids' are not.",
+      "new": "\t\t\tif false {\n\t\t\t\t// Each grid's are in order; two grids' are not."
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketWalkOrdersB12"
+    },
+    {
+      "pkg": "./",
+      "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

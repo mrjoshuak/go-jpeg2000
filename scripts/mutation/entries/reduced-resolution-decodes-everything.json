@@ -1,0 +1,31 @@
+{
+  "id": "reduced-resolution-decodes-everything",
+  "codec": "T2",
+  "description": "A reduced decode entropy-decodes every resolution and discards the ones above the target",
+  "spec": "A decode reduced by k reconstructs resolutions 0 through numRes-1-k; the bands above contribute nothing to any output sample, and the finest resolution alone carries about 72% of a codestream's code-block bytes. Decoding them anyway returns the right samples at every level for exactly what a full decode costs — the shape of saving that isn't one, which is what this library shipped until v1.5.6. Only the cost measurement can see it: the samples are correct either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\treturn res > numRes-1-d.reduceRes",
+      "new": "\treturn false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionCostsLess"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

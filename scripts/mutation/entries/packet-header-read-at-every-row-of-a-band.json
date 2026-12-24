@@ -1,0 +1,35 @@
+{
+  "id": "packet-header-read-at-every-row-of-a-band",
+  "codec": "T2",
+  "description": "A packet header is read at every row of a band's code-blocks, whether or not the inclusion tree sends the reading there",
+  "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node that is not known and has reached the layer's threshold says of every code-block under it that the packet does not include it, with no bit read. B.10.4 has the code-blocks of a band looked at in turn. What each is found to be is the standard's; how many are looked at to find it is this library's cost. The reading goes down the inclusion tree, and after a row it asks for the next row that any node it reached has something to read on, so a header is read in time that follows its own length. Looking at every code-block cost a packet the size of its precinct (defect 59): 1,000 packets of one byte that include nothing, on a precinct of 2048x2048 code-blocks, kept BuildPacketIndex 26.6 s. This mutation is that in small: every row is asked for, which reads the same bits, as the comparison with the reading along the grid confirms by passing, and only the time is the band's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\ty = h.row(tagRoot, h.levels-1, 0, 0, y, 0)\n",
+      "new": "\t\t\th.row(tagRoot, h.levels-1, 0, 0, y, 0)\n\t\t\ty++\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheSmallestPrecinctsDecodeToTheirSource"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketThatIncludesNothingIsReadInNoTime"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

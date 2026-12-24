@@ -1,0 +1,39 @@
+{
+  "id": "header-that-runs-out-brings-a-node-up-to-date-at-every-row",
+  "codec": "T2",
+  "description": "After a packet header has run out, a tag tree node is given what the code-blocks under it would have added at every row of them, and not once",
+  "spec": "ISO/IEC 15444-1 B.10.2: a tag tree node's value rises by one with each 0 read for it until a 1 makes it known, and it is read up to the layer's threshold. Once a packet header has run out of bytes every bit reads as 0. The reading that looked at every code-block went on to the end of the band, and each code-block not yet included added one to the first node on its way down that was neither known nor at the threshold. The reading down the tree does not go under such a node, so it gives the node, when it first comes to it, what every code-block under it would have added. That is read again where a reader goes on with the precinct. BuildPacketIndex reads each tile-part with a reader of its own and keeps the tile's precincts between them, so a packet whose header runs past the end of its tile-part is lost, and a later packet of the same precinct, in the next tile-part, is read against the tree the lost one left. A node left elsewhere reads another number of bits there and the index finds other packets. A node is given that when the reading first comes to it, at the first row of the code-blocks under it; the rows after have nothing to add. With this it is given as much again at each.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tfirst := y == ny<<uint(level)\n",
+      "new": "\tfirst := y >= ny<<uint(level)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthPastTheDataEndsTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

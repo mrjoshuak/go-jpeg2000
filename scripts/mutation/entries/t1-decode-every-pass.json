@@ -1,0 +1,39 @@
+{
+  "id": "t1-decode-every-pass",
+  "codec": "T1",
+  "description": "The tile decoder runs every coding pass of every code-block whatever the packet headers say, as it did until this fix",
+  "spec": "ISO/IEC 15444-1 B.10.6 and Table B.4: each packet header gives the number of coding passes a code-block contributes to that layer, and Annex D codes one cleanup pass for the most significant bit-plane and three passes for each plane below, so the passes a codestream holds for a block stop wherever the encoder's rate control stopped. Decoding past them reads the arithmetic decoder's end-of-data fill as coded decisions. Measured on OpenJPEG 2.5.4's own output: 4692 of 6144 samples of an 8-bit image written with 'opj_compress -I -r 10' came back more than one count from OpenJPEG's decode. The pre-existing layer tests decode only this library's own files and ask for an error that shrinks from one layer to the next, which noise in the low bit-planes still does.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, cbStyle)",
+      "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType, cbStyle)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_LosslessMultiLayer"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesThroughDecodeConfig"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

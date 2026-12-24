@@ -1,0 +1,31 @@
+{
+  "id": "strict-default-is-tolerant",
+  "codec": "strictness",
+  "description": "The package default is tolerant: a decode that does not choose decodes a codestream cut short with no error",
+  "spec": "The owner's rule (.claude/decisions/policy-decisions-2026-12-22.md, B): strict by default, tolerance by deliberate choice. Both references refuse these files in their default modes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tolerance.go",
+      "count": 1,
+      "old": "\t\treturn defaultTolerant.Load()",
+      "new": "\t\treturn true"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedByDefault"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

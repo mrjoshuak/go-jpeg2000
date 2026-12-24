@@ -1,0 +1,31 @@
+{
+  "id": "nlt-mask-narrow",
+  "codec": "NLT",
+  "description": "nltType3 masks with 2^(p-2)-1 instead of 2^(p-1)-1, in both directions at once",
+  "spec": "The NLT Type 3 point transform maps a negative two's-complement sample to sign-magnitude by XOR with 2^(precision-1)-1; it is what OpenJPEG and OpenJPH read and write byte-for-byte, which the gate's float and half rows assert against both oracles. Because nltType3 is one function used by encoder and decoder alike, and an involution, a wrong mask still undoes itself: every round trip passes while the wire carries values that mean something else to every other reader. This is the defect shape that hid the ACES matrices, the floatvector count prefix and the chroma encoding in the sibling repository.",
+  "symmetric": true,
+  "edits": [
+    {
+      "file": "nlt.go",
+      "count": 1,
+      "old": "\tmask := int32(uint32(1)<<(precision-1) - 1)",
+      "new": "\tmask := int32(uint32(1)<<(precision-2) - 1)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTType3MatchesTheDefinition"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

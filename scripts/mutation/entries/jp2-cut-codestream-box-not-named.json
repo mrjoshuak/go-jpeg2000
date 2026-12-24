@@ -1,0 +1,31 @@
+{
+  "id": "jp2-cut-codestream-box-not-named",
+  "codec": "strictness",
+  "description": "A JP2 codestream box shorter than its length is refused without naming the cut, and a tolerant decode cannot read it",
+  "spec": "ISO/IEC 15444-1 I.4: a box's length is its size; a contiguous codestream box shorter than it is a file cut short.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "b.Type == box.TypeContCodestream && errors.Is(err, io.ErrUnexpectedEOF) {",
+      "new": "b.Type == box.TypeContCodestream && errors.Is(err, io.EOF) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_TruncatedFtypBox"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

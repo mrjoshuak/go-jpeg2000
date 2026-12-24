@@ -1,0 +1,31 @@
+{
+  "id": "strict-tile-part-header-cut-accepted",
+  "codec": "strictness",
+  "description": "A codestream that ends inside the SOT segment or header of a tile-part where one has to begin decodes with no error",
+  "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. An SOT segment is 12 bytes and SOD follows the tile-part header (A.4.2, A.4.3); a codestream that ends before them, where the lengths before say a tile-part begins, was cut there.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&",
+      "new": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 < 0 &&"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "plt-sod-at-fixed-offset",
+  "codec": "T2",
+  "description": "indexTileParts requires SOD immediately after SOT, as it did until v1.5.5",
+  "spec": "ISO/IEC 15444-1 A.4.2: a tile-part header may carry marker segments (PLT among them) between SOT and SOD, so SOD sits at a fixed offset only when that header is empty. Requiring it there rejects every SOT of a codestream carrying packet lengths, indexes every tile as absent, and decodes to DC-shifted nothing — measured at 99.6% of samples wrong on a grey ramp while OpenJPEG read the same bytes correctly. The gate's PLT rows could not see it either: they validated the encoder against OpenJPEG, and the encoder was right the whole time.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tfor p := i + 12; p+1 < end; {",
+      "new": "\t\tfor p := i + 12; p+1 < end && p == i+12; {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthMarkersRoundTrip"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

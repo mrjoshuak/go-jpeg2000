@@ -28,8 +28,44 @@ USAGE
     python3 scripts/mutation/run.py --phase both         # the whole table
     python3 scripts/mutation/run.py --id piz-wenc16-aoffset
     python3 scripts/mutation/run.py --self-test          # the harness's own check
+    python3 scripts/mutation/run.py --convert OLD.json   # old single file to entries
 
     --json PATH   also write the raw results as JSON
+
+THE MANIFEST
+------------
+The manifest is the directory scripts/mutation/entries: one file for each
+entry, named for its id (nlt-mask-narrow.json), holding that entry as one JSON
+object. The harness refuses a file whose name is not its id, an id that
+appears twice, and anything in the directory that is not an entry. Entries run
+in the order of their ids.
+
+It was one file, scripts/mutation/mutations.json, until every branch that
+added an entry collided with every other in it. --convert takes a manifest in
+that form and writes the files for the entries the directory does not have. It
+leaves alone, and names, any it has whose content differs.
+
+An entry is one deliberate defect, applied by this script and then reverted.
+This harness measures which tests are self-referential, instead of taking an
+opinion on it. A test is self-referential when it checks this library against
+itself, and the way that fails is specific: a defect applied identically to
+the encoder and the decoder round-trips perfectly. nltType3 is the sharpest
+case — it is ONE function shared by both directions and an involution besides,
+so a wrong mask still undoes itself. Each entry records which pre-existing
+test survives the defect (the self-referentiality being measured) and which
+spec- or cost-anchored test kills it.
+
+  id              stable name, used with --id, and the file's name
+  codec           which area this is evidence about
+  description     what the defect is, in one line
+  spec            the clause or measurement the correct behaviour comes from
+  symmetric       true when the defect is applied identically to both
+                  directions, which a round trip cannot see by construction
+  edits           exact-text replacements; count must match, so a refactor
+                  that moves the anchor fails loudly instead of testing nothing
+  existing_tests  the tests that claimed to cover this code before the harness
+  added_tests     the anchored tests that actually kill the defect
+  expect          the measured outcome per phase; run.py exits non-zero on a mismatch
 
 GUARANTEES
 ----------
@@ -74,7 +110,7 @@ import tempfile
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mutations.json")
+ENTRIES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entries")
 
 _originals = {}  # abs path -> original bytes, for the signal handler
 
@@ -85,9 +121,121 @@ def git_status():
     return proc.stdout.splitlines()
 
 
+def parse_entries(files):
+    """The entries in a list of (file name, text), in the order of their ids,
+    and what is wrong with the files: (entries, problems).
+
+    A file's name is its entry's id and ".json". A file that is not named so,
+    that does not hold one JSON object, or whose id another file has too is a
+    problem and not an entry. Ids that differ only in case count as the same
+    id, since a checkout on a case-insensitive file system holds one of them."""
+    entries, problems, seen = [], [], {}
+    for name, text in files:
+        if not name.endswith(".json"):
+            problems.append(f"{name}: not an entry; the directory holds <id>.json files and nothing else")
+            continue
+        try:
+            entry = json.loads(text)
+        except ValueError as e:
+            problems.append(f"{name}: not JSON: {e}")
+            continue
+        if not isinstance(entry, dict):
+            problems.append(f"{name}: holds a JSON {type(entry).__name__}, not one entry")
+            continue
+        mid = entry.get("id")
+        if mid != name[:-len(".json")]:
+            problems.append(f"{name}: its id is {mid!r}; the file's name has to be the id and \".json\"")
+            continue
+        key = mid.casefold()
+        if key in seen:
+            problems.append(f"{name}: the id {mid!r} appears twice, here and in {seen[key]}")
+            continue
+        seen[key] = name
+        entries.append(entry)
+    entries.sort(key=lambda m: m["id"])
+    return entries, problems
+
+
+def load_entries(directory):
+    """The entries in a manifest directory, and what is wrong with its files.
+    A name that starts with "." is not read: it is the file system's or an
+    editor's, not an entry."""
+    files = []
+    for name in sorted(os.listdir(directory)):
+        if name.startswith("."):
+            continue
+        path = os.path.join(directory, name)
+        if not os.path.isfile(path):
+            files.append((name + "/", ""))
+            continue
+        with open(path, "r", encoding="utf-8") as f:
+            files.append((name, f.read()))
+    return parse_entries(files)
+
+
+def entry_text(entry):
+    """An entry's file, as --convert writes it: the form the single file held
+    each entry in, at the left margin."""
+    return json.dumps(entry, indent=2, ensure_ascii=False) + "\n"
+
+
+def convert(old, directory, say=print):
+    """Write the entries of a manifest in the old single-file form into the
+    directory, for each one it does not have. Returns True unless something
+    was refused or an entry the directory has differs from the old file's.
+
+    An entry the directory has already is left as it is, whatever the old file
+    says: the old file is a branch's copy from before the split, and the
+    directory may have moved on since. One that differs is named, so the
+    branch can carry its change over by hand."""
+    with open(old, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or not isinstance(data.get("mutations"), list):
+        say(f"convert: {old} is not a manifest in the old form (an object with a \"mutations\" list)")
+        return False
+    present, problems = load_entries(directory)
+    if problems:
+        say(f"convert: {directory} has problems of its own; nothing written")
+        for p in problems:
+            say("  " + p)
+        return False
+    have = {m["id"].casefold(): m for m in present}
+    refused, ids = [], set()
+    for m in data["mutations"]:
+        mid = m.get("id") if isinstance(m, dict) else None
+        if not isinstance(mid, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", mid):
+            refused.append(f"an entry whose id {mid!r} cannot be a file's name")
+        elif mid.casefold() in ids:
+            refused.append(f"the id {mid!r} appears twice in {old}")
+        ids.add(mid.casefold() if isinstance(mid, str) else None)
+    if refused:
+        say(f"convert: {old} is refused; nothing written")
+        for r in refused:
+            say("  " + r)
+        return False
+    written, same, differ = [], [], []
+    for m in data["mutations"]:
+        there = have.get(m["id"].casefold())
+        if there is None:
+            with open(os.path.join(directory, m["id"] + ".json"), "x", encoding="utf-8") as f:
+                f.write(entry_text(m))
+            written.append(m["id"])
+        elif there == m:
+            same.append(m["id"])
+        else:
+            differ.append(m["id"])
+    rel = os.path.relpath(directory, REPO)
+    for mid in written:
+        say(f"  wrote    {rel}/{mid}.json")
+    for mid in differ:
+        say(f"  DIFFERS  {rel}/{mid}.json is not the entry {old} holds; left as it is")
+    say(f"convert: {len(data['mutations'])} entries in {old}: {len(written)} written, "
+        f"{len(same)} here already and the same, {len(differ)} here already and different")
+    return not differ
+
+
 def load_manifest():
-    with open(MANIFEST, "r", encoding="utf-8") as f:
-        return json.load(f)["mutations"]
+    return load_entries(ENTRIES)
 
 
 def check_edits(mutation):
@@ -527,12 +675,72 @@ def judge(mutations, phases, say=print):
     return run_mutations(mutations, phases, say)
 
 
+# Planted manifest files: (file name, text, the phrase the problem with it has
+# to carry, or None for a file that is an entry).
+SELF_FILES_MANIFEST = [
+    ("a-b.json", '{"id": "a-b"}', None),
+    ("a.json", '{"id": "a"}', None),
+    ("c.json", '{"id": "c"}', None),
+    ("b.json", '{"id": "c"}', "the file's name has to be the id"),
+    ("c.json", '{"id": "c"}', "appears twice"),
+    ("C.json", '{"id": "C"}', "appears twice"),
+    ("notes.txt", "", "not an entry"),
+    ("d.json", "{", "not JSON"),
+    ("e.json", "[]", "not one entry"),
+]
+
+
+def self_test_manifest(say=print):
+    """Check the reading of the manifest directory and --convert against
+    planted files. Returns True if each came out as it has to."""
+    ok = True
+    entries, problems = parse_entries([(n, t) for n, t, _ in SELF_FILES_MANIFEST])
+    if [m["id"] for m in entries] != ["a", "a-b", "c"]:
+        ok = False
+        say(f"self-test: the entries are a, a-b and c, in that order: NOT SO, {[m['id'] for m in entries]}")
+    planted = [(n, phrase) for n, _, phrase in SELF_FILES_MANIFEST if phrase]
+    if len(problems) != len(planted) or not all(
+            p.startswith(n + ":") and phrase in p for (n, phrase), p in zip(planted, problems)):
+        ok = False
+        say(f"self-test: each planted file is refused with its reason: NOT SO, {problems}")
+    quiet = lambda *a, **k: None
+    with tempfile.TemporaryDirectory(prefix="mutation-selftest-") as tmp:
+        directory = os.path.join(tmp, "entries")
+        os.mkdir(directory)
+        for mid, x in (("a", 1), ("b", 1)):
+            with open(os.path.join(directory, mid + ".json"), "w", encoding="utf-8") as f:
+                f.write(entry_text({"id": mid, "x": x}))
+        old = os.path.join(tmp, "mutations.json")
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({"_comment": [], "mutations": [{"id": "a", "x": 1}, {"id": "b", "x": 2},
+                                                     {"id": "c", "x": 3}]}, f)
+        lines = []
+        first = convert(old, directory, lines.append)
+        got = {}
+        for mid in ("a", "b", "c"):
+            with open(os.path.join(directory, mid + ".json"), encoding="utf-8") as f:
+                got[mid] = json.load(f)
+        if (first or got != {"a": {"id": "a", "x": 1}, "b": {"id": "b", "x": 1}, "c": {"id": "c", "x": 3}}
+                or not any("DIFFERS" in l and "/b.json" in l for l in lines)):
+            ok = False
+            say(f"self-test: --convert writes c, leaves a and b, and names b as different: NOT SO, {lines}")
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({"mutations": [{"id": "d"}, {"id": "d"}]}, f)
+        if convert(old, directory, quiet) or os.path.exists(os.path.join(directory, "d.json")):
+            ok = False
+            say("self-test: --convert refuses an old file with an id in it twice: NOT SO")
+    if ok:
+        say(f"self-test: the manifest refuses a file that is not an entry or whose id is wrong or twice, "
+            f"and --convert writes only what is missing ({len(SELF_FILES_MANIFEST)} planted files)")
+    return ok
+
+
 def self_test(say=print):
     """Run the planted entries through judge. Returns True if each came out as
     it has to."""
     global REPO
     quiet = lambda *a, **k: None
-    ok = True
+    ok = self_test_manifest(say)
     repo = REPO
     with tempfile.TemporaryDirectory(prefix="mutation-selftest-") as tmp:
         for name, text in SELF_FILES.items():
@@ -571,6 +779,9 @@ def main():
     ap.add_argument("--id", action="append", help="run only these mutation ids")
     ap.add_argument("--check", action="store_true", help="validate the manifest only")
     ap.add_argument("--self-test", action="store_true", help="check the harness itself, and nothing else")
+    ap.add_argument("--convert", metavar="OLD",
+                    help="write the entries of a manifest in the old single-file form that "
+                         "scripts/mutation/entries does not have, and nothing else")
     ap.add_argument("--json", help="write raw results here")
     ap.add_argument("--verify-clean", action="store_true",
                     help="fail if the tree differs from how the run found it")
@@ -578,13 +789,20 @@ def main():
 
     if args.self_test:
         sys.exit(0 if self_test() else 1)
+    if args.convert:
+        sys.exit(0 if convert(args.convert, ENTRIES) else 1)
 
     before_status = git_status()
 
     signal.signal(signal.SIGINT, _panic_restore)
     signal.signal(signal.SIGTERM, _panic_restore)
 
-    mutations = load_manifest()
+    mutations, problems = load_manifest()
+    if problems:
+        print("MANIFEST PROBLEMS")
+        for p in problems:
+            print("  " + p)
+        sys.exit(1)
     if args.id:
         wanted = set(args.id)
         mutations = [m for m in mutations if m["id"] in wanted]

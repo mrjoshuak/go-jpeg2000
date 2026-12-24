@@ -1,0 +1,31 @@
+{
+  "id": "int16-saturates-at-int16-range",
+  "codec": "decode",
+  "description": "DecodeInt16 saturates a decoded sample at the range of int16 instead of the range its component declares, as it first did",
+  "spec": "A lossy decode can overshoot the declared range, and the value returned has to be one the declared precision can hold: OpenJPEG decodes a 12-bit signed file to -2048..2047 where this returned -2370..2566. Lossless decodes never overshoot, so every lossless round trip passes either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\tcomponents[c][i] = int16(clampInt32(v, lo, hi))",
+      "new": "\t\t\t_, _ = lo, hi\n\t\t\tcomponents[c][i] = int16(clampInt32(v, math.MinInt16, math.MaxInt16))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16RoundTrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeInt16SaturatesAtTheDeclaredDepth"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

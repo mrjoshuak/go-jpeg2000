@@ -1,0 +1,35 @@
+{
+  "id": "irreversible-round-half-up",
+  "codec": "decoder",
+  "description": "A reconstructed sample that is an exact half is rounded upward (floor(v + 0.5)) and not to even, as the tile decoder did until this branch",
+  "spec": "ISO/IEC 15444-1 E.1.1 reconstructs a nonzero index at the center of its bin, (|q| + 1/2)*step. With a step size of one and no wavelet levels, which is what `opj_compress -I -n 1` writes, every nonzero sample is then an exact half, and the rule for halves decides half the image: floor(v + 0.5) sends every positive one up and leaves every negative one alone. Against OpenJPEG's own decode of such a file, 599 of 1200 samples differed and the mean signed difference was +0.50. OpenJPEG rounds with lrintf, half to even, and the difference is then zero; OpenJPH rounds a half away from zero, so the two references differ from each other there, but neither has a signed bias. With one or more wavelet levels an exact half all but never occurs and the rules agree, which is why every other test passes either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\treturn int32(math.RoundToEven(v))",
+      "new": "\treturn int32(math.Floor(v + 0.5))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    },
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestApplyInverseDWT97"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

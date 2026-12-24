@@ -1,0 +1,31 @@
+{
+  "id": "packets-described-asks-every-entry",
+  "codec": "index",
+  "description": "The index counts the packets a tile describes by asking every POC entry for each component and resolution",
+  "spec": "A measurement, not a clause. layersOf goes through every entry, and packetsDescribed asked it for each component and resolution of each tile: entries times components times resolutions. 29,124 entries of 16,384 components over four tiles kept the index a second.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tfor c, n := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
+      "new": "\t\tfor c := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAProgressionEntryThatNamesNothingCostsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

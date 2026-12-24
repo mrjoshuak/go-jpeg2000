@@ -1,0 +1,39 @@
+{
+  "id": "lossless-guard-bits-first-tile-only",
+  "codec": "quant",
+  "description": "The guard bits of a tiled reversible image are measured from its first tile alone",
+  "spec": "ISO/IEC 15444-1 A.6.4: there is one QCD for the codestream, so the M_b it fixes (Equation E-2) has to cover the coefficients of every tile. A tiled image used to be transformed tile by tile while it was being coded, after the main header had been written, so nothing about any tile could reach the marker; measuring the first tile only is the same defect for every image whose demanding content is elsewhere. The lasttile cases put full-range content in the last of four tiles and nothing in the first.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "reversible.go",
+      "count": 1,
+      "old": "\t\t\t\tmeasure(tile, cx0, cy0, cx1, cy1)",
+      "new": "\t\t\t\tif idx == 0 {\n\t\t\t\t\tmeasure(tile, cx0, cy0, cx1, cy1)\n\t\t\t\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTrip16Bit"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLosslessQCDDeclaresEveryBitPlane"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLosslessFullRangeRoundTripsExactly"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

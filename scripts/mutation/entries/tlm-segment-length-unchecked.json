@@ -1,0 +1,31 @@
+{
+  "id": "tlm-segment-length-unchecked",
+  "codec": "codestream",
+  "description": "A TLM segment's length is used without checking that it holds Ztlm and Stlm",
+  "spec": "ISO/IEC 15444-1 A.7.1, Table A.33: Ltlm counts itself, Ztlm and Stlm, so it is at least 4. Below that the entry count (Ltlm - 4) / size is negative and make panics on it, in every entry point that reads a main header.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\tif err := checkSegmentLen(\"TLM\", length, 4); err != nil {\n\t\treturn err\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestTLM_HandAssembled"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestATLMSegmentShorterThanItsFixedFieldsIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

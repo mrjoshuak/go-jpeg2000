@@ -1,0 +1,35 @@
+{
+  "id": "progressive-decode-every-pass",
+  "codec": "T1",
+  "description": "ProgressiveDecoder runs every coding pass of every code-block whatever the packets it was fed say",
+  "spec": "As t1-decode-every-pass, through the other caller of the block decoder. ProgressiveDecoder decodes whatever packets have arrived, so a block short of its passes is its ordinary case and not only a property of the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, h.CodingStyle.CodeBlockStyle)",
+      "new": "t1.DecodePasses(cb.data, numbps, entropy.NumPasses(numbps), bg.bandType, h.CodingStyle.CodeBlockStyle)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_IncrementalQuality"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesThroughProgressiveDecoder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

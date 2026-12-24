@@ -1,0 +1,32 @@
+{
+  "id": "reduced-corner-adds-before-it-shifts",
+  "codec": "geometry",
+  "description": "A corner of the image area or of a decode area is taken to a lower resolution as (x + 2^n - 1) >> n, the sum formed in an int",
+  "spec": "ISO/IEC 15444-1 Equation B-14 for the ceiling, and A.5.1 for its argument: Xsiz and Ysiz go to 2^32 - 1 in the marker and this library holds them to 2^31 - 1, the largest int of a 32-bit target. x + 2^n - 1 passes that for a coordinate at the top of the grid at any n above zero, and wraps negative there; codestream.CeilShift shifts first and corrects after. The expected values of the test are worked in 64 bits. On a 64-bit target the sum cannot wrap for n up to 33 and the mutant is right, which is why the test that kills it is pinned to 386.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\treturn codestream.CeilShift(x1, reduce) - codestream.CeilShift(x0, reduce)\n",
+      "new": "\treturn (x1+1<<uint(reduce)-1)>>uint(reduce) - (x0+1<<uint(reduce)-1)>>uint(reduce)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReducedGeometryAtTheTopOfTheGrid"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReducedGeometryAtTheTopOfTheGrid",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

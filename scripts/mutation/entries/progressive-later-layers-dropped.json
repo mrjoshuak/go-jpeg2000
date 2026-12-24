@@ -1,0 +1,31 @@
+{
+  "id": "progressive-later-layers-dropped",
+  "codec": "progressive",
+  "description": "the progressive decoder reads a precinct's first packet and ignores the layers after it",
+  "spec": "ISO/IEC 15444-1 B.10: each layer's packet adds coding passes to the code-blocks of its precinct, and the bytes are one codeword continued. A decoder that reads the first alone reconstructs the first layer whatever it is fed.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "for layer, pktData := range layers {",
+      "new": "for layer, pktData := range layers[:1] {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderReadsLayersInOrder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

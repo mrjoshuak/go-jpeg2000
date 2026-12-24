@@ -1,0 +1,35 @@
+{
+  "id": "nlt-parameters-taken-for-the-next-marker",
+  "codec": "codestream",
+  "description": "The NLT reader stops at Tnlt whatever Lnlt says, as it did: the parameters of a gamma or lookup-table segment are taken for the next marker, and a type 3 segment of any length is accepted",
+  "spec": "ISO/IEC 15444-1 A.1.2: a marker segment's length counts everything in it but the marker, so a reader that does not know a segment's parameters can still find the next one. ISO/IEC 15444-2 A.3.10: types 0 and 3 of NLT take no parameters, and the gamma and lookup-table types carry theirs after Tnlt. Measured on testdata/oracle/float24x16.j2c given Tnlt 1 and seventeen bytes of parameters: every entry point failed with \"failed to skip marker 0x0000: invalid marker segment length: 0\", which names nothing. ojph_expand 0.33.0 refuses a type 3 segment with Lnlt 10 (\"it has an incorrect length of 10\").",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\tif rest := int(length) - 6; rest > 0 {",
+      "new": "\tif rest := 0 * (int(length) - 6); rest > 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream",
+      "run": "TestParser_ReadNLT_Multiple"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream",
+      "run": "TestParser_ReadNLT_ParametersAreReadPast|TestParser_ReadNLT_TypesWithoutParametersAreSixBytes"
+    },
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "plt-form-judged-on-the-first-sop-alone",
+  "codec": "decode",
+  "description": "A tile-part that begins with an SOP is taken for the old form without the second packet's SOP having been found six bytes past where the first length ends, so a file written to the standard and cut short is read with six added to each length",
+  "spec": "ISO/IEC 15444-1 A.8.1: \"each packet in any given tile-part may or may not be appended with an SOP marker segment. However, whether or not the SOP marker segment is used, the count in the Nsop is incremented for each packet.\" The file is testdata/oracle/sop-plt.j2k, which opj_compress 2.5.4 wrote with -SOP -EPH -PLT, each PLT length counting the SOP segment of its packet, and the same file with a segment in front of some packets only, which opj_decompress decodes to the source. A prefix of either holds the same packets as far as it goes. One SOP at the start of a tile-part says nothing about the form, since both forms begin with it; the old form is known by a second segment, carrying the second packet's number, six bytes past where the first length ends, where a file to the standard cannot have one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\treturn found >= 2\n",
+      "new": "\treturn found >= 1\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTOfReleases159To1512IsRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTOnTheData"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

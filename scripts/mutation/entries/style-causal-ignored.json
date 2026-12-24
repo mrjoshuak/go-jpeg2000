@@ -1,0 +1,31 @@
+{
+  "id": "style-causal-ignored",
+  "codec": "T1",
+  "description": "the block decoder forms contexts from the stripe below",
+  "spec": "ISO/IEC 15444-1 Table A.19 (code-block style, SPcod and SPcoc) and D.7: with bit 3 set a coefficient in the last row of a stripe forms its contexts as if the stripe below held nothing significant. opj_compress -M 8 decoded with 6111 of 6144 samples wrong and a nil error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/t1.go",
+      "count": 1,
+      "old": "t.causal = style&styleCausal != 0",
+      "new": "t.causal = false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestT1DecodeOpenJPEGBlock"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCodeBlockStylesDecodeExactly"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "packet-length-added-to-the-position",
+  "codec": "T2",
+  "description": "The packet reader checks a code-block's length by adding it to its position",
+  "spec": "ISO/IEC 15444-1 B.10.7: a packet header gives each contribution's length in Lblock plus floor(log2(passes)) bits, and Lblock is raised a bit at a time, so the length is up to 32 bits of the file's choosing. One that runs past the data is a codestream that ends early. An int is 32 bits on 386 and arm, and there the sum of the position and a length near 2^31 wrapped, passed the check, and the slice after it stopped the program: nine bytes of tile data did it, in the decoder and in the packet index. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif ct.length < 0 || ct.length > len(r.data)-r.pos {",
+      "new": "\t\tif ct.length < 0 || r.pos+ct.length > len(r.data) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthPastTheDataEndsTheWalk"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTLengthPastTheDataEndsTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthPastTheDataEndsTheWalk",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

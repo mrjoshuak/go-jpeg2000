@@ -1,0 +1,31 @@
+{
+  "id": "tile-part-out-of-order-not-reported",
+  "codec": "decode",
+  "description": "a tile-part whose TPsot is not the next index for its tile is skipped without an error, as it was before tile-parts were checked at all",
+  "spec": "A.4.2 requires a tile's tile-parts in TPsot order. Skipping the one that is out of place and decoding the rest returns an image of the right size missing whole resolutions, with a nil error. No encoder under test writes tile-parts out of order, so only a codestream rearranged by hand reaches this.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\tif d.tilePartErr[isot] == nil {",
+      "new": "\t\t\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesTilePartsOutOfOrder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

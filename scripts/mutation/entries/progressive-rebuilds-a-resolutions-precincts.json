@@ -1,0 +1,39 @@
+{
+  "id": "progressive-rebuilds-a-resolutions-precincts",
+  "codec": "progressive",
+  "description": "The progressive decoder builds a whole resolution's precincts again for each precinct it decodes",
+  "spec": "ISO/IEC 15444-1 B.6: a resolution is partitioned into precincts once, and each precinct's packets are decoded against its own code-blocks. Building the table of all of them for each one is the square of the work and changes no sample: OpenJPEG's 2,136-byte file of a 64x64 image under the smallest precincts took 2,079 MiB to reconstruct, and a valid 128x128 image 21 seconds, where a whole decode takes a hundredth of one. The tests that survive check the samples, which were always right.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\t\t\tif !built {",
+      "new": "\t\t\t\tif !built || set != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesThroughProgressiveDecoder"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderPlacesClippedCodeBlocks"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoderSetsUpAResolutionsPrecinctsOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

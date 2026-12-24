@@ -1,0 +1,31 @@
+{
+  "id": "strict-psot-past-the-end-accepted",
+  "codec": "strictness",
+  "description": "A tile-part whose Psot runs past the end of the codestream is decoded as what there is of it, with no error, by default",
+  "spec": "ISO/IEC 15444-1 B.11 and A.4.2: a tile-part's Psot is its length, and a truncated codestream is one whose lengths say what remains. A Psot past the end is a file cut short (defect 30). Both references refuse it by default: opj_decompress says \"Tile part length size inconsistent with stream length\" and ojph_expand \"error reading from file\". TestTilePartsPrefixIsLowResolution reads prefixes whose lengths are right and cannot see it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tif i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {",
+      "new": "\t\tif i < 0 && uint64(i)+uint64(psot) > uint64(len(cs)) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamCutShortIsRefusedByDefault"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

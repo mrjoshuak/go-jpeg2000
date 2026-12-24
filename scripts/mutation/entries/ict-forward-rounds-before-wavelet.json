@@ -1,0 +1,39 @@
+{
+  "id": "ict-forward-rounds-before-wavelet",
+  "codec": "quant",
+  "description": "The forward ICT's output is rounded to integers before the 9/7 transform reads it, as it was until this branch",
+  "spec": "ISO/IEC 15444-1 G.2 and Annex F: the irreversible color transform and the 9/7 wavelet are both defined on real values, and nothing between them calls for an integer. Rounding there puts up to half a count of error into each of Y, Cb and Cr before any quantization, which no step size can then remove and no QCD-derived bound accounts for. At Quality 100, where a gray image decodes exactly through OpenJPEG, an RGB one came back with a mean absolute error of 0.32 counts. The step sizes are unchanged by the mutation, so the bound test cannot see it; the mean error at Quality 100 can, and so can the recomputation of the indices.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t\t\tmct.ForwardICT(e.ictData[0], e.ictData[1], e.ictData[2])\n",
+      "new": "\t\t\tmct.ForwardICT(e.ictData[0], e.ictData[1], e.ictData[2])\n\t\t\tfor c := range e.ictData {\n\t\t\t\tfor i, v := range e.ictData[c] {\n\t\t\t\t\te.ictData[c][i] = math.Round(v)\n\t\t\t\t}\n\t\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_RGBLossy"
+    },
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledRoundTripWithinQCDBound"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyTiledIndicesAreQuantizedWithQCDSteps"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

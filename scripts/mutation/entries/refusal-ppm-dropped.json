@@ -1,0 +1,31 @@
+{
+  "id": "refusal-ppm-dropped",
+  "codec": "T2",
+  "description": "PPM is no longer refused",
+  "spec": "ISO/IEC 15444-1 A.7.4: PPM holds every packet header of the codestream in the main header, and the tile data holds the packet bodies alone. The packet reader finds each header in front of its body. Conformance files p1_03 and p1_05.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if h.HasPackedPacketHeaders {",
+      "new": "if h.HasPackedPacketHeaders && h.NumComponents == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadPPM"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

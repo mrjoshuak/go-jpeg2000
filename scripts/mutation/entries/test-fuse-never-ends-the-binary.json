@@ -1,0 +1,35 @@
+{
+  "id": "test-fuse-never-ends-the-binary",
+  "codec": "fuse",
+  "description": "The fuse of a test binary reads what the binary holds and never ends it",
+  "spec": "A measurement, not a clause. On 2026-12-22 a test binary run on a developer's machine with nothing around it came to hold about 515 GiB by the system's own report (JetsamEvent-2026-12-22-063419.ips), with swap exhausted and 757 other processes killed, while its resident size said 36 GB. Every test binary of the module now runs under internal/testfuse, which ends it past a ceiling on what the Go runtime holds from the system. A fuse that looks and stops nothing passes every test that stays within the ceiling, which is all of them on a good day. The test starts its own binary again as a child with a ceiling of 64 MiB and a test that allocates to 768 MiB, and requires the fuse's status, its message naming the test, and an end below 512 MiB; a second holds the same inside the process, where a fuse past its ceiling has to call what stops the binary.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/testfuse/testfuse.go",
+      "count": 1,
+      "old": "\tif now > f.limit {",
+      "new": "\tif now > f.limit && f.limit == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/testfuse",
+      "run": "TestTheFuseLeavesAloneWhatIsWithinItsCeiling"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/testfuse",
+      "run": "TestTheFuseStopsARunaway"
+    },
+    {
+      "pkg": "./internal/testfuse",
+      "run": "TestABlownFuseSaysWhatWasRunning"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

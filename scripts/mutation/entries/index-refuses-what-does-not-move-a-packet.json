@@ -1,0 +1,31 @@
+{
+  "id": "index-refuses-what-does-not-move-a-packet",
+  "codec": "T2",
+  "description": "BuildPacketIndex refuses components quantized differently, which changes no packet's position",
+  "spec": "ISO/IEC 15444-1 B.10: a packet header is read against the code-block grid and the inclusion and length state, none of which the quantization enters. Refusing in the index what only the sample decode cannot do would take a working index away.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\t\tif scope == scopeLayout {\n\t\t\tcontinue\n\t\t}",
+      "new": "\t\tif scope == scopeLayout && c < 0 {\n\t\t\tcontinue\n\t\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBuildPacketIndex_Basic"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

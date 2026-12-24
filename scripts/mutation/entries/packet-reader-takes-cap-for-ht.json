@@ -1,0 +1,35 @@
+{
+  "id": "packet-reader-takes-cap-for-ht",
+  "codec": "HT",
+  "description": "the packet reader treats code-blocks as HT ones whenever the codestream declares HTJ2K",
+  "spec": "ISO/IEC 15444-15: a CAP marker segment says the codestream may hold HT code-blocks; bit 6 of the code-block style is what says a tile-component's are. An opj_compress file given a CAP segment decoded with more than 1900 of 1920 samples wrong and no error, where opj_decompress reads it exactly whatever Ccap holds. The packet reader refuses an HT code-block of more than one coding pass, so taking Part 1 code-blocks for HT ones refuses a codestream that decodes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "ht: h.CodingStyle.UsesHT()}",
+      "new": "ht: (h.Capabilities != nil && h.Capabilities.Pcap&codestream.CapPcapHTJ2K != 0) || h.CodingStyle.UsesHT()}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBlockCoderFollowsTheCodeBlockStyle"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

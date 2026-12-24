@@ -1,0 +1,31 @@
+{
+  "id": "poc-entry-naming-nothing-walks-its-components",
+  "codec": "T2",
+  "description": "A POC entry that names no resolution is gone through component by component with nothing charged to the budget",
+  "spec": "A measurement, not a clause. forEachTilePacket charges pocBudget for each resolution of each component an entry names, so an entry whose resolution range is empty (A.6.6 lets REpoc be at or below RSpoc) was charged nothing while its component range was gone through, in every tile. 29,124 such entries of 16,384 components over four tiles, 311 KB, kept a decode 1.7 s.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd {",
+      "new": "\t\tif (rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd) && numComp < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsAreBounded"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAProgressionEntryThatNamesNothingCostsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

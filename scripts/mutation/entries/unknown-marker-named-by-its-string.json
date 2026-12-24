@@ -1,0 +1,31 @@
+{
+  "id": "unknown-marker-named-by-its-string",
+  "codec": "codestream",
+  "description": "the error for an unskippable marker formats the Marker, whose String method %X then renders in hex",
+  "spec": "Marker implements fmt.Stringer, so %04X of an unknown one prints 554E4B4E4F574E, the bytes of \"UNKNOWN\", for every marker.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "uint16(marker), err)",
+      "new": "marker, err)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadHeader_UnknownMarker"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestErrorsNameMarkerCodes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

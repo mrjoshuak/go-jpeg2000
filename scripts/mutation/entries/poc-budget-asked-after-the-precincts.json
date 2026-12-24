@@ -1,0 +1,35 @@
+{
+  "id": "poc-budget-asked-after-the-precincts",
+  "codec": "T2",
+  "description": "A walk under POC looks at every precinct a progression names before it asks whether there are too many",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a progression order change names resolutions, components and layers, and the packets it adds are those of its precincts that earlier progressions did not reach. To learn what an entry adds the walk looks at each precinct of each resolution it names, and it is held to a number of precincts and revisited packets the tile's data could hold. The number of precincts is the header's: 2^31-1 square under the smallest precincts has 2^60 at its highest resolution. Asked after the precincts have been looked at, the budget never comes to be asked. Every POC file there is has few precincts.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\t\tif n >= budget-skipped {\n\t\t\t\t\tskipped = budget + 1\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t\tskipped += n + 1",
+      "new": "\t\t\t\tskipped += n + 1"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsAreBounded"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

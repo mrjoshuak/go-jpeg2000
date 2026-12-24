@@ -1,0 +1,39 @@
+{
+  "id": "precincts-kept-in-the-order-they-were-reached",
+  "codec": "T2",
+  "description": "A precinct built on its first packet is kept at the end of the list of those built, not at its own index",
+  "spec": "ISO/IEC 15444-1 B.10.2 to B.10.4: a precinct's packets, one a layer, are read against the same inclusion and zero-bit-plane tag trees and the same code-block state, and an empty packet (B.10.3) leaves all of it untouched. A reader that builds a precinct when it first reads a packet for it that is not empty has to find that precinct again at the next layer. Kept in the order they were reached, the precincts of a resolution are found again only when every precinct's first packet is not empty and they come in order, which is every file an encoder here writes: OpenJPEG never writes an empty packet and this package's encoder puts something of every code-block in the first layer. The codestream the test builds has ten of its 16 precincts begin in a later layer, and OpenJPEG decodes it to its source.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tfor len(s.built) <= p {\n\t\ts.built = append(s.built, nil)\n\t}\n\ts.built[p] = s.build(p)\n\treturn s.built[p]",
+      "new": "\ts.built = append(s.built, s.build(p))\n\treturn s.built[len(s.built)-1]"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheLayeredFixturesAreWhatTheyAreKeptFor"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

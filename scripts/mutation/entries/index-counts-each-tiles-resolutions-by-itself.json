@@ -1,0 +1,35 @@
+{
+  "id": "index-counts-each-tiles-resolutions-by-itself",
+  "codec": "index",
+  "description": "The packet index holds each tile's resolutions to the budget, and not the tiles' together",
+  "spec": "ISO/IEC 15444-1 A.5.1 and A.6.1: a header may declare 16,384 components and 33 resolutions, and a codestream may open a tile with every 14 bytes. A reader sets a tile up when it has data, every resolution of every component, from 74 to 320 bytes each in a decode, whether or not a packet comes for it; that is what is left of what a header alone can make a reader build, now that a precinct is built when a packet names it. B.10.3: a packet is at least one byte, so a codestream with fewer bytes than its tiles have packets cannot be complete, and only such a codestream is held to the budget of 2^19 resolutions of components. No one tile can pass the budget by itself: 16,384 components in 33 resolutions is 540,672, and the index refuses a tile of more packets than the codestream has bytes before it counts anything. The count that matters is over the tiles.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tidx.resolutions = addSat(idx.resolutions, resolutions)",
+      "new": "\t\tidx.resolutions = resolutions"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds"
+    },
+    {
+      "pkg": "./",
+      "run": "TestACompleteCodestreamIsNotHeldToTheResolutionBudget"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget/BuildPacketIndex"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

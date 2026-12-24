@@ -1,0 +1,35 @@
+{
+  "id": "t2-quality-limit-one-layer-short",
+  "codec": "T2",
+  "description": "A decode limited to k quality layers, k above one, drops the contributions of the last of them and decodes k-1",
+  "spec": "ISO/IEC 15444-1 B.8: a code-block's coded data is the concatenation of its contributions to the layers decoded, so Config.QualityLayers = k is the first k of them, which is what 'opj_decompress -l k' returns. The December 2026 test audit planted a dropped last layer and no test noticed. The layer tests ask that the error shrinks from one layer count to the next, and it still does when every count is one layer short; TestAuditFirstLayerIsNotEmpty, added since, notices only a first layer that decodes to nothing, which this leaves alone.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "keep := qualityLimit <= 0 || layer < qualityLimit",
+      "new": "keep := qualityLimit <= 0 || layer < max(qualityLimit-1, 1)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_DecodeAllLayers"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMultiLayer_ProgressiveQuality"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesMatchOpenJPEG"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

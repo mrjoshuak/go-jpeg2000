@@ -1,0 +1,31 @@
+{
+  "id": "decode-area-ignored",
+  "codec": "decoder",
+  "description": "Config.DecodeArea is read and then ignored, as it was before v1.5.2",
+  "spec": "A decoder that silently ignores an option is worse than one that lacks it: a caller sizing a buffer for a 64x64 region and receiving the whole 256x256 image gets no indication the request was dropped. DecodeArea was documented as 'specifies a region to decode' and read by nothing for several releases. The dimensions are what notice, which is why the killing test checks them before any sample.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 3,
+      "old": "\tif r := decodeRegion(cfg, h, reduce); r != nil {",
+      "new": "\tif r := decodeRegion(cfg, h, reduce); false && r != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaIsHonouredNotIgnored"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

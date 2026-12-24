@@ -1,0 +1,39 @@
+{
+  "id": "sycc-written-as-ycbcr1",
+  "codec": "JP2",
+  "description": "Options.ColorSpace = ColorSpaceSYCC writes enumerated colorspace 1 in the colr box, as it did until this branch",
+  "spec": "ISO/IEC 15444-1 I.5.3.3: EnumCS is 16 for sRGB, 17 for grayscale and 18 for sYCC. 1 is YCbCr(1) of ISO/IEC 15444-2, another colorspace and none a JP2 file can name. The decoder reports both 1 and 18 as ColorSpaceSYCC, so the round trip that survives could not tell them apart, and the one test that read the colr box from the bytes never set the option. OpenJPEG writes 18 for sYCC (opj_compress, from raw planes coded without the component transform) and reads 1 as an unknown colorspace: it returned the stored Y, Cb and Cr of this library's file, 2,291 of 2,304 samples different from what it returns for its own sYCC file of the same planes, which it converts to RGB.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t\tcolorspace = box.CSsYCC\n",
+      "new": "\t\tcolorspace = box.CSYCbCr1\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_AllColorspaces"
+    },
+    {
+      "pkg": "./",
+      "run": "TestJP2ColourspaceEnumerationIsCorrect"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

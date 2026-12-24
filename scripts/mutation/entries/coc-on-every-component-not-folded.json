@@ -1,0 +1,31 @@
+{
+  "id": "coc-on-every-component-not-folded",
+  "codec": "codestream",
+  "description": "a COC that is in force for every component is accepted and then not used",
+  "spec": "ISO/IEC 15444-1 A.6.2: where every component has the same coding style through its COC, that style is the image's, whatever the COD says. Conformance files p0_02 and p1_01 override the COD on their one component. An opj_compress file edited that way decoded with 6117 of 6144 samples wrong; opj_decompress reads it unchanged.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "out.CodingStyle = cs0",
+      "new": "out.CodingStyle = h.CodingStyle"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadCOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSupportedNeighborsDecodeAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

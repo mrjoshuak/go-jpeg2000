@@ -1,0 +1,31 @@
+{
+  "id": "index-applies-tile-headers-without-budget",
+  "codec": "index",
+  "description": "The packet index applies a tile's tile-part headers at every tile-part with no budget for their components",
+  "spec": "A measurement, not a clause. The index applies what a tile's tile-part headers have declared so far at each tile-part, a pass over every component: 1,020 tile-parts of 4,096 components, 137 KB, churned through 1.1 GiB.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\t\tif err := tileHeaderRefusal(folds, int(mainHeader.NumComponents), len(cs)); err != nil {",
+      "new": "\t\t\t\tif err := tileHeaderRefusal(folds, int(mainHeader.NumComponents), len(cs)); err != nil && folds < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartQuantizationIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAppliesTileHeadersWithinABudget"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

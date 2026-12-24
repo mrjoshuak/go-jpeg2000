@@ -1,0 +1,31 @@
+{
+  "id": "poc-budget-not-enforced",
+  "codec": "T2",
+  "description": "running out of the progression budget ends the walk without an error",
+  "spec": "A POC segment holds up to 9361 progressions that may each name the whole tile, and a tile may have one in each of 255 tile-part headers. The work of looking at them is not bounded by the tile's data, so it is bounded by a budget, and a tile that exhausts it is malformed rather than silently cut short.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif skipped > budget {\n\t\treturn fmt.Errorf(\"jpeg2000: POC progressions revisit",
+      "new": "\tif skipped > budget && budget < 0 {\n\t\treturn fmt.Errorf(\"jpeg2000: POC progressions revisit"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestParser_ReadPOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsAreBounded"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

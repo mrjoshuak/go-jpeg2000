@@ -1,0 +1,39 @@
+{
+  "id": "tile-walk-goes-on-past-the-data",
+  "codec": "T2",
+  "description": "The tile decoder visits every packet the header describes after the data has run out",
+  "spec": "ISO/IEC 15444-1 B.10 and A.6.1: a tile has a packet for each layer of each precinct, and the number of layers is 16 bits of the header. A packet past the end of the data is absent and reading it does nothing, so the walk may end where the data does; going on is harmless to the answer and costs a visit for every packet the header describes. A 103-byte file declaring 65,535 layers over the 5,472 precincts of a 128x128 image, with one empty packet of data, took a decode six seconds, and a header may describe a hundred thousand times the precincts. The tests that survive decode real files, whose packets are all there, and a header with nothing behind it, whose first packet already runs past the data.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif r.pos >= len(tileData) {\n\t\t\treturn false\n\t\t}\n\t\tif prec >= grid.count(res, c) {",
+      "new": "\t\tif prec >= grid.count(res, c) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTiledRoundTripExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderWithNoPacketsSetsUpNoPrecinct/Decode/psot0"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsAreBounded"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheTileWalkEndsWhereTheDataDoes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

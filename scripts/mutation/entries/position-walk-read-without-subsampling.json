@@ -1,0 +1,55 @@
+{
+  "id": "position-walk-read-without-subsampling",
+  "codec": "T2",
+  "description": "The tile decoder and the packet index walk the positional orders as if no component were subsampled",
+  "spec": "ISO/IEC 15444-1 B.12.1.3 to B.12.1.5, as above, from the reading side. The two readers and the writer now take the geometry of the walk from one constructor, and this is the same defect put into the readers' half of it. The readers did not have it: on the code before this branch the tile decoder and the packet index already walked the standard's sequence for each of the three orders. But only RPCL was held by a test, on one file of two components, and the index by none: the one test that indexed a subsampled file asked only that it return no error. The added tests read files OpenJPEG wrote in each order over 4:2:0 components: the decode has to return the planes OpenJPEG was given, and the index has to hold each packet to the length OpenJPEG recorded for it in PLT.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\treturn int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)",
+      "new": "\t\t\treturn 1, 1"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexMatchesTheWalk"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/RPCL"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/PCRL"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersDecodeOverSubsampledComponents/untiled/CPRL"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/RPCL"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/PCRL"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid/untiled/CPRL"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

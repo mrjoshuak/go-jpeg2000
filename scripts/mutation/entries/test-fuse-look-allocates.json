@@ -1,0 +1,31 @@
+{
+  "id": "test-fuse-look-allocates",
+  "codec": "fuse",
+  "description": "Each look of a test binary's fuse makes the two samples it reads into, where they are made once before the first test",
+  "spec": "A measurement, not a clause. The fuse looks two hundred times a second under every test, and tests of this module hold a call to what the whole process allocates while it runs (allocatedBy reads runtime.MemStats.TotalAlloc before and after). The first form of the fuse allocated in its looks, and a megabyte it made to read the stacks into for a report failed TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork, which lets a refused header 1,024 KiB: 1,040 KiB were counted, in one run of the suite of thirteen. A fuse that allocates still ends a runaway, so the test of that passes. The test counts the allocations of a look, and of a look that reads the stacks, and requires none.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/testfuse/testfuse.go",
+      "count": 1,
+      "old": "\tnow, err := held(f.samples)",
+      "new": "\tnow, err := held(append([]metrics.Sample(nil), f.samples...))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/testfuse",
+      "run": "TestTheFuseStopsARunaway"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/testfuse",
+      "run": "TestALookAllocatesNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

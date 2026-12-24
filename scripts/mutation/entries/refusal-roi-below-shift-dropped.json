@@ -1,0 +1,31 @@
+{
+  "id": "refusal-roi-below-shift-dropped",
+  "codec": "ROI",
+  "description": "a region of interest whose code-blocks carry bit-planes below the shift is no longer refused",
+  "spec": "ISO/IEC 15444-1 H.1 and E.1: an RGN with a shift of s gives every subband s more bit-planes, and what decodes at 2^s or above is to be scaled back down. The decoder does neither. Conformance files p0_03, p0_06, p0_13 and p0_15 carry real regions.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "limit := 3*planes - 2",
+      "new": "limit := 3*planes + 1000"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRGNMarkerIsParsed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

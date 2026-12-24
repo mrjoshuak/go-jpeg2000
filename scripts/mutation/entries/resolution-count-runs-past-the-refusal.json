@@ -1,0 +1,31 @@
+{
+  "id": "resolution-count-runs-past-the-refusal",
+  "codec": "decoder",
+  "description": "The decoder counts the resolutions of every tile with data to the end before refusing past the budget",
+  "spec": "A measurement, not a clause. The resolutions and packets summed for resolutionRefusal only grow, so once both pass what it allows the refusal is decided. Counting on costs components times resolutions for every tile: 4,096 tiles of 16,384 components and 33 resolutions, 110 KB, took 11.8 s to be refused.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tif resolutions > maxDecodedResolutions && packets > uint64(len(d.codestream)) {\n\t\t\tbreak",
+      "new": "\t\tif resolutions > maxDecodedResolutions && packets > uint64(len(d.codestream)) && tiles < 0 {\n\t\t\tbreak"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnIncompleteCodestreamIsHeldToTheResolutionBudget"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCountingTheResolutionsStopsAtTheRefusal"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

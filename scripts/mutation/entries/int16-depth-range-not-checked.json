@@ -1,0 +1,31 @@
+{
+  "id": "int16-depth-range-not-checked",
+  "codec": "encode",
+  "description": "EncodeInt16 declares the image's bit depth without checking that the samples fit it",
+  "spec": "SIZ gives each component's precision, and a decoder is entitled to rely on it: a sample needing more bits is coded into bit-planes the header does not account for. The round-trip tests use samples that fit, so nothing notices the check is gone.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t\t\tif int32(v) < lo || int32(v) > hi {",
+      "new": "\t\t\tif false && (int32(v) < lo || int32(v) > hi) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16RoundTrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16RefusesSamplesItsDepthCannotHold"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

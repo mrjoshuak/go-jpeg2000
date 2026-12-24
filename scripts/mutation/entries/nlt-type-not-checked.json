@@ -1,0 +1,31 @@
+{
+  "id": "nlt-type-not-checked",
+  "codec": "NLT",
+  "description": "A component with an NLT marker segment of any type, over any depth, gets the type 3 transform, as it did while nothing read Tnlt",
+  "spec": "ISO/IEC 15444-2 A.3.10: Tnlt names the non-linearity an NLT marker segment describes and BDnlt the depth and sign it is defined over. This decoder implements one, type 3, the sign-magnitude transform floating-point samples use. Measured on testdata/oracle/float24x16.j2c, which ojph_compress 0.33.0 wrote, with one byte changed: for Tnlt 0, which says the component has no non-linearity, all 384 samples differed from ojph_expand's decode of the same file; for Tnlt 1, 2, 4 and 255, and for a BDnlt that is not the component's Ssiz, ojph_expand refuses the file and this decoder returned the unedited file's samples. Decode and DecodeFloat returned a nil error, and so did DecodeHalf and ProgressiveDecoder for the same changes to float24x16-depth16.j2c.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\tfor _, n := range h.NLTMarkers {\n\t\tswitch n.TransformType {",
+      "new": "\tfor _, n := range h.NLTMarkers[:0] {\n\t\tswitch n.TransformType {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTAllComponentsAccepted"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

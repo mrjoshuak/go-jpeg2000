@@ -1,0 +1,31 @@
+{
+  "id": "test-binary-not-under-the-fuse",
+  "codec": "fuse",
+  "description": "The root package's TestMain runs its tests without arming the fuse",
+  "spec": "A measurement, not a clause. The fuse is the one cap a test does not have to ask for, and it is that only while every package's TestMain arms it: the run of 2026-12-22 that took about 515 GiB of a developer's machine was of a test that had a cap to ask for and was run without one. A test binary with no fuse passes every test that stays within its bounds, the heap guard's own included, since that guards one call inside a binary and not the binary. Each package has a test that fails where testfuse.Ceiling is zero, which it is until Main has armed the fuse, and the gate counts those tests against the packages that have tests.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "fuse_test.go",
+      "count": 1,
+      "old": "func TestMain(m *testing.M) { os.Exit(testfuse.Main(m)) }",
+      "new": "func TestMain(m *testing.M) { os.Exit(m.Run()) }"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheHeapGuardStopsARunaway"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFuseIsArmed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

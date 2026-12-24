@@ -1,0 +1,35 @@
+{
+  "id": "position-walk-misses-the-start-at-a-tiles-corner",
+  "codec": "T2",
+  "description": "The walk begins a grid's rows and columns at the first multiple of its spacing, and not at the tile's corner where the resolution does not begin on its precinct grid",
+  "spec": "ISO/IEC 15444-1 B.12.1.3: a precinct starts at a position when the coordinate is divisible by the precinct's span on the reference grid, OR it is the tile's first coordinate and the resolution's own first coordinate is not on its precinct grid ((y = ty0) AND (try0*2^(NL-r) NOT divisible by 2^(PPy+NL-r)), and the same in x). The second half is the first precinct of every tile that does not begin on a precinct boundary. The test writes that condition out as the standard has it, with the precinct taken as the next of its resolution and component and not worked from the position, over tiles that begin off the grid among others.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif corner || int64(v0)%step == 0 {",
+      "new": "\tif int64(v0)%step == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketWalkOrdersB12"
+    },
+    {
+      "pkg": "./",
+      "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

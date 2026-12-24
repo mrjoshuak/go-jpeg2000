@@ -1,0 +1,31 @@
+{
+  "id": "refusal-ht-refinement-passes-dropped",
+  "codec": "HT",
+  "description": "an HT code-block contributing more than one coding pass is no longer refused",
+  "spec": "ISO/IEC 15444-15 (packet headers of HT code-blocks): an HT contribution of more than the cleanup pass is two codeword segments with a length each. The packet reader takes one length and the HT decoder reads the cleanup pass only.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "if r.ht && cb.passesSeen > 1 && !r.overrun {",
+      "new": "if r.ht && cb.passesSeen > 1000 && !r.overrun {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTRefinementPassesAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

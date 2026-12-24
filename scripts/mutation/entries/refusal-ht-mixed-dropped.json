@@ -1,0 +1,31 @@
+{
+  "id": "refusal-ht-mixed-dropped",
+  "codec": "HT",
+  "description": "code-block style bit 7 (HT mixed with Part 1 code-blocks, or the bit alone) is no longer refused",
+  "spec": "ISO/IEC 15444-15 (code-block style): bits 6 and 7 both set means a tile-component mixes HT and Part 1 code-blocks, chosen block by block in the packet header. The decoder reads every block as HT. Both ojph_expand and opj_decompress refuse it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if style&codeBlockHTMixed != 0 {",
+      "new": "if style&codeBlockHTMixed != 0 && style == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_Grayscale_Lossless"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

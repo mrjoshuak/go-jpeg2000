@@ -1,0 +1,31 @@
+{
+  "id": "encodefloat-writes-callers-options",
+  "codec": "encode",
+  "description": "EncodeFloat forces Lossless on the Options the caller passed in, as it did until this fix",
+  "spec": "An Options value belongs to the caller, who may reuse it or be sharing it with an encode in flight. Written through, a later integer Encode with the same value is lossless without having asked to be, and a concurrent one races. Every test of EncodeFloat builds its own Options and never looks at it again.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jpeg2000.go",
+      "count": 1,
+      "old": "\topts := *o\n\topts.Lossless = true // float encoding is always lossless\n",
+      "new": "\to.Lossless = true\n\topts := *o\n\topts.Lossless = true // float encoding is always lossless\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatRGBRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAuditEncodeFloatLeavesOptionsAlone"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

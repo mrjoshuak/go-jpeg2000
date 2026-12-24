@@ -1,0 +1,31 @@
+{
+  "id": "plt-length-leaves-out-the-sop",
+  "codec": "encode",
+  "description": "A PLT length is the packet's without the SOP segment in front of it, as releases v1.5.9 to v1.5.12 wrote it",
+  "spec": "ISO/IEC 15444-1 A.7: the PLM or PLT marker segment \"describes the length of the packets\", and a pointer marker segment provides \"a length or pointer into the codestream\". A.8.1: an SOP marker segment \"marks the beginning of a packet within a codestream\". Lengths that leave its six bytes out do not add up to where the packets are. Measured on testdata/oracle/sop-plt.j2k, which opj_compress 2.5.4 wrote with -SOP -EPH -PLT: in each of its four tile-parts the lengths add up to the data and lead from one SOP segment to the next, 34 packets, each segment carrying the number of its packet in its tile. This library's own lengths fell six bytes short for each packet.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_encode.go",
+      "count": 1,
+      "old": "\t\tpktLens = append(pktLens, len(out)-from)\n",
+      "new": "\t\tpktLens = append(pktLens, len(pkt)+from-from)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexMatchesTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTLengthsLeadFromSOPToSOP"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

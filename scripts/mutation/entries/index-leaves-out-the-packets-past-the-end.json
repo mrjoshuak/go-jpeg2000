@@ -1,0 +1,35 @@
+{
+  "id": "index-leaves-out-the-packets-past-the-end",
+  "codec": "index",
+  "description": "The index has only the packets the codestream holds, and none of the ones its header describes past the end",
+  "spec": "ISO/IEC 15444-1 B.10: a tile has a packet for each layer of each precinct of each resolution of each component, whether or not the codestream goes on to hold it, and A.6.6: with progression order changes, the layers each entry reaches. The index answers for all of them. The ones a codestream does not reach used to be a record each, which made the index of a file that was cut short cost what its header describes; they are now a count, from the header, and a walk made when a caller asks for every address. Leaving the tail out is invisible to every test that indexes a whole file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif n := packetsDescribed(header, numRes, numComp, numPrec) - walk.done; n > 0 {",
+      "new": "\t\tif n := packetsDescribed(header, numRes, numComp, numPrec) - walk.done; n > 0 && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTheLayeredFixturesAreWhatTheyAreKeptFor"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "rpcl-walked-without-position",
+  "codec": "T2",
+  "description": "RPCL takes every precinct of a component before the next component's instead of walking image positions",
+  "spec": "ISO/IEC 15444-1 B.12.1.3: in RPCL position is outside component, and it is a position in the image. With components subsampled differently a resolution holds different numbers of precincts per component: opj_compress -p RPCL with a precinct partition on 4:2:0 planes decoded with two thirds of every component wrong.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif pos == nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step.",
+      "new": "\t\tif numPrec != nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step."
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncode_WithDifferentProgressionOrders"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRPCLWalksImagePositions"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

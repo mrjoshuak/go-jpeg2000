@@ -1,0 +1,37 @@
+{
+  "id": "signed-dc-shift-on-both-sides",
+  "codec": "encode",
+  "description": "a signed component is DC level shifted by the encoder and shifted back by the decoder, as an unsigned one is",
+  "spec": "ISO/IEC 15444-1 G.1.2: the DC level shift applies to unsigned components only. Applied to a signed component on both sides it cancels, so every round trip through this library returns the source samples while the codestream holds them offset by half the range and no other decoder reads it correctly. The round-trip tests that came with EncodeInt16 see nothing; only a codestream this library did not write tells the two conventions apart.",
+  "symmetric": true,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t\tif !e.componentSigned[c] {\n\t\t\tmct.DCLevelShiftForward(e.componentData[c], e.componentPrecision[c])",
+      "new": "\t\tif true {\n\t\t\tmct.DCLevelShiftForward(e.componentData[c], e.componentPrecision[c])"
+    },
+    {
+      "file": "decoder.go",
+      "count": 2,
+      "old": "\t\tif !h.ComponentInfo[c].IsSigned() {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift",
+      "new": "\t\tif true {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16JP2"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeInt16ReadsWhatTheReferencesWrite"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

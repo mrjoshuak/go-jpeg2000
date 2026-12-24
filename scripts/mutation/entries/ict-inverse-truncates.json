@@ -1,0 +1,39 @@
+{
+  "id": "ict-inverse-truncates",
+  "codec": "decoder",
+  "description": "The inverse ICT's output is converted with int32(v + 0.5), which truncates toward zero, as it was until this branch",
+  "spec": "ISO/IEC 15444-1 G.2 leaves the final conversion of an irreversibly coded sample to the decoder, and both reference decoders round to nearest. int32(v + 0.5) does that only for v >= -0.5; the samples are still DC level shifted at this point, so every one below mid-gray is rounded up instead. Measured on a lossy RGB codestream written by OpenJPEG, this library's decode was +0.50 counts from OpenJPEG's own on average. The existing lossy RGB tests check the decoded dimensions and nothing else.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\tdst[c][i] = tcd.RoundSample(v)",
+      "new": "\t\t\tdst[c][i] = int32(v + 0.5)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_RGBLossy"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeFloat_Lossy"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesOtherEntryPoints"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

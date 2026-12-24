@@ -1,0 +1,35 @@
+{
+  "id": "index-counts-one-tile-past-the-end",
+  "codec": "index",
+  "description": "Len counts the packets past the end of one tile and not of every tile",
+  "spec": "ISO/IEC 15444-1 B.10: every tile has its own packets. The index keeps, for each tile the codestream opens, how many of its packets the codestream does not reach, and Len is the packets it holds and all of those. Counting each tile by itself is what let 1,400 empty tile-parts under 2,000 declared layers describe 9,800,000 packets to an index that held each tile to the file's length (defect 56); the count of one tile is right for every file of one tile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tn += t.n\n\t}\n\treturn n\n}",
+      "new": "\t\tn = len(idx.entries) + t.n\n\t}\n\treturn n\n}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/precincts"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds/tiles"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

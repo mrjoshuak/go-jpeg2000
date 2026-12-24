@@ -1,0 +1,35 @@
+{
+  "id": "ict-inverse-rounds-twice-progressive",
+  "codec": "decoder",
+  "description": "ProgressiveDecoder.Reconstruct's inverse ICT reads the 9/7 output after it has been rounded to integers",
+  "spec": "As ict-inverse-rounds-twice. The progressive decoder has its own copy of the tile copy loop, so the unrounded samples are handed to the color transform at a second site, and a fix or a regression at one does not reach the other. The existing progressive tests are all reversible.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\t\t\t\t\tictPlane[dstIdx] = tc.DataFloat[srcIdx]",
+      "new": "\t\t\t\t\t\tictPlane[dstIdx] = float64(tc.Data[srcIdx])"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeFloat_Lossy"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesOtherEntryPoints"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
