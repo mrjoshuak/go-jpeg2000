@@ -2,10 +2,13 @@ Test fixtures that this library did not write, and under releases/ ones
 that past releases of it did.
 
 oracle/
-  Codestreams written by OpenJPEG 2.5.4 (opj_compress), for features this
-  library's encoder does not produce. Every one is lossless, and
-  opj_decompress 2.5.4 returns the source image from each exactly, so a test
-  holds the decoder to the source. To rebuild one, run its command from this
+  Codestreams written by OpenJPEG 2.5.4 (opj_compress) or by OpenJPH 0.33.0
+  (ojph_compress), for features this library's encoder does not produce,
+  with the sources and reference decodes some of them are held to. Each
+  entry gives the command that made it, which names the tool. Unless its
+  entry says otherwise, a codestream is lossless and its writer's own
+  decoder returns the source image from it exactly, so a test holds the
+  decoder to the source. To rebuild one, run its command from this
   directory.
 
   mixed48x40.pgm
