@@ -251,6 +251,21 @@ type Config struct {
 	// what a tolerant decode went past. A Config with a Report is not for two
 	// decodes at once.
 	Report *Report
+
+	// MatchOpenJPEG has the decode return what OpenJPEG 2.5.4 returns where
+	// OpenJPEG departs from the standards in a way that changes samples.
+	// Without it a decode follows the standards. The cases are:
+	//
+	//   - An e-sYCC file (ColorSpaceEYCC) is converted with sYCC's matrix, as
+	//     OpenJPEG's color_esycc_to_rgb does, where PIMA 7667:2001 Annex B,
+	//     which ISO/IEC 15444-2 names for e-sYCC, has the chroma halved. The
+	//     result is within one count of opj_decompress's: this rounds to the
+	//     nearest, where OpenJPEG computes in float32 and truncates.
+	//
+	// It changes only the color conversion of Decode, DecodeConfig and
+	// DecodeConfigCost; the other decodes convert no color. The standard
+	// library's image.Decode has no way to set it, and follows the standards.
+	MatchOpenJPEG bool
 }
 
 // PrecinctSize is one resolution's precinct partition, as base-2 exponents.

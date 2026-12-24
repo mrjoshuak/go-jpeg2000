@@ -122,7 +122,24 @@ remark: Reading: converted by PIMA 7667:2001 Annex B, which T.801 Table M.25 nam
     matrix to these samples, half the chroma Annex B defines: against it, 7044 of 10492 samples
     differ, by up to 121 (probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image ; out
     converted). Until defect 17 this was BT.709's matrix, and 6612 differed from OpenJPEG, by up
-    to 51.
+    to 51. Config.MatchOpenJPEG converts it as OpenJPEG does instead: jp2.colr.eycc.openjpeg.
+
+id: jp2.colr.eycc.openjpeg
+what: Enumerated e-sYCC (24) converted as OpenJPEG converts it, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; colorspace.go convertEYCCAsOpenJPEG; opj_decompress
+    color.c color_esycc_to_rgb
+basis: source
+covers: Config.MatchOpenJPEG
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image openjpeg=1 ; out converted ;
+    tol 1 ; expect colr.enumcs=24
+read: within 1
+read-note: all 10492 samples equal the oracle's decode
+write: -
+evidence: TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes
+remark: The mode of jp2.colr.eycc that follows OpenJPEG 2.5.4 where it departs from PIMA 7667 Annex
+    B: sYCC's matrix applied to e-sYCC samples, with OpenJPEG's coefficients. Within one count where
+    OpenJPEG truncates and this rounds to the nearest. Without the option the decode follows the
+    standard (jp2.colr.eycc).
 
 id: jp2.colr.cmyk
 what: Color specification: enumerated CMYK (12)

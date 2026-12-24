@@ -1075,11 +1075,13 @@ def capprobe(tools, *args):
 #                    on this library's file it means the file is wrong
 #   decode K=V ...   how this library is asked to read: api=planes (the
 #                    default), image, int16, progressive, meta or index;
-#                    reduce=N, layers=N, area=x0,y0,x1,y1. The oracle is given
-#                    the same request. An area is counted from the image's
-#                    corner, as Config.DecodeArea takes it; opj_decompress -d
-#                    takes it on the reference grid, so it is given the area
-#                    moved by the image's offset (see area_of)
+#                    reduce=N, layers=N, area=x0,y0,x1,y1; openjpeg=1 sets
+#                    Config.MatchOpenJPEG. The oracle is given the same
+#                    request, openjpeg=1 aside, which is for it alone. An
+#                    area is counted from the image's corner, as
+#                    Config.DecodeArea takes it; opj_decompress -d takes it on
+#                    the reference grid, so it is given the area moved by the
+#                    image's offset (see area_of)
 #   meta K=V ...     with api=meta, what DecodeMetadata has to report
 #   derive NAME ...  rewrite the oracle's file (see DERIVE); OpenJPEG must
 #                    still decode the result to the same samples

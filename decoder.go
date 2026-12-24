@@ -733,7 +733,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	// Apply color space conversion if needed
 	if d.jp2Header != nil && d.jp2Header.ColorSpec != nil {
 		cs := d.getColorSpace()
-		if conv := getColorConversion(cs); conv != nil {
+		if conv := colorConversionFor(cs, cfg != nil && cfg.MatchOpenJPEG); conv != nil {
 			conv(componentData, precision)
 		}
 	}

@@ -6,7 +6,7 @@
 // inventory is a statement about what a caller of this package gets:
 //
 //	capprobe decode <in> <stem> [api=planes|image|int16|half|progressive]
-//	                [reduce=N] [layers=N] [area=x0,y0,x1,y1] [bits=1]
+//	                [reduce=N] [layers=N] [area=x0,y0,x1,y1] [bits=1] [openjpeg=1]
 //	capprobe encode <out> <kind> <width> <height> <stem> [Option=value ...]
 //	capprobe meta   <in>
 //	capprobe index  <in> [region=x0,y0,x1,y1]
@@ -16,7 +16,8 @@
 // holding little-endian int32 in row order. decode writes them; encode reads
 // them. With bits=1 a decoded float sample is written as its IEEE 754 bit
 // pattern, which is how a float fixture is compared: -0 and +0 are different
-// samples, and so are two NaNs with different payloads.
+// samples, and so are two NaNs with different payloads. openjpeg=1 sets
+// Config.MatchOpenJPEG.
 //
 // Every invocation prints one line of JSON. A refusal by the library is a
 // result, not a failure of this program: {"ok":false,"error":"..."} with exit
@@ -194,8 +195,8 @@ func decode(in, stem string, args []string) result {
 		return fail(err)
 	}
 	var cfg *jp2.Config
-	if set["reduce"] != "" || set["layers"] != "" || set["area"] != "" {
-		cfg = &jp2.Config{}
+	if set["reduce"] != "" || set["layers"] != "" || set["area"] != "" || set["openjpeg"] != "" {
+		cfg = &jp2.Config{MatchOpenJPEG: set["openjpeg"] == "1"}
 		if v := set["reduce"]; v != "" {
 			if cfg.ReduceResolution, err = strconv.Atoi(v); err != nil {
 				return fail(err)

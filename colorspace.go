@@ -88,6 +88,36 @@ func getColorConversion(cs ColorSpace) colorConversion {
 	}
 }
 
+// colorConversionFor is getColorConversion, or OpenJPEG 2.5.4's conversion
+// where Config.MatchOpenJPEG asks for it and OpenJPEG departs from the
+// standards.
+func colorConversionFor(cs ColorSpace, matchOpenJPEG bool) colorConversion {
+	if matchOpenJPEG && cs == ColorSpaceEYCC {
+		return convertEYCCAsOpenJPEG
+	}
+	return getColorConversion(cs)
+}
+
+// convertEYCCAsOpenJPEG converts e-sYCC as OpenJPEG 2.5.4's
+// color_esycc_to_rgb does (src/bin/common/color.c, adopted from Ghostscript):
+// with its coefficients for the inverse of sYCC's matrix, which give half the
+// chroma PIMA 7667 Annex B defines. It rounds to the nearest, where OpenJPEG
+// computes in float32 and truncates, so a sample may differ from its by one.
+func convertEYCCAsOpenJPEG(componentData [][]int32, precision int) {
+	if len(componentData) < 3 {
+		return
+	}
+	convertYCCMatrix(componentData, precision, openjpegESYCCInverse)
+}
+
+// openjpegESYCCInverse is the matrix of OpenJPEG 2.5.4's color_esycc_to_rgb,
+// by row: R, G and B from Y, Cb and Cr.
+var openjpegESYCCInverse = [3][3]float64{
+	{1, -0.0000368, 1.40199},
+	{1.0003, -0.344125, -0.7141128},
+	{0.999823, 1.77204, -0.000008},
+}
+
 // convertSYCCToRGB converts sYCC to sRGB as IEC 61966-2-1 Amendment 1 Annex F
 // (normative) defines it, which ISO/IEC 15444-1 Table I.10 names for EnumCS
 // 18. Its luma and chroma are those of ITU-R BT.601 (Equation F.12), and the

@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-ignored",
+  "codec": "JP2",
+  "description": "Config.MatchOpenJPEG does nothing: an e-sYCC file is converted by PIMA 7667 Annex B with the option set",
+  "spec": "Config.MatchOpenJPEG promises OpenJPEG 2.5.4's result where it departs from the standards. For e-sYCC that is sYCC's matrix (color_esycc_to_rgb), and opj_decompress's conversion of testdata/oracle/esycc.jp2 differs from Annex B's by tens of counts.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG && cs == ColorSpaceEYCC {\n",
+      "new": "\tif matchOpenJPEG && cs == ColorSpaceEYCC && cs < 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestESYCCIsConvertedAsPIMA7667AnnexBDefines"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
