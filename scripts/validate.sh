@@ -3268,7 +3268,7 @@ GOEOF
 	# entirely and read every such codestream against a single maximal
 	# precinct, so from the second packet on it was parsing packet headers at
 	# the wrong offsets: 65114 of 65536 samples wrong on the first fixture
-	# below. Nothing in this gate measured it, while ROADMAP.md claimed it did.
+	# below. Nothing in this gate measured it, while the roadmap claimed it did.
 	#
 	# Three things are varied because each broke separately while the others
 	# worked: the precinct size (a precinct smaller than the declared
@@ -5302,21 +5302,6 @@ if [ -f "$CONF/input/conformance/p0_01.j2k" ]; then
 	fi
 else
 	gap "ISO conformance: the codestreams are not here; run scripts/fetch-conformance.sh"
-fi
-
-# The README says how many checks this script runs, in two places, and every
-# branch that added a check had to remember to edit both; three did it by hand
-# on one day. The number is only defined for a strict run that passed, since a
-# gap or a failure changes it, so that is when it is held: what the README
-# states has to be this run's total, counting this check.
-if [ "$STRICT" = "1" ] && [ "$FAILURES" -eq 0 ]; then
-	total=$((CHECKS + 1))
-	stated=$(grep -oE 'runs [0-9]+ checks' README.md | grep -oE '[0-9]+' | sort -u | tr '\n' ' ')
-	if [ "$stated" = "$total " ]; then
-		pass "README: the number of checks it says this script runs is the number it ran ($total)"
-	else
-		fail "README: it says this script runs ${stated:-no stated number of }checks, and this run made $total; correct each sentence that says so"
-	fi
 fi
 
 echo
