@@ -158,6 +158,13 @@ func (d *decoder) getColorSpace() ColorSpace {
 	if d.jp2Header == nil || d.jp2Header.ColorSpec == nil {
 		return ColorSpaceUnspecified
 	}
+	// A color specification by ICC profile (METH 2, T.800 Table I.9, or a
+	// method of another part) holds no EnumCS, and the field's zero is not a
+	// number the file gave. OpenJPEG reports such a file as
+	// OPJ_CLRSPC_UNKNOWN; the profile is in Metadata.ICCProfile.
+	if d.jp2Header.ColorSpec.Method != 1 {
+		return ColorSpaceUnknown
+	}
 
 	switch d.jp2Header.ColorSpec.EnumeratedColorspace {
 	case box.CSBilevel1, box.CSBilevel2:

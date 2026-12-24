@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -207,4 +209,52 @@ func colrEnumeration(d []byte) (uint32, bool) {
 		return 0, false
 	}
 	return binary.BigEndian.Uint32(body[3:7]), true
+}
+
+// TestAnICCProfiledFileIsOfUnknownColorSpace reads files whose color
+// specification box gives an ICC profile (METH 2, T.800 Table I.9) and so
+// holds no EnumCS. DecodeMetadata reports ColorSpaceUnknown with the profile,
+// as OpenJPEG reports OPJ_CLRSPC_UNKNOWN (jp2.c, opj_jp2_read_header), where
+// it reported ColorSpaceBilevel for the absent field's zero. Decode returns
+// the samples unconverted, as before: the profile is the caller's to apply.
+// The derived file is OpenJPEG's cdef-order.jp2 with its colr box replaced,
+// and its decode is held to OpenJPEG's decode of that file before the change.
+func TestAnICCProfiledFileIsOfUnknownColorSpace(t *testing.T) {
+	profile := []byte("a profile, by METH 2; nothing here reads it")
+	file := editJP2(t, readOracle(t, "cdef-order.jp2"), replacedBox("colr", append([]byte{2, 0, 0}, profile...)))
+	m, err := DecodeMetadata(bytes.NewReader(file))
+	if err != nil {
+		t.Fatalf("DecodeMetadata: %v", err)
+	}
+	if m.ColorSpace != ColorSpaceUnknown || !bytes.Equal(m.ICCProfile, profile) {
+		t.Errorf("reported ColorSpace %d with a %d-byte profile, want ColorSpaceUnknown (%d) with %d",
+			m.ColorSpace, len(m.ICCProfile), ColorSpaceUnknown, len(profile))
+	}
+	w, h, rgb := oraclePPM(t, "cdef-order.opj.ppm")
+	requireRGB(t, decodeBytes(t, file), w, h, rgb)
+}
+
+// TestTheConformanceICCFileIsOfUnknownColorSpace reads file8.jp2 of ISO/IEC
+// 15444-4, whose only color specification is a profile, and holds
+// DecodeMetadata to ColorSpaceUnknown with the profile. Skipped where the
+// conformance data is not fetched.
+func TestTheConformanceICCFileIsOfUnknownColorSpace(t *testing.T) {
+	root, err := isoConformanceRoot()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, name := range []string{"file8.jp2"} {
+		data, err := os.ReadFile(filepath.Join(root, "input", "conformance", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := DecodeMetadata(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if m.ColorSpace != ColorSpaceUnknown || len(m.ICCProfile) == 0 {
+			t.Errorf("%s: ColorSpace %d with a %d-byte profile, want ColorSpaceUnknown and its profile",
+				name, m.ColorSpace, len(m.ICCProfile))
+		}
+	}
 }

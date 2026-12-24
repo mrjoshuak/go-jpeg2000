@@ -1,0 +1,35 @@
+{
+  "id": "jp2-icc-reported-as-bilevel",
+  "codec": "JP2",
+  "description": "A JP2 file whose color specification is an ICC profile is reported as bi-level, from the EnumCS field it does not have",
+  "spec": "ITU-T T.800 (08/2002) Table I.9: with METH 2 the box holds a profile and no EnumCS (I.5.3.3: 'If the value of the METH field is 2, then the EnumCS field shall not exist'). OpenJPEG reports such a file as OPJ_CLRSPC_UNKNOWN (opj_jp2_read_header).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "if d.jp2Header.ColorSpec.Method != 1 {",
+      "new": "if d.jp2Header.ColorSpec.Method > 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_AllColorspaces"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnICCProfiledFileIsOfUnknownColorSpace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

@@ -135,7 +135,9 @@ type ColorSpace int
 
 const (
 	// ColorSpaceUnknown indicates the colorspace is not supported.
-	// This is returned when the JP2 file specifies an unrecognized enumcs value.
+	// This is returned when the JP2 file specifies an unrecognized enumcs value,
+	// and when it gives its colorspace by an ICC profile (Metadata.ICCProfile)
+	// rather than by a number, as OpenJPEG does for both.
 	ColorSpaceUnknown ColorSpace = iota - 1 // -1 matches OPJ_CLRSPC_UNKNOWN
 
 	// ColorSpaceUnspecified indicates no colorspace was specified in the file.

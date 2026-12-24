@@ -211,18 +211,20 @@ source: T.800 I.5.3.3; jp2.c opj_jp2_read_colr; openjpeg.h opj_image_t.icc_profi
 basis: source
 covers: opj_image_t.icc_profile_buf, opj_image_t.icc_profile_len, Metadata.ICCProfile,
     Options.ICCProfile
-read-probe: opj rgb8 ; derive jp2 icc=1 ; out converted ; decode api=meta ; meta ICCProfileLen=476 ;
-    expect colr.meth=2 colr.icc=476
+read-probe: opj rgb8 ; derive jp2 icc=1 ; out converted ; decode api=meta ; meta ICCProfileLen=476
+    ColorSpace=-1 ; expect colr.meth=2 colr.icc=476
 read: exact
-read-note: DecodeMetadata reports ICCProfileLen=476
+read-note: DecodeMetadata reports ICCProfileLen=476, ColorSpace=-1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ICCProfile=00000170674a324b ; expect
     colr.meth=2
 write: option does nothing
-write-note: 9945 bytes, identical with and without ICCProfile
+write-note: 9979 bytes, identical with and without ICCProfile
 defect: 20
 remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves the samples alone,
-    which is what OpenJPEG's library does. opj_decompress goes on to apply the profile, so its
-    samples are not comparable; applying it here is left to the caller.
+    which is what OpenJPEG's library does, and reports ColorSpaceUnknown, as OpenJPEG reports
+    OPJ_CLRSPC_UNKNOWN; until defect 93 was fixed it reported ColorSpaceBilevel. opj_decompress goes
+    on to apply the profile, so its samples are not comparable; applying it here is left to the
+    caller.
 
 id: jp2.colr.any-icc
 what: Color specification by any ICC profile (method 3) and by vendor color (method 4), from Part 2

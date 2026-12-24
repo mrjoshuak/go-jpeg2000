@@ -250,12 +250,9 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 
 // boxColors is the number of colors of the colorspace the color
 // specification box names by number, and 0 where it gives a profile, names a
-// number this package does not know, or there is no box.
+// number this package does not know, or there is no box; getColorSpace says
+// which.
 func (d *decoder) boxColors() int {
-	h := d.jp2Header
-	if h == nil || h.ColorSpec == nil || h.ColorSpec.Method != 1 {
-		return 0
-	}
 	switch d.getColorSpace() {
 	case ColorSpaceUnknown, ColorSpaceUnspecified:
 		return 0
