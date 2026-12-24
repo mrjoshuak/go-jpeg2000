@@ -490,6 +490,30 @@ func checkHTPlacement(planes int) error {
 	return nil
 }
 
+// maxFloat32Integer is the most bits an integer sample can have and come
+// through float32 exactly: its significand holds 24.
+const maxFloat32Integer = 24
+
+// checkFloat32Depth refuses integer samples that float32 does not hold
+// exactly, which is any deeper than 24 bits. DecodeFloat and the progressive
+// decoder return them so, and a 31-bit file from OpenJPH came back with 2,590
+// of its 2,623 samples rounded, by up to 64, with no error. A component with
+// an NLT point transform is passed over when nltExact is set: its samples are
+// the bit patterns of floating-point values, which DecodeFloat returns as
+// they are.
+func checkFloat32Depth(h *codestream.Header, nltExact bool) error {
+	for c, ci := range h.ComponentInfo {
+		p := ci.Precision()
+		if p <= maxFloat32Integer || (nltExact && h.HasNLT(c)) {
+			continue
+		}
+		return unsupportedf("returning integer samples deeper than %d bits as float32 "+
+			"(component %d has %d bits; float32 holds integers of up to %d bits exactly)",
+			maxFloat32Integer, c, p, maxFloat32Integer)
+	}
+	return nil
+}
+
 // checkImageComponents refuses a component layout that Decode and DecodeConfig
 // cannot return as an image.Image.
 //

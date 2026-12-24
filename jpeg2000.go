@@ -651,6 +651,12 @@ func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
 
 // DecodeFloat reads a JPEG 2000 image and returns it as a FloatImage,
 // preserving float precision from the wavelet transform pipeline.
+//
+// float32 holds integers of up to 24 bits exactly, and a file with a deeper
+// integer component is refused with an error that wraps ErrUnsupportedFeature,
+// rather than returned with the low bits of its samples rounded off. Floating
+// point samples (an NLT segment of type 3, of 16 or 32 bits) are returned as
+// they are.
 func DecodeFloat(r io.Reader) (*FloatImage, error) {
 	return DecodeFloatConfig(r, nil)
 }

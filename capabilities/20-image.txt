@@ -389,13 +389,17 @@ id: depth.31
 what: 25- to 31-bit integer samples (31 here)
 source: T.800 A.5.1 Ssiz; ojph_compress -bit_depth; j2k.c opj_j2k_read_siz (OpenJPEG stops at 31)
 basis: tool
-read-probe: ojph gray31 -reversible true ; expect siz.depth=31
-read: wrong
-read-note: 2590 of 2623 samples differ from the oracle's decode, the largest by 64
+read-probe: ojph gray31 -reversible true ; expect siz.depth=31 ; names deeper than 24 bits
+read: refused by name
+read-note: jpeg2000: returning integer samples deeper than 24 bits as float32 (component 0 has 31
+    bits; float32 holds integers of up to 24 bits exactly) is not supported
 write: not offered
 defect: 45
-remark: The only decode that returns a sample this deep is the planar one, and it returns float32,
-    which holds 24 bits. No entry point returns these samples whole.
+evidence: TestSamplesDeeperThan24BitsAreRefusedAsFloat32
+remark: The planar decode returns float32, which holds 24 bits, and it used to return these samples
+    with their low bits rounded off. It now refuses them, as the progressive decoder does, and no
+    entry point returns them whole. Decode returns them scaled to 16 bits, by the rule of
+    api.decode.odd-depth. No encoder here writes integer samples deeper than 16 bits.
 
 id: depth.38
 what: 32- to 38-bit integer samples

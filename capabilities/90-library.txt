@@ -129,8 +129,8 @@ read: exact
 read-note: 2623 samples
 write: -
 remark: This is the decode every sample comparison in this document goes through unless its row says
-    otherwise. It holds integers up to 24 bits exactly and no further (depth.31), and it does not
-    clip a lossy overshoot to the component's range: the runner does, as the references do.
+    otherwise. It holds integers up to 24 bits exactly and refuses deeper ones (depth.31), and it
+    does not clip a lossy overshoot to the component's range: the runner does, as the references do.
 
 id: api.decode.int16
 what: Decode signed samples of at most 16 bits to int16 planes (DecodeInt16)

@@ -1,0 +1,31 @@
+{
+  "id": "refusal-progressive-depth-dropped",
+  "codec": "progressive",
+  "description": "the progressive decoder no longer refuses integer samples deeper than the 24 bits float32 holds",
+  "spec": "IEEE 754 binary32 has a 24-bit significand. Reconstruct returns every sample as float32, so a 25-bit sample from OpenJPH 0.33 (ojph_compress -bit_depth 25, which ojph_expand returns byte for byte) loses its low bit wherever it passes 2^24. The 31-bit file is refused before this for its 64-bit coefficients, so only a file of 25 to about 29 bits reaches it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\treturn checkFloat32Depth(h, false)\n",
+      "new": "\treturn nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUnsupportedFeaturesAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSamplesDeeperThan24BitsAreRefusedAsFloat32"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

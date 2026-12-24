@@ -1842,6 +1842,11 @@ func (d *decoder) decodeTilesFloat(cfg *Config) (*FloatImage, error) {
 		}
 	}
 
+	// Before the cut is looked at, as Decode refuses what it cannot return.
+	if err := checkFloat32Depth(h, true); err != nil {
+		return nil, err
+	}
+
 	componentData, width, height, err := d.decodePlanes(cfg)
 	if err != nil {
 		return nil, err

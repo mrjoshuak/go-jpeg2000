@@ -139,6 +139,15 @@ oracle/
       TestRegionDecodeOfAnImageWithAnOffset, which decodes rectangles of it,
       each asked for from the image's corner, and recomputes the source.
 
+  deep25.j2c                            one component, unsigned, 25 and 31
+  deep31.j2c                            bits, reversible, 24x16
+      for d in 25 31; do python3 -c "import struct, sys; d = int(sys.argv[1]); w, h = 24, 16; v = [0, (1 << d) - 1] + [(i*2654435761) % (1 << d) | 1 for i in range(2, w*h)]; sys.stdout.buffer.write(struct.pack('<%dI' % (w*h), *v))" $d > deep$d.raw; ojph_compress -i deep$d.raw -o oracle/deep$d.j2c -dims "{24,16}" -num_comps 1 -signed false -bit_depth $d -downsamp "{1,1}" -reversible true -num_decomps 3; done
+      Written by OpenJPH 0.33.0, and ojph_expand returns each source byte for
+      byte. The source is the two ends of the range and then odd values
+      spread over it, which float32 rounds wherever they pass 2^24.
+      Refused by DecodeFloat in TestSamplesDeeperThan24BitsAreRefusedAsFloat32,
+      which recomputes the source and holds Decode's 16-bit samples to it.
+
   The eleven files below were written by OpenJPH 0.33.0 and are read by the
   tests of deep_resolutions_test.go, which are about arithmetic that does
   not fit a 32-bit int. Their planes come from one expression, written to a

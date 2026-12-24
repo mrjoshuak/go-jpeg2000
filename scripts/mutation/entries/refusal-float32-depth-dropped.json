@@ -1,0 +1,31 @@
+{
+  "id": "refusal-float32-depth-dropped",
+  "codec": "decoder",
+  "description": "DecodeFloat returns integer samples of 25 to 31 bits as float32 again, their low bits rounded off, as it did before defect 45 was settled",
+  "spec": "ISO/IEC 15444-1 A.5.1: Ssiz allows integer samples of up to 38 bits. IEEE 754 binary32 has a 24-bit significand, so it holds integers of up to 24 bits exactly. OpenJPH 0.33's 31-bit file (ojph_compress -bit_depth 31), which ojph_expand returns byte for byte, came back from DecodeFloat with 2,590 of its 2,623 samples rounded, by up to 64, and no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "const maxFloat32Integer = 24",
+      "new": "const maxFloat32Integer = 31"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFloatBudgetCoversExtremeSample"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSamplesDeeperThan24BitsAreRefusedAsFloat32"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

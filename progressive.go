@@ -39,7 +39,8 @@ type DecoderOption func(*ProgressiveDecoder)
 // floating-point values DecodeFloat returns. It refuses, with an error wrapping
 // ErrUnsupportedFeature, everything the full decoder refuses, and two layouts
 // the full decoder reads: subsampled components, and coefficients wider than
-// 32 bits.
+// 32 bits. Like DecodeFloat, it refuses samples deeper than the 24 bits
+// float32 holds exactly, and unlike it, it refuses them under an NLT too.
 type ProgressiveDecoder struct {
 	header        *codestream.Header
 	receivedPkts  map[PacketAddress][]byte
@@ -150,7 +151,8 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 // coefficients need 64-bit words, which is what binary32 samples produce, has
 // its inverse wavelet run over the empty 64-bit plane while the 32-bit one is
 // returned untransformed. A constant binary32 image came back as its LL band in
-// one corner and zeros everywhere else, with no error.
+// one corner and zeros everywhere else, with no error. Beside the two layouts
+// it refuses samples deeper than float32 holds, as DecodeFloat does.
 func checkProgressive(h *codestream.Header) error {
 	for c, ci := range h.ComponentInfo {
 		if ci.SubsamplingX != 1 || ci.SubsamplingY != 1 {
@@ -162,7 +164,9 @@ func checkProgressive(h *codestream.Header) error {
 		return unsupportedf("coefficients wider than 32 bits in the progressive decoder " +
 			"(a magnitude budget above 31 bit-planes, as binary32 samples need)")
 	}
-	return nil
+	// Reconstruct returns integers as float32 and applies no NLT, so every
+	// component deeper than float32 holds is refused, NLT or not.
+	return checkFloat32Depth(h, false)
 }
 
 // FeedPacket accepts a single packet. Packets can arrive in any order.
