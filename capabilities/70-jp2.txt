@@ -192,6 +192,7 @@ write-probe: go rgba64 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceESRG
     expect colr.enumcs=20
 write: offered, unverified
 write-note: 20975 bytes written; no oracle here reads it
+defect: 91
 evidence: TestESRGBIsConvertedAsPIMA7667Defines TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
     TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
 remark: Reading: an n-bit sample v is the non-linear value (v - offset) / (255 * 2^(n-9)), offset

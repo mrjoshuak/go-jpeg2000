@@ -118,6 +118,7 @@ source: jpeg2000.go init, decodeImageConfig
 basis: library
 read: equivalent: Decode
 write: -
+defect: 92
 evidence: TestImageDecodeConfigModelIsDecodes TestImageDecodeConfigRefusesWhatDecodeRefuses
 remark: image.DecodeConfig returns the color model of the image Decode returns for the file, and
     refuses, with Decode's error, a file Decode refuses because no image.Image holds what it would
