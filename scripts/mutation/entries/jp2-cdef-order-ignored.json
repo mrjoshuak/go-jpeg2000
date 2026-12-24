@@ -1,0 +1,35 @@
+{
+  "id": "jp2-cdef-order-ignored",
+  "codec": "JP2",
+  "description": "Color channels are returned in the order they are stored, not the order the channel definition box associates them with",
+  "spec": "ITU-T T.800 I.5.3.6: Asoc^i is the color channel i is; OpenJPEG's opj_jp2_apply_cdef moves channel cn to color asoc-1, and its decode of testdata/oracle/cdef-order.jp2 is the source as (2, 1, 0).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "order = append(order, byColor[a])",
+      "new": "order = append(order, a-1)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2Colorspaces"
+    },
+    {
+      "pkg": "./",
+      "run": "TestRoundtrip_JP2_Format"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

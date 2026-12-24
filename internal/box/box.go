@@ -201,10 +201,19 @@ func (w *Writer) WriteSignature() error {
 }
 
 // JP2Header represents the JP2 header box contents.
+//
+// ChannelDef holds the contents of every channel definition box the header
+// has, unparsed and in the order found. It changes what the samples mean,
+// so only a decode that returns an image needs it, and it parses it with
+// ParseChannelDef and refuses what it cannot apply. A header with a
+// malformed one still gives its dimensions and colorspace, and its
+// codestream is still read by a decode of the components as they are.
+// I.5.3.6 allows at most one.
 type JP2Header struct {
 	ImageHeader *ImageHeaderBox
 	BitsPerComp *BitsPerCompBox
 	ColorSpec   *ColorSpecBox
+	ChannelDef  [][]byte
 }
 
 // ImageHeaderBox represents the image header box.
@@ -397,11 +406,11 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 			if err := h.ColorSpec.Parse(box.Contents); err != nil {
 				return nil, err
 			}
+		case TypeChannelDef:
+			h.ChannelDef = append(h.ChannelDef, box.Contents)
 		}
-		// Every other box in the header is read past. That includes the
-		// palette, component mapping and channel definition boxes, which a
-		// decoder has to apply and this one does not (defects 48 and 49),
-		// and the resolution box.
+		// Every other box in the header is read past, the resolution box
+		// among them.
 	}
 
 	return h, nil

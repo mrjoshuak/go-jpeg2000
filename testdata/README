@@ -133,6 +133,26 @@ oracle/
       Config.MatchOpenJPEG to within one of esycc.ppm, and without it to the
       standard's conversion.
 
+  The files below are OpenJPEG codestreams of 24x16 raw planes, each
+  wrapped in a JP2 file whose boxes say what the components are. The planes
+  come from this expression, for n components:
+      python3 -c "import sys; w, h, n = 24, 16, int(sys.argv[1]); sys.stdout.buffer.write(b''.join(bytes((x*(7+2*c) + y*(13-3*c) + (x*y) % (11+c) * 17) % 256 for y in range(h) for x in range(w)) for c in range(n)))" N > planes.raw
+  and the wrapping is scripts/capabilities.py's derive jp2, given the
+  arguments shown:
+      derive() { python3 -c "import sys; sys.path.insert(0, '../scripts'); import capabilities as c; sys.stdout.buffer.write(c.derive_jp2(open(sys.argv[1], 'rb').read(), sys.argv[2:]))" "$@"; }
+  opj_decompress returns each codestream to its planes exactly, and its
+  decode of each JP2 file, the .opj.ppm beside it, is what T.800 I.5.3 says
+  the boxes make of them: opj_decompress -i oracle/NAME.jp2 -o
+  oracle/NAME.opj.ppm. Those decodes are what the tests hold Decode to.
+
+  cdef-order.jp2, cdef-order.opj.ppm    three components stored blue, green,
+                                        red, with a channel definition box
+                                        0:0:3,1:0:2,2:0:1, sRGB
+      opj_compress -i rgb.raw -o rgb.j2k -F 24,16,3,8,u -n 3        (N = 3)
+      derive rgb.j2k cdef=0:0:3,1:0:2,2:0:1 > oracle/cdef-order.jp2
+      The PPM is the planes in the order 2, 1, 0. Read by
+      TestChannelDefinitionOrderIsApplied and TestJP2ColorBoxesAreRefusedByName.
+
   float24x16.pfm                        the source of the two files below:
                                         24x16, one component, binary32, both
                                         signs

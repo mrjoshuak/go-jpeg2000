@@ -639,14 +639,6 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	// An image.Image is one, three or four channels, and any other count is
-	// refused here, before a plane is allocated or a tile set up. It used to
-	// be refused by createImage, which is the last thing a decode does: a
-	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
-	// in full, 2.2 GiB of it, and then turned away.
-	if err := imageComponentCount(numComp); err != nil {
-		return nil, err
-	}
 	// A region decode allocates the region, not the image. That is most of the
 	// point: a 256-row band of a 32768-row image should cost a 256-row buffer.
 	if r := decodeRegion(cfg, h, reduce); r != nil {
@@ -654,6 +646,18 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 		if reduce == 0 {
 			d.region = r
 		}
+	}
+	// An image.Image is one, three or four channels, and any other count is
+	// refused here, before a plane is allocated or a tile set up. It used to
+	// be refused by createImage, which is the last thing a decode does: a
+	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
+	// in full, 2.2 GiB of it, and then turned away. The count is of the
+	// image's channels, which a JP2 file's palette and channel definition
+	// boxes make of the components (jp2_channels.go), and what those boxes
+	// say is refused here too when it cannot be returned.
+	plan, err := d.planChannels(numComp, width, height)
+	if err != nil {
+		return nil, err
 	}
 	d.reduceRes = reduce
 	precision := h.ComponentInfo[0].Precision()
@@ -730,16 +734,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 		}
 	}
 
-	// Apply color space conversion if needed
-	if d.jp2Header != nil && d.jp2Header.ColorSpec != nil {
-		cs := d.getColorSpace()
-		if conv := colorConversionFor(cs, cfg != nil && cfg.MatchOpenJPEG); conv != nil {
-			conv(componentData, precision)
-		}
-	}
-
-	// Create output image
-	return d.createImage(componentData, width, height, numComp, precision)
+	// The channels the file describes, its colorspace converted, as the type
+	// that holds them.
+	return d.channelImage(plan, componentData, width, height, precision, cfg != nil && cfg.MatchOpenJPEG)
 }
 
 // decodeTile decodes a single tile.

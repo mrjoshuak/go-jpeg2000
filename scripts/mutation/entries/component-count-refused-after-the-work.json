@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif err := imageComponentCount(numComp); err != nil {\n\t\treturn nil, err\n\t}\n\t// A region decode allocates the region, not the image.",
-      "new": "\t// A region decode allocates the region, not the image."
+      "old": "\tif !defined || colors == 3 || colors == 1 && n == 1 {\n\t\treturn imageComponentCount(n)\n\t}",
+      "new": "\tif !defined || colors == 3 || colors == 1 && n == 1 {\n\t\treturn nil\n\t}"
     }
   ],
   "existing_tests": [
