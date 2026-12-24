@@ -1,0 +1,31 @@
+{
+  "id": "esrgb-old-mapping",
+  "codec": "JP2",
+  "description": "e-sRGB (EnumCS 20) is mapped by v/(2^n-1)*1.25-0.25 and the sRGB transfer function again, as before defect 91 was fixed",
+  "spec": "PIMA 7667:2001 Equations 3 to 5: an n-bit e-sRGB value is the non-linear value (v - offset) / (255 * 2^(n-9)), offset 2^(n-2) + 2^(n-3), which is sRGB's own from 0 to 1 (Annex A.3); there is no transfer function to apply. The standard's table of neutral patches gives 12-bit white as 3576, which the old mapping returned as 3795.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\t\t\tcomponentData[c][i] = clampToInt32((float64(v)-offset)/scale*maxVal, 0, maxVal)\n",
+      "new": "\t\t\tcomponentData[c][i] = clampToInt32(srgbGamma(clampFloat64(float64(v)/maxVal*1.25-0.25+0*offset*scale, 0, 1))*maxVal, 0, maxVal)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestConvertESRGBToRGB"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestESRGBIsConvertedAsPIMA7667Defines"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

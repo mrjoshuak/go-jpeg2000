@@ -143,11 +143,11 @@ remark: Reading: OpenJPEG returns three components, RGB. Decode converts the fir
 
 id: jp2.colr.other
 what: The other enumerated colorspaces: bi-level, YCbCr(2), YCbCr(3), PhotoYCC, CMY, YCCK, CIELab,
-    CIEJab, e-sRGB, ROMM-RGB, YPbPr
+    CIEJab, ROMM-RGB, YPbPr
 source: T.800 I.5.3.3 Table I.10 as amended; colorspace.go
 basis: library
 covers: ColorSpaceBilevel, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpacePhotoYCC, ColorSpaceCMY,
-    ColorSpaceYCCK, ColorSpaceCIELab, ColorSpaceCIEJab, ColorSpaceESRGB, ColorSpaceROMMRGB,
+    ColorSpaceYCCK, ColorSpaceCIELab, ColorSpaceCIEJab, ColorSpaceROMMRGB,
     ColorSpaceYPbPr60, ColorSpaceYPbPr50, ColorSpaceUnknown, ColorSpaceUnspecified,
     OPJ_CLRSPC_UNKNOWN, OPJ_CLRSPC_UNSPECIFIED
 read: untested: opj_decompress converts none of these, so nothing checks the conversion Decode
@@ -163,6 +163,26 @@ remark: Decode converts each of these to sRGB with this package's own arithmetic
     brand is jp2 all the same. OpenJPEG reads each of them, takes the colorspace for unknown and
     returns the samples as stored, which the gate holds ("write JP2 colorspace"); CIELab is the
     exception, converted where OpenJPEG was built with lcms2.
+
+id: jp2.colr.esrgb
+what: Color specification: enumerated e-sRGB (20), converted to sRGB on decode
+source: T.801 Table M.25; PIMA 7667:2001 Equations 3 to 5 and Annex A.3; colorspace.go
+    convertESRGBToRGB
+basis: source
+covers: ColorSpaceESRGB
+read: untested: opj_decompress does not convert e-sRGB, and no other oracle here does
+write-probe: go rgba64 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceESRGB ; via none ;
+    expect colr.enumcs=20
+write: offered, unverified
+write-note: 20975 bytes written; no oracle here reads it
+evidence: TestESRGBIsConvertedAsPIMA7667Defines TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
+remark: Reading: an n-bit sample v is the non-linear value (v - offset) / (255 * 2^(n-9)), offset
+    2^(n-2) + 2^(n-3), which is sRGB's own from 0 to 1, so Decode takes off the offset and scale and
+    clips. Held to the standard's table of neutral patches at 10, 12 and 16 bits. PIMA 7667 defines
+    those three depths only, and Decode refuses a file of any other by name. Until defect 91 it
+    mapped v / (2^n - 1) * 1.25 - 0.25 and applied the sRGB transfer function to that: 12-bit white,
+    3576, came back as 3795. Writing only labels the file, at whatever depth the image has, 8 bits
+    included.
 
 id: jp2.colr.icc
 what: Color specification by ICC profile (method 2, restricted)

@@ -200,20 +200,21 @@ func TestConvertCIELabToRGB(t *testing.T) {
 }
 
 func TestConvertESRGBToRGB(t *testing.T) {
-	precision := 8
+	// e-sRGB is defined at 10, 12 and 16 bits (PIMA 7667 clause 4.1).
+	precision := 10
 
 	// Mid-range e-sRGB should give approximately mid-range sRGB
 	componentData := [][]int32{
-		{128},
-		{128},
-		{128},
+		{639},
+		{639},
+		{639},
 	}
 
 	convertESRGBToRGB(componentData, precision)
 
 	// Should be clamped and converted to valid sRGB
-	if componentData[0][0] < 0 || componentData[0][0] > 255 {
-		t.Errorf("R = %d, want 0-255", componentData[0][0])
+	if componentData[0][0] < 0 || componentData[0][0] > 1023 {
+		t.Errorf("R = %d, want 0-1023", componentData[0][0])
 	}
 }
 

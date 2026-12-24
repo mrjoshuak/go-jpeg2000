@@ -309,13 +309,14 @@ func TestSpecROMMRGBToRGB(t *testing.T) {
 // TestSpecExtendedColorspaces tests e-sRGB and e-sYCC extended gamut handling.
 func TestSpecExtendedColorspaces(t *testing.T) {
 	t.Run("eSRGB_neutral", func(t *testing.T) {
-		// Mid-range e-sRGB should map to approximately mid sRGB
-		componentData := [][]int32{{128}, {128}, {128}}
-		convertESRGBToRGB(componentData, 8)
+		// 10 bits, a depth PIMA 7667 defines e-sRGB at: 639 is half way
+		// between its black, 384, and its white, 894, and the non-linear
+		// value 0.5 is sRGB's 0.5, 511.5 at 10 bits.
+		componentData := [][]int32{{639}, {639}, {639}}
+		convertESRGBToRGB(componentData, 10)
 
 		r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
-		// Should produce valid sRGB in mid-range
-		if r < 50 || r > 200 || g < 50 || g > 200 || b < 50 || b > 200 {
+		if abs32(r-512) > 1 || abs32(g-512) > 1 || abs32(b-512) > 1 {
 			t.Errorf("Unexpected output: R=%d, G=%d, B=%d", r, g, b)
 		}
 	})

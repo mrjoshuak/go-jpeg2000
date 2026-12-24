@@ -621,6 +621,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err := checkImageComponents(h); err != nil {
 		return nil, err
 	}
+	if err := checkConversion(d.getColorSpace(), int(h.NumComponents), h.ComponentInfo[0].Precision()); err != nil {
+		return nil, err
+	}
 	if err := d.checkCut(); err != nil {
 		return nil, err
 	}

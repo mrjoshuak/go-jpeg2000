@@ -1,0 +1,31 @@
+{
+  "id": "esrgb-depth-refusal-dropped",
+  "codec": "JP2",
+  "description": "Decode converts e-sRGB at depths PIMA 7667 does not define, 8 bits among them, instead of refusing them by name",
+  "spec": "PIMA 7667:2001 clause 4.1 defines e-sRGB10, e-sRGB12 and e-sRGB16 and no other depth; its offset and scale for another depth are not given, so a decoder that converts one is guessing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) {\n",
+      "new": "\tif cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) || precision > 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSpecExtendedColorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

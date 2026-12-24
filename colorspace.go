@@ -383,33 +383,52 @@ func convertCIEJabToRGB(componentData [][]int32, precision int) {
 	}
 }
 
-// convertESRGBToRGB converts e-sRGB (extended sRGB) to sRGB.
-// e-sRGB allows values outside [0,1] for wider gamut.
+// convertESRGBToRGB converts e-sRGB to sRGB as PIMA 7667:2001 defines it,
+// which ISO/IEC 15444-2 Table M.25 names for EnumCS 20. An n-bit e-sRGB value
+// v is the non-linear value R' = (v - offset) / (255 * 2^(n-9)), with offset
+// 2^(n-2) + 2^(n-3) (Equations 3, 4 and 5), and R' is sRGB's own non-linear
+// value wherever it lies from 0 to 1, so the conversion to sRGB takes off the
+// offset and the scale and clips (Annex A.3). There is no transfer function to
+// apply: the value is already non-linear.
+//
+// PIMA 7667 defines e-sRGB at 10, 12 and 16 bits only, and checkConversion
+// refuses a file at any other depth before it is decoded.
+//
+// It used to map v / (2^n - 1) * 1.25 - 0.25 and then apply the sRGB transfer
+// function, as though that were linear: 12-bit white, 3576 by Equation 3,
+// came back as 3795 (defect 91).
 func convertESRGBToRGB(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
 	}
 
 	maxVal := float64(int32(1)<<precision - 1)
+	offset := math.Ldexp(1, precision-2) + math.Ldexp(1, precision-3)
+	scale := math.Ldexp(255, precision-9)
 
-	for i := range componentData[0] {
-		// e-sRGB uses the same primaries as sRGB but allows extended range
-		// Values are encoded with offset to allow negatives
-		// The encoding uses: encoded = (linear + 0.25) / 1.25 for extended range
-
-		r := float64(componentData[0][i])/maxVal*1.25 - 0.25
-		g := float64(componentData[1][i])/maxVal*1.25 - 0.25
-		b := float64(componentData[2][i])/maxVal*1.25 - 0.25
-
-		// Clamp to sRGB range and apply gamma
-		r = srgbGamma(clampFloat64(r, 0, 1)) * maxVal
-		g = srgbGamma(clampFloat64(g, 0, 1)) * maxVal
-		b = srgbGamma(clampFloat64(b, 0, 1)) * maxVal
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
+	for c := 0; c < 3; c++ {
+		for i, v := range componentData[c] {
+			componentData[c][i] = clampToInt32((float64(v)-offset)/scale*maxVal, 0, maxVal)
+		}
 	}
+}
+
+// esrgbDepth reports whether PIMA 7667 defines e-sRGB at this many bits a
+// channel: e-sRGB10, e-sRGB12 and e-sRGB16 (clause 4.1).
+func esrgbDepth(precision int) bool {
+	return precision == 10 || precision == 12 || precision == 16
+}
+
+// checkConversion refuses a file whose colorspace Decode would convert, and
+// cannot at the file's depth. Only e-sRGB has such depths: PIMA 7667 defines
+// it at 10, 12 and 16 bits, and says nothing of the offset and scale of any
+// other, so a file of another depth is refused rather than guessed at.
+func checkConversion(cs ColorSpace, numComp, precision int) error {
+	if cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) {
+		return nil
+	}
+	return unsupportedf("converting e-sRGB of %d bits to sRGB (PIMA 7667 defines e-sRGB at 10, 12 and 16 bits)",
+		precision)
 }
 
 // convertROMMRGBToRGB converts ROMM-RGB (ProPhoto RGB) to sRGB.
