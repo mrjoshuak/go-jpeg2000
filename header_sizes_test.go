@@ -37,20 +37,33 @@ func costOf(what string, limit uint64, f func() error) (alloc uint64, err error)
 	return after.TotalAlloc - before.TotalAlloc, err
 }
 
-// timesControl reports whether f takes no more than times what control
-// takes, with the least time each took. A cost is held to a control timed
-// in the same run and not to a fixed time, which a busy machine goes past
-// with nothing wrong in the code. The two are timed in turn, so that both
-// see the machine as it is then, each under a heap guard of limit bytes;
-// and again, up to three rounds, only while f is over, the least of each
-// kept. A stall is not taken for a cost, and a cost is not waited for more
-// than three times.
+// clockFloor is the least a measure adds up to before it is taken. A clock
+// that ticks every half millisecond, as the one on Windows does, reads a
+// shorter run as nothing: a control of a third of a millisecond came back
+// as 0s there, and no time is within any number of times nothing.
+const clockFloor = 50 * time.Millisecond
+
+// timesControl reports whether one run of f takes no more than times what
+// one run of control takes, with the least time each took. A cost is held
+// to a control timed in the same run and not to a fixed time, which a busy
+// machine goes past with nothing wrong in the code. Each is run as many
+// times in a row as add up to clockFloor, and its time is that over the
+// count. The two are timed in turn, so that both see the machine as it is
+// then, each run under a heap guard of limit bytes; and again, up to three
+// rounds, only while f is over, the least of each kept. A stall is not
+// taken for a cost, and a cost is not waited for more than three times.
 func timesControl(what string, limit uint64, times int, control, f func() error) (took, base time.Duration, ok bool) {
 	timed := func(what string, g func() error) time.Duration {
-		runtime.GC()
-		start := time.Now()
-		underHeapGuard(what, limit, func() { _ = g() })
-		return time.Since(start)
+		for runs := 1; ; runs *= 4 {
+			runtime.GC()
+			start := time.Now()
+			for i := 0; i < runs; i++ {
+				underHeapGuard(what, limit, func() { _ = g() })
+			}
+			if all := time.Since(start); all >= clockFloor || runs >= 1<<14 {
+				return all / time.Duration(runs)
+			}
+		}
 	}
 	took, base = time.Duration(1<<62), time.Duration(1<<62)
 	for round := 0; round < 3; round++ {

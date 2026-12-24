@@ -178,6 +178,13 @@ So when you touch the codec:
   being a control when the fix gave all three one walk: a mutation that
   slowed the walk slowed the control with it, 1.4 s against 0.7, and both
   tests passed. The control is LRCP, which has no position in it.
+- A time is held to a control timed in the same run, never to a fixed limit,
+  and each is run until it adds up to well past the clock's tick. Limits of
+  2 s and 300 ms were passed on a machine at a load of 100 with nothing
+  wrong in the code, and a control of a third of a millisecond read as 0s on
+  Windows, whose clock ticks every half millisecond. The helper in
+  `header_sizes_test.go` does both. A count of the work is better still,
+  where the code gives one: no machine changes it.
 - **A test built to show a resource bound runs under a cap of its own.** It
   is a test of code that allocates without limit on the day the bound is
   wrong, and a test that measures afterwards and then fails has nothing to
