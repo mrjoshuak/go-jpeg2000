@@ -223,12 +223,14 @@ def convert(old, directory, say=print):
         elif there == m:
             same.append(m["id"])
         else:
-            differ.append(m["id"])
+            fields = sorted(k for k in set(there) | set(m) if there.get(k) != m.get(k))
+            differ.append((m["id"], fields))
     rel = os.path.relpath(directory, REPO)
     for mid in written:
         say(f"  wrote    {rel}/{mid}.json")
-    for mid in differ:
-        say(f"  DIFFERS  {rel}/{mid}.json is not the entry {old} holds; left as it is")
+    for mid, fields in differ:
+        say(f"  DIFFERS  {rel}/{mid}.json is not the entry {old} holds (it differs in "
+            f"{', '.join(fields)}); left as it is")
     say(f"convert: {len(data['mutations'])} entries in {old}: {len(written)} written, "
         f"{len(same)} here already and the same, {len(differ)} here already and different")
     return not differ
@@ -721,7 +723,7 @@ def self_test_manifest(say=print):
             with open(os.path.join(directory, mid + ".json"), encoding="utf-8") as f:
                 got[mid] = json.load(f)
         if (first or got != {"a": {"id": "a", "x": 1}, "b": {"id": "b", "x": 1}, "c": {"id": "c", "x": 3}}
-                or not any("DIFFERS" in l and "/b.json" in l for l in lines)):
+                or not any("DIFFERS" in l and "/b.json" in l and "(it differs in x)" in l for l in lines)):
             ok = False
             say(f"self-test: --convert writes c, leaves a and b, and names b as different: NOT SO, {lines}")
         with open(old, "w", encoding="utf-8") as f:
