@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
@@ -345,5 +346,56 @@ func TestTheConformanceFilesUseTheirFirstColorSpecification(t *testing.T) {
 		if got := hex.EncodeToString(sum[:]); got != c.sum {
 			t.Errorf("%s: the RGB samples hash to %s, not to OpenJPEG's decode of the codestream", c.name, got)
 		}
+	}
+}
+
+// TestAColorSpecificationOfAnotherMethodIsIgnored holds a color specification
+// box whose METH is not 1 or 2 to T.800 (08/2002) Table I.9: "a conforming
+// JP2 reader shall ignore the entire Colour Specification box". Such a box is
+// as if absent: put before the CMYK box of OpenJPEG's cmyk.jp2 the CMYK box is
+// the first, and the file decodes to the image.CMYK of its samples
+// (opj_decompress returns cmyk.opj.ppm from each of these files, as from
+// cmyk.jp2); as the only box of cdef-order.jp2 it leaves the file with no
+// colorspace and no profile, and the samples unconverted. Method 3 used to be
+// read as a profile and the file reported as bi-level.
+func TestAColorSpecificationOfAnotherMethodIsIgnored(t *testing.T) {
+	cmyk := readOracle(t, "cmyk.jp2")
+	rgbFile := readOracle(t, "cdef-order.jp2")
+	w, h, rgb := oraclePPM(t, "cdef-order.opj.ppm")
+	for _, meth := range []byte{0, 3, 4, 255} {
+		t.Run(fmt.Sprintf("METH %d", meth), func(t *testing.T) {
+			box := append([]byte{meth, 0, 0}, "a profile or fields of another part"...)
+			first := editJP2(t, cmyk, func(in []jp2Child) []jp2Child {
+				return append([]jp2Child{in[0], {"colr", box}}, in[1:]...)
+			})
+			m, err := DecodeMetadata(bytes.NewReader(first))
+			if err != nil {
+				t.Fatalf("DecodeMetadata: %v", err)
+			}
+			if m.ColorSpace != ColorSpaceCMYK || m.ICCProfile != nil {
+				t.Errorf("before the CMYK box: ColorSpace %d with a %d-byte profile, want ColorSpaceCMYK and none",
+					m.ColorSpace, len(m.ICCProfile))
+			}
+			img, ok := decodeBytes(t, first).(*image.CMYK)
+			if !ok {
+				t.Fatalf("before the CMYK box: Decode returned %T, want *image.CMYK", img)
+			}
+			for c := 0; c < 4; c++ {
+				if got, want := img.Pix[c], fixturePlane(c)[0]; got != want {
+					t.Errorf("before the CMYK box: channel %d of the first pixel is %d, the file stores %d", c, got, want)
+				}
+			}
+
+			only := editJP2(t, rgbFile, replacedBox("colr", box))
+			m, err = DecodeMetadata(bytes.NewReader(only))
+			if err != nil {
+				t.Fatalf("DecodeMetadata: %v", err)
+			}
+			if m.ColorSpace != ColorSpaceUnspecified || m.ICCProfile != nil {
+				t.Errorf("as the only box: ColorSpace %d with a %d-byte profile, want ColorSpaceUnspecified and none",
+					m.ColorSpace, len(m.ICCProfile))
+			}
+			requireRGB(t, decodeBytes(t, only), w, h, rgb)
+		})
 	}
 }

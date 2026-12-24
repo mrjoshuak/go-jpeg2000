@@ -536,7 +536,8 @@ func TestColorSpecBox_Parse_EnumeratedTooShort(t *testing.T) {
 }
 
 func TestColorSpecBox_Parse_FullICC(t *testing.T) {
-	// Test method=3 (full ICC profile)
+	// Method 3, a full ICC profile, is ISO/IEC 15444-2's. T.800 Table I.9 has a
+	// JP2 reader ignore the whole box, and the profile is not read.
 	profile := []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06}
 	data := make([]byte, 3+len(profile))
 	data[0] = 3 // Method = full ICC
@@ -553,8 +554,8 @@ func TestColorSpecBox_Parse_FullICC(t *testing.T) {
 	if b.Method != 3 {
 		t.Errorf("Method = %d, want 3", b.Method)
 	}
-	if !bytes.Equal(b.ICCProfile, profile) {
-		t.Errorf("ICCProfile = %v, want %v", b.ICCProfile, profile)
+	if b.ICCProfile != nil {
+		t.Errorf("ICCProfile = %v, want none: a JP2 reader does not read a method 3 box", b.ICCProfile)
 	}
 }
 

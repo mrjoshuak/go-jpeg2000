@@ -320,9 +320,9 @@ func (b *ColorSpecBox) Parse(data []byte) error {
 		b.EnumeratedColorspace = binary.BigEndian.Uint32(data[3:7])
 	case 2: // Restricted ICC profile
 		b.ICCProfile = data[3:]
-	case 3: // Any ICC method (full profile)
-		b.ICCProfile = data[3:]
 	}
+	// Any other method is not one a JP2 reader reads (T.800 Table I.9), and
+	// its fields are left unread.
 	return nil
 }
 
@@ -406,14 +406,21 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 			}
 		case TypeColorSpec:
 			// T.800 I.5.3.3: "A conforming JP2 reader shall ignore all
-			// Colour Specification boxes after the first."
+			// Colour Specification boxes after the first." Table I.9: for a
+			// METH other than 1 or 2, "a conforming JP2 reader shall ignore
+			// the entire Colour Specification box", so such a box is not the
+			// first either, as OpenJPEG reads it (opj_jp2_read_colr).
 			if h.ColorSpec != nil {
 				continue
 			}
-			h.ColorSpec = &ColorSpecBox{}
-			if err := h.ColorSpec.Parse(box.Contents); err != nil {
+			cs := &ColorSpecBox{}
+			if err := cs.Parse(box.Contents); err != nil {
 				return nil, err
 			}
+			if cs.Method != 1 && cs.Method != 2 {
+				continue
+			}
+			h.ColorSpec = cs
 		case TypePalette:
 			h.Palette = append(h.Palette, box.Contents)
 		case TypeComponentMap:

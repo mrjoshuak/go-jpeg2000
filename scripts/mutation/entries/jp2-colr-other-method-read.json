@@ -1,0 +1,35 @@
+{
+  "id": "jp2-colr-other-method-read",
+  "codec": "JP2",
+  "description": "A color specification box whose METH is not 1 or 2 is read, and taken as the first: method 3 as a profile, the file reported as of unknown colorspace",
+  "spec": "ITU-T T.800 (08/2002) Table I.9: for a METH other than 1 or 2 \"a conforming JP2 reader shall ignore the entire Colour Specification box\". OpenJPEG does (opj_jp2_read_colr), and decodes cmyk.jp2 with such a box before its CMYK box as it decodes cmyk.jp2.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/box.go",
+      "count": 1,
+      "old": "if cs.Method != 1 && cs.Method != 2 {",
+      "new": "if cs.Method == 99 && cs.Method != 2 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/box/",
+      "run": "TestParseJP2Header"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnICCProfiledFileIsOfUnknownColorSpace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAColorSpecificationOfAnotherMethodIsIgnored/METH_3"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

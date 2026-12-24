@@ -234,6 +234,12 @@ source: T.801 M.11.7.2
 basis: memory
 read: untested: no installed tool writes one
 write: not offered
+remark: A JP2 reader ignores such a box entirely (T.800 Table I.9), and so do Decode and
+    DecodeMetadata, as OpenJPEG does: a box after it is then the first, and a file with no other
+    reports ColorSpaceUnspecified and no profile. TestAColorSpecificationOfAnotherMethodIsIgnored
+    holds this for methods 0, 3, 4 and 255. Until defect 93 was fixed method 3 was read as a
+    profile and the file reported as bi-level. What a JPX reader makes of these methods is not
+    offered.
 
 id: jp2.colr.several
 what: More than one color specification box: a reader uses the first and ignores the rest
