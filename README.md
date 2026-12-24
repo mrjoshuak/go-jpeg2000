@@ -500,19 +500,19 @@ the format.
 | Area                                                                   | Read exactly or within a bound | Refused | Read wrong | Untested or no API | Written and verified | Written wrong | Not offered |
 | ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
 | Codestream markers and marker segments                                 | 38                             | 8       |            | 4                  | 17                   |               | 30          |
-| Image, components and tiles                                            | 46                             | 2       | 1          | 4                  | 32                   |               | 18          |
+| Image, components and tiles                                            | 46                             | 3       |            | 4                  | 32                   |               | 18          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 4       |            | 1                  | 1                    |               | 13          |
 | Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 5                  | 7                    |               | 10          |
 | Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |
-| The JP2 file format                                                    | 20                             |         | 5          | 5                  | 8                    | 1             | 19          |
+| The JP2 file format                                                    | 21                             |         | 3          | 6                  | 8                    | 1             | 19          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                | 1       |            | 11                 |                      |               | 12          |
 | Decoder controls                                                       | 29                             |         |            | 7                  |                      |               |             |
 | Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
-| This package's decode entry points                                     | 16                             | 5       | 1          | 1                  |                      |               |             |
+| This package's decode entry points                                     | 16                             | 6       |            | 1                  |                      |               |             |
 <!-- /capabilities:status -->
 
 "Read wrong" and "written wrong" are defects, each numbered in
