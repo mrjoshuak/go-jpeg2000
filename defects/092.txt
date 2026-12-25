@@ -1,8 +1,13 @@
 id: 92
-title: image.DecodeConfig returns no color model, and succeeds for files Decode refuses
+title: image.DecodeConfig returned no color model, and succeeded for files Decode refuses
 kind: other
-status: open
+status: fixed
 found: 2026-12-24
-target: v1.6.0
-note: ColorModel is nil for both registered formats, so a caller that uses it panics. A file of two
-    components passes image.DecodeConfig and is refused by Decode.
+fixed-by: c9f08a6
+fixed-in: unreleased
+tests: TestImageDecodeConfigModelIsDecodes,
+    TestImageDecodeConfigRefusesWhatDecodeRefuses,
+    api.decode.registered
+note: ColorModel was nil for both registered formats, so a caller that used it panicked. It is now
+    the model of the image Decode returns, and a file Decode refuses because no Go image type
+    holds it gets Decode's error.

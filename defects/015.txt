@@ -1,9 +1,13 @@
 id: 15
-title: Decode clamps the negative samples of a signed component to zero
+title: Decode clamped the negative samples of a signed component to zero; it now refuses the file
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-19
-target: unscheduled
-tests: api.decode.signed
-note: 2,621 of 2,623 samples differ from OpenJPEG's decode of a signed 12-bit file; DecodeInt16 returns
-    them whole. Needs a decision: offset into the unsigned range, or refuse and point to DecodeInt16.
+fixed-by: e57ad77
+fixed-in: unreleased
+tests: TestImageDecodesRefuseSignedComponents,
+    TestTheDecodesTheSignedRefusalNamesReturnTheSamples,
+    api.decode.signed
+note: 2,621 of 2,623 samples differed from OpenJPEG's decode of a signed 12-bit file. Decode,
+    DecodeConfig and image.Decode refuse a signed component by name, and the error points to
+    DecodeInt16 and DecodeFloat, which return the samples whole.

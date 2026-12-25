@@ -1,9 +1,13 @@
 id: 91
-title: An e-sRGB JP2 file is converted to the wrong colors
+title: An e-sRGB JP2 file was converted to the wrong colors
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.other
-note: PIMA 7667:2001 Annex A: 12-bit white is 3576 and black 1536. Decode returns 3795 of 4095 for
-    white and 2069 for black, and converts 8-bit files, for which the standard defines no form.
+fixed-by: 841ff1a
+fixed-in: unreleased
+tests: TestESRGBIsConvertedAsPIMA7667Defines,
+    TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine,
+    jp2.colr.esrgb
+note: 12-bit white, 3576, came back as 3795 of 4095 and black, 1536, as 2069. The conversion now
+    follows PIMA 7667:2001. A depth other than 10, 12 or 16 bits, for which it defines no form, is
+    refused by name on decode and on encode.

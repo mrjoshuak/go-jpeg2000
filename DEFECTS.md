@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**85 defects: 18 open, 58 fixed, 8 refused, 1 held. 67 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**85 defects: 13 open, 61 fixed, 10 refused, 1 held. 72 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -21,15 +21,11 @@ security defect found from now on is listed without its details until the releas
 
 | #                     | Kind       | What you would see                                                                                  | Known since | Planned for |
 | --------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [15](defects/015.txt) | wrong-data | Decode clamps the negative samples of a signed component to zero                                    | 2026-12-19  | unscheduled |
-| [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601             | 2026-12-19  | unscheduled |
 | [18](defects/018.txt) | wrong-data | Straight alpha is written with no channel definition box, and decodes as premultiplied              | 2026-12-19  | unscheduled |
-| [45](defects/045.txt) | wrong-data | Integer samples deeper than 24 bits lose their low bits                                             | 2026-12-19  | unscheduled |
 | [47](defects/047.txt) | wrong-data | A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel                               | 2026-12-19  | unscheduled |
 | [48](defects/048.txt) | wrong-data | An indexed-color JP2 file decodes to its palette indices, as grayscale                              | 2026-12-19  | unscheduled |
 | [49](defects/049.txt) | wrong-data | Color channels stored in another order come back in stored order                                    | 2026-12-19  | unscheduled |
 | [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
-| [91](defects/091.txt) | wrong-data | An e-sRGB JP2 file is converted to the wrong colors                                                 | 2026-12-24  | v1.6.0      |
 | [94](defects/094.txt) | wrong-data | With several color specification boxes the last is used, not the first                              | 2026-12-24  | v1.6.0      |
 | [95](defects/095.txt) | wrong-data | A YCCK JP2 file decodes to an RGBA image whose alpha is the K channel                               | 2026-12-24  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
@@ -37,7 +33,6 @@ security defect found from now on is listed without its details until the releas
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
 | [75](defects/075.txt) | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
 | [80](defects/080.txt) | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
-| [92](defects/092.txt) | other      | image.DecodeConfig returns no color model, and succeeds for files Decode refuses                    | 2026-12-24  | v1.6.0      |
 | [93](defects/093.txt) | other      | A JP2 file with an ICC profile reports its colorspace as bilevel                                    | 2026-12-24  | v1.6.0      |
 
 ## Fixed, not yet released
@@ -58,6 +53,7 @@ without the fix.
 | [11](defects/011.txt) | wrong-data | POC was ignored on read, or refused when its ranges ran past the image                         | [7516679] | `TestPOCReplacesTheCODProgression`, `TestPOCFromOpenJPEG`, `TestPOCRangesPastTheImageAreValid`                                                                                                                             |
 | [12](defects/012.txt) | wrong-data | Reserved markers were parsed as if they had a length                                           | [7516679] | `TestReservedMarkersHaveNoSegment`, `TestSupportedNeighborsDecodeAsBefore`                                                                                                                                                 |
 | [14](defects/014.txt) | wrong-data | Lossy color decoded high below mid-gray, and was rounded twice                                 | [e968960] | `TestLossyOracleFixturesDecode`, `TestLossyOracleFixturesOtherEntryPoints`                                                                                                                                                 |
+| [17](defects/017.txt) | wrong-data | sYCC and e-sYCC files were converted with BT.709 coefficients                                  | [c449f6a] | `TestSYCCIsConvertedAsIECAmendment1Defines`, `TestESYCCIsConvertedAsPIMA7667AnnexBDefines`, `TestSYCCDecodeMatchesOpenJPEG`, `jp2.colr.sycc`, `jp2.colr.eycc`                                                              |
 | [19](defects/019.txt) | wrong-data | A reduced-resolution decode of an image with an offset came back a row or a column too large   | [45bba54] | `TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG`                                                                                                                                                                          |
 | [22](defects/022.txt) | wrong-data | Decode then re-encode at 3, 5 to 7 and 9 to 15 bits lost a count                               | [524afd2] | `TestPrecisionScalesBackWhatDecodeScaledUp`, `TestDecodeThenEncodeReturnsOpenJPEGsSamples`                                                                                                                                 |
 | [23](defects/023.txt) | wrong-data | The packet index took tile-parts in any order, and was slow on repeated ones                   | [c90f2a0] | `TestPacketIndexRefusesTilePartsOutOfOrder`                                                                                                                                                                                |
@@ -83,6 +79,7 @@ without the fix.
 | [72](defects/072.txt) | wrong-data | PLT segments written out of order were indexed at the lengths of the wrong packets             | [c160907] | `TestPLTSegmentsAreJoinedByZplt`                                                                                                                                                                                           |
 | [73](defects/073.txt) | wrong-data | A file with SOP segments on some packets and not others decoded wrong                          | [c048f24] | `TestSOPInFrontOfSomePacketsIsRead`, `TestSOPInFrontOfSomePacketsOfAnHTFileIsRead`, `TestSOPNumberShowsLostPackets`                                                                                                        |
 | [74](defects/074.txt) | wrong-data | The JP2 header declared signed codestreams unsigned                                            | [a669933] | `TestEncodeInt16JP2`                                                                                                                                                                                                       |
+| [91](defects/091.txt) | wrong-data | An e-sRGB JP2 file was converted to the wrong colors                                           | [841ff1a] | `TestESRGBIsConvertedAsPIMA7667Defines`, `TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine`, `jp2.colr.esrgb`                                                                                                           |
 | [5](defects/005.txt)  | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB            | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                    |
 | [53](defects/053.txt) | security   | The Part 1 block encoder could write past its output buffer and panic                          | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                            |
 | [56](defects/056.txt) | security   | A small file made BuildPacketIndex allocate without limit                                      | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                    |
@@ -105,6 +102,7 @@ without the fix.
 | [34](defects/034.txt) | other      | A pooled block coder given a short block kept the rest of the previous one                     | [aa8b126] | `TestAuditSetDataShortInput`                                                                                                                                                                                               |
 | [38](defects/038.txt) | other      | Parser errors printed a marker's name as a hex number                                          | [f861637] | `TestErrorsNameMarkerCodes`                                                                                                                                                                                                |
 | [66](defects/066.txt) | other      | A tile-part that runs to the end of the file was given the end-of-codestream marker as data    | [b30144c] | `TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker`                                                                                                                                                                     |
+| [92](defects/092.txt) | other      | image.DecodeConfig returned no color model, and succeeded for files Decode refuses             | [c9f08a6] | `TestImageDecodeConfigModelIsDecodes`, `TestImageDecodeConfigRefusesWhatDecodeRefuses`, `api.decode.registered`                                                                                                            |
 
 ## Fixed, by release
 
@@ -123,10 +121,12 @@ still there.
 | --------------------- | ---------- | ------- | ----------------------------------------------------------------------------------------------- | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [10](defects/010.txt) | wrong-data | refused | Code-block styles were ignored on read; bypass and termination on each pass are refused         | [7516679] | unreleased | `TestCodeBlockStylesDecodeExactly`, `TestUnsupportedFeaturesAreRefusedByName`, `TestOracleWrittenRefusals`             |
 | [13](defects/013.txt) | wrong-data | refused | Per-component and per-tile coding parameters were parsed and not applied                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`, `TestTilePartQuantizationIsApplied`, `TestSupportedNeighborsDecodeAsBefore` |
+| [15](defects/015.txt) | wrong-data | refused | Decode clamped the negative samples of a signed component to zero; it now refuses the file      | [e57ad77] | unreleased | `TestImageDecodesRefuseSignedComponents`, `TestTheDecodesTheSignedRefusalNamesReturnTheSamples`, `api.decode.signed`   |
 | [16](defects/016.txt) | wrong-data | refused | Components of different precisions were all scaled by the first one's depth                     | [7516679] | unreleased | `TestDecodeRefusesMixedPrecisionAsAnImage`                                                                             |
 | [36](defects/036.txt) | wrong-data | refused | Derived quantization used one exponent for every subband                                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`                                                                              |
 | [39](defects/039.txt) | wrong-data | refused | An HT code-block with more than one coding pass was misread, and the rest of its packet with it | [7516679] | unreleased | `TestHTRefinementPassesAreRefused`                                                                                     |
 | [43](defects/043.txt) | wrong-data | refused | ProgressiveDecoder returned subsampled components and float files wrong                         | [7516679] | unreleased | `TestProgressiveDecoderRefusesWhatItDoesNotReconstruct`                                                                |
+| [45](defects/045.txt) | wrong-data | refused | Integer samples deeper than 24 bits lost their low bits; DecodeFloat now refuses them           | [d6e19fc] | unreleased | `TestSamplesDeeperThan24BitsAreRefusedAsFloat32`, `depth.31`                                                           |
 | [61](defects/061.txt) | wrong-data | refused | A file with an NLT segment the decoder does not apply was decoded as if it were the float type  | [b1304a5] | unreleased | `TestNLTTypesOtherThanThreeAreRefused`                                                                                 |
 | [70](defects/070.txt) | wrong-data | refused | An HT code-block left no bit-plane by its packet header was skipped with no error               | [0ba43d8] | unreleased | `TestHTCodeBlockLeftNoBitPlaneIsRefused`, `TestPart1CodeBlockLeftNoBitPlaneIsZeros`                                    |
 | [65](defects/065.txt) | security   | held    | A small file can make a reader set up many tiles of many components before a packet arrives     | [0643e4d] | unreleased | `TestAnIncompleteCodestreamIsHeldToTheResolutionBudget`, `TestACompleteCodestreamIsNotHeldToTheResolutionBudget`       |
@@ -151,6 +151,7 @@ still there.
 [7516679]: https://github.com/mrjoshuak/go-jpeg2000/commit/7516679
 [7c48e7a]: https://github.com/mrjoshuak/go-jpeg2000/commit/7c48e7a
 [7cce264]: https://github.com/mrjoshuak/go-jpeg2000/commit/7cce264
+[841ff1a]: https://github.com/mrjoshuak/go-jpeg2000/commit/841ff1a
 [915938a]: https://github.com/mrjoshuak/go-jpeg2000/commit/915938a
 [91963f5]: https://github.com/mrjoshuak/go-jpeg2000/commit/91963f5
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
@@ -165,15 +166,19 @@ still there.
 [baed434]: https://github.com/mrjoshuak/go-jpeg2000/commit/baed434
 [c048f24]: https://github.com/mrjoshuak/go-jpeg2000/commit/c048f24
 [c160907]: https://github.com/mrjoshuak/go-jpeg2000/commit/c160907
+[c449f6a]: https://github.com/mrjoshuak/go-jpeg2000/commit/c449f6a
 [c456cd9]: https://github.com/mrjoshuak/go-jpeg2000/commit/c456cd9
 [c8872d6]: https://github.com/mrjoshuak/go-jpeg2000/commit/c8872d6
 [c90f2a0]: https://github.com/mrjoshuak/go-jpeg2000/commit/c90f2a0
+[c9f08a6]: https://github.com/mrjoshuak/go-jpeg2000/commit/c9f08a6
 [cc7c0ab]: https://github.com/mrjoshuak/go-jpeg2000/commit/cc7c0ab
 [ccb845c]: https://github.com/mrjoshuak/go-jpeg2000/commit/ccb845c
 [d54fbcc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d54fbcc
+[d6e19fc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d6e19fc
 [dab8852]: https://github.com/mrjoshuak/go-jpeg2000/commit/dab8852
 [df8fb81]: https://github.com/mrjoshuak/go-jpeg2000/commit/df8fb81
 [e558e45]: https://github.com/mrjoshuak/go-jpeg2000/commit/e558e45
+[e57ad77]: https://github.com/mrjoshuak/go-jpeg2000/commit/e57ad77
 [e943d2c]: https://github.com/mrjoshuak/go-jpeg2000/commit/e943d2c
 [e968960]: https://github.com/mrjoshuak/go-jpeg2000/commit/e968960
 [ee63846]: https://github.com/mrjoshuak/go-jpeg2000/commit/ee63846

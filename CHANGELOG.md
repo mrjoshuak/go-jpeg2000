@@ -8,6 +8,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ## [Unreleased]
 
 ### Added
+- **`Config.MatchOpenJPEG`.** `DecodeConfig` returns OpenJPEG's result where OpenJPEG departs from
+  the standards. Today that is one case: an e-sYCC file converted with sYCC's matrix. The default
+  follows the standards.
 - **`Tolerance`, `SetDefaultTolerance`, `Config.Tolerance` and `Config.Report`.** `Tolerant` decodes
   what a damaged file holds and lists in a `Report` what it went past; `Strict` refuses whatever the
   default. `ErrTruncated` names a codestream cut short.
@@ -90,6 +93,16 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **`Decode`, `DecodeConfig` and `image.Decode` refuse a file with a signed component** (defect 15).
+  They returned it with every negative sample set to zero. The error names `DecodeInt16` and
+  `DecodeFloat`, which return signed samples as they are.
+- **`DecodeFloat` and the progressive decoder refuse integer samples deeper than 24 bits** (defect
+  45), which float32 cannot hold exactly. Floating-point samples are unaffected.
+- **sYCC, e-sYCC and e-sRGB files decode to other colors** (defects 17 and 91): each is now
+  converted as its standard defines. An e-sRGB file at a depth other than 10, 12 or 16 bits is
+  refused, and `Encode` refuses to write one.
+- **`image.DecodeConfig` returns a color model, and refuses what `image.Decode` refuses** (defect
+  92). `DecodeMetadata` still gives the dimensions of such a file.
 - **A codestream cut short is an error by default** (defect 30), as in OpenJPEG and OpenJPH. It used
   to decode partially with a nil error. A truncation the standard allows still decodes.
 - **A file written with `EnableSOP` and `WritePacketLengths` has other PLT

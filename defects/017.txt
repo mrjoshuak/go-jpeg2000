@@ -1,10 +1,15 @@
 id: 17
-title: sYCC and e-sYCC files are converted with BT.709 coefficients where OpenJPEG uses BT.601
+title: sYCC and e-sYCC files were converted with BT.709 coefficients
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: unscheduled
-tests: jp2.colr.sycc,
+fixed-by: c449f6a
+fixed-in: unreleased
+tests: TestSYCCIsConvertedAsIECAmendment1Defines,
+    TestESYCCIsConvertedAsPIMA7667AnnexBDefines,
+    TestSYCCDecodeMatchesOpenJPEG,
+    jp2.colr.sycc,
     jp2.colr.eycc
-note: 6,922 of 10,492 samples differ from OpenJPEG's decode, by up to 51. The standard's text is to be
-    checked before either is called right.
+note: IEC 61966-2-1 Amd 1 Annex F defines sYCC with BT.601: now within 1 of OpenJPEG, where 6,922
+    of 10,492 samples were off by up to 51. e-sYCC follows PIMA 7667 Annex B; OpenJPEG applies
+    sYCC's matrix to it, which Config.MatchOpenJPEG selects.

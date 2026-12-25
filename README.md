@@ -344,11 +344,11 @@ been verified: see [CAPABILITIES.md](CAPABILITIES.md), "The JP2 file format".
 | 16     | sRGB        | `ColorSpaceSRGB`     | Standard RGB (IEC 61966-2-1)        |
 | 17     | Grayscale   | `ColorSpaceGray`     | Single component gray               |
 | 18     | sYCC        | `ColorSpaceSYCC`     | sRGB-based YCbCr                    |
-| 19     | CIEJab      | `ColorSpaceCIEJab`   | CIECAM02 J\*a\*b\*                  |
+| 19     | CIEJab      | `ColorSpaceCIEJab`   | CIECAM97s J\*a\*b\* (CIE 131)       |
 | 20     | e-sRGB      | `ColorSpaceESRGB`    | Extended gamut sRGB                 |
 | 21     | ROMM-RGB    | `ColorSpaceROMMRGB`  | ProPhoto RGB (ISO 22028-2)          |
-| 22     | YPbPr(60)   | `ColorSpaceYPbPr60`  | HD video 1125/60 (SMPTE 274M)       |
-| 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.1361)    |
+| 22     | YPbPr(60)   | `ColorSpaceYPbPr60`  | HD video 1125/60 (ITU-R BT.709-3)   |
+| 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.709-3)   |
 | 24     | e-sYCC      | `ColorSpaceEYCC`     | Extended gamut sYCC                 |
 
 ### Colorspace Handling

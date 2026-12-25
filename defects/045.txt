@@ -1,9 +1,12 @@
 id: 45
-title: Integer samples deeper than 24 bits lose their low bits
+title: Integer samples deeper than 24 bits lost their low bits; DecodeFloat now refuses them
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-19
-target: unscheduled
-tests: depth.31
-note: They come back through float32, and no entry point returns them whole. ojph_compress -bit_depth
-    31: 2,590 of 2,623 samples differ, by up to 64.
+fixed-by: d6e19fc
+fixed-in: unreleased
+tests: TestSamplesDeeperThan24BitsAreRefusedAsFloat32,
+    depth.31
+note: They came back through float32: 2,590 of 2,623 samples of a 31-bit file differed, by up to 64.
+    DecodeFloat and the progressive decoder refuse them by name. Decode scales to 16 bits by its
+    stated rule, and floating-point samples are returned exactly.
