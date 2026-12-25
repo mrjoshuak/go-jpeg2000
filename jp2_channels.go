@@ -65,13 +65,17 @@ type channelPlan struct {
 // planChannels reads the three boxes against a codestream of numComp
 // components, and refuses what cannot be returned as an image.Image. It
 // reads headers only, so Decode asks before the cut is looked at, and
-// image.DecodeConfig asks the same.
-func (d *decoder) planChannels(numComp int) (*channelPlan, error) {
+// image.DecodeConfig asks the same. matchOpenJPEG is Config.MatchOpenJPEG,
+// under which a colorspace OpenJPEG returns as stored is not refused.
+func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, error) {
 	// YCCK (EnumCS 13) is not among the colorspaces T.800 defines for a JP2
 	// file (Table I.10), and OpenJPEG converts none: there is nothing to hold
 	// a conversion to RGB to, and its four channels as they are would come
 	// back with K as the alpha. Every decode to an image.Image comes here
-	// first, so it is refused whatever its channels are.
+	// first, so it is refused whatever its channels are, and with
+	// Config.MatchOpenJPEG too: OpenJPEG returns the four components as
+	// stored, and no image type holds them as what they are, image.CMYK
+	// calling them C, M, Y and K and image.NRGBA making K an alpha.
 	if d.getColorSpace() == ColorSpaceYCCK {
 		return nil, unsupportedf("YCCK (EnumCS 13) as an image.Image, whose conversion to RGB neither " +
 			"T.800 nor OpenJPEG defines")
@@ -96,7 +100,7 @@ func (d *decoder) planChannels(numComp int) (*channelPlan, error) {
 	}
 	// The colorspace converts the channels, at their depth, which a palette
 	// gives and not the component of its indices.
-	if err := checkConversion(d.getColorSpace(), len(p.sources), p.precision); err != nil {
+	if err := d.checkConversion(len(p.sources), p.precision, matchOpenJPEG); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -406,7 +410,7 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	if p.cmyk {
 		return cmykImage(planes, width, height), nil
 	}
-	if conv := colorConversionFor(d.getColorSpace(), matchOpenJPEG); conv != nil {
+	if conv := d.colorConversion(matchOpenJPEG); conv != nil {
 		conv(planes, precision)
 	}
 	img, err := d.createImage(planes, width, height, len(planes), precision)

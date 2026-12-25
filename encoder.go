@@ -732,7 +732,7 @@ func (e *encoder) encodeInt16() error {
 func (e *encoder) preprocess() error {
 	// Before any work, and before a byte is written: a file the decoder would
 	// refuse to read is not written.
-	if err := e.checkColorSpaceDepth(); err != nil {
+	if err := e.checkColorSpaceLabel(); err != nil {
 		return err
 	}
 
@@ -1887,56 +1887,8 @@ func (e *encoder) writeJP2(codestream []byte) error {
 		return err
 	}
 
-	// Determine colorspace from options or default based on components
-	var colorspace uint32
-	switch e.options.ColorSpace {
-	case ColorSpaceBilevel:
-		colorspace = box.CSBilevel1
-	case ColorSpaceGray:
-		colorspace = box.CSGray
-	case ColorSpaceSRGB:
-		colorspace = box.CSSRGB
-	case ColorSpaceSYCC:
-		// 18, the value ISO/IEC 15444-1 I.5.3.3 gives sYCC and the one
-		// OpenJPEG writes. This wrote 1, which is YCbCr(1) of ISO/IEC 15444-2:
-		// another colorspace, and none a JP2 file can name. OpenJPEG read such
-		// a file as of unknown colorspace and returned its samples unconverted.
-		colorspace = box.CSsYCC
-	case ColorSpaceYCbCr2:
-		colorspace = box.CSYCbCr2
-	case ColorSpaceYCbCr3:
-		colorspace = box.CSYCbCr3
-	case ColorSpacePhotoYCC:
-		colorspace = box.CSPhotoYCC
-	case ColorSpaceCMY:
-		colorspace = box.CSCMY
-	case ColorSpaceCMYK:
-		colorspace = box.CSCMYK
-	case ColorSpaceYCCK:
-		colorspace = box.CSYCCK
-	case ColorSpaceCIELab:
-		colorspace = box.CSCIELab
-	case ColorSpaceCIEJab:
-		colorspace = box.CSCIEJab
-	case ColorSpaceESRGB:
-		colorspace = box.CSeSRGB
-	case ColorSpaceROMMRGB:
-		colorspace = box.CSROMMRGB
-	case ColorSpaceYPbPr60:
-		colorspace = box.CSYPbPr1125
-	case ColorSpaceYPbPr50:
-		colorspace = box.CSYPbPr1250
-	case ColorSpaceEYCC:
-		colorspace = box.CSeSYCC
-	default:
-		// Default based on number of components
-		if e.numComponents == 1 {
-			colorspace = box.CSGray
-		} else {
-			// 3 or 4 components default to sRGB (4th component is alpha)
-			colorspace = box.CSSRGB
-		}
-	}
+	// The colorspace from the options, or by the number of components.
+	colorspace := colrEnum(e.options.ColorSpace, e.numComponents)
 
 	// Write JP2 header. BPC is Ssiz's encoding: precision minus one, with
 	// bit 7 for signed samples (ISO/IEC 15444-1 I.5.3.1). Leaving the sign

@@ -1,0 +1,37 @@
+{
+  "id": "ycbcr1-read-as-sycc",
+  "codec": "JP2",
+  "description": "EnumCS 1, YCbCr(1), is reported and converted as sYCC again, as before defect 97 was settled",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25: YCbCr(1) is video-range YCbCr based on BT.709-4 with BT.601-5's matrix, which the text leaves unsettled; it is not sYCC (IEC 61966-2-1 Amendment 1, full range). Decode returned white as 235 and black as 16, and DecodeMetadata reported ColorSpaceSYCC.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tcase box.CSsYCC:\n\t\treturn ColorSpaceSYCC\n\tcase box.CSYCbCr1:\n",
+      "new": "\tcase box.CSsYCC, box.CSYCbCr1:\n\t\treturn ColorSpaceSYCC\n\tcase 99999:\n"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSYCbCr1:\n\t\treturn \"YCbCr(1) (EnumCS 1)\",",
+      "new": "\tcase box.CSYCbCr1 + 99999:\n\t\treturn \"YCbCr(1) (EnumCS 1)\","
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsConvertedAsIECAmendment1Defines"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

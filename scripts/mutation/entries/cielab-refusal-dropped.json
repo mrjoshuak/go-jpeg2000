@@ -1,0 +1,31 @@
+{
+  "id": "cielab-refusal-dropped",
+  "codec": "JP2",
+  "description": "Decode returns a CIELab file (EnumCS 14) with no error and no conversion",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25 and M.11.7.4.1: CIELab's encoding is given by the colr box's EP field, with defaults of ranges 100, 170, 200 and offsets 0, 2^(n-1), 2^(n-2)+2^(n-3), and its conversion to sRGB needs an adaptation from its white point that the text leaves open. Decode used other ranges and offsets and no adaptation until defect 100 refused it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSCIELab:\n\t\treturn \"CIELab (EnumCS 14)\",",
+      "new": "\tcase box.CSCIELab + 99999:\n\t\treturn \"CIELab (EnumCS 14)\","
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_JP2ColorspaceYCC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

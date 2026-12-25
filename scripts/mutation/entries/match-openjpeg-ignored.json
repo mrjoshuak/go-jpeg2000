@@ -8,8 +8,8 @@
     {
       "file": "colorspace.go",
       "count": 1,
-      "old": "\tif matchOpenJPEG && cs == ColorSpaceEYCC {\n",
-      "new": "\tif matchOpenJPEG && cs == ColorSpaceEYCC && cs < 0 {\n"
+      "old": "\tcase matchOpenJPEG && cs == box.CSeSYCC:\n",
+      "new": "\tcase matchOpenJPEG && cs == box.CSeSYCC && cs > 99:\n"
     }
   ],
   "existing_tests": [

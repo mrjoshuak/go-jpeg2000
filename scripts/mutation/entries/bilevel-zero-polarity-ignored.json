@@ -1,0 +1,31 @@
+{
+  "id": "bilevel-zero-polarity-ignored",
+  "codec": "JP2",
+  "description": "a bi-level file with EnumCS 0 is returned with 0 as black again, as before defect 96 was fixed",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25: 0 is bi-level, \"Each image sample is one bit: 0 = white, 1 = black\"; 15 is bi-level(2), \"1 = white, 0 = black\". Decode returned a stored 0 as black under both.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase cs == box.CSBilevel1:\n\t\treturn convertBilevel0\n",
+      "new": "\tcase cs == box.CSBilevel1 && cs > 99:\n\t\treturn convertBilevel0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestGetColorConversion"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBilevelZeroIsDecodedWithTheStandardsPolarity"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

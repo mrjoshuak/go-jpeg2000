@@ -9,7 +9,7 @@
       "file": "colorspace.go",
       "count": 1,
       "old": "\t\t\tcomponentData[c][i] = clampToInt32((float64(v)-offset)/scale*maxVal, 0, maxVal)\n",
-      "new": "\t\t\tcomponentData[c][i] = clampToInt32(srgbGamma(clampFloat64(float64(v)/maxVal*1.25-0.25+0*offset*scale, 0, 1))*maxVal, 0, maxVal)\n"
+      "new": "\t\t\tcomponentData[c][i] = clampToInt32((1.055*math.Pow(math.Max(0, math.Min(1, float64(v)/maxVal*1.25-0.25+0*offset*scale)), 1/2.4)-0.055)*maxVal, 0, maxVal)\n"
     }
   ],
   "existing_tests": [

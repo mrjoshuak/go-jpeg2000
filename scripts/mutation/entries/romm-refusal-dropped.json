@@ -1,0 +1,31 @@
+{
+  "id": "romm-refusal-dropped",
+  "codec": "JP2",
+  "description": "Decode returns a ROMM-RGB file (EnumCS 21) with no error and no conversion",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25: ROMM-RGB is as defined by ISO 22028-2, which was not to be had; its white is D50 and sRGB's D65. Decode applied no adaptation (white to 255, 252, 221) until defect 102 refused it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSROMMRGB:\n\t\treturn \"ROMM-RGB (EnumCS 21)\",",
+      "new": "\tcase box.CSROMMRGB + 99999:\n\t\treturn \"ROMM-RGB (EnumCS 21)\","
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_JP2ColorspaceYCC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

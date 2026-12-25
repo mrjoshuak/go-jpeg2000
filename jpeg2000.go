@@ -152,9 +152,9 @@ const (
 
 	// ColorSpaceSYCC is sYCC, the YCbCr form of sRGB (enumcs 18).
 	//
-	// A file that holds 1 is read as ColorSpaceSYCC as well. That number is
-	// YCbCr(1) of ISO/IEC 15444-2, and it is what this package wrote for sYCC
-	// before it wrote 18.
+	// A file that holds 1 was read as ColorSpaceSYCC as well, since this
+	// package wrote 1 for sYCC before it wrote 18. That number is YCbCr(1) of
+	// ISO/IEC 15444-2 and is now reported as ColorSpaceYCbCr1.
 	//
 	// Decode converts a file of this colorspace to RGB as IEC 61966-2-1
 	// Amendment 1 Annex F defines sYCC, with the ITU-R BT.601 matrix, which
@@ -169,20 +169,26 @@ const (
 	// ColorSpaceCMYK is CMYK color space (enumcs 12).
 	ColorSpaceCMYK // 5 matches OPJ_CLRSPC_CMYK
 
-	// ColorSpaceBilevel is bi-level/binary (enumcs 0, 15).
-	// Note: OpenJPEG maps bilevel to unknown.
+	// ColorSpaceBilevel is bi-level (enumcs 0 and 15): one component of one
+	// bit, 0 white and 1 black under 0, and 1 white under 15 (ISO/IEC 15444-2
+	// Table M.25). Decode returns white as white for both; a file with 0 and
+	// any other shape is refused. Encode writes 15, whose 1 is white as in the
+	// gray image it is coded from. OpenJPEG maps bi-level to unknown.
 	ColorSpaceBilevel // 6 (extension beyond OpenJPEG)
 
 	// ColorSpaceYCbCr2 is YCbCr for 625-line systems (enumcs 3).
 	// Uses ITU-R BT.601-5 matrix for PAL/SECAM.
 	ColorSpaceYCbCr2 // 7
 
-	// ColorSpaceYCbCr3 is YCbCr for 525-line systems (enumcs 4).
-	// Uses ITU-R BT.601-5 matrix for NTSC.
+	// ColorSpaceYCbCr3 is YCbCr for 525-line systems (enumcs 4): ITU-R
+	// BT.601-5's matrix in its video range, Y 16 to 235 and Cb, Cr 16 to 240
+	// at 8 bits. Decode converts it at 8 and 10 bits, the depths BT.601-5
+	// defines, and refuses it at others and with fewer than three components.
 	ColorSpaceYCbCr3 // 8
 
-	// ColorSpacePhotoYCC is Kodak PhotoYCC (enumcs 9).
-	// Used in Kodak Photo CD format.
+	// ColorSpacePhotoYCC is Kodak PhotoYCC (enumcs 9). Decode refuses to
+	// convert it: Kodak's Photo CD documents, which ISO/IEC 15444-2 names for
+	// it, were not to be had. DecodeFloat returns its stored samples.
 	ColorSpacePhotoYCC // 9
 
 	// ColorSpaceCMY is CMY without black (enumcs 11).
@@ -192,29 +198,47 @@ const (
 	// PhotoYCC-based CMYK representation.
 	ColorSpaceYCCK // 11
 
-	// ColorSpaceCIELab is CIE L*a*b* (enumcs 14).
-	// Device-independent color space with D50 illuminant.
+	// ColorSpaceCIELab is CIE L*a*b* (enumcs 14). Decode refuses to convert
+	// it: the conversion needs the colr box's EP field, which is not read, and
+	// an adaptation from its white point to sRGB's that ISO/IEC 15444-2 leaves
+	// open. DecodeFloat returns its stored samples.
 	ColorSpaceCIELab // 12
 
-	// ColorSpaceCIEJab is CIE J*a*b* (enumcs 19).
-	// CIE Colour Appearance Model 97s (CIE 131), per ISO/IEC 15444-2.
+	// ColorSpaceCIEJab is CIE J*a*b* (enumcs 19), of CIE Colour Appearance
+	// Model 97s (CIE 131), per ISO/IEC 15444-2. Decode refuses to convert it:
+	// CIE 131 was not to be had, and its inverse needs viewing conditions the
+	// file does not carry. DecodeFloat returns its stored samples.
 	ColorSpaceCIEJab // 13
 
 	// ColorSpaceESRGB is extended sRGB (enumcs 20), as PIMA 7667:2001 defines
 	// it (ISO/IEC 15444-2 Table M.25), at 10, 12 or 16 bits.
 	ColorSpaceESRGB // 14
 
-	// ColorSpaceROMMRGB is ROMM-RGB/ProPhoto RGB (enumcs 21).
-	// Wide gamut RGB per ISO 22028-2.
+	// ColorSpaceROMMRGB is ROMM-RGB/ProPhoto RGB (enumcs 21), per ISO
+	// 22028-2. Decode refuses to convert it: ISO 22028-2 was not to be had,
+	// and the conversion needs an adaptation from its D50 white to sRGB's D65.
+	// DecodeFloat returns its stored samples.
 	ColorSpaceROMMRGB // 15
 
-	// ColorSpaceYPbPr60 is YPbPr for 1125/60 systems (enumcs 22).
-	// HD video per ITU-R BT.709-3, as ISO/IEC 15444-2 Table M.25 says.
+	// ColorSpaceYPbPr60 is YPbPr for 1125/60 systems (enumcs 22): ITU-R
+	// BT.709-3's 1125/60 matrix in its video range. Decode converts it at 8
+	// and 10 bits, the depths BT.709-3 defines, and refuses it at others and
+	// with fewer than three components.
 	ColorSpaceYPbPr60 // 16
 
-	// ColorSpaceYPbPr50 is YPbPr for 1250/50 systems (enumcs 23).
-	// HD video per ITU-R BT.709-3, as ISO/IEC 15444-2 Table M.25 says.
+	// ColorSpaceYPbPr50 is YPbPr for 1250/50 systems (enumcs 23): ITU-R
+	// BT.709-3's 1250/50 encoding, BT.601's luma, in its video range. Decode
+	// converts it at 8 bits, the one depth BT.709-3 defines for 1250/50, and
+	// refuses it at others and with fewer than three components.
 	ColorSpaceYPbPr50 // 17
+
+	// ColorSpaceYCbCr1 is YCbCr(1) (enumcs 1), video-range YCbCr that
+	// ISO/IEC 15444-2 Table M.25 bases on ITU-R BT.709-4 and gives BT.601-5's
+	// matrix. Decode refuses to convert it, since the text does not settle
+	// which luma it has; DecodeFloat returns its stored samples, and so does
+	// DecodeConfig with Config.MatchOpenJPEG. Until it had this constant a
+	// file with 1 was reported as ColorSpaceSYCC.
+	ColorSpaceYCbCr1 // 18
 )
 
 // Config holds the decoding configuration.
@@ -255,15 +279,21 @@ type Config struct {
 	// decodes at once.
 	Report *Report
 
-	// MatchOpenJPEG has the decode return what OpenJPEG 2.5.4 returns where
-	// OpenJPEG departs from the standards in a way that changes samples.
-	// Without it a decode follows the standards. The cases are:
+	// MatchOpenJPEG has the decode return what OpenJPEG 2.5.4 returns in the
+	// cases listed, where OpenJPEG departs from the standards, or where this
+	// package refuses a file OpenJPEG returns. Without it a decode follows the
+	// standards. The cases are:
 	//
 	//   - An e-sYCC file (ColorSpaceEYCC) is converted with sYCC's matrix, as
 	//     OpenJPEG's color_esycc_to_rgb does, where PIMA 7667:2001 Annex B,
 	//     which ISO/IEC 15444-2 names for e-sYCC, has the chroma halved. The
 	//     result is within one count of opj_decompress's: this rounds to the
 	//     nearest, where OpenJPEG computes in float32 and truncates.
+	//   - A file of bi-level with EnumCS 0, YCbCr(3), YPbPr(1125/60) or
+	//     YPbPr(1250/50) is returned as stored, not converted.
+	//   - A file of YCbCr(1), PhotoYCC, CIELab, CIEJab or ROMM-RGB is returned
+	//     as stored, not refused. CIELab is returned so by an OpenJPEG built
+	//     without a color management library; one built with it converts.
 	//
 	// It changes only the color conversion of Decode, DecodeConfig and
 	// DecodeConfigCost; the other decodes convert no color. The standard
@@ -348,9 +378,14 @@ type Options struct {
 	ImageOffset image.Point
 
 	// ColorSpace specifies the color space a JP2 file is labelled with. The
-	// samples are stored as given, not converted. ColorSpaceESRGB on three or
-	// four components is refused at any depth but the 10, 12 and 16 bits PIMA
-	// 7667 defines it at, as Decode refuses to read such a file.
+	// samples are stored as given, not converted. A label Decode would refuse
+	// to convert at the image's shape is refused, since the library does not
+	// write a file it refuses to read: ColorSpaceYCbCr1, ColorSpacePhotoYCC,
+	// ColorSpaceCIELab, ColorSpaceCIEJab and ColorSpaceROMMRGB at any shape;
+	// ColorSpaceYCbCr3, ColorSpaceYPbPr60 and ColorSpaceYPbPr50 with fewer than
+	// three components or at a depth their standards do not define; and
+	// ColorSpaceESRGB on three or four components at a depth other than 10,
+	// 12 or 16 bits.
 	ColorSpace ColorSpace
 
 	// ICCProfile specifies an optional ICC color profile.

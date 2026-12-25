@@ -1,0 +1,31 @@
+{
+  "id": "photoycc-refusal-dropped",
+  "codec": "JP2",
+  "description": "Decode returns a PhotoYCC file (EnumCS 9) with no error and no conversion its definition gives",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25 names Kodak's Photo CD documents DC1200R and PCD045 for PhotoYCC, which were not to be had; Decode converted it with arithmetic of its own (reference white to 156, 197, 182) until defect 99 refused it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSPhotoYCC:\n\t\treturn \"PhotoYCC (EnumCS 9)\",",
+      "new": "\tcase box.CSPhotoYCC + 99999:\n\t\treturn \"PhotoYCC (EnumCS 9)\","
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_JP2ColorspaceYCC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

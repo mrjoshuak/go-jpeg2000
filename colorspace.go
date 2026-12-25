@@ -8,17 +8,20 @@
 //
 // # Supported Colorspaces
 //
-// The following colorspace families are supported. CMYK (enumcs 12) is not
-// converted: Decode returns it as an image.CMYK (jp2_channels.go). YCCK
-// (enumcs 13) is refused there, since no text this follows defines its
-// conversion.
+// The conversions to sRGB, by the colr box's EnumCS:
 //
-//   - YCbCr variants (enumcs 1, 3, 4, 18, 24): ITU-R BT.601 and BT.709 matrices,
-//     sYCC by IEC 61966-2-1 Amendment 1 and e-sYCC by PIMA 7667:2001
-//   - CMY (enumcs 11): a subtractive color model
-//   - CIE colorspaces (enumcs 14, 19): L*a*b* and J*a*b* with D50 illuminant
-//   - Extended gamut (enumcs 20, 21): e-sRGB and ROMM-RGB (ProPhoto)
-//   - Video colorspaces (enumcs 9, 22, 23): PhotoYCC and YPbPr
+//   - YCbCr(2) (3), full range, and the video-range YCbCr(3) (4),
+//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23), by ITU-R BT.601-5 and
+//     BT.709-3; sYCC (18) by IEC 61966-2-1 Amendment 1; e-sYCC (24) by PIMA
+//     7667:2001 Annex B
+//   - CMY (11), as 2^n - 1 less each ink
+//   - e-sRGB (20) by PIMA 7667:2001
+//   - bi-level (0), whose 0 is white, inverted to the gray image's 1 for white
+//
+// CMYK (12) is not converted: Decode returns it as an image.CMYK
+// (jp2_channels.go). YCCK (13) is refused there, since no text this follows
+// defines its conversion. YCbCr(1) (1), PhotoYCC (9), CIELab (14), CIEJab
+// (19) and ROMM-RGB (21) are refused by colorSpaceRefusal, which says why.
 //
 // # Color Conversion Pipeline
 //
@@ -52,54 +55,94 @@ package jpeg2000
 import (
 	"fmt"
 	"math"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 )
 
 // colorConversion defines a function that converts component data in-place from
 // a source color space to sRGB.
 type colorConversion func(componentData [][]int32, precision int)
 
-// getColorConversion returns the appropriate conversion function for a color space.
-// Returns nil if no conversion is needed (already sRGB or gray).
+// getColorConversion returns the conversion to sRGB for a colorspace, or nil
+// where there is none to apply: sRGB, gray, bi-level, unknown, unspecified,
+// and the colorspaces colorSpaceRefusal refuses. Bi-level with EnumCS 0 is
+// told apart from EnumCS 15 by the decoder, which reads the number.
 func getColorConversion(cs ColorSpace) colorConversion {
 	switch cs {
 	case ColorSpaceSYCC:
 		return convertSYCCToRGB
 	case ColorSpaceYCbCr2:
-		return convertYCbCr601ToRGB // BT.601-5 625-line
+		return convertYCbCr601ToRGB // BT.601-5, full range
 	case ColorSpaceYCbCr3:
-		return convertYCbCr601ToRGB // BT.601-5 525-line (same matrix)
-	case ColorSpacePhotoYCC:
-		return convertPhotoYCCToRGB
+		return convertBT601VideoToRGB
 	case ColorSpaceCMY:
 		return convertCMYToRGB
-	case ColorSpaceCIELab:
-		return convertCIELabToRGB
-	case ColorSpaceCIEJab:
-		return convertCIEJabToRGB
 	case ColorSpaceESRGB:
 		return convertESRGBToRGB
-	case ColorSpaceROMMRGB:
-		return convertROMMRGBToRGB
 	case ColorSpaceYPbPr60:
-		return convertYPbPr709ToRGB
+		return convertBT709VideoToRGB
 	case ColorSpaceYPbPr50:
-		return convertYPbPr709ToRGB // Same matrix
+		return convertBT601VideoToRGB // 1250/50 has BT.601's luma (BT.709-3 item 4.2)
 	case ColorSpaceEYCC:
 		return convertEYCCToRGB
 	default:
-		// sRGB, Gray, Bilevel, Unknown, Unspecified - no conversion
 		return nil
 	}
 }
 
-// colorConversionFor is getColorConversion, or OpenJPEG 2.5.4's conversion
-// where Config.MatchOpenJPEG asks for it and OpenJPEG departs from the
-// standards.
-func colorConversionFor(cs ColorSpace, matchOpenJPEG bool) colorConversion {
-	if matchOpenJPEG && cs == ColorSpaceEYCC {
-		return convertEYCCAsOpenJPEG
+// enumCS returns the enumerated colorspace of the file's colr box, and false
+// where it names none: a raw codestream, or a colr box with an ICC profile,
+// whose EnumCS field is absent and parses as 0.
+func (d *decoder) enumCS() (uint32, bool) {
+	if d.jp2Header == nil || d.jp2Header.ColorSpec == nil || d.jp2Header.ColorSpec.Method != 1 {
+		return 0, false
 	}
-	return getColorConversion(cs)
+	return d.jp2Header.ColorSpec.EnumeratedColorspace, true
+}
+
+// checkConversion refuses, before the decode, a file whose colorspace Decode
+// cannot convert at its shape (colorSpaceRefusal), unless Config.MatchOpenJPEG
+// asks for the stored samples OpenJPEG returns for it.
+func (d *decoder) checkConversion(numComp, precision int, matchOpenJPEG bool) error {
+	cs, ok := d.enumCS()
+	if !ok || (matchOpenJPEG && openjpegStores(cs)) {
+		return nil
+	}
+	if what, why := colorSpaceRefusal(cs, numComp, precision); what != "" {
+		return conversionRefusal(cs, what, why)
+	}
+	return nil
+}
+
+// colorConversion is the conversion Decode applies for the file's
+// colorspace: none where Config.MatchOpenJPEG asks for the samples OpenJPEG
+// returns stored, OpenJPEG's for e-sYCC under the same option, and otherwise
+// the standard's.
+func (d *decoder) colorConversion(matchOpenJPEG bool) colorConversion {
+	cs, ok := d.enumCS()
+	switch {
+	case !ok, matchOpenJPEG && openjpegStores(cs):
+		return nil
+	case matchOpenJPEG && cs == box.CSeSYCC:
+		return convertEYCCAsOpenJPEG
+	case cs == box.CSBilevel1:
+		return convertBilevel0
+	}
+	return getColorConversion(d.getColorSpace())
+}
+
+// openjpegStores reports whether OpenJPEG 2.5.4 returns the stored samples of
+// a file with this enumerated colorspace where the standards define a
+// conversion, or where this package refuses one: the cases of
+// Config.MatchOpenJPEG that return stored samples. CIELab is among them as
+// OpenJPEG returns it when built without a color management library.
+func openjpegStores(enumcs uint32) bool {
+	switch enumcs {
+	case box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr3, box.CSPhotoYCC, box.CSCIELab, box.CSCIEJab,
+		box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:
+		return true
+	}
+	return false
 }
 
 // convertEYCCAsOpenJPEG converts e-sYCC as OpenJPEG 2.5.4's
@@ -208,33 +251,6 @@ func convertYCbCr601ToRGB(componentData [][]int32, precision int) {
 	}
 }
 
-// convertPhotoYCCToRGB converts Kodak PhotoYCC to sRGB.
-// PhotoYCC uses a Rec. 709 like matrix but with different scaling.
-func convertPhotoYCCToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 3 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-	scale := maxVal / 255.0
-
-	for i := range componentData[0] {
-		// PhotoYCC has Y in [0, 255*1.402], C1/C2 offset at 156
-		y := float64(componentData[0][i]) / scale
-		c1 := float64(componentData[1][i])/scale - 156.0
-		c2 := float64(componentData[2][i])/scale - 156.0
-
-		// PhotoYCC inverse transform
-		r := y + 1.3584*c2
-		g := y - 0.4302*c1 - 0.7915*c2
-		b := y + 2.2179*c1
-
-		componentData[0][i] = clampToInt32(r*scale, 0, maxVal)
-		componentData[1][i] = clampToInt32(g*scale, 0, maxVal)
-		componentData[2][i] = clampToInt32(b*scale, 0, maxVal)
-	}
-}
-
 // convertCMYToRGB converts CMY to sRGB.
 // Simple subtractive color model: R = 1-C, G = 1-M, B = 1-Y
 func convertCMYToRGB(componentData [][]int32, precision int) {
@@ -255,110 +271,6 @@ func convertCMYToRGB(componentData [][]int32, precision int) {
 	}
 }
 
-// convertCIELabToRGB converts CIE L*a*b* (D50) to sRGB.
-// Goes through XYZ as intermediate.
-func convertCIELabToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 3 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-
-	// D50 white point
-	const xn, yn, zn = 0.96422, 1.0, 0.82521
-
-	for i := range componentData[0] {
-		// L* is [0, 100], a* and b* are approximately [-128, 127]
-		L := float64(componentData[0][i]) / maxVal * 100.0
-		a := float64(componentData[1][i])/maxVal*255.0 - 128.0
-		b := float64(componentData[2][i])/maxVal*255.0 - 128.0
-
-		// Lab to XYZ
-		fy := (L + 16.0) / 116.0
-		fx := a/500.0 + fy
-		fz := fy - b/200.0
-
-		x := xn * labInverseF(fx)
-		y := yn * labInverseF(fy)
-		z := zn * labInverseF(fz)
-
-		// XYZ (D50) to linear sRGB (D65) via Bradford transform
-		// Simplified: using direct XYZ to sRGB matrix (approximation)
-		rLin := 3.2404542*x - 1.5371385*y - 0.4985314*z
-		gLin := -0.9692660*x + 1.8760108*y + 0.0415560*z
-		bLin := 0.0556434*x - 0.2040259*y + 1.0572252*z
-
-		// Apply sRGB gamma
-		r := srgbGamma(rLin) * maxVal
-		g := srgbGamma(gLin) * maxVal
-		bVal := srgbGamma(bLin) * maxVal
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(bVal, 0, maxVal)
-	}
-}
-
-// labInverseF is the inverse of the Lab f function.
-func labInverseF(t float64) float64 {
-	const delta = 6.0 / 29.0
-	if t > delta {
-		return t * t * t
-	}
-	return 3 * delta * delta * (t - 4.0/29.0)
-}
-
-// srgbGamma applies the sRGB gamma curve.
-func srgbGamma(linear float64) float64 {
-	if linear <= 0.0031308 {
-		return 12.92 * linear
-	}
-	return 1.055*math.Pow(linear, 1.0/2.4) - 0.055
-}
-
-// convertCIEJabToRGB converts CIE J*a*b* (CIECAM02) to sRGB.
-// This is a simplified implementation.
-func convertCIEJabToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 3 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-
-	// Simplified CIECAM02 inverse - treating as Lab-like
-	// A full implementation would require viewing conditions
-	for i := range componentData[0] {
-		J := float64(componentData[0][i]) / maxVal * 100.0
-		a := float64(componentData[1][i])/maxVal*255.0 - 128.0
-		b := float64(componentData[2][i])/maxVal*255.0 - 128.0
-
-		// Simplified: treat J as L*, a and b similarly to Lab
-		// This is an approximation - true CIECAM02 is more complex
-		L := J // Approximate J ≈ L* for viewing conditions
-
-		// Use Lab to RGB conversion
-		fy := (L + 16.0) / 116.0
-		fx := a/500.0 + fy
-		fz := fy - b/200.0
-
-		x := 0.96422 * labInverseF(fx)
-		y := 1.0 * labInverseF(fy)
-		z := 0.82521 * labInverseF(fz)
-
-		rLin := 3.2404542*x - 1.5371385*y - 0.4985314*z
-		gLin := -0.9692660*x + 1.8760108*y + 0.0415560*z
-		bLin := 0.0556434*x - 0.2040259*y + 1.0572252*z
-
-		r := srgbGamma(rLin) * maxVal
-		g := srgbGamma(gLin) * maxVal
-		bVal := srgbGamma(bLin) * maxVal
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(bVal, 0, maxVal)
-	}
-}
-
 // convertESRGBToRGB converts e-sRGB to sRGB as PIMA 7667:2001 defines it,
 // which ISO/IEC 15444-2 Table M.25 names for EnumCS 20. An n-bit e-sRGB value
 // v is the non-linear value R' = (v - offset) / (255 * 2^(n-9)), with offset
@@ -367,7 +279,7 @@ func convertCIEJabToRGB(componentData [][]int32, precision int) {
 // offset and the scale and clips (Annex A.3). There is no transfer function to
 // apply: the value is already non-linear.
 //
-// PIMA 7667 defines e-sRGB at 10, 12 and 16 bits only, and checkConversion
+// PIMA 7667 defines e-sRGB at 10, 12 and 16 bits only, and colorSpaceRefusal
 // refuses a file at any other depth before it is decoded.
 //
 // It used to map v / (2^n - 1) * 1.25 - 0.25 and then apply the sRGB transfer
@@ -395,97 +307,207 @@ func esrgbDepth(precision int) bool {
 	return precision == 10 || precision == 12 || precision == 16
 }
 
-// checkColorSpaceDepth refuses an encode that would label its image with a
-// colorspace at a depth the colorspace has no definition for, which
-// checkConversion would then refuse to read. Only e-sRGB has such depths,
-// and only a JP2 file carries the label. sYCC (IEC 61966-2-1 Amendment 1
-// Annex F) and e-sYCC (PIMA 7667 Annex B) are defined at every depth.
-func (e *encoder) checkColorSpaceDepth() error {
-	if e.options.Format != FormatJP2 || e.options.ColorSpace != ColorSpaceESRGB || e.numComponents < 3 {
-		return nil
+// colorSpaceRefusal says why a file with this enumerated colorspace, of
+// numComp components of the given precision, cannot be converted to sRGB as
+// its standard defines, and returns "" for both where it can. what names the
+// colorspace and, where the shape is the reason, the shape; why says what is
+// missing. Decode refuses such a file, and Encode refuses to write one.
+//
+// Some definitions were not to be had: Kodak's Photo CD documents for
+// PhotoYCC, CIE Publication 131 for CIEJab, ISO 22028-2 for ROMM-RGB. CIELab
+// needs the colr box's EP field, which is not read, and an adaptation from
+// its white point to sRGB's that ISO/IEC 15444-2 leaves open. YCbCr(1) is
+// "based on" BT.709-4 with BT.601-5's matrix, and the text does not settle
+// which. The video-range encodings are defined at the depths their ITU-R
+// texts give, and need all three components. Bi-level is one component of
+// one bit. e-sRGB is defined at 10, 12 and 16 bits.
+func colorSpaceRefusal(enumcs uint32, numComp, precision int) (what, why string) {
+	switch enumcs {
+	case box.CSBilevel1:
+		if numComp == 1 && precision == 1 {
+			return "", ""
+		}
+		return fmt.Sprintf("bi-level (EnumCS 0) samples of %d component(s) of %d bits", numComp, precision),
+			"ISO/IEC 15444-2 Table M.25 defines a bi-level sample as one bit"
+	case box.CSYCbCr1:
+		return "YCbCr(1) (EnumCS 1)",
+			"ISO/IEC 15444-2 Table M.25 bases it on ITU-R BT.709-4 and gives it BT.601-5's matrix, " +
+				"and does not settle which luma it has"
+	case box.CSPhotoYCC:
+		return "PhotoYCC (EnumCS 9)",
+			"Kodak's Photo CD documents DC1200R and PCD045, which ISO/IEC 15444-2 names for it, are not to be had"
+	case box.CSCIELab:
+		return "CIELab (EnumCS 14)",
+			"it needs the colr box's EP field, which is not read, and an adaptation from its white point " +
+				"to sRGB's that ISO/IEC 15444-2 leaves open"
+	case box.CSCIEJab:
+		return "CIEJab (EnumCS 19)",
+			"CIE Publication 131, which defines it, is not to be had, and its inverse needs viewing " +
+				"conditions the file does not carry"
+	case box.CSROMMRGB:
+		return "ROMM-RGB (EnumCS 21)",
+			"ISO 22028-2, which defines it, is not to be had, and it needs an adaptation from its D50 " +
+				"white to sRGB's D65"
+	case box.CSYCbCr3:
+		return videoRefusal("YCbCr(3) (EnumCS 4)", numComp, precision, 10,
+			"ITU-R BT.601-5 defines its video range at 8 and 10 bits")
+	case box.CSYPbPr1125:
+		return videoRefusal("YPbPr(1125/60) (EnumCS 22)", numComp, precision, 10,
+			"ITU-R BT.709-3 defines its video range at 8 and 10 bits")
+	case box.CSYPbPr1250:
+		return videoRefusal("YPbPr(1250/50) (EnumCS 23)", numComp, precision, 8,
+			"ITU-R BT.709-3 defines its video range at 8 bits and has 10 bits under study")
+	case box.CSeSRGB:
+		if numComp < 3 || esrgbDepth(precision) {
+			return "", ""
+		}
+		return fmt.Sprintf("e-sRGB of %d bits", precision), "PIMA 7667 defines e-sRGB at 10, 12 and 16 bits"
 	}
-	p := e.maxPrecision()
-	if esrgbDepth(p) {
-		return nil
-	}
-	return fmt.Errorf("jpeg2000: writing e-sRGB of %d bits is not supported "+
-		"(PIMA 7667 defines e-sRGB at 10, 12 and 16 bits)", p)
+	return "", ""
 }
 
-// checkConversion refuses a file whose colorspace Decode would convert, and
-// cannot at the file's depth. Only e-sRGB has such depths: PIMA 7667 defines
-// it at 10, 12 and 16 bits, and says nothing of the offset and scale of any
-// other, so a file of another depth is refused rather than guessed at.
-func checkConversion(cs ColorSpace, numComp, precision int) error {
-	if cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) {
-		return nil
+// videoRefusal is colorSpaceRefusal for a video-range encoding defined at 8
+// bits and, where most is 10, at 10.
+func videoRefusal(name string, numComp, precision, most int, depths string) (what, why string) {
+	if numComp < 3 {
+		return fmt.Sprintf("%s of %d component(s)", name, numComp), "its conversion needs Y and both colour differences"
 	}
-	return unsupportedf("converting e-sRGB of %d bits to sRGB (PIMA 7667 defines e-sRGB at 10, 12 and 16 bits)",
-		precision)
+	if precision == 8 || precision == most {
+		return "", ""
+	}
+	return fmt.Sprintf("%s of %d bits", name, precision), depths
 }
 
-// convertROMMRGBToRGB converts ROMM-RGB (ProPhoto RGB) to sRGB.
-// ROMM-RGB has a wider gamut than sRGB.
-func convertROMMRGBToRGB(componentData [][]int32, precision int) {
+// conversionRefusal is the error Decode returns for a file colorSpaceRefusal
+// refuses, saying where the stored samples can be had.
+func conversionRefusal(enumcs uint32, what, why string) error {
+	also := ""
+	if openjpegStores(enumcs) {
+		also = ", and so does DecodeConfig with Config.MatchOpenJPEG"
+	}
+	return unsupportedf("converting %s to sRGB (%s; DecodeFloat returns the stored samples%s)", what, why, also)
+}
+
+// checkColorSpaceLabel refuses an encode that would label its image with a
+// colorspace Decode refuses to convert at its shape, since the library does
+// not write a file it refuses to read. Only a JP2 file carries the label.
+func (e *encoder) checkColorSpaceLabel() error {
+	if e.options.Format != FormatJP2 {
+		return nil
+	}
+	what, why := colorSpaceRefusal(colrEnum(e.options.ColorSpace, e.numComponents), e.numComponents, e.maxPrecision())
+	if what == "" {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: writing %s is not supported (%s)", what, why)
+}
+
+// colrEnum is the enumerated colorspace a JP2 file is written with for
+// Options.ColorSpace. ColorSpaceBilevel is written as 15, bi-level(2), whose
+// 1 is white as in the gray image it is coded from; 0 has 0 for white.
+// ColorSpaceSYCC is 18, which ISO/IEC 15444-1 I.5.3.3 gives sYCC and OpenJPEG
+// writes; this wrote 1 until defect 46, which is YCbCr(1) of ISO/IEC 15444-2.
+// With no constant, or Unknown or Unspecified, it is gray for one component
+// and sRGB otherwise.
+func colrEnum(cs ColorSpace, numComp int) uint32 {
+	switch cs {
+	case ColorSpaceBilevel:
+		return box.CSBilevel2
+	case ColorSpaceGray:
+		return box.CSGray
+	case ColorSpaceSRGB:
+		return box.CSSRGB
+	case ColorSpaceSYCC:
+		return box.CSsYCC
+	case ColorSpaceYCbCr1:
+		return box.CSYCbCr1
+	case ColorSpaceYCbCr2:
+		return box.CSYCbCr2
+	case ColorSpaceYCbCr3:
+		return box.CSYCbCr3
+	case ColorSpacePhotoYCC:
+		return box.CSPhotoYCC
+	case ColorSpaceCMY:
+		return box.CSCMY
+	case ColorSpaceCMYK:
+		return box.CSCMYK
+	case ColorSpaceYCCK:
+		return box.CSYCCK
+	case ColorSpaceCIELab:
+		return box.CSCIELab
+	case ColorSpaceCIEJab:
+		return box.CSCIEJab
+	case ColorSpaceESRGB:
+		return box.CSeSRGB
+	case ColorSpaceROMMRGB:
+		return box.CSROMMRGB
+	case ColorSpaceYPbPr60:
+		return box.CSYPbPr1125
+	case ColorSpaceYPbPr50:
+		return box.CSYPbPr1250
+	case ColorSpaceEYCC:
+		return box.CSeSYCC
+	}
+	if numComp == 1 {
+		return box.CSGray
+	}
+	return box.CSSRGB
+}
+
+// convertBilevel0 inverts a bi-level sample of EnumCS 0, which ISO/IEC
+// 15444-2 Table M.25 defines as "0 = white, 1 = black", to the gray image's
+// 1 for white. colorSpaceRefusal admits one component of one bit only.
+// Bi-level(2), EnumCS 15, has 1 for white and needs nothing.
+func convertBilevel0(componentData [][]int32, precision int) {
+	for i, v := range componentData[0] {
+		componentData[0][i] = 1 - v
+	}
+}
+
+// videoYCC is a luma and colour-difference encoding of ITU-R BT.601-5 or
+// BT.709-3: E'Y = ry R' + gy G' + by B', E'CB = cb (B' - E'Y),
+// E'CR = cr (R' - E'Y), and at 8 bits Y = 219 E'Y + 16 and
+// C = 224 E'C + 128 (BT.601-5 3.5.3; BT.709-3 items 4.2, 4.3 and 6.10). Ten
+// bits carry two more bits below those (BT.601-5 3.4; BT.709-3 6.10 note 3).
+type videoYCC struct {
+	ry, gy, by, cb, cr float64
+}
+
+// bt601Video is BT.601-5's encoding, which YCbCr(3) and YPbPr(1250/50) have.
+var bt601Video = videoYCC{ry: 0.299, gy: 0.587, by: 0.114, cb: 0.564, cr: 0.713}
+
+// bt709Video is BT.709-3's 1125/60 encoding, which YPbPr(1125/60) has.
+var bt709Video = videoYCC{ry: 0.2126, gy: 0.7152, by: 0.0722, cb: 0.5389, cr: 0.6350}
+
+func convertBT601VideoToRGB(componentData [][]int32, precision int) {
+	convertVideoYCC(componentData, precision, bt601Video)
+}
+
+func convertBT709VideoToRGB(componentData [][]int32, precision int) {
+	convertVideoYCC(componentData, precision, bt709Video)
+}
+
+// convertVideoYCC inverts a video-range encoding to R'G'B' and returns it at
+// the full range of the precision, clipped, as convertSYCCToRGB does. The
+// inverse is solved from the standard's own forward equations, not taken
+// from a rounded matrix. colorSpaceRefusal admits 8 bits and, for the
+// encodings that define it, 10.
+func convertVideoYCC(componentData [][]int32, precision int, v videoYCC) {
 	if len(componentData) < 3 {
 		return
 	}
-
+	scale := math.Ldexp(1, precision-8)
 	maxVal := float64(int32(1)<<precision - 1)
-
-	// ROMM-RGB to XYZ matrix (D50)
-	// Then XYZ to sRGB
 	for i := range componentData[0] {
-		// Remove ROMM gamma (gamma = 1.8 simplified)
-		rRomm := math.Pow(float64(componentData[0][i])/maxVal, 1.8)
-		gRomm := math.Pow(float64(componentData[1][i])/maxVal, 1.8)
-		bRomm := math.Pow(float64(componentData[2][i])/maxVal, 1.8)
-
-		// ROMM-RGB to XYZ (D50)
-		x := 0.7977*rRomm + 0.1352*gRomm + 0.0313*bRomm
-		y := 0.2880*rRomm + 0.7119*gRomm + 0.0001*bRomm
-		z := 0.0000*rRomm + 0.0000*gRomm + 0.8249*bRomm
-
-		// XYZ to linear sRGB (with D50 to D65 adaptation approximation)
-		rLin := 3.2404542*x - 1.5371385*y - 0.4985314*z
-		gLin := -0.9692660*x + 1.8760108*y + 0.0415560*z
-		bLin := 0.0556434*x - 0.2040259*y + 1.0572252*z
-
-		// Apply sRGB gamma
-		r := srgbGamma(clampFloat64(rLin, 0, 1)) * maxVal
-		g := srgbGamma(clampFloat64(gLin, 0, 1)) * maxVal
-		b := srgbGamma(clampFloat64(bLin, 0, 1)) * maxVal
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
-	}
-}
-
-// convertYPbPr709ToRGB converts YPbPr (HD video) to sRGB.
-// Uses ITU-R BT.709 matrix (same as HDTV).
-func convertYPbPr709ToRGB(componentData [][]int32, precision int) {
-	if len(componentData) < 3 {
-		return
-	}
-
-	maxVal := float64(int32(1)<<precision - 1)
-	halfVal := float64(int32(1) << (precision - 1))
-
-	for i := range componentData[0] {
-		// Y is [0, maxVal], Pb and Pr are centered at halfVal
-		y := float64(componentData[0][i])
-		pb := float64(componentData[1][i]) - halfVal
-		pr := float64(componentData[2][i]) - halfVal
-
-		// ITU-R BT.709 inverse matrix (same as sYCC)
-		r := y + 1.5748*pr
-		g := y - 0.1873*pb - 0.4681*pr
-		b := y + 1.8556*pb
-
-		componentData[0][i] = clampToInt32(r, 0, maxVal)
-		componentData[1][i] = clampToInt32(g, 0, maxVal)
-		componentData[2][i] = clampToInt32(b, 0, maxVal)
+		y := (float64(componentData[0][i])/scale - 16) / 219
+		bMinusY := (float64(componentData[1][i])/scale - 128) / 224 / v.cb
+		rMinusY := (float64(componentData[2][i])/scale - 128) / 224 / v.cr
+		r := y + rMinusY
+		b := y + bMinusY
+		g := (y - v.ry*r - v.by*b) / v.gy
+		componentData[0][i] = clampToInt32(r*maxVal, 0, maxVal)
+		componentData[1][i] = clampToInt32(g*maxVal, 0, maxVal)
+		componentData[2][i] = clampToInt32(b*maxVal, 0, maxVal)
 	}
 }
 
@@ -525,15 +547,4 @@ func clampToInt32(v, min, max float64) int32 {
 		return int32(max)
 	}
 	return int32(v + 0.5) // Round
-}
-
-// clampFloat64 clamps a float64 to the given range.
-func clampFloat64(v, min, max float64) float64 {
-	if v < min {
-		return min
-	}
-	if v > max {
-		return max
-	}
-	return v
 }

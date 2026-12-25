@@ -1,15 +1,15 @@
 {
   "id": "esrgb-encode-depth-refusal-dropped",
   "codec": "JP2",
-  "description": "Encode labels an image e-sRGB at a depth PIMA 7667 does not define, 8 bits among them, and writes a file Decode refuses to read",
+  "description": "Encode labels an image with a colorspace at a shape Decode refuses, e-sRGB at 8 bits among them, and writes a file Decode refuses to read",
   "spec": "PIMA 7667:2001 clause 4.1 defines e-sRGB10, e-sRGB12 and e-sRGB16 and no other depth, and Decode refuses an e-sRGB file of any other by name. The library does not write a file it refuses to read.",
   "symmetric": false,
   "edits": [
     {
       "file": "colorspace.go",
       "count": 1,
-      "old": "\tif esrgbDepth(p) {\n",
-      "new": "\tif esrgbDepth(p) || p > 0 {\n"
+      "old": "\tif what == \"\" {\n\t\treturn nil\n\t}\n\treturn fmt.Errorf(\"jpeg2000: writing %s",
+      "new": "\tif what == \"\" || e != nil {\n\t\treturn nil\n\t}\n\treturn fmt.Errorf(\"jpeg2000: writing %s"
     }
   ],
   "existing_tests": [
@@ -22,6 +22,10 @@
     {
       "pkg": "./",
       "run": "TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesTheLabelsDecodeRefuses"
     }
   ],
   "expect": {

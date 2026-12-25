@@ -1,0 +1,31 @@
+{
+  "id": "ciejab-refusal-dropped",
+  "codec": "JP2",
+  "description": "Decode returns a CIEJab file (EnumCS 19) with no error and no conversion",
+  "spec": "ISO/IEC 15444-2 (T.801, 06/2021) Table M.25: CIEJab is CIECAM97s of CIE Publication 131, which was not to be had, and its inverse needs viewing conditions the file does not carry. Decode treated J as L* until defect 101 refused it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSCIEJab:\n\t\treturn \"CIEJab (EnumCS 19)\",",
+      "new": "\tcase box.CSCIEJab + 99999:\n\t\treturn \"CIEJab (EnumCS 19)\","
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeMetadata_JP2ColorspaceYCC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

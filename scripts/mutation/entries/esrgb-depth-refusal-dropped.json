@@ -8,8 +8,8 @@
     {
       "file": "colorspace.go",
       "count": 1,
-      "old": "\tif cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) {\n",
-      "new": "\tif cs != ColorSpaceESRGB || numComp < 3 || esrgbDepth(precision) || precision > 0 {\n"
+      "old": "\t\tif numComp < 3 || esrgbDepth(precision) {\n",
+      "new": "\t\tif numComp < 3 || esrgbDepth(precision) || precision > 0 {\n"
     }
   ],
   "existing_tests": [

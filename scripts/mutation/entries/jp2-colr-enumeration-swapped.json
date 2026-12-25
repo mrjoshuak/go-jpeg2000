@@ -2,14 +2,14 @@
   "id": "jp2-colr-enumeration-swapped",
   "codec": "JP2",
   "description": "The JP2 colour specification box declares greyscale for RGB and sRGB for greyscale",
-  "spec": "ISO/IEC 15444-1 I.5.3.3: the colr box's EnumCS is 16 for sRGB, 17 for greyscale, 18 for sYCC. The value describes the codestream's components to every reader but this one — our own decoder takes the component count from the codestream's SIZ marker, so a wrong enumeration round-trips here perfectly and tells another implementation that a three-component image is greyscale. Nothing inside this repository can see it, which is why the JP2 boxes needed an external reader at all: the codestreams had two oracles across the whole matrix and the container had none.",
+  "spec": "ISO/IEC 15444-1 I.5.3.3: the colr box's EnumCS is 16 for sRGB, 17 for greyscale, 18 for sYCC. The value describes the codestream's components to every reader but this one \u2014 our own decoder takes the component count from the codestream's SIZ marker, so a wrong enumeration round-trips here perfectly and tells another implementation that a three-component image is greyscale. Nothing inside this repository can see it, which is why the JP2 boxes needed an external reader at all: the codestreams had two oracles across the whole matrix and the container had none.",
   "symmetric": false,
   "edits": [
     {
-      "file": "encoder.go",
+      "file": "colorspace.go",
       "count": 1,
-      "old": "\t\tif e.numComponents == 1 {\n\t\t\tcolorspace = box.CSGray\n\t\t} else {",
-      "new": "\t\tif e.numComponents != 1 {\n\t\t\tcolorspace = box.CSGray\n\t\t} else {"
+      "old": "\tif numComp == 1 {\n\t\treturn box.CSGray\n\t}\n\treturn box.CSSRGB\n",
+      "new": "\tif numComp != 1 {\n\t\treturn box.CSGray\n\t}\n\treturn box.CSSRGB\n"
     }
   ],
   "existing_tests": [

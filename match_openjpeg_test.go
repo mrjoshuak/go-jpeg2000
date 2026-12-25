@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
@@ -118,6 +119,62 @@ func TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes(t *testing.T) {
 			}
 			if furthest < 10 {
 				t.Errorf("within %d of OpenJPEG's: the fixture does not tell the two conversions apart", furthest)
+			}
+		})
+	}
+}
+
+// TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes holds the cases of
+// Config.MatchOpenJPEG where OpenJPEG 2.5.4 returns the stored samples:
+// testdata/oracle/ycbcr3.jp2 and photoycc.jp2 are OpenJPEG's sycc.jp2
+// labelled 4 and 9, and the .ppm beside each is opj_decompress 2.5.4's decode
+// of it, which equals the file's stored planes (testdata/README). With the
+// option Decode returns them exactly. Without it YCbCr(3) is converted from
+// its video range, and PhotoYCC is refused.
+func TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes(t *testing.T) {
+	const w, h = 16, 12
+	for _, name := range []string{"ycbcr3", "photoycc"} {
+		t.Run(name, func(t *testing.T) {
+			data := readOracle(t, name+".jp2")
+			ppm, err := os.ReadFile(filepath.Join("testdata", "oracle", name+".ppm"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.HasPrefix(ppm, []byte("P6\n")) || len(ppm) < w*h*3 {
+				t.Fatal("not the binary PPM opj_decompress writes")
+			}
+			opj := ppm[len(ppm)-w*h*3:]
+
+			m, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := m.(*image.RGBA)
+			differ := 0
+			for i := 0; i < w*h; i++ {
+				for c := 0; c < 3; c++ {
+					if r.Pix[4*i+c] != opj[3*i+c] {
+						differ++
+					}
+				}
+			}
+			if differ > 0 {
+				t.Errorf("with MatchOpenJPEG, %d of %d samples differ from opj_decompress's", differ, 3*w*h)
+			}
+
+			m, err = Decode(bytes.NewReader(data))
+			switch name {
+			case "ycbcr3":
+				if err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Equal(m.(*image.RGBA).Pix, r.Pix) {
+					t.Error("without MatchOpenJPEG, YCbCr(3) is returned as stored")
+				}
+			case "photoycc":
+				if !errors.Is(err, ErrUnsupportedFeature) {
+					t.Errorf("without MatchOpenJPEG, PhotoYCC is not refused: %v", err)
+				}
 			}
 		})
 	}

@@ -1,0 +1,31 @@
+{
+  "id": "ypbpr1250-with-bt709-luma",
+  "codec": "JP2",
+  "description": "YPbPr(1250/50) is converted with the 1125/60 encoding's luma again, as before defect 98 was fixed",
+  "spec": "ITU-R BT.709-3 item 4.2: 1250/50 has E'Y = 0.299 E'R + 0.587 E'G + 0.114 E'B and 4.3 E'CB = 0.564, E'CR = 0.713; 0.2126, 0.7152, 0.0722 are 1125/60's. Through 1125/60's inverse the 1250/50 primaries came back up to 39 counts off.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\t\treturn convertBT601VideoToRGB // 1250/50 has BT.601's luma (BT.709-3 item 4.2)\n",
+      "new": "\t\treturn convertBT709VideoToRGB\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestGetColorConversion"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeFilesDecodeAndRefuse"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

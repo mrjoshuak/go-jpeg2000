@@ -173,12 +173,13 @@ func (d *decoder) getColorSpace() ColorSpace {
 		return ColorSpaceGray
 	case box.CSSRGB:
 		return ColorSpaceSRGB
-	case box.CSYCbCr1, box.CSsYCC:
-		// 18 is sYCC (ISO/IEC 15444-1 I.5.3.3). 1 is YCbCr(1) of ISO/IEC
-		// 15444-2, which this package has no constant for; it is reported as
-		// sYCC because that is the number this package wrote for sYCC until
-		// it wrote 18, and those files are still read as they were.
+	case box.CSsYCC:
 		return ColorSpaceSYCC
+	case box.CSYCbCr1:
+		// YCbCr(1) of ISO/IEC 15444-2. It was reported as sYCC, because this
+		// package wrote 1 for sYCC until defect 46 was fixed; it is a video
+		// range encoding and not sYCC.
+		return ColorSpaceYCbCr1
 	case box.CSYCbCr2:
 		return ColorSpaceYCbCr2
 	case box.CSYCbCr3:
@@ -631,7 +632,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	// What a JP2 file's palette and channel definition boxes make of the
 	// components (jp2_channels.go), refused here when no image.Image holds
 	// it, the conversion of its colorspace included.
-	plan, err := d.planChannels(len(h.ComponentInfo))
+	plan, err := d.planChannels(len(h.ComponentInfo), cfg != nil && cfg.MatchOpenJPEG)
 	if err != nil {
 		return nil, err
 	}
@@ -1492,7 +1493,7 @@ func (d *decoder) imageConfig() (image.Config, error) {
 	if err := checkImageComponents(h); err != nil {
 		return image.Config{}, err
 	}
-	plan, err := d.planChannels(len(h.ComponentInfo))
+	plan, err := d.planChannels(len(h.ComponentInfo), false)
 	if err != nil {
 		return image.Config{}, err
 	}

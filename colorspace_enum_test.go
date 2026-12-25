@@ -1,0 +1,388 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"strings"
+	"testing"
+)
+
+// relabelColr returns data, a JP2 file, with the EnumCS of its colr box set to
+// enumcs and nothing else changed, as the capability runner's derive jp2
+// enumcs does.
+func relabelColr(t *testing.T, data []byte, enumcs uint32) []byte {
+	t.Helper()
+	out := append([]byte(nil), data...)
+	i := bytes.Index(out, []byte("colr"))
+	if i < 0 || out[i+4] != 1 {
+		t.Fatal("the file has no enumerated colr box")
+	}
+	binary.BigEndian.PutUint32(out[i+7:], enumcs)
+	return out
+}
+
+// encodeJP2 writes m losslessly as a JP2 file with the default colorspace.
+func encodeJP2(t *testing.T, m image.Image, precision int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := Encode(&buf, m, &Options{Format: FormatJP2, Lossless: true, NumResolutions: 2, Precision: precision}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// yccImage is an 8-bit image of four components whose first three hold the
+// given triples, one a pixel in a row, and whose fourth is opaque. It is an
+// image.RGBA, which decodes to one, its opacity being premultiplied.
+func yccImage(triples [][3]uint8) *image.RGBA {
+	m := image.NewRGBA(image.Rect(0, 0, len(triples), 1))
+	for x, p := range triples {
+		m.SetRGBA(x, 0, color.RGBA{R: p[0], G: p[1], B: p[2], A: 255})
+	}
+	return m
+}
+
+// TestBilevelZeroIsDecodedWithTheStandardsPolarity holds defect 96. ISO/IEC
+// 15444-2 Table M.25: EnumCS 0 is bi-level, "Each image sample is one bit:
+// 0 = white, 1 = black"; 15 is bi-level(2), "1 = white, 0 = black". Decode
+// returned 0 as black under both. One file of one-bit samples, labelled each
+// way: under 0 its stored 0 is white, under 15 black. The stored bits come
+// from DecodeFloat, which converts nothing. A file labelled 0 of any other
+// shape is refused by name, since the standard defines bi-level as one bit.
+// Encode writes ColorSpaceBilevel as 15, so the image it is given comes back.
+func TestBilevelZeroIsDecodedWithTheStandardsPolarity(t *testing.T) {
+	g := image.NewGray(image.Rect(0, 0, 8, 4))
+	for i := range g.Pix {
+		if i%3 == 0 {
+			g.Pix[i] = 255
+		}
+	}
+	src := encodeJP2(t, g, 1)
+	stored, err := DecodeFloat(bytes.NewReader(src))
+	if err != nil || stored.BitDepth != 1 {
+		t.Fatalf("the file is not one bit: %v, %v", stored, err)
+	}
+
+	for _, c := range []struct {
+		enumcs     uint32
+		whiteStore float32
+	}{{0, 0}, {15, 1}} {
+		t.Run(fmt.Sprint(c.enumcs), func(t *testing.T) {
+			m, err := Decode(bytes.NewReader(relabelColr(t, src, c.enumcs)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gray := m.(*image.Gray)
+			bad := 0
+			for i, v := range stored.Components[0] {
+				want := uint8(0)
+				if v == c.whiteStore {
+					want = 255
+				}
+				if gray.Pix[i] != want {
+					bad++
+				}
+			}
+			if bad > 0 {
+				t.Errorf("%d of %d samples have the wrong polarity", bad, len(gray.Pix))
+			}
+		})
+	}
+
+	eight := relabelColr(t, encodeJP2(t, g, 0), 0)
+	_, err = Decode(bytes.NewReader(eight))
+	if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "bi-level (EnumCS 0) samples of 1 component(s) of 8 bits") {
+		t.Errorf("an 8-bit file labelled 0 is not refused by name: %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := Encode(&buf, g, &Options{Format: FormatJP2, Lossless: true, Precision: 1, ColorSpace: ColorSpaceBilevel}); err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(buf.Bytes(), []byte("colr"))
+	if got := binary.BigEndian.Uint32(buf.Bytes()[i+7:]); got != 15 {
+		t.Errorf("ColorSpaceBilevel is written as EnumCS %d, want 15", got)
+	}
+	back, err := Decode(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(back.(*image.Gray).Pix, g.Pix) {
+		t.Error("a bi-level image Encode wrote does not come back as it was given")
+	}
+}
+
+// bt601Forward and bt709Forward are the standards' forward encodings to
+// digital video range at the given depth: BT.601-5 3.5.3 Y = 219 E'Y + 16,
+// CR = 224 [0.713 (E'R - E'Y)] + 128, CB = 224 [0.564 (E'B - E'Y)] + 128,
+// rounded to the nearest; BT.709-3 items 4.2, 4.3 and 6.10 for 1125/60. Ten
+// bits are the same values with two more bits below (BT.601-5 3.4).
+func videoForward(rgb [3]float64, v videoYCC, bits int) [3]int32 {
+	y := v.ry*rgb[0] + v.gy*rgb[1] + v.by*rgb[2]
+	scale := math.Ldexp(1, bits-8)
+	q := func(x float64) int32 { return int32(math.Round(x * scale)) }
+	return [3]int32{q(219*y + 16), q(224*v.cb*(rgb[2]-y) + 128), q(224*v.cr*(rgb[0]-y) + 128)}
+}
+
+// TestVideoRangeIsConvertedAsTheITURTextsDefine holds defect 98. YCbCr(3)
+// (EnumCS 4) is "based on Rec. ITU-R BT.601-5" with its video range,
+// YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are BT.709-3's, the first with
+// luma 0.2126, 0.7152, 0.0722 and the second with 0.299, 0.587, 0.114
+// (BT.709-3 item 4.2). Every colour of a 9x9x9 grid, encoded by the standards'
+// own equations (videoForward), has to come back within the rounding of the
+// encoding, two counts, at 8 and 10 bits; 1250/50 at 8 only, the one depth
+// BT.709-3 defines for it. Their nominal levels are held exactly: black 16
+// and achromatic 128 to 0, peak 235 to full scale. Decode returned 235 for
+// white and 16 for black, and 1250/50 through BT.709's matrix.
+func TestVideoRangeIsConvertedAsTheITURTextsDefine(t *testing.T) {
+	cases := []struct {
+		name  string
+		conv  colorConversion
+		v     videoYCC
+		depth []int
+	}{
+		{"YCbCr(3)", convertBT601VideoToRGB, bt601Video, []int{8, 10}},
+		{"YPbPr(1125/60)", convertBT709VideoToRGB, bt709Video, []int{8, 10}},
+		{"YPbPr(1250/50)", convertBT601VideoToRGB, bt601Video, []int{8}},
+	}
+	for _, c := range cases {
+		for _, bits := range c.depth {
+			t.Run(fmt.Sprintf("%s/%d", c.name, bits), func(t *testing.T) {
+				maxVal := float64(int(1)<<bits - 1)
+				grid := sRGBGrid()
+				planes := [][]int32{make([]int32, len(grid)), make([]int32, len(grid)), make([]int32, len(grid))}
+				for i, rgb := range grid {
+					ycc := videoForward(rgb, c.v, bits)
+					for k := range planes {
+						planes[k][i] = ycc[k]
+					}
+				}
+				c.conv(planes, bits)
+				bad := 0
+				for i, rgb := range grid {
+					for k := 0; k < 3; k++ {
+						if math.Abs(float64(planes[k][i])-rgb[k]*maxVal) > 2 {
+							bad++
+						}
+					}
+				}
+				if bad > 0 {
+					t.Errorf("%d of %d samples off by more than 2", bad, 3*len(grid))
+				}
+
+				scale := int32(1) << (bits - 8)
+				nominal := [][]int32{{16 * scale}, {128 * scale}, {128 * scale}}
+				c.conv(nominal, bits)
+				peak := [][]int32{{235 * scale}, {128 * scale}, {128 * scale}}
+				c.conv(peak, bits)
+				for k := 0; k < 3; k++ {
+					if nominal[k][0] != 0 || peak[k][0] != int32(maxVal) {
+						t.Errorf("black and peak white come back as %d and %d in component %d, want 0 and %.0f",
+							nominal[k][0], peak[k][0], k, maxVal)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestVideoRangeFilesDecodeAndRefuse holds defect 98 through Decode: a file
+// labelled 4, 22 and 23 decodes BT.601-5's and BT.709-3's black, peak white
+// and primaries (their forward equations at 8 bits) to sRGB within two
+// counts, and is refused by name with fewer than three components or at a
+// depth its standard does not define.
+func TestVideoRangeFilesDecodeAndRefuse(t *testing.T) {
+	prims := [][3]float64{{0, 0, 0}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	for _, c := range []struct {
+		enumcs uint32
+		v      videoYCC
+	}{{4, bt601Video}, {22, bt709Video}, {23, bt601Video}} {
+		t.Run(fmt.Sprint(c.enumcs), func(t *testing.T) {
+			var triples [][3]uint8
+			for _, p := range prims {
+				f := videoForward(p, c.v, 8)
+				triples = append(triples, [3]uint8{uint8(f[0]), uint8(f[1]), uint8(f[2])})
+			}
+			data := relabelColr(t, encodeJP2(t, yccImage(triples), 0), c.enumcs)
+			m, err := Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for x, p := range prims {
+				got := m.(*image.RGBA).RGBAAt(x, 0)
+				for k, g := range []uint8{got.R, got.G, got.B} {
+					if math.Abs(float64(g)-255*p[k]) > 2 {
+						t.Errorf("%v came back as %v", p, got)
+						break
+					}
+				}
+			}
+
+			gray := relabelColr(t, encodeJP2(t, image.NewGray(image.Rect(0, 0, 4, 4)), 0), c.enumcs)
+			if _, err := Decode(bytes.NewReader(gray)); !errors.Is(err, ErrUnsupportedFeature) ||
+				!strings.Contains(err.Error(), "of 1 component(s)") {
+				t.Errorf("one component is not refused by name: %v", err)
+			}
+			deep := relabelColr(t, encodeJP2(t, yccImage(triples), 12), c.enumcs)
+			if _, err := Decode(bytes.NewReader(deep)); !errors.Is(err, ErrUnsupportedFeature) ||
+				!strings.Contains(err.Error(), "of 12 bits") {
+				t.Errorf("12 bits are not refused by name: %v", err)
+			}
+		})
+	}
+	ten := relabelColr(t, encodeJP2(t, yccImage([][3]uint8{{16, 128, 128}}), 10), 23)
+	if _, err := Decode(bytes.NewReader(ten)); err == nil || !strings.Contains(err.Error(), "YPbPr(1250/50) (EnumCS 23) of 10 bits") {
+		t.Errorf("10-bit 1250/50 is not refused by name: %v", err)
+	}
+	if _, err := Decode(bytes.NewReader(relabelColr(t, ten, 22))); err != nil {
+		t.Errorf("10-bit 1125/60 is refused: %v", err)
+	}
+}
+
+// refusedColorspaces are the colorspaces Decode refuses at every shape, with
+// the name its error gives each.
+var refusedColorspaces = []struct {
+	enumcs uint32
+	cs     ColorSpace
+	name   string
+}{
+	{1, ColorSpaceYCbCr1, "YCbCr(1) (EnumCS 1)"},
+	{9, ColorSpacePhotoYCC, "PhotoYCC (EnumCS 9)"},
+	{14, ColorSpaceCIELab, "CIELab (EnumCS 14)"},
+	{19, ColorSpaceCIEJab, "CIEJab (EnumCS 19)"},
+	{21, ColorSpaceROMMRGB, "ROMM-RGB (EnumCS 21)"},
+}
+
+// TestColorspacesWithoutAReadableDefinitionAreRefusedByName holds defects 97
+// and 99 to 102. YCbCr(1)'s luma is not settled by ISO/IEC 15444-2; PhotoYCC,
+// CIEJab and ROMM-RGB are defined by documents that were not to be had; and
+// CIELab needs the EP field and a white-point adaptation the standard leaves
+// open. Every decode that returns an image.Image refuses each by name, and
+// says DecodeFloat and Config.MatchOpenJPEG return the stored samples, which
+// both do. DecodeMetadata reports each by its own constant: 1 is
+// ColorSpaceYCbCr1, where it was ColorSpaceSYCC.
+func TestColorspacesWithoutAReadableDefinitionAreRefusedByName(t *testing.T) {
+	src := encodeJP2(t, yccImage([][3]uint8{{10, 20, 30}, {200, 100, 50}, {128, 128, 128}}), 0)
+	entries := map[string]func([]byte) (image.Image, error){
+		"Decode": func(b []byte) (image.Image, error) { return Decode(bytes.NewReader(b)) },
+		"DecodeConfig": func(b []byte) (image.Image, error) {
+			return DecodeConfig(bytes.NewReader(b), &Config{Tolerance: Tolerant, Report: &Report{}})
+		},
+		"DecodeConfigCost": func(b []byte) (image.Image, error) {
+			m, _, err := DecodeConfigCost(bytes.NewReader(b), nil)
+			return m, err
+		},
+		"image.Decode": func(b []byte) (image.Image, error) {
+			m, _, err := image.Decode(bytes.NewReader(b))
+			return m, err
+		},
+		"image.DecodeConfig": func(b []byte) (image.Image, error) {
+			_, _, err := image.DecodeConfig(bytes.NewReader(b))
+			return nil, err
+		},
+	}
+	for _, c := range refusedColorspaces {
+		data := relabelColr(t, src, c.enumcs)
+		t.Run(c.name, func(t *testing.T) {
+			md, err := DecodeMetadata(bytes.NewReader(data))
+			if err != nil || md.ColorSpace != c.cs {
+				t.Errorf("DecodeMetadata reports %v, %v; want %d", md, err, c.cs)
+			}
+			for name, decode := range entries {
+				_, err := decode(data)
+				if !errors.Is(err, ErrUnsupportedFeature) {
+					t.Errorf("%s: not refused as unsupported: %v", name, err)
+					continue
+				}
+				for _, want := range []string{"converting " + c.name + " to sRGB", "DecodeFloat returns the stored samples",
+					"Config.MatchOpenJPEG"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("%s: error does not say %q: %v", name, want, err)
+					}
+				}
+			}
+			stored, err := DecodeFloat(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rgba := m.(*image.RGBA)
+			for i := range stored.Components[0] {
+				for k := 0; k < 3; k++ {
+					if float32(rgba.Pix[4*i+k]) != stored.Components[k][i] {
+						t.Fatalf("with MatchOpenJPEG, sample %d of component %d is %d, stored %v",
+							i, k, rgba.Pix[4*i+k], stored.Components[k][i])
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestEncodeRefusesTheLabelsDecodeRefuses: the library does not write a file
+// it refuses to read. Encode refuses each label Decode refuses at the image's
+// shape, and writes nothing; it writes the shapes Decode reads.
+func TestEncodeRefusesTheLabelsDecodeRefuses(t *testing.T) {
+	rgb := yccImage([][3]uint8{{16, 128, 128}, {235, 128, 128}})
+	gray := image.NewGray(image.Rect(0, 0, 4, 4))
+	type enc struct {
+		cs        ColorSpace
+		m         image.Image
+		precision int
+	}
+	refused := map[string]enc{
+		"YCbCr1":        {ColorSpaceYCbCr1, rgb, 0},
+		"PhotoYCC":      {ColorSpacePhotoYCC, rgb, 0},
+		"CIELab":        {ColorSpaceCIELab, rgb, 0},
+		"CIEJab":        {ColorSpaceCIEJab, rgb, 0},
+		"ROMMRGB":       {ColorSpaceROMMRGB, rgb, 0},
+		"PhotoYCC gray": {ColorSpacePhotoYCC, gray, 0},
+		"YCbCr3 gray":   {ColorSpaceYCbCr3, gray, 0},
+		"YCbCr3 12-bit": {ColorSpaceYCbCr3, rgb, 12},
+		"YPbPr50 10":    {ColorSpaceYPbPr50, rgb, 10},
+	}
+	for name, e := range refused {
+		t.Run("refused "+name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := Encode(&buf, e.m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: e.cs, Precision: e.precision})
+			if err == nil || !strings.Contains(err.Error(), "jpeg2000: writing ") {
+				t.Errorf("not refused by name: %v", err)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("%d bytes written with the refusal", buf.Len())
+			}
+		})
+	}
+	written := map[string]enc{
+		"YCbCr3":          {ColorSpaceYCbCr3, rgb, 0},
+		"YPbPr60 10":      {ColorSpaceYPbPr60, rgb, 10},
+		"YPbPr50":         {ColorSpaceYPbPr50, rgb, 0},
+		"Bilevel 8-bit":   {ColorSpaceBilevel, gray, 0},
+		"YCbCr3 as J2K":   {ColorSpaceYCbCr3, gray, 0},
+		"CIELab as J2K":   {ColorSpaceCIELab, rgb, 0},
+		"Bilevel one bit": {ColorSpaceBilevel, gray, 1},
+	}
+	for name, e := range written {
+		t.Run("written "+name, func(t *testing.T) {
+			format := FormatJP2
+			if strings.HasSuffix(name, "J2K") {
+				format = FormatJ2K
+			}
+			var buf bytes.Buffer
+			if err := Encode(&buf, e.m, &Options{Format: format, Lossless: true, ColorSpace: e.cs, Precision: e.precision}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Decode(bytes.NewReader(buf.Bytes())); err != nil {
+				t.Errorf("the file written does not decode: %v", err)
+			}
+		})
+	}
+}

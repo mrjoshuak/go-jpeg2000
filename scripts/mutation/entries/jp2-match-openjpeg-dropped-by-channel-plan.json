@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "colorConversionFor(d.getColorSpace(), matchOpenJPEG)",
-      "new": "colorConversionFor(d.getColorSpace(), false)"
+      "old": "d.colorConversion(matchOpenJPEG)",
+      "new": "d.colorConversion(false)"
     }
   ],
   "existing_tests": [

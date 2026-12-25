@@ -1,7 +1,6 @@
 package jpeg2000
 
 import (
-	"math"
 	"testing"
 )
 
@@ -19,17 +18,18 @@ func TestGetColorConversion(t *testing.T) {
 		{ColorSpaceSYCC, true, "sYCC"},
 		{ColorSpaceYCbCr2, true, "YCbCr2"},
 		{ColorSpaceYCbCr3, true, "YCbCr3"},
-		{ColorSpacePhotoYCC, true, "PhotoYCC"},
+		{ColorSpacePhotoYCC, false, "PhotoYCC"},
 		{ColorSpaceCMY, true, "CMY"},
 		{ColorSpaceCMYK, false, "CMYK"},
 		{ColorSpaceYCCK, false, "YCCK"},
-		{ColorSpaceCIELab, true, "CIELab"},
-		{ColorSpaceCIEJab, true, "CIEJab"},
+		{ColorSpaceCIELab, false, "CIELab"},
+		{ColorSpaceCIEJab, false, "CIEJab"},
 		{ColorSpaceESRGB, true, "eSRGB"},
-		{ColorSpaceROMMRGB, true, "ROMMRGB"},
+		{ColorSpaceROMMRGB, false, "ROMMRGB"},
 		{ColorSpaceYPbPr60, true, "YPbPr60"},
 		{ColorSpaceYPbPr50, true, "YPbPr50"},
 		{ColorSpaceEYCC, true, "EYCC"},
+		{ColorSpaceYCbCr1, false, "YCbCr1"},
 	}
 
 	for _, tt := range tests {
@@ -130,37 +130,6 @@ func TestConvertCMYToRGB(t *testing.T) {
 	}
 }
 
-func TestConvertCIELabToRGB(t *testing.T) {
-	precision := 8
-
-	// L*=50 (mid gray), a*=0, b*=0 should give approximately mid gray
-	// L*=50 maps to 0.5*255 = 127.5 -> 128
-	// a*=0 maps to (0+128)/255*255 = 128
-	// b*=0 maps to (0+128)/255*255 = 128
-	componentData := [][]int32{
-		{128}, // L* = 50 (encoded)
-		{128}, // a* = 0 (encoded with offset)
-		{128}, // b* = 0 (encoded with offset)
-	}
-
-	convertCIELabToRGB(componentData, precision)
-
-	// The result should be approximately neutral gray
-	// Allow tolerance for the complex Lab->XYZ->RGB transformation
-	r := componentData[0][0]
-	g := componentData[1][0]
-	b := componentData[2][0]
-
-	// R, G, B should be similar (gray)
-	// Lab to RGB involves D50->D65 chromatic adaptation which can shift neutrals slightly
-	if absDiff := abs(r - g); absDiff > 20 {
-		t.Errorf("R-G difference = %d, want < 20 for gray", absDiff)
-	}
-	if absDiff := abs(g - b); absDiff > 20 {
-		t.Errorf("G-B difference = %d, want < 20 for gray", absDiff)
-	}
-}
-
 func TestConvertESRGBToRGB(t *testing.T) {
 	// e-sRGB is defined at 10, 12 and 16 bits (PIMA 7667 clause 4.1).
 	precision := 10
@@ -177,41 +146,6 @@ func TestConvertESRGBToRGB(t *testing.T) {
 	// Should be clamped and converted to valid sRGB
 	if componentData[0][0] < 0 || componentData[0][0] > 1023 {
 		t.Errorf("R = %d, want 0-1023", componentData[0][0])
-	}
-}
-
-func TestConvertROMMRGBToRGB(t *testing.T) {
-	precision := 8
-
-	// ROMM-RGB mid gray
-	componentData := [][]int32{
-		{128},
-		{128},
-		{128},
-	}
-
-	convertROMMRGBToRGB(componentData, precision)
-
-	// Result should be clamped to valid range
-	if componentData[0][0] < 0 || componentData[0][0] > 255 {
-		t.Errorf("R = %d, want 0-255", componentData[0][0])
-	}
-}
-
-func TestConvertYPbPr709ToRGB(t *testing.T) {
-	precision := 8
-
-	// Y=128, Pb=Pr=128 (neutral) should give gray
-	componentData := [][]int32{
-		{128},
-		{128},
-		{128},
-	}
-
-	convertYPbPr709ToRGB(componentData, precision)
-
-	if diff := abs(componentData[0][0] - 128); diff > 2 {
-		t.Errorf("R = %d, want ~128", componentData[0][0])
 	}
 }
 
@@ -296,95 +230,6 @@ func TestClampToInt32(t *testing.T) {
 	}
 }
 
-func TestClampFloat64(t *testing.T) {
-	tests := []struct {
-		v, min, max float64
-		want        float64
-	}{
-		{0.5, 0, 1, 0.5},
-		{-0.5, 0, 1, 0},
-		{1.5, 0, 1, 1},
-	}
-
-	for _, tt := range tests {
-		got := clampFloat64(tt.v, tt.min, tt.max)
-		if got != tt.want {
-			t.Errorf("clampFloat64(%v, %v, %v) = %v, want %v",
-				tt.v, tt.min, tt.max, got, tt.want)
-		}
-	}
-}
-
-func TestLabInverseF(t *testing.T) {
-	// Test the Lab f inverse function
-	delta := 6.0 / 29.0
-
-	// For t > delta, result is t^3
-	result := labInverseF(0.5)
-	if math.Abs(result-0.125) > 0.001 {
-		t.Errorf("labInverseF(0.5) = %v, want 0.125", result)
-	}
-
-	// For t <= delta, result is 3*delta^2*(t - 4/29)
-	result = labInverseF(0.1)
-	expected := 3 * delta * delta * (0.1 - 4.0/29.0)
-	if math.Abs(result-expected) > 0.001 {
-		t.Errorf("labInverseF(0.1) = %v, want %v", result, expected)
-	}
-}
-
-func TestSRGBGamma(t *testing.T) {
-	// Test sRGB gamma function
-	// Linear 0 should give 0
-	if srgbGamma(0) != 0 {
-		t.Errorf("srgbGamma(0) = %v, want 0", srgbGamma(0))
-	}
-
-	// Linear 1 should give 1
-	if math.Abs(srgbGamma(1)-1) > 0.001 {
-		t.Errorf("srgbGamma(1) = %v, want 1", srgbGamma(1))
-	}
-
-	// Test the linear region
-	linear := 0.001
-	expected := 12.92 * linear
-	if math.Abs(srgbGamma(linear)-expected) > 0.001 {
-		t.Errorf("srgbGamma(%v) = %v, want %v", linear, srgbGamma(linear), expected)
-	}
-}
-
-func TestConvertPhotoYCCToRGB(t *testing.T) {
-	precision := 8
-
-	// PhotoYCC neutral: Y=128, C1=156 (offset), C2=156 (offset)
-	// c1 = 128/1*1 - 156 = -28, c2 = 128/1*1 - 156 = -28
-	// Actually at neutral: C1=C2=156 means c1=0, c2=0 after offset
-	// So R = G = B = Y = 128
-	componentData := [][]int32{
-		{128}, // Y
-		{156}, // C1 (neutral offset)
-		{156}, // C2 (neutral offset)
-	}
-
-	convertPhotoYCCToRGB(componentData, precision)
-
-	r, g, b := componentData[0][0], componentData[1][0], componentData[2][0]
-	// Neutral PhotoYCC should yield approximately equal R, G, B
-	if abs(r-128) > 5 {
-		t.Errorf("R = %d, want ~128 for neutral PhotoYCC", r)
-	}
-	if abs(g-128) > 5 {
-		t.Errorf("G = %d, want ~128 for neutral PhotoYCC", g)
-	}
-	if abs(b-128) > 5 {
-		t.Errorf("B = %d, want ~128 for neutral PhotoYCC", b)
-	}
-	// R, G, B should be nearly equal for a gray input
-	if abs(r-g) > 3 {
-		t.Errorf("R-G = %d, neutral should be gray", r-g)
-	}
-}
-
 func TestColorConversionInsufficientComponents(t *testing.T) {
 	precision := 8
 
@@ -393,8 +238,8 @@ func TestColorConversionInsufficientComponents(t *testing.T) {
 		conv colorConversion
 		need int
 	}{
-		{"PhotoYCC", convertPhotoYCCToRGB, 3},
-		{"CIEJab", convertCIEJabToRGB, 3},
+		{"BT.601 video", convertBT601VideoToRGB, 3},
+		{"BT.709 video", convertBT709VideoToRGB, 3},
 	}
 
 	for _, tt := range tests {

@@ -161,30 +161,172 @@ remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb.
     the file came back as an image.RGBA whose alpha was the K channel.
 
 id: jp2.colr.other
-what: The other enumerated colorspaces: bi-level, YCbCr(2), YCbCr(3), PhotoYCC, CMY, YCCK, CIELab,
-    CIEJab, ROMM-RGB, YPbPr
-source: T.800 I.5.3.3 Table I.10 as amended; colorspace.go
+what: The other enumerated colorspaces: YCbCr(2), CMY, YCCK, and numbers with no conversion
+source: T.801 Table M.25; colorspace.go
 basis: library
-covers: ColorSpaceBilevel, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpacePhotoYCC, ColorSpaceCMY,
-    ColorSpaceYCCK, ColorSpaceCIELab, ColorSpaceCIEJab, ColorSpaceROMMRGB,
-    ColorSpaceYPbPr60, ColorSpaceYPbPr50, ColorSpaceUnknown, ColorSpaceUnspecified,
+covers: ColorSpaceYCbCr2, ColorSpaceCMY, ColorSpaceYCCK, ColorSpaceUnknown, ColorSpaceUnspecified,
     OPJ_CLRSPC_UNKNOWN, OPJ_CLRSPC_UNSPECIFIED
 read: untested: opj_decompress converts none of these, so nothing checks the conversion Decode
     applies
-write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIELab ; via none ;
-    expect colr.enumcs=14
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ; via none ; expect
+    colr.enumcs=11
 write: offered, unverified
 write-note: 9945 bytes written; no oracle here reads it
 defect: 95
-remark: Decode converts each of these but YCCK to sRGB with this package's own arithmetic, and the
-    README calls that full colorspace support. No outside implementation has been asked whether the
-    results are right. YCCK is refused by name: no text this package follows defines its
-    conversion, OpenJPEG makes none, and until defect 95 was fixed it came back with K as the
-    alpha. Writing only labels the file: the samples are stored as given. None of
-    these numbers is among the three T.800 I.5.3.3 gives a JP2 file (16, 17, 18), and the file's
-    brand is jp2 all the same. OpenJPEG reads each of them, takes the colorspace for unknown and
-    returns the samples as stored, which the gate holds ("write JP2 colorspace"); CIELab is the
-    exception, converted where OpenJPEG was built with lcms2.
+remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
+    ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
+    the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
+    unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"). YCCK
+    is refused by name: no text this package follows defines its conversion, OpenJPEG makes none,
+    and until defect 95 was fixed it came back with K as the alpha.
+
+id: jp2.colr.bilevel
+what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)
+source: T.801 Table M.25; colorspace.go convertBilevel0
+basis: source
+covers: ColorSpaceBilevel
+read: untested: OpenJPEG returns the stored bits of both, so no oracle applies the polarity of 0
+write-probe: go gray8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceBilevel ; via none ;
+    expect colr.enumcs=15
+write: offered, unverified
+write-note: 2609 bytes written; no oracle here reads it
+evidence: TestBilevelZeroIsDecodedWithTheStandardsPolarity
+remark: Reading: EnumCS 0 is "0 = white, 1 = black" and 15 "1 = white, 0 = black". Decode returns
+    white as white for both; a file with 0 of any shape but one component of one bit is refused by
+    name. Until defect 96 a stored 0 was black under both. Writing: ColorSpaceBilevel is written as
+    15, whose 1 is white as in the gray image coded; it was written as 0, which said the opposite.
+
+id: jp2.colr.ycbcr1
+what: Color specification: enumerated YCbCr(1) (1)
+source: T.801 Table M.25; colorspace.go colorSpaceRefusal
+basis: source
+covers: ColorSpaceYCbCr1
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=1 ; decode api=image ; names YCbCr\(1\)
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting YCbCr(1) (EnumCS 1) to sRGB (ISO/IEC 15444-2 Table
+    M.25 bases it on ITU-R BT.709-4 and gives it BT.601-5's matrix, and does not settle which luma
+    it has; DecodeFloat returns the stored samples, and so does DecodeConfig with
+    Config.MatchOpenJPEG) is not supported
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr1 ; via none ;
+    expect colr.enumcs=1
+write: not offered
+write-note: refused: ColorSpace: strconv.ParseInt: parsing "ColorSpaceYCbCr1": invalid syntax
+evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: T.801 bases YCbCr(1) on BT.709-4 and gives it BT.601-5's matrix and video range, and does
+    not settle which luma it has, so Decode refuses it by name and Encode refuses to write it.
+    DecodeMetadata reports it as ColorSpaceYCbCr1. Until defect 97 it was reported and converted as
+    sYCC.
+
+id: jp2.colr.video
+what: Color specification: video-range YCbCr(3) (4), YPbPr(1125/60) (22) and YPbPr(1250/50) (23)
+source: T.801 Table M.25; BT.601-5 3.5.3; BT.709-3 items 4.2, 4.3 and 6.10; colorspace.go
+    convertVideoYCC
+basis: source
+covers: ColorSpaceYCbCr3, ColorSpaceYPbPr60, ColorSpaceYPbPr50
+read: untested: OpenJPEG returns the stored samples of all three
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr3 ; via none ;
+    expect colr.enumcs=4
+write: offered, unverified
+write-note: 9945 bytes written; no oracle here reads it
+evidence: TestVideoRangeIsConvertedAsTheITURTextsDefine TestVideoRangeFilesDecodeAndRefuse
+remark: Reading: the ITU-R forward equations inverted, Y 16 to 235 and C 16 to 240 at 8 bits,
+    BT.601's luma for 4 and 23 and BT.709's 1125/60 luma for 22, at 8 and 10 bits, and 8 only for
+    23, whose 10 bits BT.709-3 has under study. Other depths, and fewer than three components, are
+    refused by name. Until defect 98 all three were read as full range, and 23 with BT.709's luma.
+
+id: jp2.colr.photoycc
+what: Color specification: enumerated PhotoYCC (9)
+source: T.801 Table M.25 (Kodak DC1200R and PCD045, not obtained); colorspace.go colorSpaceRefusal
+basis: source
+covers: ColorSpacePhotoYCC
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=9 ; decode api=image ; names PhotoYCC
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting PhotoYCC (EnumCS 9) to sRGB (Kodak's Photo CD
+    documents DC1200R and PCD045, which ISO/IEC 15444-2 names for it, are not to be had; DecodeFloat
+    returns the stored samples, and so does DecodeConfig with Config.MatchOpenJPEG) is not supported
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpacePhotoYCC ; via none ;
+    expect colr.enumcs=9
+write: not offered
+write-note: refused: preprocessing: jpeg2000: writing PhotoYCC (EnumCS 9) is not supported (Kodak's
+    Photo CD documents DC1200R and PCD045, which ISO/IEC 15444-2 names for it, are not to be had)
+evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: Refused by name on decode and on encode. Until defect 99 Decode converted it with arithmetic
+    of its own, and reference white came back as (156, 197, 182).
+
+id: jp2.colr.cielab
+what: Color specification: enumerated CIELab (14)
+source: T.801 Table M.25, M.11.7.4.1; colorspace.go colorSpaceRefusal
+basis: source
+covers: ColorSpaceCIELab
+read: untested: OpenJPEG converts CIELab where built with lcms2, as the pinned build is, so no
+    oracle's file can be relabelled 14 and held to its own planes
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIELab ; via none ;
+    expect colr.enumcs=14
+write: not offered
+write-note: refused: preprocessing: jpeg2000: writing CIELab (EnumCS 14) is not supported (it needs
+    the colr box's EP field, which is not read, and an adaptation from its white point to sRGB's
+    that ISO/IEC 15444-2 leaves open)
+evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: Decode refuses it by name: the conversion needs the colr box's EP field, which is not read,
+    and an adaptation from its white point to sRGB's that T.801 leaves open. Encode refuses to write
+    it. Until defect 100 Decode used ranges and offsets other than T.801's defaults and no
+    adaptation, and every neutral came back blue.
+
+id: jp2.colr.ciejab
+what: Color specification: enumerated CIEJab (19)
+source: T.801 Table M.25 (CIE 131, not obtained); colorspace.go colorSpaceRefusal
+basis: source
+covers: ColorSpaceCIEJab
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=19 ; decode api=image ; names CIEJab
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting CIEJab (EnumCS 19) to sRGB (CIE Publication 131,
+    which defines it, is not to be had, and its inverse needs viewing conditions the file does not
+    carry; DecodeFloat returns the stored samples, and so does DecodeConfig with
+    Config.MatchOpenJPEG) is not supported
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIEJab ; via none ;
+    expect colr.enumcs=19
+write: not offered
+write-note: refused: preprocessing: jpeg2000: writing CIEJab (EnumCS 19) is not supported (CIE
+    Publication 131, which defines it, is not to be had, and its inverse needs viewing conditions
+    the file does not carry)
+evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: Refused by name on decode and on encode. Until defect 101 Decode treated J as L* and used
+    the CIELab arithmetic, which is not CIECAM97s.
+
+id: jp2.colr.romm
+what: Color specification: enumerated ROMM-RGB (21)
+source: T.801 Table M.25 (ISO 22028-2, not obtained); colorspace.go colorSpaceRefusal
+basis: source
+covers: ColorSpaceROMMRGB
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=21 ; decode api=image ; names ROMM-RGB
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting ROMM-RGB (EnumCS 21) to sRGB (ISO 22028-2, which
+    defines it, is not to be had, and it needs an adaptation from its D50 white to sRGB's D65;
+    DecodeFloat returns the stored samples, and so does DecodeConfig with Config.MatchOpenJPEG) is
+    not supported
+write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceROMMRGB ; via none ;
+    expect colr.enumcs=21
+write: not offered
+write-note: refused: preprocessing: jpeg2000: writing ROMM-RGB (EnumCS 21) is not supported (ISO
+    22028-2, which defines it, is not to be had, and it needs an adaptation from its D50 white to
+    sRGB's D65)
+evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: Refused by name on decode and on encode. Until defect 102 Decode applied no adaptation from
+    ROMM's D50 white to sRGB's D65, and white came back as (255, 252, 221).
+
+id: jp2.colr.stored.openjpeg
+what: A colorspace OpenJPEG does not convert, returned as stored with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; colorspace.go openjpegStores
+basis: source
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=9 ; decode api=image openjpeg=1
+read: exact
+read-note: 10492 samples
+write: -
+evidence: TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes
+    TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(3), PhotoYCC, CIELab, CIEJab,
+    ROMM-RGB or either YPbPr is returned as stored, as OpenJPEG 2.5.4 returns it, where Decode
+    otherwise converts or refuses it. Measured on PhotoYCC; the test holds YCbCr(3) as well.
 
 id: jp2.colr.esrgb
 what: Color specification: enumerated e-sRGB (20), converted to sRGB on decode

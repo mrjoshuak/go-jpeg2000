@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "checkConversion(d.getColorSpace(), len(p.sources), p.precision)",
-      "new": "checkConversion(d.getColorSpace(), len(p.sources), d.header.ComponentInfo[0].Precision())"
+      "old": "d.checkConversion(len(p.sources), p.precision, matchOpenJPEG)",
+      "new": "d.checkConversion(len(p.sources), d.header.ComponentInfo[0].Precision(), matchOpenJPEG)"
     }
   ],
   "existing_tests": [

@@ -122,6 +122,15 @@ oracle/
       places, truncating. TestSYCCDecodeMatchesOpenJPEG holds Decode of
       sycc.jp2 to within one of it.
 
+  ycbcr3.jp2                            sycc.jp2 labelled YCbCr(3) (EnumCS 4)
+  photoycc.jp2                          and PhotoYCC (EnumCS 9), with
+  ycbcr3.ppm, photoycc.ppm              opj_decompress's decode of each
+      for n in 4:ycbcr3 9:photoycc; do python3 -c "import sys; d = bytearray(open('oracle/sycc.jp2', 'rb').read()); i = d.index(b'colr'); d[i+7:i+11] = (int(sys.argv[1])).to_bytes(4, 'big'); open('oracle/'+sys.argv[2]+'.jp2', 'wb').write(d)" ${n%%:*} ${n##*:}; opj_decompress -i oracle/${n##*:}.jp2 -o oracle/${n##*:}.ppm; done
+      OpenJPEG 2.5.4 converts neither, and each .ppm equals the planes
+      opj_decompress returns from sycc.jp2 a component at a time.
+      TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes holds Decode with
+      Config.MatchOpenJPEG to them.
+
   esycc.jp2                             sycc.jp2 labelled e-sYCC (EnumCS 24)
   esycc.ppm                             and opj_decompress's conversion of it
       python3 -c "import sys; d = bytearray(open('oracle/sycc.jp2', 'rb').read()); i = d.index(b'colr'); d[i+7:i+11] = (24).to_bytes(4, 'big'); open('oracle/esycc.jp2', 'wb').write(d)"

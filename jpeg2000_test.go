@@ -2470,7 +2470,7 @@ func TestDecodeMetadata_JP2ColorspaceYCC(t *testing.T) {
 		expected ColorSpace
 	}{
 		{"CSBilevel1", 0, ColorSpaceBilevel},
-		{"CSYCbCr1", 1, ColorSpaceSYCC},
+		{"CSYCbCr1", 1, ColorSpaceYCbCr1},
 		{"CSYCbCr2", 3, ColorSpaceYCbCr2},
 		{"CSYCbCr3", 4, ColorSpaceYCbCr3},
 		{"CSPhotoYCC", 9, ColorSpacePhotoYCC},
