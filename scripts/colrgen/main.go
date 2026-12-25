@@ -12,6 +12,12 @@
 // components and the path. The planes are written out so that the other
 // implementation can be given the same samples to label for itself.
 //
+// e-sRGB is the exception. PIMA 7667 defines it at 10, 12 and 16 bits only,
+// and Encode refuses to label an image of three or four components e-sRGB at
+// any other depth, so it is coded once, at 16 bits, from four planes written
+// to <outdir>/planes4_16.raw as big-endian 16-bit samples, which is how
+// opj_decompress writes them to PGX. Its file is ColorSpaceESRGB_16.jp2.
+//
 // The second form prints the name of the ColorSpace DecodeMetadata reports.
 //
 // Nothing here says what number a file should hold. The gate reads that from
@@ -92,6 +98,48 @@ var spaces = []struct {
 	{"ColorSpaceYPbPr50", jp2.ColorSpaceYPbPr50},
 }
 
+// sample16 is component c of the 16-bit image: sample in the high byte and
+// another component's pattern in the low, so that both bytes vary.
+func sample16(c, x, y int) uint16 {
+	return uint16(sample(c, x, y))<<8 | uint16(sample(3-c, y, x))
+}
+
+// esrgb16 writes the 16-bit planes and the e-sRGB file coded from them.
+func esrgb16(out string) {
+	img := image.NewNRGBA64(image.Rect(0, 0, width, height))
+	planes := make([]byte, 0, 4*2*width*height)
+	for c := 0; c < 4; c++ {
+		for y := 0; y < height; y++ {
+			for x := 0; x < width; x++ {
+				v := sample16(c, x, y)
+				planes = append(planes, byte(v>>8), byte(v))
+			}
+		}
+	}
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetNRGBA64(x, y, color.NRGBA64{R: sample16(0, x, y), G: sample16(1, x, y),
+				B: sample16(2, x, y), A: sample16(3, x, y)})
+		}
+	}
+	if err := os.WriteFile(filepath.Join(out, "planes4_16.raw"), planes, 0o644); err != nil {
+		fail("%v", err)
+	}
+	path := filepath.Join(out, "ColorSpaceESRGB_16.jp2")
+	f, err := os.Create(path)
+	if err != nil {
+		fail("%v", err)
+	}
+	err = jp2.Encode(f, img, &jp2.Options{Format: jp2.FormatJP2, Lossless: true, ColorSpace: jp2.ColorSpaceESRGB})
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		fail("ColorSpaceESRGB with 4 components at 16 bits: %v", err)
+	}
+	fmt.Printf("ColorSpaceESRGB\t4\t%s\n", path)
+}
+
 func fail(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
@@ -142,6 +190,9 @@ func main() {
 			img = four()
 		}
 		for _, s := range spaces {
+			if s.cs == jp2.ColorSpaceESRGB {
+				continue // written at 16 bits by esrgb16
+			}
 			path := filepath.Join(out, fmt.Sprintf("%s_%d.jp2", s.name, comps))
 			f, err := os.Create(path)
 			if err != nil {
@@ -157,4 +208,5 @@ func main() {
 			fmt.Printf("%s\t%d\t%s\n", s.name, comps, path)
 		}
 	}
+	esrgb16(out)
 }

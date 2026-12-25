@@ -4952,7 +4952,6 @@ ColorSpacePhotoYCC|9
 ColorSpaceCMY|11
 ColorSpaceYCCK|13
 ColorSpaceCIEJab|19
-ColorSpaceESRGB|20
 ColorSpaceROMMRGB|21
 ColorSpaceYPbPr60|22
 ColorSpaceYPbPr50|23
@@ -4961,6 +4960,28 @@ CLREOF
 			fail "write JP2 colorspace, nothing to convert:$bad"
 		else
 			pass "write JP2 colorspace: sRGB is EnumCS 16 and grayscale 17 (I.5.3.3), and OpenJPEG returns the stored samples of those and of every number it does not know ($plain)"
+		fi
+
+		# e-sRGB the same way, at 16 bits: PIMA 7667 defines it at 10, 12
+		# and 16 bits only, Encode refuses another depth, and so colrgen
+		# writes it once, from four 16-bit planes. opj_decompress writes each
+		# to PGX as big-endian 16-bit samples, as planes4_16.raw holds them.
+		ours="$CLR/ColorSpaceESRGB_16.jp2"
+		got=$(colr_enum "$ours")
+		if [ "$got" != 20 ]; then
+			fail "write JP2 colorspace ColorSpaceESRGB: the file holds EnumCS $got, expected 20"
+		elif ! esrgb_log=$(opj_decompress -i "$ours" -o "$CLR/ours_esrgb16.pgx" 2>&1) || grep -qE 'WARNING|ERROR' <<<"$esrgb_log"; then
+			fail "write JP2 colorspace ColorSpaceESRGB: OpenJPEG refuses the 16-bit file or warns about it"
+		else
+			: >"$CLR/ours_esrgb16.all"
+			for k in 0 1 2 3; do
+				tail -c $((2 * CLRN)) "$CLR/ours_esrgb16_$k.pgx" >>"$CLR/ours_esrgb16.all" 2>/dev/null
+			done
+			if ! cmp -s "$CLR/ours_esrgb16.all" "$CLR/planes4_16.raw"; then
+				fail "write JP2 colorspace ColorSpaceESRGB: OpenJPEG does not return the stored 16-bit samples"
+			else
+				pass "write JP2 colorspace: e-sRGB is EnumCS 20, written at 16 bits, a depth PIMA 7667 defines, and OpenJPEG returns its stored samples"
+			fi
 		fi
 
 		# Reading: what DecodeMetadata reports for OpenJPEG's files.
