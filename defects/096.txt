@@ -1,0 +1,9 @@
+id: 96
+title: A bi-level JP2 file of colorspace 0 decodes inverted
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.other
+note: ISO/IEC 15444-2 Table M.25 gives colorspace 0 a 0 for white. Decode returns a stored 0 as
+    black, and Encode writes ColorSpaceBilevel as 0 over samples whose 0 is black.

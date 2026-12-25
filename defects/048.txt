@@ -1,9 +1,13 @@
 id: 48
-title: An indexed-color JP2 file decodes to its palette indices, as grayscale
+title: An indexed-color JP2 file decoded to its palette indices, as grayscale
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: unscheduled
-tests: jp2.pclr
-note: The palette and component mapping boxes are ignored: *image.Gray where OpenJPEG returns three
-    components.
+fixed-by: 1705999
+fixed-in: unreleased
+tests: TestPaletteIsApplied,
+    TestPaletteConformanceFile,
+    jp2.pclr
+note: The palette and component mapping boxes were ignored. They are applied now, and the
+    conformance file with a palette matches the standard's reference image. A malformed box, or
+    an index past the palette's entries, is refused by name.

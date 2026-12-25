@@ -1,8 +1,13 @@
 id: 49
-title: Color channels stored in another order come back in stored order
+title: Color channels stored in another order came back in stored order
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: unscheduled
-tests: jp2.cdef.order
-note: The channel definition box is ignored: 5,188 of 10,492 samples differ from OpenJPEG's decode.
+fixed-by: 5581ed6
+fixed-in: unreleased
+tests: TestChannelDefinitionOrderIsApplied,
+    TestJP2ColorBoxesAreRefusedByName,
+    jp2.cdef.order
+note: The channel definition box was ignored: 5,188 of 10,492 samples differed from OpenJPEG's
+    decode. Each channel now lands as the color the box names, and a malformed box is refused by
+    name.

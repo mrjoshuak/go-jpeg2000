@@ -1,10 +1,13 @@
 id: 93
-title: A JP2 file with an ICC profile reports its colorspace as bilevel
+title: A JP2 file with an ICC profile reported its colorspace as bilevel
 kind: other
-status: open
+status: fixed
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.icc
-note: The enumerated value is read whatever the box's method, and with a profile it is 0. A box of
-    method 3, which T.800 Table I.9 tells a reader to ignore, is read the same way. The samples
-    are not converted, so only the metadata is wrong.
+fixed-by: 3ef1924
+fixed-in: unreleased
+tests: TestAnICCProfiledFileIsOfUnknownColorSpace,
+    TestTheConformanceICCFileIsOfUnknownColorSpace,
+    jp2.colr.icc
+note: The enumerated value was read whatever the box's method. A file with a profile now reports
+    ColorSpaceUnknown, as OpenJPEG does, and a box of a method other than 1 or 2 is ignored, as
+    T.800 Table I.9 says. The samples were and are unconverted.

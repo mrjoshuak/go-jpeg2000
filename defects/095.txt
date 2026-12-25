@@ -1,9 +1,12 @@
 id: 95
-title: A YCCK JP2 file decodes to an RGBA image whose alpha is the K channel
+title: A YCCK JP2 file decoded to an RGBA image whose alpha was the K channel
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.other
-note: A K of 0 decodes to an alpha of 0, and the colors are converted with another colorspace's
-    matrix: 152,185,58 where the definition gives 191,150,128. The same shape as defect 47.
+fixed-by: 1b34b6c
+fixed-in: unreleased
+tests: TestJP2ColorBoxesAreRefusedByName,
+    jp2.colr.other
+note: A K of 0 decoded to an alpha of 0, and the colors were converted with another colorspace's
+    matrix. No conversion of it is defined in T.800 or made by OpenJPEG, so it is refused by name
+    in every decode to an image.Image.

@@ -1,0 +1,10 @@
+id: 99
+title: A PhotoYCC JP2 file is converted to the wrong colors
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.other
+note: The luma is not scaled and the second chroma offset is 156 where it is 137: reference white
+    comes back 156,197,182. Measured against a secondary source; Kodak's documents were not
+    obtained.

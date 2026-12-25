@@ -1,8 +1,13 @@
 id: 47
-title: A CMYK JP2 file decodes to an RGBA image whose alpha is the K channel
+title: A CMYK JP2 file decoded to an RGBA image whose alpha was the K channel
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: unscheduled
-tests: jp2.colr.cmyk
-note: 6,600 of 10,492 samples differ from OpenJPEG's RGB, by up to 255.
+fixed-by: 8b161d5
+fixed-in: unreleased
+tests: TestCMYKDecodesAsImageCMYK,
+    TestJP2ColorBoxesAreRefusedByName,
+    jp2.colr.cmyk
+note: 6,600 of 10,492 samples differed from OpenJPEG's RGB, by up to 255. An 8-bit file now decodes
+    to an *image.CMYK of its samples, whose RGB is within 1 of OpenJPEG's. CMYK of another depth
+    or with another channel is refused by name.

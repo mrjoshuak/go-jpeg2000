@@ -1,0 +1,10 @@
+id: 101
+title: A CIEJab JP2 file is converted to the wrong colors
+kind: wrong-data
+status: open
+found: 2026-12-24
+target: v1.6.0
+tests: jp2.colr.other
+note: It is converted with CIELab's arithmetic, not the CIECAM97s model ISO/IEC 15444-2 names:
+    white comes back 255,252,221 and a mid gray is off by 39 to 49. CIE 131 was not obtained,
+    so colors are not sized.

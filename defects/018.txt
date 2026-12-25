@@ -1,9 +1,13 @@
 id: 18
-title: Straight alpha is written with no channel definition box, and decodes as premultiplied
+title: Straight alpha was written with no channel definition box, and decoded as premultiplied
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-19
-target: unscheduled
-tests: jp2.cdef.alpha
-note: *image.NRGBA in, *image.RGBA out holding the unpremultiplied values: 762 of 768 pixels a different
-    color. Needs a decision: write cdef and return *image.NRGBA, or document alpha as premultiplied.
+fixed-by: 3a40359
+fixed-in: unreleased
+tests: TestStraightAlphaDecodesAsNRGBA,
+    TestEncodeWritesTheChannelDefinitionOpenJPEGWrites,
+    jp2.cdef.alpha
+note: *image.NRGBA in, *image.RGBA out holding the unpremultiplied values: 762 of 768 pixels a
+    different color. Encode now writes the box, byte for byte OpenJPEG's, and Decode returns
+    straight alpha as *image.NRGBA. A fourth channel with no box decodes as before.

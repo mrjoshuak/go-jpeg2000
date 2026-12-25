@@ -93,6 +93,16 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **A JP2 file's palette and channel definition boxes are applied** (defects 48 and 49). An
+  indexed-color file decodes to its colors, where it returned its indices as gray, and channels
+  stored in another order come back in color order. A malformed box is refused.
+- **Straight alpha is written and read as straight** (defect 18). `Encode` of an `*image.NRGBA`
+  writes a channel definition box that says so, and `Decode` returns `*image.NRGBA` for such a
+  file, where it returned `*image.RGBA`. A fourth channel with no box decodes as before.
+- **An 8-bit CMYK JP2 file decodes to `*image.CMYK`** (defect 47), where it returned `*image.RGBA`
+  with K as the alpha. CMYK of another depth, and YCCK (defect 95), are refused.
+- **The first color specification box is the one used** (defect 94), not the last, and a file with
+  an ICC profile reports `ColorSpaceUnknown`, where it reported bilevel (defect 93).
 - **`Decode`, `DecodeConfig` and `image.Decode` refuse a file with a signed component** (defect 15).
   They returned it with every negative sample set to zero. The error names `DecodeInt16` and
   `DecodeFloat`, which return signed samples as they are.
