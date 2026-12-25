@@ -2,7 +2,7 @@
   "id": "match-openjpeg-stored-ignored",
   "codec": "JP2",
   "description": "Config.MatchOpenJPEG no longer returns the stored samples where OpenJPEG returns them: the file is converted or refused as without it",
-  "spec": "OpenJPEG 2.5.4 converts none of bi-level 0, YCbCr(1), YCbCr(3), PhotoYCC, CIEJab, ROMM-RGB and the two YPbPr (opj_decompress's PGX of each equals its stored planes), and Config.MatchOpenJPEG promises what it returns.",
+  "spec": "OpenJPEG 2.5.4 converts none of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), PhotoYCC, CMY, CIEJab, e-sRGB, ROMM-RGB and the two YPbPr (opj_decompress's PGX of each equals its stored planes), and Config.MatchOpenJPEG promises what it returns.",
   "symmetric": false,
   "edits": [
     {
@@ -22,6 +22,10 @@
     {
       "pkg": "./",
       "run": "TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGListIsExact"
     }
   ],
   "expect": {

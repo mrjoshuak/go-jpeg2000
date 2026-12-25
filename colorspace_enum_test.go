@@ -250,12 +250,13 @@ var refusedColorspaces = []struct {
 	enumcs uint32
 	cs     ColorSpace
 	name   string
+	stored bool // Config.MatchOpenJPEG returns the stored samples
 }{
-	{1, ColorSpaceYCbCr1, "YCbCr(1) (EnumCS 1)"},
-	{9, ColorSpacePhotoYCC, "PhotoYCC (EnumCS 9)"},
-	{14, ColorSpaceCIELab, "CIELab (EnumCS 14)"},
-	{19, ColorSpaceCIEJab, "CIEJab (EnumCS 19)"},
-	{21, ColorSpaceROMMRGB, "ROMM-RGB (EnumCS 21)"},
+	{1, ColorSpaceYCbCr1, "YCbCr(1) (EnumCS 1)", true},
+	{9, ColorSpacePhotoYCC, "PhotoYCC (EnumCS 9)", true},
+	{14, ColorSpaceCIELab, "CIELab (EnumCS 14)", false},
+	{19, ColorSpaceCIEJab, "CIEJab (EnumCS 19)", true},
+	{21, ColorSpaceROMMRGB, "ROMM-RGB (EnumCS 21)", true},
 }
 
 // TestColorspacesWithoutAReadableDefinitionAreRefusedByName holds defects 97
@@ -263,9 +264,11 @@ var refusedColorspaces = []struct {
 // CIEJab and ROMM-RGB are defined by documents that were not to be had; and
 // CIELab needs the EP field and a white-point adaptation the standard leaves
 // open. Every decode that returns an image.Image refuses each by name, and
-// says DecodeFloat and Config.MatchOpenJPEG return the stored samples, which
-// both do. DecodeMetadata reports each by its own constant: 1 is
-// ColorSpaceYCbCr1, where it was ColorSpaceSYCC.
+// says DecodeFloat returns the stored samples, which it does, and for all but
+// CIELab that Config.MatchOpenJPEG does too, which it does. CIELab is refused
+// with the option as well: OpenJPEG as usually built converts it, which this
+// package does not reproduce. DecodeMetadata reports each by its own
+// constant: 1 is ColorSpaceYCbCr1, where it was ColorSpaceSYCC.
 func TestColorspacesWithoutAReadableDefinitionAreRefusedByName(t *testing.T) {
 	src := encodeJP2(t, yccImage([][3]uint8{{10, 20, 30}, {200, 100, 50}, {128, 128, 128}}), 0)
 	entries := map[string]func([]byte) (image.Image, error){
@@ -299,11 +302,13 @@ func TestColorspacesWithoutAReadableDefinitionAreRefusedByName(t *testing.T) {
 					t.Errorf("%s: not refused as unsupported: %v", name, err)
 					continue
 				}
-				for _, want := range []string{"converting " + c.name + " to sRGB", "DecodeFloat returns the stored samples",
-					"Config.MatchOpenJPEG"} {
+				for _, want := range []string{"converting " + c.name + " to sRGB", "DecodeFloat returns the stored samples"} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("%s: error does not say %q: %v", name, want, err)
 					}
+				}
+				if strings.Contains(err.Error(), "Config.MatchOpenJPEG") != c.stored {
+					t.Errorf("%s: whether the error names Config.MatchOpenJPEG is not %v: %v", name, c.stored, err)
 				}
 			}
 			stored, err := DecodeFloat(bytes.NewReader(data))
@@ -311,6 +316,12 @@ func TestColorspacesWithoutAReadableDefinitionAreRefusedByName(t *testing.T) {
 				t.Fatal(err)
 			}
 			m, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+			if !c.stored {
+				if !errors.Is(err, ErrUnsupportedFeature) {
+					t.Errorf("with MatchOpenJPEG, not refused: %v", err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -382,6 +393,80 @@ func TestEncodeRefusesTheLabelsDecodeRefuses(t *testing.T) {
 			}
 			if _, err := Decode(bytes.NewReader(buf.Bytes())); err != nil {
 				t.Errorf("the file written does not decode: %v", err)
+			}
+		})
+	}
+}
+
+// TestMatchOpenJPEGListIsExact holds Config.MatchOpenJPEG's documented list
+// case by case, against DecodeFloat, which returns the stored samples and
+// converts nothing: opj_decompress 2.5.4 converts none of these and returns
+// what DecodeFloat does (the opj_decompress fixtures for 4, 9 and 24 are in
+// TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes and
+// TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes). With the option each listed
+// EnumCS comes back as stored: bi-level 0 from a one-bit file, e-sRGB at 16
+// bits, the rest at 8. The cases the doc says it does not change, CIELab
+// (14), CMYK (12) and YCCK (13), decode as they do without it.
+func TestMatchOpenJPEGListIsExact(t *testing.T) {
+	rgb8 := encodeJP2(t, yccImage([][3]uint8{{16, 128, 128}, {235, 90, 240}, {81, 54, 34}, {200, 100, 50}}), 0)
+	rgb16 := image.NewRGBA64(image.Rect(0, 0, 3, 1))
+	for x, v := range []uint16{24576, 40000, 57216} {
+		rgb16.SetRGBA64(x, 0, color.RGBA64{R: v, G: v / 2, B: v / 3, A: 0xFFFF})
+	}
+	g := image.NewGray(image.Rect(0, 0, 8, 2))
+	for i := range g.Pix {
+		if i%2 == 0 {
+			g.Pix[i] = 255
+		}
+	}
+	files := map[uint32][]byte{0: encodeJP2(t, g, 1), 20: encodeJP2(t, rgb16, 0)}
+	for _, cs := range []uint32{1, 3, 4, 9, 11, 19, 21, 22, 23} {
+		files[cs] = rgb8
+	}
+	for cs, src := range files {
+		t.Run(fmt.Sprint(cs), func(t *testing.T) {
+			data := relabelColr(t, src, cs)
+			stored, err := DecodeFloat(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			maxVal := float32(int(1)<<stored.BitDepth - 1)
+			b := m.Bounds()
+			bad := 0
+			for y := 0; y < b.Dy(); y++ {
+				for x := 0; x < b.Dx(); x++ {
+					r, gg, bb, _ := m.At(x, y).RGBA()
+					got := []uint32{r, gg, bb}
+					for k := range stored.Components {
+						if k > 2 {
+							break
+						}
+						want := uint32(stored.Components[k][y*b.Dx()+x] / maxVal * 65535)
+						if got[k] != want {
+							bad++
+						}
+					}
+				}
+			}
+			if bad > 0 {
+				t.Errorf("with MatchOpenJPEG, %d samples differ from the stored ones", bad)
+			}
+		})
+	}
+	for _, cs := range []uint32{12, 13, 14} {
+		t.Run(fmt.Sprintf("unchanged %d", cs), func(t *testing.T) {
+			data := relabelColr(t, rgb8, cs)
+			a, aerr := DecodeConfig(bytes.NewReader(data), &Config{})
+			b, berr := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+			if (aerr == nil) != (berr == nil) || (aerr != nil && aerr.Error() != berr.Error()) {
+				t.Fatalf("the option changes the outcome: %v against %v", aerr, berr)
+			}
+			if aerr == nil && !bytes.Equal(a.(*image.RGBA).Pix, b.(*image.RGBA).Pix) {
+				t.Error("the option changes the samples")
 			}
 		})
 	}

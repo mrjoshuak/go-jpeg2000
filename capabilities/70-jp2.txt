@@ -176,9 +176,11 @@ defect: 95
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
     the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
-    unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"). YCCK
-    is refused by name: no text this package follows defines its conversion, OpenJPEG makes none,
-    and until defect 95 was fixed it came back with K as the alpha.
+    unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"), and
+    which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
+    refused by name, with the option too: no text this package follows defines its conversion,
+    OpenJPEG makes none, no image type holds its four components as what they are, and until
+    defect 95 was fixed it came back with K as the alpha.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)
@@ -268,9 +270,10 @@ write-note: refused: preprocessing: jpeg2000: writing CIELab (EnumCS 14) is not 
     that ISO/IEC 15444-2 leaves open)
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Decode refuses it by name: the conversion needs the colr box's EP field, which is not read,
-    and an adaptation from its white point to sRGB's that T.801 leaves open. Encode refuses to write
-    it. Until defect 100 Decode used ranges and offsets other than T.801's defaults and no
-    adaptation, and every neutral came back blue.
+    and an adaptation from its white point to sRGB's that T.801 leaves open. Config.MatchOpenJPEG
+    does not change that: OpenJPEG built with lcms2 converts it, which is not reproduced here.
+    Encode refuses to write it. Until defect 100 Decode used ranges and offsets other than T.801's
+    defaults and no adaptation, and every neutral came back blue.
 
 id: jp2.colr.ciejab
 what: Color specification: enumerated CIEJab (19)
@@ -323,10 +326,11 @@ read: exact
 read-note: 10492 samples
 write: -
 evidence: TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes
-    TestColorspacesWithoutAReadableDefinitionAreRefusedByName
-remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(3), PhotoYCC, CIELab, CIEJab,
-    ROMM-RGB or either YPbPr is returned as stored, as OpenJPEG 2.5.4 returns it, where Decode
-    otherwise converts or refuses it. Measured on PhotoYCC; the test holds YCbCr(3) as well.
+    TestColorspacesWithoutAReadableDefinitionAreRefusedByName TestMatchOpenJPEGListIsExact
+remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), PhotoYCC, CMY, CIEJab,
+    e-sRGB, ROMM-RGB or either YPbPr is returned as stored, as opj_decompress 2.5.4 returns it,
+    where Decode otherwise converts or refuses it. CIELab is refused with the option too: OpenJPEG
+    as usually built converts it through lcms2. Measured on PhotoYCC; the tests hold every case.
 
 id: jp2.colr.esrgb
 what: Color specification: enumerated e-sRGB (20), converted to sRGB on decode

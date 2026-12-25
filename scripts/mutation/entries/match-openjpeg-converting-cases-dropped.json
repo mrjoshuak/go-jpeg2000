@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-converting-cases-dropped",
+  "codec": "JP2",
+  "description": "Config.MatchOpenJPEG converts YCbCr(2), CMY and e-sRGB as without it, where opj_decompress returns them as stored",
+  "spec": "opj_decompress 2.5.4 converts no YCbCr(2) (3), CMY (11) or e-sRGB (20) file: it takes each for unknown and returns the stored samples, so Config.MatchOpenJPEG, the samples opj_decompress returns, has to return them as stored.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n",
+      "new": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr3, box.CSPhotoYCC,\n\t\tbox.CSCIEJab, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGListIsExact"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

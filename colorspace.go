@@ -131,15 +131,16 @@ func (d *decoder) colorConversion(matchOpenJPEG bool) colorConversion {
 	return getColorConversion(d.getColorSpace())
 }
 
-// openjpegStores reports whether OpenJPEG 2.5.4 returns the stored samples of
-// a file with this enumerated colorspace where the standards define a
-// conversion, or where this package refuses one: the cases of
-// Config.MatchOpenJPEG that return stored samples. CIELab is among them as
-// OpenJPEG returns it when built without a color management library.
+// openjpegStores reports whether opj_decompress 2.5.4 returns the stored
+// samples of a file with this enumerated colorspace where this package
+// converts it or refuses to: the cases of Config.MatchOpenJPEG that return
+// stored samples. CIELab is not among them: OpenJPEG as it is usually built,
+// and as the pinned oracle is, converts it through lcms2, which this package
+// does not reproduce, so it is refused with the option as without it.
 func openjpegStores(enumcs uint32) bool {
 	switch enumcs {
-	case box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr3, box.CSPhotoYCC, box.CSCIELab, box.CSCIEJab,
-		box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:
+	case box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,
+		box.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:
 		return true
 	}
 	return false

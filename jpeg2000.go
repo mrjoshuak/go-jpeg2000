@@ -279,21 +279,26 @@ type Config struct {
 	// decodes at once.
 	Report *Report
 
-	// MatchOpenJPEG has the decode return what OpenJPEG 2.5.4 returns in the
-	// cases listed, where OpenJPEG departs from the standards, or where this
-	// package refuses a file OpenJPEG returns. Without it a decode follows the
-	// standards. The cases are:
+	// MatchOpenJPEG has the decode return the samples opj_decompress 2.5.4
+	// returns, in the cases listed, where this package converts a colorspace
+	// otherwise or refuses it. Without it a decode follows the standards. The
+	// cases are, by the colr box's EnumCS:
 	//
-	//   - An e-sYCC file (ColorSpaceEYCC) is converted with sYCC's matrix, as
-	//     OpenJPEG's color_esycc_to_rgb does, where PIMA 7667:2001 Annex B,
-	//     which ISO/IEC 15444-2 names for e-sYCC, has the chroma halved. The
-	//     result is within one count of opj_decompress's: this rounds to the
-	//     nearest, where OpenJPEG computes in float32 and truncates.
-	//   - A file of bi-level with EnumCS 0, YCbCr(3), YPbPr(1125/60) or
-	//     YPbPr(1250/50) is returned as stored, not converted.
-	//   - A file of YCbCr(1), PhotoYCC, CIELab, CIEJab or ROMM-RGB is returned
-	//     as stored, not refused. CIELab is returned so by an OpenJPEG built
-	//     without a color management library; one built with it converts.
+	//   - e-sYCC (24) is converted with sYCC's matrix, as OpenJPEG's
+	//     color_esycc_to_rgb does, where PIMA 7667:2001 Annex B, which ISO/IEC
+	//     15444-2 names for e-sYCC, has the chroma halved. The result is
+	//     within one count of opj_decompress's: this rounds to the nearest,
+	//     where OpenJPEG computes in float32 and truncates.
+	//   - Bi-level (0), YCbCr(2) (3), YCbCr(3) (4), CMY (11), e-sRGB (20),
+	//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are returned as stored,
+	//     not converted, and e-sRGB at any depth.
+	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19) and ROMM-RGB (21) are
+	//     returned as stored, not refused.
+	//
+	// It does not change CIELab (14), which is refused with it as without
+	// it: OpenJPEG as it is usually built converts CIELab through a color
+	// management library, which this package does not reproduce. Nor does it
+	// change CMYK (12) or YCCK (13), or any colorspace not listed.
 	//
 	// It changes only the color conversion of Decode, DecodeConfig and
 	// DecodeConfigCost; the other decodes convert no color. The standard

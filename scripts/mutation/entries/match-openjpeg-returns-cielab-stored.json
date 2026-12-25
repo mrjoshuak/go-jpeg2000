@@ -1,0 +1,35 @@
+{
+  "id": "match-openjpeg-returns-cielab-stored",
+  "codec": "JP2",
+  "description": "Config.MatchOpenJPEG returns a CIELab file as stored, where OpenJPEG as usually built converts it",
+  "spec": "OpenJPEG 2.5.4 built with lcms2, as the pinned oracle is, converts CIELab (EnumCS 14) honouring the EP ranges and offsets; this package does not reproduce that, so CIELab is refused with the option as without it, and the option's doc says so.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n",
+      "new": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY, box.CSCIELab,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGListIsExact"
+    },
+    {
+      "pkg": "./",
+      "run": "TestColorspacesWithoutAReadableDefinitionAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
