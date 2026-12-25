@@ -4945,14 +4945,11 @@ ColorSpaceSRGB|16
 ColorSpaceGray|17
 ColorSpaceUnspecified|16
 ColorSpaceUnknown|16
-ColorSpaceBilevel|0
+ColorSpaceBilevel|15
 ColorSpaceYCbCr2|3
 ColorSpaceYCbCr3|4
-ColorSpacePhotoYCC|9
 ColorSpaceCMY|11
 ColorSpaceYCCK|13
-ColorSpaceCIEJab|19
-ColorSpaceROMMRGB|21
 ColorSpaceYPbPr60|22
 ColorSpaceYPbPr50|23
 CLREOF

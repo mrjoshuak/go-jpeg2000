@@ -12,6 +12,9 @@
 // components and the path. The planes are written out so that the other
 // implementation can be given the same samples to label for itself.
 //
+// PhotoYCC, CIELab, CIEJab, ROMM-RGB and YCbCr(1) are not written: Encode
+// refuses them at every shape, as Decode refuses to convert them.
+//
 // e-sRGB is the exception. PIMA 7667 defines it at 10, 12 and 16 bits only,
 // and Encode refuses to label an image of three or four components e-sRGB at
 // any other depth, so it is coded once, at 16 bits, from four planes written
@@ -99,6 +102,7 @@ var spaces = []struct {
 	{"ColorSpaceROMMRGB", jp2.ColorSpaceROMMRGB},
 	{"ColorSpaceYPbPr60", jp2.ColorSpaceYPbPr60},
 	{"ColorSpaceYPbPr50", jp2.ColorSpaceYPbPr50},
+	{"ColorSpaceYCbCr1", jp2.ColorSpaceYCbCr1},
 }
 
 // sample16 is component c of the 16-bit image: sample in the high byte and
@@ -141,6 +145,17 @@ func esrgb16(out string) {
 		fail("ColorSpaceESRGB with 4 components at 16 bits: %v", err)
 	}
 	fmt.Printf("ColorSpaceESRGB\t4\t%s\n", path)
+}
+
+// refused are the constants Encode refuses to write at any shape, because
+// Decode refuses to convert them: their definitions were not to be had, or
+// leave the conversion open. They are listed so that -read can name them.
+var refused = map[jp2.ColorSpace]bool{
+	jp2.ColorSpaceYCbCr1:   true,
+	jp2.ColorSpacePhotoYCC: true,
+	jp2.ColorSpaceCIELab:   true,
+	jp2.ColorSpaceCIEJab:   true,
+	jp2.ColorSpaceROMMRGB:  true,
 }
 
 func fail(format string, args ...any) {
@@ -195,6 +210,9 @@ func main() {
 		for _, s := range spaces {
 			if s.cs == jp2.ColorSpaceESRGB {
 				continue // written at 16 bits by esrgb16
+			}
+			if refused[s.cs] {
+				continue
 			}
 			path := filepath.Join(out, fmt.Sprintf("%s_%d.jp2", s.name, comps))
 			f, err := os.Create(path)
