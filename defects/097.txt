@@ -1,10 +1,11 @@
 id: 97
-title: A JP2 file of colorspace 1, YCbCr(1), is read as sYCC
+title: A JP2 file of colorspace 1, YCbCr(1), was read as sYCC
 kind: wrong-data
 status: open
 found: 2026-12-24
 target: v1.6.0
-tests: jp2.colr.other
-note: Its video range is ignored: white, 235, comes back 235, and the worst sample is off by 35.
-    Every release through v1.5.12 wrote ColorSpaceSYCC as 1 (defect 46), which is why 1 is read
-    so.
+tests: TestColorspacesWithoutAReadableDefinitionAreRefusedByName,
+    jp2.colr.ycbcr1
+note: Its video range was ignored: white, 235, came back 235. It is reported as ColorSpaceYCbCr1
+    and refused by name now. Every release through v1.5.12 wrote ColorSpaceSYCC as 1 (defect
+    46), so those files are refused too: how they are to be read is not settled.

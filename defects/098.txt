@@ -1,10 +1,13 @@
 id: 98
-title: Video-range YCbCr and YPbPr JP2 files are converted as full range
+title: Video-range YCbCr and YPbPr JP2 files were converted as full range
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.other
-note: Colorspaces 4, 22 and 23: white comes back 235 for 255. Colorspace 23, YPbPr 1250/50, is
-    also converted with BT.709's luma where its definition has 0.299, 0.587 and 0.114: green is
-    off by 52.
+fixed-by: ae5d9d5
+fixed-in: unreleased
+tests: TestVideoRangeIsConvertedAsTheITURTextsDefine,
+    TestVideoRangeFilesDecodeAndRefuse,
+    jp2.colr.video
+note: Colorspaces 4, 22 and 23: white came back 235 for 255, and 23 had BT.709's luma for its own.
+    Each is converted from the ITU-R texts now: 4 and 22 at 8 and 10 bits, 23 at 8. Another
+    depth, which the texts do not define, is refused by name.

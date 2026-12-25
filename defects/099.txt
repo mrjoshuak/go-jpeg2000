@@ -1,10 +1,12 @@
 id: 99
-title: A PhotoYCC JP2 file is converted to the wrong colors
+title: A PhotoYCC JP2 file was converted to the wrong colors
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.other
-note: The luma is not scaled and the second chroma offset is 156 where it is 137: reference white
-    comes back 156,197,182. Measured against a secondary source; Kodak's documents were not
-    obtained.
+fixed-by: ae5d9d5
+fixed-in: unreleased
+tests: TestColorspacesWithoutAReadableDefinitionAreRefusedByName,
+    jp2.colr.photoycc
+note: Reference white came back 156,197,182, by a secondary source; Kodak's documents were not
+    obtained, so there is no conversion to hold. Decode refuses it by name, Encode refuses to
+    write the label, and DecodeFloat returns the stored samples.

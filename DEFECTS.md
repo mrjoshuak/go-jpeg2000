@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**92 defects: 13 open, 67 fixed, 11 refused, 1 held. 79 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**92 defects: 7 open, 69 fixed, 15 refused, 1 held. 85 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,21 +19,15 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                      | Kind       | What you would see                                                                                  | Known since | Planned for |
-| ---------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [63](defects/063.txt)  | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
-| [96](defects/096.txt)  | wrong-data | A bi-level JP2 file of colorspace 0 decodes inverted                                                | 2026-12-24  | v1.6.0      |
-| [97](defects/097.txt)  | wrong-data | A JP2 file of colorspace 1, YCbCr(1), is read as sYCC                                               | 2026-12-24  | v1.6.0      |
-| [98](defects/098.txt)  | wrong-data | Video-range YCbCr and YPbPr JP2 files are converted as full range                                   | 2026-12-24  | v1.6.0      |
-| [99](defects/099.txt)  | wrong-data | A PhotoYCC JP2 file is converted to the wrong colors                                                | 2026-12-24  | v1.6.0      |
-| [100](defects/100.txt) | wrong-data | A CIELab JP2 file is converted to the wrong colors                                                  | 2026-12-24  | v1.6.0      |
-| [101](defects/101.txt) | wrong-data | A CIEJab JP2 file is converted to the wrong colors                                                  | 2026-12-24  | v1.6.0      |
-| [102](defects/102.txt) | wrong-data | A ROMM-RGB JP2 file is converted to the wrong colors                                                | 2026-12-24  | v1.6.0      |
-| [20](defects/020.txt)  | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
-| [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
-| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
-| [75](defects/075.txt)  | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
-| [80](defects/080.txt)  | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
+| #                     | Kind       | What you would see                                                                                  | Known since | Planned for |
+| --------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
+| [97](defects/097.txt) | wrong-data | A JP2 file of colorspace 1, YCbCr(1), was read as sYCC                                              | 2026-12-24  | v1.6.0      |
+| [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
+| [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
+| [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
+| [75](defects/075.txt) | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
+| [80](defects/080.txt) | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
 
 ## Fixed, not yet released
 
@@ -85,6 +79,8 @@ without the fix.
 | [74](defects/074.txt) | wrong-data | The JP2 header declared signed codestreams unsigned                                            | [a669933] | `TestEncodeInt16JP2`                                                                                                                                                                                                       |
 | [91](defects/091.txt) | wrong-data | An e-sRGB JP2 file was converted to the wrong colors                                           | [841ff1a] | `TestESRGBIsConvertedAsPIMA7667Defines`, `TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine`, `jp2.colr.esrgb`                                                                                                           |
 | [94](defects/094.txt) | wrong-data | With several color specification boxes the last was used, not the first                        | [d96f76b] | `TestTheFirstColorSpecificationIsUsed`, `TestTheConformanceFilesUseTheirFirstColorSpecification`, `jp2.colr.several`                                                                                                       |
+| [96](defects/096.txt) | wrong-data | A bi-level JP2 file of colorspace 0 decoded inverted                                           | [ae5d9d5] | `TestBilevelZeroIsDecodedWithTheStandardsPolarity`, `jp2.colr.bilevel`                                                                                                                                                     |
+| [98](defects/098.txt) | wrong-data | Video-range YCbCr and YPbPr JP2 files were converted as full range                             | [ae5d9d5] | `TestVideoRangeIsConvertedAsTheITURTextsDefine`, `TestVideoRangeFilesDecodeAndRefuse`, `jp2.colr.video`                                                                                                                    |
 | [5](defects/005.txt)  | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB            | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                    |
 | [53](defects/053.txt) | security   | The Part 1 block encoder could write past its output buffer and panic                          | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                            |
 | [56](defects/056.txt) | security   | A small file made BuildPacketIndex allocate without limit                                      | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                    |
@@ -123,20 +119,24 @@ None.
 the feature is still to be built. **Held**: a limit bounds what the case costs; the cause is
 still there.
 
-| #                     | Kind       | State   | What was wrong                                                                                  | Since     | In         | Held by                                                                                                                |
-| --------------------- | ---------- | ------- | ----------------------------------------------------------------------------------------------- | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| [10](defects/010.txt) | wrong-data | refused | Code-block styles were ignored on read; bypass and termination on each pass are refused         | [7516679] | unreleased | `TestCodeBlockStylesDecodeExactly`, `TestUnsupportedFeaturesAreRefusedByName`, `TestOracleWrittenRefusals`             |
-| [13](defects/013.txt) | wrong-data | refused | Per-component and per-tile coding parameters were parsed and not applied                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`, `TestTilePartQuantizationIsApplied`, `TestSupportedNeighborsDecodeAsBefore` |
-| [15](defects/015.txt) | wrong-data | refused | Decode clamped the negative samples of a signed component to zero; it now refuses the file      | [e57ad77] | unreleased | `TestImageDecodesRefuseSignedComponents`, `TestTheDecodesTheSignedRefusalNamesReturnTheSamples`, `api.decode.signed`   |
-| [16](defects/016.txt) | wrong-data | refused | Components of different precisions were all scaled by the first one's depth                     | [7516679] | unreleased | `TestDecodeRefusesMixedPrecisionAsAnImage`                                                                             |
-| [36](defects/036.txt) | wrong-data | refused | Derived quantization used one exponent for every subband                                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`                                                                              |
-| [39](defects/039.txt) | wrong-data | refused | An HT code-block with more than one coding pass was misread, and the rest of its packet with it | [7516679] | unreleased | `TestHTRefinementPassesAreRefused`                                                                                     |
-| [43](defects/043.txt) | wrong-data | refused | ProgressiveDecoder returned subsampled components and float files wrong                         | [7516679] | unreleased | `TestProgressiveDecoderRefusesWhatItDoesNotReconstruct`                                                                |
-| [45](defects/045.txt) | wrong-data | refused | Integer samples deeper than 24 bits lost their low bits; DecodeFloat now refuses them           | [d6e19fc] | unreleased | `TestSamplesDeeperThan24BitsAreRefusedAsFloat32`, `depth.31`                                                           |
-| [61](defects/061.txt) | wrong-data | refused | A file with an NLT segment the decoder does not apply was decoded as if it were the float type  | [b1304a5] | unreleased | `TestNLTTypesOtherThanThreeAreRefused`                                                                                 |
-| [70](defects/070.txt) | wrong-data | refused | An HT code-block left no bit-plane by its packet header was skipped with no error               | [0ba43d8] | unreleased | `TestHTCodeBlockLeftNoBitPlaneIsRefused`, `TestPart1CodeBlockLeftNoBitPlaneIsZeros`                                    |
-| [95](defects/095.txt) | wrong-data | refused | A YCCK JP2 file decoded to an RGBA image whose alpha was the K channel                          | [1b34b6c] | unreleased | `TestJP2ColorBoxesAreRefusedByName`, `jp2.colr.other`                                                                  |
-| [65](defects/065.txt) | security   | held    | A small file can make a reader set up many tiles of many components before a packet arrives     | [0643e4d] | unreleased | `TestAnIncompleteCodestreamIsHeldToTheResolutionBudget`, `TestACompleteCodestreamIsNotHeldToTheResolutionBudget`       |
+| #                      | Kind       | State   | What was wrong                                                                                  | Since     | In         | Held by                                                                                                                |
+| ---------------------- | ---------- | ------- | ----------------------------------------------------------------------------------------------- | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [10](defects/010.txt)  | wrong-data | refused | Code-block styles were ignored on read; bypass and termination on each pass are refused         | [7516679] | unreleased | `TestCodeBlockStylesDecodeExactly`, `TestUnsupportedFeaturesAreRefusedByName`, `TestOracleWrittenRefusals`             |
+| [13](defects/013.txt)  | wrong-data | refused | Per-component and per-tile coding parameters were parsed and not applied                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`, `TestTilePartQuantizationIsApplied`, `TestSupportedNeighborsDecodeAsBefore` |
+| [15](defects/015.txt)  | wrong-data | refused | Decode clamped the negative samples of a signed component to zero; it now refuses the file      | [e57ad77] | unreleased | `TestImageDecodesRefuseSignedComponents`, `TestTheDecodesTheSignedRefusalNamesReturnTheSamples`, `api.decode.signed`   |
+| [16](defects/016.txt)  | wrong-data | refused | Components of different precisions were all scaled by the first one's depth                     | [7516679] | unreleased | `TestDecodeRefusesMixedPrecisionAsAnImage`                                                                             |
+| [36](defects/036.txt)  | wrong-data | refused | Derived quantization used one exponent for every subband                                        | [7516679] | unreleased | `TestUnsupportedFeaturesAreRefusedByName`                                                                              |
+| [39](defects/039.txt)  | wrong-data | refused | An HT code-block with more than one coding pass was misread, and the rest of its packet with it | [7516679] | unreleased | `TestHTRefinementPassesAreRefused`                                                                                     |
+| [43](defects/043.txt)  | wrong-data | refused | ProgressiveDecoder returned subsampled components and float files wrong                         | [7516679] | unreleased | `TestProgressiveDecoderRefusesWhatItDoesNotReconstruct`                                                                |
+| [45](defects/045.txt)  | wrong-data | refused | Integer samples deeper than 24 bits lost their low bits; DecodeFloat now refuses them           | [d6e19fc] | unreleased | `TestSamplesDeeperThan24BitsAreRefusedAsFloat32`, `depth.31`                                                           |
+| [61](defects/061.txt)  | wrong-data | refused | A file with an NLT segment the decoder does not apply was decoded as if it were the float type  | [b1304a5] | unreleased | `TestNLTTypesOtherThanThreeAreRefused`                                                                                 |
+| [70](defects/070.txt)  | wrong-data | refused | An HT code-block left no bit-plane by its packet header was skipped with no error               | [0ba43d8] | unreleased | `TestHTCodeBlockLeftNoBitPlaneIsRefused`, `TestPart1CodeBlockLeftNoBitPlaneIsZeros`                                    |
+| [95](defects/095.txt)  | wrong-data | refused | A YCCK JP2 file decoded to an RGBA image whose alpha was the K channel                          | [1b34b6c] | unreleased | `TestJP2ColorBoxesAreRefusedByName`, `jp2.colr.other`                                                                  |
+| [99](defects/099.txt)  | wrong-data | refused | A PhotoYCC JP2 file was converted to the wrong colors                                           | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.photoycc`                                       |
+| [100](defects/100.txt) | wrong-data | refused | A CIELab JP2 file was converted to the wrong colors                                             | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.cielab`                                         |
+| [101](defects/101.txt) | wrong-data | refused | A CIEJab JP2 file was converted to the wrong colors                                             | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.ciejab`                                         |
+| [102](defects/102.txt) | wrong-data | refused | A ROMM-RGB JP2 file was converted to the wrong colors                                           | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.romm`                                           |
+| [65](defects/065.txt)  | security   | held    | A small file can make a reader set up many tiles of many components before a packet arrives     | [0643e4d] | unreleased | `TestAnIncompleteCodestreamIsHeldToTheResolutionBudget`, `TestACompleteCodestreamIsNotHeldToTheResolutionBudget`       |
 
 [0643e4d]: https://github.com/mrjoshuak/go-jpeg2000/commit/0643e4d
 [0ba43d8]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ba43d8
@@ -170,6 +170,7 @@ still there.
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
 [a669933]: https://github.com/mrjoshuak/go-jpeg2000/commit/a669933
 [aa8b126]: https://github.com/mrjoshuak/go-jpeg2000/commit/aa8b126
+[ae5d9d5]: https://github.com/mrjoshuak/go-jpeg2000/commit/ae5d9d5
 [afff233]: https://github.com/mrjoshuak/go-jpeg2000/commit/afff233
 [b1304a5]: https://github.com/mrjoshuak/go-jpeg2000/commit/b1304a5
 [b30144c]: https://github.com/mrjoshuak/go-jpeg2000/commit/b30144c

@@ -1,10 +1,12 @@
 id: 100
-title: A CIELab JP2 file is converted to the wrong colors
+title: A CIELab JP2 file was converted to the wrong colors
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-24
-target: v1.6.0
-tests: jp2.colr.other
-note: The default b offset and both ranges are wrong, there is no adaptation from D50 to D65, and
-    the parameters the file carries are never read: a gray comes back 112,129,160. OpenJPEG
-    built with a color management library converts it within 1 of the definition.
+fixed-by: ae5d9d5
+fixed-in: unreleased
+tests: TestColorspacesWithoutAReadableDefinitionAreRefusedByName,
+    jp2.colr.cielab
+note: The default b offset and both ranges were wrong, with no adaptation from D50 to D65, and the
+    parameters the file carries were never read: a gray came back 112,129,160. Decode refuses
+    it by name until those are read, and DecodeFloat returns the stored samples.

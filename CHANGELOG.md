@@ -8,9 +8,10 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ## [Unreleased]
 
 ### Added
-- **`Config.MatchOpenJPEG`.** `DecodeConfig` returns OpenJPEG's result where OpenJPEG departs from
-  the standards. Today that is one case: an e-sYCC file converted with sYCC's matrix. The default
-  follows the standards.
+- **`Config.MatchOpenJPEG`.** `DecodeConfig` returns what OpenJPEG 2.5.4 returns where that
+  differs from this library's default: an e-sYCC file converted with sYCC's matrix, and the stored
+  samples for the colorspaces OpenJPEG does not convert. The default follows the standards.
+- **`ColorSpaceYCbCr1`**, for colorspace 1, which was reported as `ColorSpaceSYCC`.
 - **`Tolerance`, `SetDefaultTolerance`, `Config.Tolerance` and `Config.Report`.** `Tolerant` decodes
   what a damaged file holds and lists in a `Report` what it went past; `Strict` refuses whatever the
   default. `ErrTruncated` names a codestream cut short.
@@ -93,6 +94,16 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **`Decode` refuses PhotoYCC, CIELab, CIEJab and ROMM-RGB files** (defects 99 to 102), which it
+  converted to the wrong colors, and `Encode` refuses to write those labels. `DecodeFloat` returns
+  the stored samples.
+- **A file of colorspace 1 is reported as `ColorSpaceYCbCr1`, and `Decode` refuses it** (defect
+  97). Releases through v1.5.12 wrote `ColorSpaceSYCC` as 1, so `Decode` refuses those files too;
+  `DecodeFloat` returns their samples.
+- **Bi-level, video-range YCbCr and YPbPr files decode to other values** (defects 96 and 98).
+  Colorspace 0 decodes 0 as white, and colorspaces 4, 22 and 23 are converted from video range.
+  `Encode` writes `ColorSpaceBilevel` as 15, whose 1 is white; a bi-level file an earlier release
+  wrote is labeled 0 and decodes inverted, and `Config.MatchOpenJPEG` returns it as stored.
 - **A JP2 file's palette and channel definition boxes are applied** (defects 48 and 49). An
   indexed-color file decodes to its colors, where it returned its indices as gray, and channels
   stored in another order come back in color order. A malformed box is refused.

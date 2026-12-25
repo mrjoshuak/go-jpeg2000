@@ -21,14 +21,10 @@ those two implementations and fails the build on any regression.
 
 [CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
 row for each capability of the format and of the two reference
-implementations, graded by measurement. Today this library writes one thing
-wrong, a JP2 file with an alpha channel and no channel definition box to say
-what it is (defect 18), and reads several wrong, among them a JP2 palette,
-channel definition or CMYK colorspace (defects 48, 49 and 47), and integer
-samples deeper than 24 bits (defect 45). Most of what it does not implement it refuses with an error
-that names the feature; what it gets wrong without an error is a numbered
-defect, and [DEFECTS.md](DEFECTS.md) lists every one with its state: open,
-fixed and in which release, refused or held.
+implementations, graded by measurement. Most of what it does not implement it
+refuses with an error that names the feature; what it gets wrong without an
+error is a numbered defect, and [DEFECTS.md](DEFECTS.md) lists every one with
+its state: open, fixed and in which release, refused or held.
 
 No cgo, no `unsafe`, no `//go:linkname` and no assembly: the gate fails on
 any of the first three outside a test file, and on an assembly file or a
@@ -52,9 +48,9 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 - **Float Image Output**: `FloatImage` type preserves HDR float precision through the decode pipeline
 - **Packet Extraction**: `ExtractPackets` / `BuildPacketIndex` for server-side progressive streaming
 - **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations
-- **Colorspace Conversion**: `Decode` converts 19 enumerated colorspaces to sRGB. Three of the conversions can be compared with OpenJPEG's, and all three differ from it: sYCC and e-sYCC (defect 17) and CMYK, which also comes back with its K channel as alpha (defect 47). sRGB and grayscale need none; the other fourteen have never been checked against another implementation. Palettes and channel definitions are not applied (defects 48 and 49)
+- **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode; OpenJPEG converts none of the others, so those are held to their standards' own figures. See [Colorspace Support](#colorspace-support)
 - **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform
-- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits come back with their low bits lost (defect 45). Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
+- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
 - **Standard Library Integration**: Implements `image.Image` interface
 - **Auto-registration**: Registers with Go's `image` package for transparent decode
 
@@ -324,56 +320,60 @@ tile, so that holds for each tile and not for a prefix of the file.
 
 ## Colorspace Support
 
-The enumerated colorspaces this library recognizes in a JP2 file. Part 1
-defines three of them (16, 17 and 18); the rest are Part 2's. Recognizing one
-means `Decode` runs a conversion to sRGB for it, not that the conversion has
-been verified: see [CAPABILITIES.md](CAPABILITIES.md), "The JP2 file format".
+The enumerated colorspaces this library knows in a JP2 file. Part 1 defines
+three of them (16, 17 and 18); the rest are Part 2's. `Decode` converts a
+colorspace to sRGB where its defining standard gives a conversion this
+library can be held to, and refuses by name the ones it cannot.
+[CAPABILITIES.md](CAPABILITIES.md), "The JP2 file format", has the
+measurement behind each row.
 
-| enumcs | Colorspace  | API Constant         | Description                         |
-| ------ | ----------- | -------------------- | ----------------------------------- |
-| 0      | Bi-level    | `ColorSpaceBilevel`  | Black and white                     |
-| 1      | YCbCr(1)    | `ColorSpaceSYCC`     | ITU-R BT.709-5 (sRGB primaries)     |
-| 3      | YCbCr(2)    | `ColorSpaceYCbCr2`   | ITU-R BT.601-5 (625-line PAL/SECAM) |
-| 4      | YCbCr(3)    | `ColorSpaceYCbCr3`   | ITU-R BT.601-5 (525-line NTSC)      |
-| 9      | PhotoYCC    | `ColorSpacePhotoYCC` | Kodak Photo CD                      |
-| 11     | CMY         | `ColorSpaceCMY`      | Cyan, Magenta, Yellow               |
-| 12     | CMYK        | `ColorSpaceCMYK`     | CMY + Key (Black)                   |
-| 13     | YCCK        | `ColorSpaceYCCK`     | PhotoYCC + Key                      |
-| 14     | CIELab      | `ColorSpaceCIELab`   | CIE L\*a\*b\* (D50)                 |
-| 15     | Bi-level(2) | `ColorSpaceBilevel`  | Alternative bi-level                |
-| 16     | sRGB        | `ColorSpaceSRGB`     | Standard RGB (IEC 61966-2-1)        |
-| 17     | Grayscale   | `ColorSpaceGray`     | Single component gray               |
-| 18     | sYCC        | `ColorSpaceSYCC`     | sRGB-based YCbCr                    |
-| 19     | CIEJab      | `ColorSpaceCIEJab`   | CIECAM97s J\*a\*b\* (CIE 131)       |
-| 20     | e-sRGB      | `ColorSpaceESRGB`    | Extended gamut sRGB                 |
-| 21     | ROMM-RGB    | `ColorSpaceROMMRGB`  | ProPhoto RGB (ISO 22028-2)          |
-| 22     | YPbPr(60)   | `ColorSpaceYPbPr60`  | HD video 1125/60 (ITU-R BT.709-3)   |
-| 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.709-3)   |
-| 24     | e-sYCC      | `ColorSpaceEYCC`     | Extended gamut sYCC                 |
+| enumcs | Colorspace  | API Constant         | Description                          | `Decode`                        |
+| ------ | ----------- | -------------------- | ------------------------------------ | ------------------------------- |
+| 0      | Bi-level    | `ColorSpaceBilevel`  | One bit, 0 is white                  | converted                       |
+| 1      | YCbCr(1)    | `ColorSpaceYCbCr1`   | Video YCbCr (ITU-R BT.709 primaries) | refused                         |
+| 3      | YCbCr(2)    | `ColorSpaceYCbCr2`   | ITU-R BT.601-5, full range           | converted                       |
+| 4      | YCbCr(3)    | `ColorSpaceYCbCr3`   | ITU-R BT.601-5, video range          | converted at 8 and 10 bits      |
+| 9      | PhotoYCC    | `ColorSpacePhotoYCC` | Kodak Photo CD                       | refused                         |
+| 11     | CMY         | `ColorSpaceCMY`      | Cyan, magenta, yellow                | converted                       |
+| 12     | CMYK        | `ColorSpaceCMYK`     | CMY and black                        | `*image.CMYK` at 8 bits         |
+| 13     | YCCK        | `ColorSpaceYCCK`     | PhotoYCC and black                   | refused                         |
+| 14     | CIELab      | `ColorSpaceCIELab`   | CIE L\*a\*b\*                        | refused                         |
+| 15     | Bi-level(2) | `ColorSpaceBilevel`  | One bit, 1 is white                  | as stored                       |
+| 16     | sRGB        | `ColorSpaceSRGB`     | Standard RGB (IEC 61966-2-1)         | as stored                       |
+| 17     | Grayscale   | `ColorSpaceGray`     | Single component gray                | as stored                       |
+| 18     | sYCC        | `ColorSpaceSYCC`     | sRGB-based YCbCr                     | converted                       |
+| 19     | CIEJab      | `ColorSpaceCIEJab`   | CIECAM97s J\*a\*b\* (CIE 131)        | refused                         |
+| 20     | e-sRGB      | `ColorSpaceESRGB`    | Extended sRGB (PIMA 7667)            | converted at 10, 12 and 16 bits |
+| 21     | ROMM-RGB    | `ColorSpaceROMMRGB`  | ProPhoto RGB (ISO 22028-2)           | refused                         |
+| 22     | YPbPr(60)   | `ColorSpaceYPbPr60`  | HD video 1125/60 (ITU-R BT.709-3)    | converted at 8 and 10 bits      |
+| 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.709-3)    | converted at 8 bits             |
+| 24     | e-sYCC      | `ColorSpaceEYCC`     | Extended sYCC (PIMA 7667)            | converted                       |
 
 ### Colorspace Handling
 
-- **Automatic Conversion**: `Decode` converts each of these to sRGB; `DecodeFloat` and the other planar decodes return the components as stored
-- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples. `ColorSpaceSYCC` writes 18; it wrote 1 until defect 46 was fixed, and a file that holds 1 is still read as `ColorSpaceSYCC`. Each of the other constants writes the number in the table. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written: OpenJPEG converts an sYCC, e-sYCC or CMYK file this library labels exactly as it converts its own, and reads a file with any of the remaining numbers as of unknown colorspace, returning the samples as stored (CIELab aside, which it converts where it was built with lcms2)
+- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. `DecodeFloat` and the other planar decodes return the components as stored, for every row
+- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. It changes nothing for CIELab, CMYK or YCCK
+- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15; releases through v1.5.12 wrote 1 and 0 for them. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written
 - **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum
 - **Unspecified vs Unknown**:
-  - `ColorSpaceUnspecified` (0): Returned for raw J2K codestreams without JP2 container
-  - `ColorSpaceUnknown` (-1): Returned for unrecognized enumcs values
+  - `ColorSpaceUnspecified` (0): Returned for raw J2K codestreams without JP2 container, and for a JP2 file with no usable color specification box
+  - `ColorSpaceUnknown` (-1): Returned for unrecognized enumcs values, and for a file whose color is given by an ICC profile
 
 ### Color Conversion Details
 
-The conversions `Decode` applies. Only the first row's sYCC and e-sYCC cases
-and CMYK have an outside implementation to compare with, and they differ from
-it (defects 17 and 47); the others are this library's own arithmetic, unchecked:
+What each conversion follows and what it is held to. OpenJPEG converts sYCC
+and CMYK and returns the rest as stored, so only those two have an outside
+implementation to compare with:
 
-| Colorspace     | Conversion Method                    |
-| -------------- | ------------------------------------ |
-| YCbCr variants | ITU-R BT.601/709 matrix inversion    |
-| CMY/CMYK       | Subtractive color model              |
-| CIELab         | Lab→XYZ→sRGB with D50→D65 adaptation |
-| CIEJab         | CIECAM02 inverse (simplified)        |
-| ROMM-RGB       | Wide gamut to sRGB with clipping     |
-| PhotoYCC       | Kodak-specific YCC matrix            |
+| Colorspace      | Converted as                                    | Held to                        |
+| --------------- | ----------------------------------------------- | ------------------------------ |
+| sYCC            | IEC 61966-2-1 Amd 1 Annex F: BT.601, full range | OpenJPEG's decode, within 1    |
+| e-sYCC, e-sRGB  | PIMA 7667:2001                                  | The standard's own figures     |
+| YCbCr(2)        | ITU-R BT.601, full range                        | The standard's equations       |
+| YCbCr(3), YPbPr | ITU-R BT.601 and BT.709-3, video range          | The standards' equations       |
+| CMY             | The complement of each sample                   | The definition                 |
+| CMYK            | Not converted: returned as `*image.CMYK`        | OpenJPEG's RGB of it, within 1 |
+| Bi-level (0)    | 0 as white                                      | ISO/IEC 15444-2 Table M.25     |
 
 ## JPEG 2000 Profiles
 
