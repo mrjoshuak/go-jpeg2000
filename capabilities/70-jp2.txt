@@ -192,6 +192,7 @@ write-probe: go gray8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceBilev
     expect colr.enumcs=15
 write: offered, unverified
 write-note: 2609 bytes written; no oracle here reads it
+defect: 96
 evidence: TestBilevelZeroIsDecodedWithTheStandardsPolarity
 remark: Reading: EnumCS 0 is "0 = white, 1 = black" and 15 "1 = white, 0 = black". Decode returns
     white as white for both; a file with 0 of any shape but one component of one bit is refused by
@@ -213,6 +214,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr
     expect colr.enumcs=1
 write: not offered
 write-note: refused: ColorSpace: strconv.ParseInt: parsing "ColorSpaceYCbCr1": invalid syntax
+defect: 97
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: T.801 bases YCbCr(1) on BT.709-4 and gives it BT.601-5's matrix and video range, and does
     not settle which luma it has, so Decode refuses it by name and Encode refuses to write it.
@@ -230,6 +232,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr
     expect colr.enumcs=4
 write: offered, unverified
 write-note: 9945 bytes written; no oracle here reads it
+defect: 98
 evidence: TestVideoRangeIsConvertedAsTheITURTextsDefine TestVideoRangeFilesDecodeAndRefuse
 remark: Reading: the ITU-R forward equations inverted, Y 16 to 235 and C 16 to 240 at 8 bits,
     BT.601's luma for 4 and 23 and BT.709's 1125/60 luma for 22, at 8 and 10 bits, and 8 only for
@@ -251,6 +254,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpacePhoto
 write: not offered
 write-note: refused: preprocessing: jpeg2000: writing PhotoYCC (EnumCS 9) is not supported (Kodak's
     Photo CD documents DC1200R and PCD045, which ISO/IEC 15444-2 names for it, are not to be had)
+defect: 99
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Refused by name on decode and on encode. Until defect 99 Decode converted it with arithmetic
     of its own, and reference white came back as (156, 197, 182).
@@ -268,6 +272,7 @@ write: not offered
 write-note: refused: preprocessing: jpeg2000: writing CIELab (EnumCS 14) is not supported (it needs
     the colr box's EP field, which is not read, and an adaptation from its white point to sRGB's
     that ISO/IEC 15444-2 leaves open)
+defect: 100
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Decode refuses it by name: the conversion needs the colr box's EP field, which is not read,
     and an adaptation from its white point to sRGB's that T.801 leaves open. Config.MatchOpenJPEG
@@ -292,6 +297,7 @@ write: not offered
 write-note: refused: preprocessing: jpeg2000: writing CIEJab (EnumCS 19) is not supported (CIE
     Publication 131, which defines it, is not to be had, and its inverse needs viewing conditions
     the file does not carry)
+defect: 101
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Refused by name on decode and on encode. Until defect 101 Decode treated J as L* and used
     the CIELab arithmetic, which is not CIECAM97s.
@@ -313,6 +319,7 @@ write: not offered
 write-note: refused: preprocessing: jpeg2000: writing ROMM-RGB (EnumCS 21) is not supported (ISO
     22028-2, which defines it, is not to be had, and it needs an adaptation from its D50 white to
     sRGB's D65)
+defect: 102
 evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Refused by name on decode and on encode. Until defect 102 Decode applied no adaptation from
     ROMM's D50 white to sRGB's D65, and white came back as (255, 252, 221).
