@@ -175,6 +175,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCIELa
     expect colr.enumcs=14
 write: offered, unverified
 write-note: 9945 bytes written; no oracle here reads it
+defect: 95
 remark: Decode converts each of these but YCCK to sRGB with this package's own arithmetic, and the
     README calls that full colorspace support. No outside implementation has been asked whether the
     results are right. YCCK is refused by name: no text this package follows defines its
@@ -221,7 +222,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ICCProfile=00000170674a324
     colr.meth=2
 write: option does nothing
 write-note: 9979 bytes, identical with and without ICCProfile
-defect: 20
+defect: 20, 93
 remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves the samples alone,
     which is what OpenJPEG's library does, and reports ColorSpaceUnknown, as OpenJPEG reports
     OPJ_CLRSPC_UNKNOWN; until defect 93 was fixed it reported ColorSpaceBilevel. opj_decompress goes
@@ -234,6 +235,7 @@ source: T.801 M.11.7.2
 basis: memory
 read: untested: no installed tool writes one
 write: not offered
+defect: 93
 remark: A JP2 reader ignores such a box entirely (T.800 Table I.9), and so do Decode and
     DecodeMetadata, as OpenJPEG does: a box after it is then the first, and a file with no other
     reports ColorSpaceUnspecified and no profile. TestAColorSpecificationOfAnotherMethodIsIgnored
@@ -249,6 +251,7 @@ read-probe: opj rgb8 ; derive jp2 colr2=18 ; decode api=image ; expect box.colr=
 read: exact
 read-note: 10492 samples
 write: not offered
+defect: 94
 remark: The second box names sYCC, so a reader that took it would convert the sRGB samples. Until
     defect 94 was fixed the last box was used: the record's second box named gray, which converts
     nothing, and the grade was exact by accident. ISO/IEC 15444-4's file5.jp2 and file7.jp2 hold a
