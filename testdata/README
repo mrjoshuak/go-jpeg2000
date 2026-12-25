@@ -133,6 +133,16 @@ oracle/
       Config.MatchOpenJPEG to within one of esycc.ppm, and without it to the
       standard's conversion.
 
+  esycc-cdef.jp2                        esycc.jp2 with a channel definition
+  esycc-cdef.ppm                        box 0:0:3,1:0:2,2:0:1 (stored Cr, Cb,
+                                        Y), and opj_decompress's decode of it
+      python3 -c "import struct; d=open('oracle/esycc.jp2','rb').read(); i=d.index(b'jp2h')-4; n=struct.unpack('>I',d[i:i+4])[0]; cdef=struct.pack('>I4sH9H',8+2+18,b'cdef',3,0,0,3,1,0,2,2,0,1); open('oracle/esycc-cdef.jp2','wb').write(d[:i]+struct.pack('>I',n+len(cdef))+d[i+4:i+n]+cdef+d[i+n:])"
+      opj_decompress -i oracle/esycc-cdef.jp2 -o oracle/esycc-cdef.ppm
+      OpenJPEG applies the box (opj_jp2_apply_cdef) and then converts, so
+      the PPM differs from esycc.ppm. TestESYCCIsConvertedInTheChannelDefinitionsOrder
+      holds Decode to the standard's conversion of the reordered planes, and
+      with Config.MatchOpenJPEG to within one of the PPM.
+
   alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha
   alpha-straight.jp2                    OpenJPEG's file of it: a channel

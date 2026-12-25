@@ -1,0 +1,35 @@
+{
+  "id": "jp2-config-model-ignores-the-channel-plan",
+  "codec": "JP2",
+  "description": "image.DecodeConfig reports the model of the components, not of the image Decode returns for a JP2 file's boxes: RGBA for straight alpha and for CMYK",
+  "spec": "image.DecodeConfig's Config.ColorModel is the model of the image Decode returns (defect 92); Decode returns image.NRGBA for a straight opacity (T.800 Table I.16 type 1) and image.CMYK for EnumCS 12.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif p.cmyk {\n\t\treturn color.CMYKModel\n\t}\n\tm := imageColorModel(len(p.sources), p.precision)\n",
+      "new": "\tm := imageColorModel(len(p.sources), p.precision)\n\treturn m\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfig_JP2Registration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigModelIsDecodes/cmyk.jp2"
+    },
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigModelIsDecodes/alpha-straight.jp2"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

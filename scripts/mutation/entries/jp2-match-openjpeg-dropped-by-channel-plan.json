@@ -1,0 +1,31 @@
+{
+  "id": "jp2-match-openjpeg-dropped-by-channel-plan",
+  "codec": "JP2",
+  "description": "Config.MatchOpenJPEG does not reach the colorspace conversion of a JP2 file's channels",
+  "spec": "Config.MatchOpenJPEG: an e-sYCC file is converted as OpenJPEG 2.5.4's color_esycc_to_rgb does. opj_decompress applies the channel definition box first (opj_jp2_apply_cdef), and its decode of testdata/oracle/esycc-cdef.jp2 is esycc-cdef.ppm.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "colorConversionFor(d.getColorSpace(), matchOpenJPEG)",
+      "new": "colorConversionFor(d.getColorSpace(), false)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2Colorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestESYCCIsConvertedInTheChannelDefinitionsOrder"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

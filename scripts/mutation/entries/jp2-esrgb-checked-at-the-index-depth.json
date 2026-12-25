@@ -1,0 +1,31 @@
+{
+  "id": "jp2-esrgb-checked-at-the-index-depth",
+  "codec": "JP2",
+  "description": "e-sRGB through a palette is held to the depth of the component of indices, not of the channels the palette makes",
+  "spec": "PIMA 7667:2001 defines e-sRGB at 10, 12 and 16 bits; the samples converted are the palette's entries (T.800 I.5.3.4), whose depth the palette box gives.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "checkConversion(d.getColorSpace(), len(p.sources), p.precision)",
+      "new": "checkConversion(d.getColorSpace(), len(p.sources), d.header.ComponentInfo[0].Precision())"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigRefusesWhatDecodeRefuses/8-bit_e-sRGB"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestESRGBIsConvertedAtThePalettesDepth"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

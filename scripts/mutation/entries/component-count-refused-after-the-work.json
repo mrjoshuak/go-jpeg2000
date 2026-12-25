@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif !defined || colors == 3 || colors == 1 && n == 1 {\n\t\treturn imageComponentCount(n)\n\t}",
-      "new": "\tif !defined || colors == 3 || colors == 1 && n == 1 {\n\t\treturn nil\n\t}"
+      "old": "func (p *channelPlan) checkCount() error {\n\treturn imageComponentCount(len(p.sources))\n}",
+      "new": "func (p *channelPlan) checkCount() error {\n\treturn nil\n}"
     }
   ],
   "existing_tests": [

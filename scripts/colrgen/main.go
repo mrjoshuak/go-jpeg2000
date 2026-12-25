@@ -63,6 +63,9 @@ func (three) At(x, y int) color.Color {
 
 // four is the image with a fourth component, which is not opacity in every
 // colorspace here: NRGBA so that Encode stores the samples as they are given.
+// Where the colorspace has three colors Encode labels the fourth a straight
+// opacity in a channel definition box, which leaves the stored planes as
+// they are; where it has four, CMYK and YCCK, it writes no such box.
 func four() image.Image {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {

@@ -28,6 +28,7 @@ package jpeg2000
 import (
 	"fmt"
 	"image"
+	"image/color"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 )
@@ -62,9 +63,10 @@ type channelPlan struct {
 }
 
 // planChannels reads the three boxes against a codestream of numComp
-// components whose planes are width by height, and refuses what cannot be
-// returned as an image.Image.
-func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error) {
+// components, and refuses what cannot be returned as an image.Image. It
+// reads headers only, so Decode asks before the cut is looked at, and
+// image.DecodeConfig asks the same.
+func (d *decoder) planChannels(numComp int) (*channelPlan, error) {
 	// YCCK (EnumCS 13) is not among the colorspaces T.800 defines for a JP2
 	// file (Table I.10), and OpenJPEG converts none: there is nothing to hold
 	// a conversion to RGB to, and its four channels as they are would come
@@ -92,20 +94,51 @@ func (d *decoder) planChannels(numComp, width, height int) (*channelPlan, error)
 	if err := p.checkShape(colors, d.jp2Header != nil && len(d.jp2Header.ChannelDef) > 0); err != nil {
 		return nil, err
 	}
+	// The colorspace converts the channels, at their depth, which a palette
+	// gives and not the component of its indices.
+	if err := checkConversion(d.getColorSpace(), len(p.sources), p.precision); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
-	// A channel through the palette is a plane of its own, besides the
-	// components the codestream decodes to.
+// checkCount refuses a count of channels no image type holds: an image.Image
+// is one, three or four.
+func (p *channelPlan) checkCount() error {
+	return imageComponentCount(len(p.sources))
+}
+
+// checkBudget refuses a plan whose channels, with the numComp component
+// planes of width by height they are made from, would hold more samples than
+// a decode may: a channel through the palette is a plane of its own.
+func (p *channelPlan) checkBudget(numComp, width, height, limit int) error {
 	planes := numComp
 	for _, s := range p.sources {
 		if s.column >= 0 {
 			planes++
 		}
 	}
-	if limit := d.sampleLimit(); planes > limit/(width*height) {
-		return nil, fmt.Errorf("jpeg2000: %d component planes and %d palette channels of %dx%d need more than "+
+	if planes > limit/(width*height) {
+		return fmt.Errorf("jpeg2000: %d component planes and %d palette channels of %dx%d need more than "+
 			"the %d samples a decode may hold", numComp, planes-numComp, width, height, limit)
 	}
-	return p, nil
+	return nil
+}
+
+// colorModel is the model of the image channelImage returns for the plan,
+// which image.DecodeConfig reports.
+func (p *channelPlan) colorModel() color.Model {
+	if p.cmyk {
+		return color.CMYKModel
+	}
+	m := imageColorModel(len(p.sources), p.precision)
+	switch {
+	case p.opacity != box.ChannelOpacity:
+		return m
+	case m == color.RGBA64Model:
+		return color.NRGBA64Model
+	}
+	return color.NRGBAModel
 }
 
 // mappedChannels returns the channels the palette and component mapping
@@ -304,7 +337,8 @@ func (p *channelPlan) checkDepths(d *decoder) error {
 // standard library holds as the file says: CMYK other than four channels of
 // eight bits, and any count of colors but one and three elsewhere. A file
 // with no channel definition box is held only to the count of its channels,
-// as it always has been.
+// as it always has been, and the count is not this: it is asked after the
+// dimensions (checkCount), which refuse a header that costs too much first.
 func (p *channelPlan) checkShape(colors int, defined bool) error {
 	n := len(p.sources)
 	if p.cmyk {
@@ -318,7 +352,7 @@ func (p *channelPlan) checkShape(colors int, defined bool) error {
 		return nil
 	}
 	if !defined || colors == 3 || colors == 1 && n == 1 {
-		return imageComponentCount(n)
+		return nil
 	}
 	if colors == 1 {
 		return unsupportedf("a gray image with an opacity channel as an image.Image")

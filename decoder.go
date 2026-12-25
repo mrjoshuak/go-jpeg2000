@@ -628,7 +628,11 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err := checkImageComponents(h); err != nil {
 		return nil, err
 	}
-	if err := checkConversion(d.getColorSpace(), int(h.NumComponents), h.ComponentInfo[0].Precision()); err != nil {
+	// What a JP2 file's palette and channel definition boxes make of the
+	// components (jp2_channels.go), refused here when no image.Image holds
+	// it, the conversion of its colorspace included.
+	plan, err := d.planChannels(len(h.ComponentInfo))
+	if err != nil {
 		return nil, err
 	}
 	if err := d.checkCut(); err != nil {
@@ -646,6 +650,15 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An image.Image is one, three or four channels, and any other count is
+	// refused here, before a plane is allocated or a tile set up. It used to
+	// be refused by createImage, which is the last thing a decode does: a
+	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
+	// in full, 2.2 GiB of it, and then turned away. The count is of the
+	// image's channels.
+	if err := plan.checkCount(); err != nil {
+		return nil, err
+	}
 	// A region decode allocates the region, not the image. That is most of the
 	// point: a 256-row band of a 32768-row image should cost a 256-row buffer.
 	if r := decodeRegion(cfg, h, reduce); r != nil {
@@ -654,16 +667,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 			d.region = r
 		}
 	}
-	// An image.Image is one, three or four channels, and any other count is
-	// refused here, before a plane is allocated or a tile set up. It used to
-	// be refused by createImage, which is the last thing a decode does: a
-	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
-	// in full, 2.2 GiB of it, and then turned away. The count is of the
-	// image's channels, which a JP2 file's palette and channel definition
-	// boxes make of the components (jp2_channels.go), and what those boxes
-	// say is refused here too when it cannot be returned.
-	plan, err := d.planChannels(numComp, width, height)
-	if err != nil {
+	if err := plan.checkBudget(numComp, width, height, d.sampleLimit()); err != nil {
 		return nil, err
 	}
 	d.reduceRes = reduce
@@ -1488,15 +1492,15 @@ func (d *decoder) imageConfig() (image.Config, error) {
 	if err := checkImageComponents(h); err != nil {
 		return image.Config{}, err
 	}
-	numComp, precision := int(h.NumComponents), h.ComponentInfo[0].Precision()
-	if err := checkConversion(d.getColorSpace(), numComp, precision); err != nil {
+	plan, err := d.planChannels(len(h.ComponentInfo))
+	if err != nil {
 		return image.Config{}, err
 	}
-	if err := imageComponentCount(numComp); err != nil {
+	if err := plan.checkCount(); err != nil {
 		return image.Config{}, err
 	}
 	return image.Config{
-		ColorModel: imageColorModel(numComp, precision),
+		ColorModel: plan.colorModel(),
 		Width:      int(h.ImageWidth - h.ImageXOffset),
 		Height:     int(h.ImageHeight - h.ImageYOffset),
 	}, nil

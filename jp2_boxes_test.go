@@ -596,3 +596,98 @@ func TestJP2ColorBoxesCostWhatTheFileHolds(t *testing.T) {
 		})
 	}
 }
+
+// TestESYCCIsConvertedInTheChannelDefinitionsOrder reads esycc-cdef.jp2,
+// OpenJPEG's e-sYCC file with a channel definition box that says its
+// components are stored Cr, Cb, Y (testdata/README). The colorspace is
+// converted on the channels in the order the box gives. Decode converts them
+// as PIMA 7667 Annex B defines (convertEYCCToRGB of the planes in that
+// order), and with Config.MatchOpenJPEG as opj_decompress 2.5.4 does, which
+// applies the box (opj_jp2_apply_cdef) and then its own conversion: within
+// one count of its decode, esycc-cdef.ppm, which is not esycc.ppm.
+func TestESYCCIsConvertedInTheChannelDefinitionsOrder(t *testing.T) {
+	data := readOracle(t, "esycc-cdef.jp2")
+	w, h, opj := oraclePPM(t, "esycc-cdef.ppm")
+	if _, _, plain := oraclePPM(t, "esycc.ppm"); fmt.Sprint(plain) == fmt.Sprint(opj) {
+		t.Fatal("OpenJPEG decodes the file with the box as it decodes the file without; the fixture shows nothing")
+	}
+	f, err := DecodeFloat(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	planes := make([][]int32, 3)
+	for c, comp := range []int{2, 1, 0} { // Y, Cb, Cr: channels 2, 1 and 0
+		planes[c] = make([]int32, w*h)
+		for i, v := range f.Components[comp] {
+			planes[c][i] = int32(v)
+		}
+	}
+	convertEYCCToRGB(planes, 8)
+	want := make([]int, 0, 3*w*h)
+	for i := 0; i < w*h; i++ {
+		want = append(want, int(planes[0][i]), int(planes[1][i]), int(planes[2][i]))
+	}
+	requireRGB(t, decodeBytes(t, data), w, h, want)
+
+	img, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := img.(*image.RGBA)
+	if !ok {
+		t.Fatalf("DecodeConfig with MatchOpenJPEG returned %T", img)
+	}
+	furthest, standard := 0, 0
+	for i := 0; i < w*h; i++ {
+		for c := 0; c < 3; c++ {
+			d := int(m.Pix[4*i+c]) - opj[3*i+c]
+			furthest = max(furthest, d, -d)
+			if int(m.Pix[4*i+c]) == want[3*i+c] {
+				standard++
+			}
+		}
+	}
+	if furthest > 1 {
+		t.Errorf("with MatchOpenJPEG a sample is %d from OpenJPEG's decode", furthest)
+	}
+	if standard == 3*w*h {
+		t.Error("with MatchOpenJPEG the samples are the standard's conversion, not OpenJPEG's")
+	}
+}
+
+// TestESRGBIsConvertedAtThePalettesDepth reads pclr.jp2 with a palette of
+// three 16-bit columns over its 8-bit indices, labeled e-sRGB (EnumCS 20).
+// PIMA 7667 defines e-sRGB at 10, 12 and 16 bits; the channels the palette
+// makes are 16, so the file is converted, at 16 bits, where the depth of the
+// component of indices used to decide: it was refused as e-sRGB of 8 bits.
+// The expected samples are the palette applied to the indices (T.800
+// I.5.3.4), then convertESRGBToRGB at 16 bits.
+func TestESRGBIsConvertedAtThePalettesDepth(t *testing.T) {
+	entry := func(e, c int) uint64 { return uint64((e*(97+31*c) + 11*c) * 251 % 65536) }
+	pal := pclrBody(256, []byte{15, 15, 15}, entry)
+	data := editJP2(t, readOracle(t, "pclr.jp2"), edits(replacedBox("pclr", pal), replacedBox("colr", enumColr(20))))
+	f, err := DecodeFloat(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	planes := make([][]int32, 3)
+	for c := range planes {
+		planes[c] = make([]int32, len(f.Components[0]))
+		for i, v := range f.Components[0] {
+			planes[c][i] = int32(entry(int(v), c))
+		}
+	}
+	convertESRGBToRGB(planes, 16)
+	m, ok := decodeBytes(t, data).(*image.RGBA64)
+	if !ok {
+		t.Fatalf("Decode returned %T, want *image.RGBA64", m)
+	}
+	for i := range planes[0] {
+		for c := 0; c < 3; c++ {
+			got := int32(m.Pix[8*i+2*c])<<8 | int32(m.Pix[8*i+2*c+1])
+			if got != planes[c][i] {
+				t.Fatalf("pixel %d channel %d is %d, and e-sRGB of the palette's entry converts to %d", i, c, got, planes[c][i])
+			}
+		}
+	}
+}

@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tColorModel: imageColorModel(numComp, precision),\n",
+      "old": "\t\tColorModel: plan.colorModel(),\n",
       "new": "\t\tColorModel: nil,\n"
     }
   ],
