@@ -106,6 +106,30 @@ else
 	echo "$out" | head -20
 fi
 
+# No result depends on the architecture's own rounding. The compiler may fuse
+# x*y+z into one operation that rounds once, and does for some architectures
+# and not for others, so the arm64 build wrote other lossy files than amd64's
+# (defect 80). scripts/nofma.sh reads the assembly of every build it fuses in:
+# arm64, ppc64le, s390x, riscv64 and loong64, and amd64 at GOAMD64=v3 where Go
+# is 1.25 or later, since an older one does not fuse for amd64. ppc64 is left
+# out, since it has ppc64le's rules, and so are the targets the compiler
+# never fuses for: amd64 below v3, 386, arm, mips and wasm. The programs under
+# scripts/ are not looked at: they are this gate's tools, and three of them
+# (halfpgm, int16gen and layercmp) do hold such an instruction. Then the same
+# check on a copy with one product put back as it was.
+if out=$(bash scripts/nofma.sh 2>&1); then
+	pass "$(printf '%s\n' "$out" | tail -1)"
+else
+	fail "a build of the library holds a fused multiply-add, or its assembly could not be read"
+	printf '%s\n' "$out" | head -20
+fi
+if out=$(bash scripts/nofma.sh --self-test 2>&1); then
+	pass "$(printf '%s\n' "$out" | tail -1)"
+else
+	fail "fused multiply-adds: the check does not fail on a planted product"
+	printf '%s\n' "$out" | head -5
+fi
+
 # Everything that ships is Go the compiler checks: no unsafe, no symbol taken
 # from another package by //go:linkname, no cgo. An image codec is where an
 # attacker looks first, and each of the three takes memory safety out of the
