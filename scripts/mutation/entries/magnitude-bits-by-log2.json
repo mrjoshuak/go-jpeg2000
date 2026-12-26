@@ -2,7 +2,7 @@
   "id": "magnitude-bits-by-log2",
   "codec": "quantization",
   "description": "the bits of a coefficient's magnitude are counted by rounding down math.Log2",
-  "spec": "ISO/IEC 15444-1 Equation E-2: Mb has to cover the index, whose bit count is the exponent of its magnitude. Package math promises no particular last bit of Log2, and it returned n for the float64 below 2^n at 50 of the 59 powers up to 2^59, one bit too many.",
+  "spec": "ISO/IEC 15444-1 Equation E-2: Mb has to cover the index, whose bit count is the exponent of its magnitude. Package math promises no particular last bit of Log2, and it returned n for the float64 below 2^n at 57 of the 59 powers up to 2^59, one bit too many.",
   "symmetric": false,
   "edits": [
     {

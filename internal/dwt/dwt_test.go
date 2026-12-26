@@ -234,6 +234,29 @@ func BenchmarkForward97(b *testing.B) {
 	}
 }
 
+func BenchmarkInverse97(b *testing.B) {
+	data := make([]float64, 1024)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for j := range data {
+			data[j] = float64(j)
+		}
+		Inverse97(data, len(data))
+	}
+}
+
+func BenchmarkTile97(b *testing.B) {
+	data := make([]float64, 64*64)
+	for i := range data {
+		data[i] = float64(i)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		DecomposeMultiLevel97Tile(data, 64, 64, 1, 1, 1)
+		ReconstructMultiLevel97Tile(data, 64, 64, 1, 1, 1)
+	}
+}
+
 func TestMultiLevel97_Roundtrip(t *testing.T) {
 	tests := []struct {
 		name   string

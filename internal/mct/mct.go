@@ -15,6 +15,7 @@ package mct
 // fuse a multiply and an add otherwise, which arm64 does and amd64 does not,
 // and the encoder then wrote different files on the two.
 func ForwardICT(r, g, b []float64) {
+	g, b = g[:len(r)], b[:len(r)] // one bounds check, not one a sample
 	for i := range r {
 		y := float64(0.299*r[i]) + float64(0.587*g[i]) + float64(0.114*b[i])
 		cb := float64(-0.16875*r[i]) - float64(0.33126*g[i]) + float64(0.5*b[i])

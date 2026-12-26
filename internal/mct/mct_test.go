@@ -117,6 +117,17 @@ func BenchmarkForwardICT(b *testing.B) {
 	}
 }
 
+func BenchmarkInverseICT(b *testing.B) {
+	y, cb, cr := make([]float64, 1024), make([]float64, 1024), make([]float64, 1024)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for j := range y {
+			y[j], cb[j], cr[j] = float64(j%256), float64((j+85)%256), float64((j+170)%256)
+		}
+		InverseICT(y, cb, cr)
+	}
+}
+
 // Additional tests for improved coverage
 
 func TestForwardRCT_EdgeCases(t *testing.T) {

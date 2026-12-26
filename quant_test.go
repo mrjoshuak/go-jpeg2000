@@ -359,7 +359,7 @@ func TestErrorBudgetPowersAreTheNearest(t *testing.T) {
 
 // TestMagnitudeBitsAtPowersOfTwo checks the count at each power of two and at
 // the float64 below it, whose integer part has one bit fewer. Rounding down
-// math.Log2 gave the same count for both at 50 of the 59 powers up to 2^59.
+// math.Log2 gave the same count for both at 57 of the 59 powers up to 2^59.
 func TestMagnitudeBitsAtPowersOfTwo(t *testing.T) {
 	for n := 0; n < 60; n++ {
 		p := math.Ldexp(1, n)

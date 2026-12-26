@@ -8,8 +8,8 @@
     {
       "file": "internal/tcd/tcd.go",
       "count": 1,
-      "old": "\treturn int32(math.RoundToEven(v))",
-      "new": "\treturn int32(math.Floor(v + 0.5))"
+      "old": "\tr := math.RoundToEven(v)",
+      "new": "\tr := math.Floor(v + 0.5)"
     }
   ],
   "existing_tests": [
