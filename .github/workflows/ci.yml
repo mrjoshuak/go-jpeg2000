@@ -65,6 +65,18 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
         run: go test -race -timeout 20m ./...
 
+      # No build of the library holds a fused multiply-add, which would make
+      # its results depend on the architecture. The gate below runs this
+      # script too, but on Go 1.24, and the compiler fuses for amd64, at
+      # GOAMD64=v3, only from Go 1.25 on. So the amd64 build is looked at here,
+      # where Go is the newest release. It compiles and runs nothing, so one
+      # system is enough.
+      - name: Look for fused multiply-adds in every build
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
+        run: |
+          bash scripts/nofma.sh
+          bash scripts/nofma.sh --self-test
+
       # The pooled coders and scratch buffers are overwritten with a sentinel
       # as they go back to their pools. A read after the Put, or a borrower
       # relying on what the last one left, then goes wrong on every run and in
