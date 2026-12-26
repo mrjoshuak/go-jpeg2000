@@ -48,8 +48,7 @@ type pktReader struct {
 	short bool
 	cut   []packetPart
 	// unfinished says the data ends inside something that belongs to a
-	// packet and that a decode does without: its SOP segment, the byte
-	// stuffed after a header that ends in 0xFF, or the EPH marker the coding
+	// packet and that a decode does without: the byte stuffed after a header that ends in 0xFF, or the EPH marker the coding
 	// style declares. Only the packet index, which hands out the bytes,
 	// reads it.
 	unfinished bool
@@ -80,9 +79,10 @@ func (r *pktReader) skipSOP() {
 		return
 	}
 	if r.pos+6 > len(r.data) {
-		// No packet header begins with these two bytes (B.10.1).
+		// No packet header begins with these two bytes (B.10.1), so the data
+		// ends inside the segment and there is nothing of the packet to read.
 		if r.pos+2 <= len(r.data) && r.data[r.pos] == 0xFF && r.data[r.pos+1] == 0x91 {
-			r.unfinished = true
+			r.pos, r.overrun = len(r.data), true
 		}
 		return
 	}

@@ -1,0 +1,31 @@
+{
+  "id": "sop-segment-cut-short-read-as-a-packet-header",
+  "codec": "strictness",
+  "description": "The bytes of an SOP segment the data ends inside are read as a packet header",
+  "spec": "ISO/IEC 15444-1 A.8.1 and B.11: a tile may be truncated at any byte, and 0xFF91 begins an SOP segment and no packet header (B.10.1). An HT file was refused for refinement passes it does not have (defect 104). TestEveryCutIsRefusedByDefaultAndDecodedOnRequest cuts files with no SOP.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tr.pos, r.overrun = len(r.data), true\n",
+      "new": "\t\t\tr.unfinished = true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryCutIsRefusedByDefaultAndDecodedOnRequest"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACutInsideAnSOPSegmentIsACutWhereItBegins"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

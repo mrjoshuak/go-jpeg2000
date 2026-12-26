@@ -378,6 +378,8 @@ read-note: 7869 samples
 write-probe: go gray8 Lossless=true *EnableSOP=true ; expect n.SOP>=6 cod.scod=2
 write: verified
 write-note: OpenJPEG decodes it exactly
+remark: A codestream that ends inside an SOP segment is read as one that ends where it begins
+    (TestACutInsideAnSOPSegmentIsACutWhereItBegins; defect 104).
 
 id: marker.sop.some
 what: SOP in front of some packets and not others: every other packet of a tile-part
