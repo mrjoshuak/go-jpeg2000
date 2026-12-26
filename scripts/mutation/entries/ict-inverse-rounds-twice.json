@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\t\t\t\t\t\tictPlane[dstIdx] = tc.DataFloat[srcIdx]",
-      "new": "\t\t\t\t\t\t\tictPlane[dstIdx] = float64(tc.Data[srcIdx])"
+      "old": "ict.place(c, tc, at)",
+      "new": "for i := range tc.DataFloat {\n\t\t\ttc.DataFloat[i] = float64(tc.Data[i])\n\t\t}\n\t\tict.place(c, tc, at)"
     }
   ],
   "existing_tests": [

@@ -363,27 +363,10 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 
 			tileDec.ApplyInverseDWT(tc)
 
-			ictPlane := ict.plane(c)
-			rctPlane := rct.plane(c, tc, true, componentData)
-			for y := tc.Y0; y < tc.Y1 && y-imgYOff < height; y++ {
-				for x := tc.X0; x < tc.X1 && x-imgXOff < width; x++ {
-					srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
-					dstX := x - imgXOff
-					dstY := y - imgYOff
-					if dstX >= 0 && dstY >= 0 && dstX < width && dstY < height {
-						dstIdx := dstY*width + dstX
-						if srcIdx < len(tc.Data) {
-							componentData[c][dstIdx] = tc.Data[srcIdx]
-							if rctPlane != nil {
-								rctPlane[dstIdx] = tc.Sample64(srcIdx)
-							}
-						}
-						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
-							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
-						}
-					}
-				}
-			}
+			at := placement{dx: 1, dy: 1, xOff: imgXOff, yOff: imgYOff, width: width, height: height}
+			placeSamples(componentData[c], tc.Data, tc, at)
+			ict.place(c, tc, at)
+			rct.place(c, tc, at, componentData)
 		}
 	}
 

@@ -831,44 +831,58 @@ func (d *decoder) decodeTile(
 			dx = max(int(d.header.ComponentInfo[c].SubsamplingX), 1)
 			dy = max(int(d.header.ComponentInfo[c].SubsamplingY), 1)
 		}
-		ictPlane := ict.plane(c)
-		rctPlane := rct.plane(c, tc, wide == nil, componentData)
-		for y := tc.Y0; y < tc.Y1; y++ {
-			for x := tc.X0; x < tc.X1; x++ {
-				srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
-				for ry := 0; ry < dy; ry++ {
-					dstY := y*dy + ry - imgYOff
-					if dstY < 0 || dstY >= imgHeight {
-						continue
-					}
-					for rx := 0; rx < dx; rx++ {
-						dstX := x*dx + rx - imgXOff
-						if dstX < 0 || dstX >= imgWidth {
-							continue
-						}
-						dstIdx := dstY*imgWidth + dstX
-						if wide != nil {
-							if srcIdx < len(tc.Data64) && c < len(wide.planes) {
-								wide.planes[c][dstIdx] = tc.Data64[srcIdx]
-							}
-							continue
-						}
-						if srcIdx < len(tc.Data) {
-							componentData[c][dstIdx] = tc.Data[srcIdx]
-							if rctPlane != nil {
-								rctPlane[dstIdx] = tc.Sample64(srcIdx)
-							}
-						}
-						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
-							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
-						}
+		at := placement{dx: dx, dy: dy, xOff: imgXOff, yOff: imgYOff, width: imgWidth, height: imgHeight}
+		if wide != nil {
+			placeSamples(wide.planes[c], tc.Data64, tc, at)
+			continue
+		}
+		placeSamples(componentData[c], tc.Data, tc, at)
+		ict.place(c, tc, at)
+		rct.place(c, tc, at, componentData)
+	}
+
+	return nil
+}
+
+// placement is where a tile-component's samples go in an output plane of
+// width by height: each covers dx by dy samples of it, and the plane's corner
+// is at (xOff, yOff) of the grid that covers.
+type placement struct {
+	dx, dy, xOff, yOff, width, height int
+}
+
+// placeSamples copies the samples of a tile-component into an output plane,
+// leaving out what falls outside it.
+func placeSamples[T int32 | int64 | float64](dst, src []T, tc *tcd.TileComponent, at placement) {
+	tw := tc.X1 - tc.X0
+	if tw <= 0 || tc.Y1 <= tc.Y0 || len(src) < tw*(tc.Y1-tc.Y0) {
+		return
+	}
+	// The columns of the plane an unsubsampled component covers.
+	lo, hi := max(tc.X0-at.xOff, 0), min(tc.X1-at.xOff, at.width)
+	for y := tc.Y0; y < tc.Y1; y++ {
+		row := src[(y-tc.Y0)*tw:][:tw]
+		for ry := 0; ry < at.dy; ry++ {
+			dstY := y*at.dy + ry - at.yOff
+			if dstY < 0 || dstY >= at.height {
+				continue
+			}
+			line := dst[dstY*at.width:][:at.width]
+			if at.dx == 1 {
+				if lo < hi {
+					copy(line[lo:hi], row[lo+at.xOff-tc.X0:])
+				}
+				continue
+			}
+			for i, v := range row {
+				for rx := 0; rx < at.dx; rx++ {
+					if dstX := (tc.X0+i)*at.dx + rx - at.xOff; dstX >= 0 && dstX < at.width {
+						line[dstX] = v
 					}
 				}
 			}
 		}
 	}
-
-	return nil
 }
 
 // findTileData locates the tile data bytes for a given tile index
@@ -1604,16 +1618,14 @@ func newICTDecode(h *codestream.Header, numComp, n int) *ictDecode {
 	return b
 }
 
-// plane returns the buffer the unrounded samples of component c go to, or nil
-// for a component the color transform does not touch. It is the same size and
-// layout as the integer plane the tile copy loop fills, and what goes into it
-// is the tile-component's DataFloat, which the tile decoder leaves holding the
-// 9/7 synthesis output before rounding.
-func (b *ictDecode) plane(c int) []float64 {
+// place puts the unrounded samples of a tile-component where placeSamples puts
+// the rounded ones, if the color transform touches the component: its
+// DataFloat, which the tile decoder leaves holding the 9/7 synthesis output.
+func (b *ictDecode) place(c int, tc *tcd.TileComponent, at placement) {
 	if b == nil || c >= len(b.planes) {
-		return nil
+		return
 	}
-	return b.planes[c]
+	placeSamples(b.planes[c], tc.DataFloat, tc, at)
 }
 
 // finish applies the inverse color transform and rounds the result into the
@@ -1636,15 +1648,17 @@ type rctDecode struct {
 	planes [3][]int64
 }
 
-// plane returns the 64-bit plane the samples of component c also go to, or
-// nil where there is none. The first tile-component that has 64-bit samples
-// makes all three, from what the earlier ones put in the integer planes. on is
-// false where the whole codestream is decoded in 64 bits already.
-func (r *rctDecode) plane(c int, tc *tcd.TileComponent, on bool, componentData [][]int32) []int64 {
-	if !on || c >= len(r.planes) || len(componentData) < len(r.planes) {
-		return nil
+// place puts the samples of a tile-component in the 64-bit planes too, once
+// there are any. The first tile-component that has 64-bit samples makes all
+// three, from what the integer planes hold by then.
+func (r *rctDecode) place(c int, tc *tcd.TileComponent, at placement, componentData [][]int32) {
+	if c >= len(r.planes) || len(componentData) < len(r.planes) {
+		return
 	}
-	if r.planes[c] == nil && tc.Data64 != nil {
+	if r.planes[c] == nil {
+		if tc.Data64 == nil {
+			return
+		}
 		for i := range r.planes {
 			r.planes[i] = make([]int64, len(componentData[i]))
 			for j, v := range componentData[i] {
@@ -1652,7 +1666,7 @@ func (r *rctDecode) plane(c int, tc *tcd.TileComponent, on bool, componentData [
 			}
 		}
 	}
-	return r.planes[c]
+	placeSamples(r.planes[c], tc.Samples64(), tc, at)
 }
 
 // finish applies the inverse color transform to the integer planes.

@@ -95,9 +95,14 @@ func InverseRCT(y, u, v []int32) {
 		uu, vv := int64(u[i]), int64(v[i])
 		g := int64(y[i]) - (uu+vv)>>2
 
-		y[i] = SaturateInt32(vv + g)
-		u[i] = SaturateInt32(g)
-		v[i] = SaturateInt32(uu + g)
+		r, b := vv+g, uu+g
+
+		// One test for the three: each lies in int32 if 2^31 more than it has
+		// no bit above the 32nd.
+		if uint64(r+1<<31)|uint64(g+1<<31)|uint64(b+1<<31) >= 1<<32 {
+			r, g, b = int64(SaturateInt32(r)), int64(SaturateInt32(g)), int64(SaturateInt32(b))
+		}
+		y[i], u[i], v[i] = int32(r), int32(g), int32(b)
 	}
 }
 
@@ -138,9 +143,9 @@ func DCLevelShiftInverse(data []int32, precision int) {
 // into its samples: it undoes the DC level shift of an unsigned one (ISO/IEC
 // 15444-1 G.1.2) and gives a value outside the component's range the nearest
 // value in it. The standard leaves that case open and names this as the usual
-// answer. The value is bounded before the shift is added, so the sum fits: the
-// other way round it wrapped, and a sample far above the range became the
-// lowest value (defect 107).
+// answer. The bound is applied to the value before the shift: applied to the
+// sum, which can wrap, it made a sample far above the range the lowest value
+// (defect 107).
 //
 // An unsigned sample of more than 31 bits does not fit int32, and comes back
 // as its highest 31. A signed one of 32 bits or more has no bound to apply
@@ -161,13 +166,38 @@ func LevelShiftSamples(data []int32, precision int, signed bool) {
 	if !signed {
 		shift = hi + 1
 	}
-	for i, v := range data {
-		if v > hi {
-			v = hi
-		} else if v < lo {
-			v = lo
+	// Every sample is tested, a block at a time and without a branch. Counted
+	// from the low end of the range, modulo 2^32, a value in it has no bit at
+	// or above the precision, and any other value has one. A block with none
+	// is done, and only one that has some is gone through value by value.
+	above := ^uint32(0) << precision
+	for len(data) > 0 {
+		block := data[:min(len(data), 1024)]
+		data = data[len(block):]
+		bits := uint32(0)
+		if signed {
+			for _, v := range block {
+				bits |= uint32(v - lo)
+			}
+		} else {
+			for i, v := range block {
+				v += shift
+				block[i] = v
+				bits |= uint32(v)
+			}
 		}
-		data[i] = v + shift
+		if bits&above == 0 {
+			continue
+		}
+		for i, v := range block {
+			v -= shift // back to what it was, whether or not the sum wrapped
+			if v > hi {
+				v = hi
+			} else if v < lo {
+				v = lo
+			}
+			block[i] = v + shift
+		}
 	}
 }
 

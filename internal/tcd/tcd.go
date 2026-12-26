@@ -400,13 +400,17 @@ func (tc *TileComponent) reconstruct53In64(width, height, numLevels int) {
 	}
 }
 
-// Sample64 is sample i of a component whose synthesis ran in 32 bits, or in 64
-// where that was needed, before it is narrowed.
-func (tc *TileComponent) Sample64(i int) int64 {
+// Samples64 is the component's samples in 64 bits: those of a synthesis that
+// needed them, or Data's.
+func (tc *TileComponent) Samples64() []int64 {
 	if tc.Data64 != nil {
-		return tc.Data64[i]
+		return tc.Data64
 	}
-	return int64(tc.Data[i])
+	wide := make([]int64, len(tc.Data))
+	for i, v := range tc.Data {
+		wide[i] = int64(v)
+	}
+	return wide
 }
 
 // RoundSample converts a reconstructed sample to an integer: the nearest one,
