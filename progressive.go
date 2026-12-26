@@ -1,7 +1,7 @@
 package jpeg2000
 
 import (
-	"errors"
+	"bytes"
 	"fmt"
 	"sort"
 
@@ -171,7 +171,20 @@ func checkProgressive(h *codestream.Header) error {
 }
 
 // FeedPacket accepts a single packet. Packets can arrive in any order.
+//
+// A packet has to be fed whole. One that is short is accepted here, because a
+// packet can only be read after those of the layers before it, which may not
+// have arrived; Reconstruct is what refuses it.
+//
+// A packet fed again replaces the one held for its address, so feeding a
+// short one again whole puts it right. The exception is data that the packet
+// held begins with: that is the same packet with less of it, and what is held
+// stays. A packet with no Data, which ExtractPackets has for one its
+// codestream does not hold, is one that has not arrived, and is not kept.
 func (d *ProgressiveDecoder) FeedPacket(p Packet) error {
+	if bytes.HasPrefix(d.receivedPkts[p.Address], p.Data) {
+		return nil
+	}
 	data := make([]byte, len(p.Data))
 	copy(data, p.Data)
 	d.receivedPkts[p.Address] = data
@@ -214,6 +227,17 @@ func (d *ProgressiveDecoder) Complete() bool {
 // The reconstruction follows the same pipeline as the standard decoder:
 // initialize tile structures, apply inverse DWT, inverse MCT, and DC level
 // shift. Resolution reduction is determined by which packets have been received.
+//
+// A packet that ends before what its header says it holds is refused: there is
+// no image, and an error that wraps ErrTruncated and names the packet. Feeding
+// the whole packet clears it. A short packet is found once every layer before
+// it in its precinct has arrived; until then it takes no part in the image.
+// Neither depends on the order the packets were fed in.
+//
+// The decoder takes no Config, so SetDefaultTolerance(Tolerant), which is for
+// the whole program, is the way to have an image all the same: the one the
+// packets give without the short packet and the later layers of its precinct,
+// which cannot be read without it. Nothing then reports that there was one.
 func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	h := d.header
 	numComp := int(h.NumComponents)
@@ -227,6 +251,14 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			h.ImageXOffset, h.ImageYOffset, h.ImageWidth, h.ImageHeight)
 	}
 
+	if err := d.checkResolutions(); err != nil {
+		return nil, err
+	}
+	readable, err := d.withoutShortPackets()
+	if err != nil {
+		return nil, err
+	}
+	d = readable
 	reduce := d.bestReduction()
 
 	width := reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)
@@ -242,9 +274,6 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	if height > limit/width || numComp > limit/(width*height) {
 		return nil, fmt.Errorf("jpeg2000: %d component planes of %dx%d exceed the %d sample limit",
 			numComp, width, height, limit)
-	}
-	if err := d.checkResolutions(); err != nil {
-		return nil, err
 	}
 
 	precision := h.ComponentInfo[0].Precision()
@@ -335,7 +364,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 				a := addr
 				a.Layer = uint16(l)
 				pktData, ok := d.receivedPkts[a]
-				if !ok || len(pktData) == 0 {
+				if !ok {
 					break
 				}
 				layers = append(layers, pktData)
@@ -382,6 +411,107 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	levelShift(h, componentData)
 
 	return d.buildFloatImage(componentData, width, height, numComp, precision, signed)
+}
+
+// withoutShortPackets reads the header of every packet that can be read and
+// returns the decoder the ones that are whole make: d itself when none is
+// short. By default a short one is an error. Under a tolerant default it is
+// left out, with the later layers of its precinct, before anything is worked
+// out from which packets there are, the size of the image included.
+//
+// The packets' bytes are not kept here, and each precinct is let go before the
+// next is read.
+func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) {
+	type precinctKey struct {
+		tile      uint16
+		res, comp uint8
+		prec      uint16
+	}
+	seen := map[precinctKey]bool{}
+	var short []PacketAddress
+	for _, addr := range d.ReceivedPackets() {
+		key := precinctKey{addr.Tile, addr.Resolution, addr.Component, addr.Precinct}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		at, isShort := d.shortLayer(addr)
+		if !isShort {
+			continue
+		}
+		if !tolerant(nil) {
+			return nil, fmt.Errorf("jpeg2000: the packet of tile %d, resolution %d, layer %d, component %d, precinct %d "+
+				"is not whole: its header says it holds more than the %d bytes fed; feed the whole packet to replace it: %w",
+				at.Tile, at.Resolution, at.Layer, at.Component, at.Precinct, len(d.receivedPkts[at]), ErrTruncated)
+		}
+		short = append(short, at)
+	}
+	if len(short) == 0 {
+		return d, nil
+	}
+	whole := *d
+	whole.receivedPkts = make(map[PacketAddress][]byte, len(d.receivedPkts))
+	for addr, data := range d.receivedPkts {
+		whole.receivedPkts[addr] = data
+	}
+	for _, addr := range short {
+		for l := int(addr.Layer); l < d.headerOf(addr.Tile).CodingStyle.Layers(); l++ {
+			addr.Layer = uint16(l)
+			delete(whole.receivedPkts, addr)
+		}
+	}
+	return &whole, nil
+}
+
+// headerOf returns the header in force for a tile.
+func (d *ProgressiveDecoder) headerOf(tile uint16) *codestream.Header {
+	if th := d.tileHeaders[int(tile)]; th != nil {
+		return th
+	}
+	return d.header
+}
+
+// shortLayer reads the packets of one precinct in layer order from the first,
+// as far as they have arrived without a gap, and returns the address of the
+// first that is not whole. addr is any packet of the precinct.
+func (d *ProgressiveDecoder) shortLayer(addr PacketAddress) (PacketAddress, bool) {
+	h := d.headerOf(addr.Tile)
+	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
+	if nx == 0 || int(addr.Tile)/nx >= ny || int(addr.Component) >= int(h.NumComponents) {
+		return addr, false
+	}
+	// No component is subsampled here (checkProgressive), so a tile-component
+	// is where its tile is.
+	tx0, ty0, tx1, ty1 := h.TileBounds(int(addr.Tile)%nx, int(addr.Tile)/nx)
+	set := precinctSetOf(h, &tcd.TileComponent{FullX0: tx0, FullY0: ty0, FullX1: tx1, FullY1: ty1}, int(addr.Resolution))
+	if int(addr.Precinct) >= set.count() {
+		return addr, false
+	}
+	// Built by the first packet that is not empty, as in readPacketInto, and by
+	// itself: set would keep a table as long as the precinct's number.
+	var bands []*bandGeometry
+	for l := 0; l < h.CodingStyle.Layers(); l++ {
+		addr.Layer = uint16(l)
+		data, ok := d.receivedPkts[addr]
+		if !ok {
+			break
+		}
+		r := newPktReader(data, h)
+		var err error
+		if readPacketStart(r) {
+			if bands == nil {
+				bands = set.build(int(addr.Precinct))
+			}
+			err = readPacketBody(r, bands, l, false)
+		}
+		if r.overrun || r.short {
+			return addr, true
+		}
+		if err != nil {
+			break // what it is, the decode of the precinct says
+		}
+	}
+	return addr, false
 }
 
 // precinctSetOf works out the precinct partition of one resolution of a tile
@@ -500,7 +630,7 @@ func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
 
 // decodePacketsIntoTile decodes the packets of one precinct into tile component
 // data. layers holds the precinct's packets in quality-layer order from the
-// first, without a gap.
+// first, without a gap, and each whole (withoutShortPackets).
 //
 // A precinct's packets are self-contained as a group: their headers name the
 // contributing code-blocks, their zero bit-planes, and the coding passes and
@@ -520,7 +650,7 @@ func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
 // that is not empty.
 //
 // The only error is a precinct that holds something this decoder does not
-// implement. A packet that cannot be parsed ends the precinct where it is.
+// implement.
 func decodePacketsIntoTile(
 	h *codestream.Header,
 	tc *tcd.TileComponent,
@@ -556,17 +686,11 @@ func decodePacketsIntoTile(
 		r := newPktReader(pktData, h)
 		// The precinct is built by its first packet that is not empty; see
 		// readPacketInto.
-		var err error
-		if readPacketStart(r) {
-			err = readPacketBody(r, set.at(prec), layer, true)
+		if !readPacketStart(r) {
+			continue
 		}
-		if errors.Is(err, ErrUnsupportedFeature) {
+		if err := readPacketBody(r, set.at(prec), layer, true); err != nil {
 			return err
-		}
-		if err != nil || r.overrun {
-			// What the earlier layers gave each code-block is still good;
-			// nothing after a packet that cannot be read is.
-			break
 		}
 	}
 

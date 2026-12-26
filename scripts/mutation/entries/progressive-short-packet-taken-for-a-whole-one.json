@@ -1,0 +1,35 @@
+{
+  "id": "progressive-short-packet-taken-for-a-whole-one",
+  "codec": "strictness",
+  "description": "The progressive decoder does not ask whether a packet it was fed holds what its header says",
+  "spec": "ISO/IEC 15444-1 B.10: a packet header gives the bytes and the coding passes of each contribution, so a packet with fewer bytes has counted passes it has no data for, and the layers after it continue what is not there (defect 105). TestTruncatedPassesThroughProgressiveDecoder feeds whole packets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\tif r.overrun || r.short {\n\t\t\treturn addr, true\n",
+      "new": "\t\tif l < 0 && (r.overrun || r.short) {\n\t\t\treturn addr, true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTruncatedPassesThroughProgressiveDecoder"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAShortPacketGivesNoImageOrTheOneWithoutIt"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAShortPacketIsFoundWhateverTheOrder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

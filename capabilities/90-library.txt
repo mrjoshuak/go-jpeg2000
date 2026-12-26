@@ -204,7 +204,9 @@ read-note: 7869 samples
 write: -
 evidence: TestTruncatedPassesThroughProgressiveDecoder
 remark: Neither reference has an equivalent. Every packet of an OpenJPEG file, extracted and fed,
-    reconstructs what OpenJPEG decodes.
+    reconstructs what OpenJPEG decodes. A packet fed short is refused by Reconstruct with
+    ErrTruncated, or left out under a tolerant default
+    (TestAShortPacketGivesNoImageOrTheOneWithoutIt; defect 105).
 
 id: api.progressive.layers
 what: Reconstruct from the packets of the first quality layers only
