@@ -143,7 +143,7 @@ read: within 1
 read-note: 2 of 6144 samples differ from the oracle's decode, none by more than 1
 write-probe: go gray8@96x64 Quality=75 *TileSize=48,32 ; expect tiles=4 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows
 remark: The fixture's tiles start on an odd coefficient at the fourth of five levels, which is where
     a wavelet run from the wrong origin shows. It was wrong in both directions until the wavelet
     took each tile's own origin (defects 8 and 9, fixed); tiles whose origin stays even at every
@@ -160,7 +160,8 @@ read-note: all 6144 samples equal the oracle's decode
 write-probe: go gray8@96x64 Quality=75 HighThroughput=true *TileSize=48,32 ; via both ; expect
     tiles=4 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows; OpenJPH
+    decodes it within 3 of the source, inside the 2.8 its Quality allows
 
 id: tiles.many
 what: More than 255 tiles (289 here), which a one-byte tile index cannot count
@@ -627,7 +628,7 @@ read-note: 2 of 4608 samples differ from the oracle's decode, none by more than 
 write-probe: go ycbcr444 Quality=90 *ComponentSubsampling=1,1/2,2/2,2 ; expect cod.xform=0
     siz.sub=1x1,2x2,2x2
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
 
 id: subsampling.ht
 what: Subsampled components in an HT codestream

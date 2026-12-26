@@ -45,10 +45,11 @@ read: within 1
 read-note: all 2623 samples equal the oracle's decode
 write-probe: go gray8 Quality=90 HighThroughput=true ; via both ; expect cod.sty=0x40 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows; OpenJPH
+    decodes it within 1 of the source, inside the 1.0 its Quality allows
 remark: OpenJPH makes a file lossy by its step sizes and still codes every block down to its lowest
-    bit-plane. An encoder that meets a rate by stopping a block's cleanup pass above it writes
-    what this grade was not measured on, and those blocks are refused (ht.placement).
+    bit-plane. An encoder that meets a rate by stopping a block's cleanup pass above it writes what
+    this grade was not measured on, and those blocks are refused (ht.placement).
 
 id: ht.16bit
 what: HT cleanup pass on 16-bit samples, both wavelets

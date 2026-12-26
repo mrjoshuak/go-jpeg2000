@@ -26,7 +26,7 @@ read: within 1
 read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
 write-probe: go gray8 Quality=90 ; expect cod.xform=0 qcd.style=2
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
 
 id: wavelet.97.16bit
 what: Irreversible 9/7 wavelet, 16-bit samples
@@ -37,7 +37,7 @@ read: within 2
 read-note: 3897 of 16384 samples differ from the oracle's decode, none by more than 2
 write-probe: go gray16 Quality=90 ; expect cod.xform=0 siz.depth=16
 write: verified
-write-note: OpenJPEG decodes it within 3 of the source, inside the 255.9 its QCD implies
+write-note: OpenJPEG decodes it within 237 of the source, inside the 256.0 its Quality allows
 remark: Two counts and not one, because OpenJPEG is the outlier at this depth: its own decode of a
     16-bit irreversible file is up to three counts from the source, where OpenJPH's and this
     library's are within one. On this raster it is within two of this library.
@@ -63,7 +63,7 @@ read: within 1
 read-note: 190 of 16384 samples differ from the oracle's decode, none by more than 1
 write-probe: go gray16 Quality=90 Precision=12 ; expect cod.xform=0 siz.depth=12
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows
 
 id: mct.none
 what: No component transform on a three-component image
@@ -112,7 +112,7 @@ read: within 1
 read-note: 8 of 7869 samples differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Quality=90 ; expect cod.mct=1 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
 
 id: mct.ict.ht
 what: Irreversible color transform in an HT codestream
@@ -123,7 +123,8 @@ read: within 1
 read-note: all 7869 samples equal the oracle's decode
 write-probe: go ycbcr444 Quality=90 HighThroughput=true ; via both ; expect cod.mct=1 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows; OpenJPH
+    decodes it within 1 of the source, inside the 1.0 its Quality allows
 
 id: mct.four-components
 what: A color transform on the first three of four or more components
@@ -169,7 +170,7 @@ read: within 1
 read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
 write-probe: go gray8 Quality=75 ; expect qcd.style=2
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG decodes it within 2 of the source, inside the 2.8 its Quality allows
 
 id: quant.derived
 what: Scalar quantization derived from one step size: QCD style 1
@@ -377,13 +378,12 @@ covers: Options.Quality
 read: -
 write-probe: go gray8 *Quality=50 ; baseline Quality=90 ; expect cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 15 of the source, inside the 18197.9 its QCD implies
+write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows
 remark: Quality is the largest difference allowed between a decoded sample and the source, and the
     encoder takes the largest steps it measures to keep to it. Verified means OpenJPEG's decode is
-    inside the error the file's own step sizes imply. The budget itself is held by
-    TestNoSampleIsFurtherThanQualityAllows and by the gate through both references, and the size at
-    equal PSNR by the gate against both. OpenJPEG's -q is a PSNR and OpenJPH's -qfactor a visual
-    quality; neither is this.
+    inside that difference. TestNoSampleIsFurtherThanQualityAllows holds it over every layout, the
+    gate through both references, and the gate the size at equal PSNR against both. OpenJPEG's -q is
+    a PSNR and OpenJPH's -qfactor a visual quality; neither is this.
 
 id: write.ratio
 what: A target compression ratio (Options.CompressionRatio)
@@ -394,7 +394,7 @@ covers: Options.CompressionRatio, opj_compress -r, opj_cparameters_t.tcp_rates,
 read: -
 write-probe: go gray8@128x128 *CompressionRatio=20 ; baseline CompressionRatio=0
 write: option does nothing
-write-note: 29130 bytes, identical with and without CompressionRatio
+write-note: 12330 bytes, identical with and without CompressionRatio
 defect: 20
 remark: opj_compress -r sets a rate for each layer by rate-distortion optimization. Nothing here
     does: the only lossy control is the step size.

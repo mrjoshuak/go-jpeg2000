@@ -1961,6 +1961,16 @@ def quantization_bound(facts):
     return bound
 
 
+def quality_budget(facts, options):
+    """The largest error Options.Quality allows: half a count at 8 bits and quality 100, doubling
+    every ten points down, in proportion at other depths.
+
+    The bound the file's own QCD implies grows with its steps, so it cannot say they are too large."""
+    prec = max(d for d, _, _, _ in facts["_comps"])
+    quality = int(options.get("Quality", 0)) or 100
+    return 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - quality) / 10.0)
+
+
 def measure_converted(tools, out, stem, facts, fixture):
     """Grade a JP2 file this library wrote whose colorspace OpenJPEG converts on the way out.
 
@@ -2067,6 +2077,9 @@ def measure_write(tools, probe, stem):
         bound = quantization_bound(facts)
         if bound is None:
             raise Broken("the lossy file has no scalar-expounded QCD to derive a bound from")
+        budget = quality_budget(facts, options)
+        limit = f"the {budget:.1f} its Quality allows" if budget <= bound else f"the {bound:.1f} its QCD implies"
+        bound = min(bound, budget)
     if probe["tol"] is not None:
         bound = probe["tol"]
     notes = []
@@ -2106,9 +2119,9 @@ def measure_write(tools, probe, stem):
                     peak = max(peak, abs(a - b))
         if peak > bound + 0.5:
             return "wrong", (f"{name} decodes {differ} of {total} samples differently from the source, the largest by {peak}"
-                             + (f", against a bound of {bound:.1f} from the file's QCD" if not lossless else ""))
+                             + (f", outside {limit}" if not lossless else ""))
         notes.append(f"{name} decodes it exactly" if lossless or not differ else
-                     f"{name} decodes it within {peak} of the source, inside the {bound:.1f} its QCD implies")
+                     f"{name} decodes it within {peak} of the source, inside {limit}")
     return "verified", "; ".join(notes)
 
 
