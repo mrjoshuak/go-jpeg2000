@@ -277,6 +277,32 @@ func pltOnTheData(lens []int, data []byte, first int, sop bool) []int {
 	} else if !pltLeadsToSOPs(lens, data, first) {
 		return lens
 	}
+	return withSOPs(lens)
+}
+
+// pltOfCutTilePart is pltOnTheData for a tile-part that declares size bytes
+// of data and that the codestream ends inside. What the lengths add up to
+// tells the two forms apart here, because it is held to what the tile-part
+// says it had and not to what is left of it: a cut that took the second SOP
+// segment leaves the first packet as long as it was. Lengths that add up to
+// neither are judged by the data.
+func pltOfCutTilePart(lens []int, data []byte, first int, sop bool, size int64) []int {
+	sum := int64(0)
+	for _, n := range lens {
+		sum += int64(n)
+	}
+	if sum == size {
+		return lens
+	}
+	if !sop || sum+int64(len(lens))*sopSegmentLen != size {
+		return pltOnTheData(lens, data, first, sop)
+	}
+	return withSOPs(lens)
+}
+
+// withSOPs returns the lengths with the six bytes of an SOP segment added to
+// each.
+func withSOPs(lens []int) []int {
 	out := make([]int, len(lens))
 	for i, n := range lens {
 		out[i] = n + sopSegmentLen

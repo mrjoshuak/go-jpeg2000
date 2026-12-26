@@ -45,11 +45,17 @@ type pktReader struct {
 	// named, when the data ends inside the header, and the one the data ends
 	// inside and those after it, when it ends inside the body. Only a
 	// decode's walk reads it (takeCut).
-	short  bool
-	cut    []packetPart
-	useSOP bool
-	useEPH bool
-	ht     bool
+	short bool
+	cut   []packetPart
+	// unfinished says the data ends inside something that belongs to a
+	// packet and that a decode does without: its SOP segment, the byte
+	// stuffed after a header that ends in 0xFF, or the EPH marker the coding
+	// style declares. Only the packet index, which hands out the bytes,
+	// reads it.
+	unfinished bool
+	useSOP     bool
+	useEPH     bool
+	ht         bool
 }
 
 // newPktReader reads the packets of a tile coded as h describes.
@@ -70,7 +76,14 @@ func packetMarkers(style uint8) (useSOP, useEPH bool) {
 // the coding style allows it, so its absence is not an error and only an actual
 // marker is consumed.
 func (r *pktReader) skipSOP() {
-	if !r.useSOP || r.bitCnt != 0 || r.pos+6 > len(r.data) {
+	if !r.useSOP || r.bitCnt != 0 {
+		return
+	}
+	if r.pos+6 > len(r.data) {
+		// No packet header begins with these two bytes (B.10.1).
+		if r.pos+2 <= len(r.data) && r.data[r.pos] == 0xFF && r.data[r.pos+1] == 0x91 {
+			r.unfinished = true
+		}
 		return
 	}
 	if r.data[r.pos] != 0xFF || r.data[r.pos+1] != 0x91 {
@@ -84,7 +97,11 @@ func (r *pktReader) skipSOP() {
 // every packet header when the coding style declares it, including the single
 // zero bit that is an empty packet's whole header.
 func (r *pktReader) skipEPH() {
-	if !r.useEPH || r.pos+2 > len(r.data) {
+	if !r.useEPH {
+		return
+	}
+	if r.pos+2 > len(r.data) {
+		r.unfinished = true
 		return
 	}
 	if r.data[r.pos] != 0xFF || r.data[r.pos+1] != 0x92 {
@@ -131,6 +148,8 @@ func (r *pktReader) align() {
 	if r.lastFF {
 		if r.pos < len(r.data) {
 			r.pos++
+		} else {
+			r.unfinished = true
 		}
 		r.lastFF = false
 	}
@@ -1370,9 +1389,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	}
 	d.resyncs += sops.resyncs
 	if open && (r.overrun || r.short) {
-		err := fmt.Errorf("jpeg2000: the codestream ends inside a packet, in a tile-part that runs "+
-			"to an EOC marker it does not have: %w", ErrTruncated)
-		if err := d.tolerate(err); err != nil {
+		if err := d.tolerate(errPacketCut); err != nil {
 			return err
 		}
 	}
@@ -1530,6 +1547,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	}
 	return nil
 }
+
+// errPacketCut is the error for a packet the codestream ends inside where no
+// tile-part length says so. The decoder and the packet index both return it.
+var errPacketCut = fmt.Errorf("jpeg2000: the codestream ends inside a packet, in a tile-part that runs "+
+	"to an EOC marker it does not have: %w", ErrTruncated)
 
 // takeCut keeps of a packet the data ends inside only the contributions it
 // delivered whole (r.cut has the rest). A code-block it did not is left with

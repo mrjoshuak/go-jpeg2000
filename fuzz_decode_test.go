@@ -43,6 +43,7 @@ func decodeEveryEntryPoint(data []byte) {
 	_, _ = DecodeMetadata(bytes.NewReader(data))
 	_, _ = ExtractPackets(data)
 	_, _ = BuildPacketIndex(data)
+	underTolerantDefault(func() { _, _ = ExtractPackets(data) })
 	_, _ = NewProgressiveDecoderFromCodestream(data)
 }
 

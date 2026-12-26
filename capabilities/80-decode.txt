@@ -482,7 +482,9 @@ evidence: TestPacketRangesAreTheRealBytes
 remark: Packets only: the index has every packet's address and byte range, held here to the lengths
     in OpenJPEG's own PLT segments. It does not list marker segments or tile-part boundaries, which
     OpenJPEG's does. It refuses a tile whose tile-parts are out of order as the decoder does
-    (record tileparts.order.index; defect 23). What a header can still make it build is in the
+    (record tileparts.order.index; defect 23), and a codestream cut short as a decode does, with
+    ErrTruncated; under SetDefaultTolerance(Tolerant) it holds the packets wholly before the cut
+    (TestAnIndexOfACutCodestreamHoldsOnlyItsWholePackets; defect 63). What a header can still make it build is in the
     changelog's known limitations.
 
 id: decode.jp2-metadata

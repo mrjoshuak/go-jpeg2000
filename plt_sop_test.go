@@ -478,35 +478,32 @@ func sopOnSome(t *testing.T, cs []byte, keep func(part, packet int) bool) []byte
 }
 
 // requireCutsAreThePackets indexes every prefix of cs from its first
-// tile-part on, each one a file cut short. The index may refuse one. Where it
-// lists packets, each has to be the start of the same packet of the whole
-// file, in the same place in the list: an index that took the lengths of a
-// cut file for the other form hands out other bytes.
+// tile-part on, each one a file cut short, with a tolerant index. Each packet
+// it lists has to be the same packet of the whole file, in the same place in
+// the list, or have no bytes: an index that took the lengths of a cut file
+// for the other form hands out other bytes.
 func requireCutsAreThePackets(t *testing.T, what string, cs []byte) {
 	t.Helper()
 	whole, err := ExtractPackets(cs)
 	if err != nil {
 		t.Fatalf("%s: ExtractPackets: %v", what, err)
 	}
-	listed := 0
-	for c := firstSOT(cs); c <= len(cs); c++ {
+	SetDefaultTolerance(Tolerant)
+	defer SetDefaultTolerance(0)
+	for c := firstSOT(cs) + 2; c <= len(cs); c++ {
 		got, err := ExtractPackets(cs[:c])
 		if err != nil {
-			continue
+			t.Fatalf("%s cut to %d bytes: %v", what, c, err)
 		}
-		listed++
 		if len(got) > len(whole) {
 			t.Fatalf("%s cut to %d bytes: %d packets, and the whole file has %d", what, c, len(got), len(whole))
 		}
 		for i, p := range got {
-			if p.Address != whole[i].Address || !bytes.HasPrefix(whole[i].Data, p.Data) {
-				t.Fatalf("%s cut to %d bytes: packet %d (%v) is %d bytes that are not the start of the whole file's %d",
+			if p.Address != whole[i].Address || (len(p.Data) != 0 && !bytes.Equal(whole[i].Data, p.Data)) {
+				t.Fatalf("%s cut to %d bytes: packet %d (%v) is %d bytes that are not the whole file's %d",
 					what, c, i, p.Address, len(p.Data), len(whole[i].Data))
 			}
 		}
-	}
-	if listed < len(cs)/2 {
-		t.Fatalf("%s: only %d of its prefixes were indexed", what, listed)
 	}
 }
 

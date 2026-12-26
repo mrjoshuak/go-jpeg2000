@@ -402,8 +402,9 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 // data ends inside is the codestream cut short, and a decode refuses it by
 // default. A tolerant one gets no coefficient, so every one is zero, the
 // inverse transform of zeros is zeros, and the level shift of an unsigned
-// 8-bit component makes each sample 2^7 (G.1.2). The index still lists the
-// tile's 33 packets, one a resolution (B.6).
+// 8-bit component makes each sample 2^7 (G.1.2). The index refuses the file
+// too, and a tolerant one lists the tile's 33 packets, one a resolution (B.6),
+// and holds none of them.
 func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 	df := deepFixtures[0]
 	cs := df.read(t, RPCL)
@@ -427,12 +428,21 @@ func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 			t.Fatalf("sample %d is %v; with no coefficients every sample is the level shift, 128", i, v)
 		}
 	}
-	idx, err := BuildPacketIndex(cs)
+	if _, err := BuildPacketIndex(cs); !errors.Is(err, ErrTruncated) {
+		t.Errorf("BuildPacketIndex returned %v; want ErrTruncated", err)
+	}
+	var idx *PacketIndex
+	underTolerantDefault(func() { idx, err = BuildPacketIndex(cs) })
 	if err != nil {
-		t.Fatalf("BuildPacketIndex: %v", err)
+		t.Fatalf("tolerant BuildPacketIndex: %v", err)
 	}
 	if idx.Len() != df.levels+1 {
 		t.Errorf("the index lists %d packets; the tile has %d, one a resolution (B.6)", idx.Len(), df.levels+1)
+	}
+	for _, a := range idx.AllAddresses() {
+		if r, ok := idx.Range(a); ok {
+			t.Errorf("the index has packet %+v at %+v; the data ends inside the first", a, r)
+		}
 	}
 }
 

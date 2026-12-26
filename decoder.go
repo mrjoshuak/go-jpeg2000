@@ -324,17 +324,22 @@ func (d *decoder) parseCodestream() error {
 
 	parser := codestream.NewParser(bytes.NewReader(d.codestream))
 	header, err := parser.ReadHeader()
-	// The main header ends at the first SOT marker, and a codestream that
-	// ends before one has been cut short. There is nothing to decode without
-	// the header, tolerant or not.
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("jpeg2000: the codestream ends inside its main header: %w: %w", err, ErrTruncated)
-	}
 	if err != nil {
-		return err
+		return mainHeaderError(err)
 	}
 	d.header = header
 	return nil
+}
+
+// mainHeaderError is the error for a main header that could not be read. The
+// main header ends at the first SOT marker, and a codestream that ends before
+// one has been cut short. There is nothing to decode or to index without the
+// header, tolerant or not.
+func mainHeaderError(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("jpeg2000: the codestream ends inside its main header: %w: %w", err, ErrTruncated)
+	}
+	return err
 }
 
 // Allocation budget for a decode.
@@ -973,8 +978,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			tpEnd = i + int(psot)
 		}
 		if i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {
-			d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: tile %d: tile-part %d declares %d bytes, "+
-				"and the codestream holds %d of them: %w", isot, cs[i+10], psot, len(cs)-i, ErrTruncated))
+			d.cuts = append(d.cuts, tilePartCutError(cs, i))
 		}
 		// Walk the tile-part header's marker segments to SOD.
 		//
@@ -1023,8 +1027,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			// without its SOD, where a tile-part has to begin, is one the
 			// codestream ends inside. A Psot past the end is reported above.
 			if i == expect && psot == 0 && sod < 0 && end == len(cs) {
-				d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: tile %d: the codestream ends inside "+
-					"the header of tile-part %d: %w", isot, cs[i+10], ErrTruncated))
+				d.cuts = append(d.cuts, tilePartCutError(cs, i))
 			}
 			// Not a tile-part header after all; this SOT was a false positive
 			// in compressed data, which is what the old SOD check screened
@@ -1099,10 +1102,26 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	// tile-part header, an SOT segment and SOD: the codestream ends inside it.
 	if expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&
 		cs[expect] == 0xFF && (expect+1 == len(cs) || cs[expect+1] == 0x90) {
-		d.cuts = append(d.cuts, fmt.Errorf("jpeg2000: the codestream ends %d bytes into "+
-			"a tile-part header: %w", len(cs)-expect, ErrTruncated))
+		d.cuts = append(d.cuts, tilePartCutError(cs, expect))
 	}
 	return out
+}
+
+// tilePartCutError is the error for the tile-part at pos when the codestream
+// ends inside it. The decoder and the packet index refuse the same file with
+// it, in the same words.
+func tilePartCutError(cs []byte, pos int) error {
+	if pos+14 > len(cs) {
+		return fmt.Errorf("jpeg2000: the codestream ends %d bytes into a tile-part header: %w", len(cs)-pos, ErrTruncated)
+	}
+	tile, tpsot := binary.BigEndian.Uint16(cs[pos+4:]), cs[pos+10]
+	psot := binary.BigEndian.Uint32(cs[pos+6:])
+	if psot == 0 {
+		return fmt.Errorf("jpeg2000: tile %d: the codestream ends inside the header of tile-part %d: %w",
+			tile, tpsot, ErrTruncated)
+	}
+	return fmt.Errorf("jpeg2000: tile %d: tile-part %d declares %d bytes, and the codestream holds %d of them: %w",
+		tile, tpsot, psot, len(cs)-pos, ErrTruncated)
 }
 
 // tilePartOrderError is the error for a tile-part that is not where its TPsot

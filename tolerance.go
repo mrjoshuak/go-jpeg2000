@@ -38,26 +38,28 @@ var defaultTolerant atomic.Bool
 
 // SetDefaultTolerance sets the tolerance of every decode whose Config does not
 // choose one, which includes every decode through the standard library's
-// image.Decode. Tolerant makes that default tolerant; any other value,
-// the zero value included, makes it Strict again. It is safe for concurrent
-// use, and it changes the default for the whole program, every package in it
-// included.
+// image.Decode, and that of BuildPacketIndex and ExtractPackets. Tolerant
+// makes that default tolerant; any other value, the zero value included, makes
+// it Strict again. It is safe for concurrent use, and it changes the default
+// for the whole program, every package in it included.
 //
 // A decode through image.Decode cannot be given a Config, so under a tolerant
 // default it returns a partial image with a nil error and no report of what
-// was missing. A caller that has to know uses DecodeConfig with a Report.
+// was missing. A caller that has to know uses DecodeConfig with a Report. The
+// two packet functions take no Config either: under a tolerant default they
+// return the packets before the cut, and nothing says there was one.
 func SetDefaultTolerance(t Tolerance) {
 	defaultTolerant.Store(t == Tolerant)
 }
 
-// ErrTruncated is wrapped by the error a decode returns for a codestream that
-// ends before its own markers say it does: a tile-part shorter than its Psot
-// declares, a tile-part header or marker segment the data stops inside, a
-// packet the data stops inside where the tile-part runs to an EOC marker that
-// is not there, or a JP2 codestream box shorter than its length. Test for it
-// with errors.Is. A codestream that ends inside its main header is refused
-// with it whatever the tolerance, since nothing can be decoded without that
-// header; so is its DecodeMetadata.
+// ErrTruncated is wrapped by the error a decode, BuildPacketIndex or
+// ExtractPackets returns for a codestream that ends before its own markers say
+// it does: a tile-part shorter than its Psot declares, a tile-part header or
+// marker segment the data stops inside, a packet the data stops inside where
+// the tile-part runs to an EOC marker that is not there, or a JP2 codestream
+// box shorter than its length. Test for it with errors.Is. A codestream that
+// ends inside its main header is refused with it whatever the tolerance, since
+// nothing can be decoded without that header; so is its DecodeMetadata.
 //
 // A codestream truncated as ISO/IEC 15444-1 B.11 allows, with its tile-part
 // lengths corrected to what remains, is not cut short and decodes. So does one

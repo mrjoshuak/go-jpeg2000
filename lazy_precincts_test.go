@@ -131,13 +131,16 @@ func everyAnswer(data []byte) []string {
 	})
 
 	// The index and the progressive decoder take a codestream, so a file
-	// format's boxes are stepped over to its SOC and SIZ.
+	// format's boxes are stepped over to its SOC and SIZ. The index is
+	// tolerant for the reason the decodes are.
 	cs := data
 	if i := bytes.Index(data, []byte{0xFF, 0x4F, 0xFF, 0x51}); i > 0 {
 		cs = data[i:]
 	}
 	add("BuildPacketIndex", func() (string, error) {
-		idx, err := BuildPacketIndex(cs)
+		var idx *PacketIndex
+		var err error
+		underTolerantDefault(func() { idx, err = BuildPacketIndex(cs) })
 		if err != nil {
 			return "", err
 		}
@@ -172,7 +175,7 @@ func everyAnswer(data []byte) []string {
 	var packets []Packet
 	add("ExtractPackets", func() (string, error) {
 		var err error
-		packets, err = ExtractPackets(cs)
+		underTolerantDefault(func() { packets, err = ExtractPackets(cs) })
 		if err != nil {
 			return "", err
 		}
@@ -725,7 +728,8 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(
 // past the cut are not stored, so each way of asking for one is asked: Len
 // counts them, AllAddresses and ExtractPackets list them, GetPacket returns
 // no bytes for one and an error for a packet of a tile that is not there,
-// and Range and PacketsForRegion do not offer them.
+// and Range and PacketsForRegion do not offer them. The index is a tolerant
+// one, since by default a codestream cut short is refused.
 //
 // The counts are the header's arithmetic (B.6). layers-prec16.j2k is 64x64
 // in three resolutions under 16x16 precincts, 1, 4 and 16 of them, in four
@@ -758,8 +762,10 @@ func TestTheIndexAnswersForThePacketsACodestreamDoesNotReach(t *testing.T) {
 				t.Fatalf("the whole file's index lists %d packets and counts %d; its header describes %d", len(want), whole.Len(), fx.packets)
 			}
 			// Each cut is at the end of a packet: the first, and those a
-			// quarter, a half and three quarters of the way through. A cut
-			// inside a packet is defect 63, and is not what this test is of.
+			// quarter, a half and three quarters of the way through. The
+			// cuts inside a packet are in index_cut_test.go.
+			SetDefaultTolerance(Tolerant)
+			defer SetDefaultTolerance(0)
 			for _, k := range []int{0, len(want) / 4, len(want) / 2, len(want) * 3 / 4} {
 				at, _ := whole.Range(want[k])
 				cut := at.Offset + at.Length

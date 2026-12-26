@@ -1,0 +1,41 @@
+{
+  "id": "index-reads-on-after-a-cut",
+  "codec": "strictness",
+  "description": "The packet index takes a tile-part the codestream ends inside with no error, and reads on after a packet whose body the data ends inside",
+  "spec": "Defect 63: what follows a cut inside a packet is the rest of that packet, not another, and a Psot past the end is a file cut short (ISO/IEC 15444-1 A.4.2 and B.11). TestPacketRangesAreTheRealBytes indexes whole files and cannot see it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif short && strict {",
+      "new": "\t\tif short && strict && pos < 0 {"
+    },
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\tcase reader.overrun || reader.short || reader.unfinished:",
+      "new": "\t\t\tcase reader.overrun:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketRangesAreTheRealBytes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnIndexOfACutCodestreamHoldsOnlyItsWholePackets"
+    },
+    {
+      "pkg": "./",
+      "run": "TestACodestreamTruncatedAsTheStandardAllowsIndexesItsWholePackets"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

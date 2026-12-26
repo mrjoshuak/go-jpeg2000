@@ -106,7 +106,8 @@ func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
 
 // ExtractPackets parses a J2K codestream and returns all packets with their
 // data: every packet its headers describe, with no bytes for one the
-// codestream does not reach.
+// codestream does not reach. It refuses a codestream cut short as
+// BuildPacketIndex does.
 //
 // That is a Packet for each, whatever the codestream holds, so it refuses a
 // codestream that cannot be complete and describes more than 2^22 packets. A
@@ -143,6 +144,15 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // the wrong bytes. A feature that only changes the decoded samples is not
 // refused here, so such a codestream can be indexed though not decoded.
 //
+// A codestream cut short is refused with an error that wraps ErrTruncated, as
+// a decode refuses it. Under SetDefaultTolerance(Tolerant) it is indexed as
+// far as it goes: the index holds the packets that lie wholly before the cut,
+// and there is no report of the cut.
+//
+// A packet the codestream holds only part of has no bytes and no range in an
+// index. One whose tile-part lengths were corrected to what remains (ISO/IEC
+// 15444-1 B.11) is not cut short, and may end with such a packet.
+//
 // The index answers for every packet the headers of its tiles describe,
 // including those a codestream that ends early does not reach: Len counts
 // them, AllAddresses and ExtractPackets list them, and GetPacket returns no
@@ -161,9 +171,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // complete, is refused when the tiles it opens have more than 2^19
 // resolutions of components between them.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
-	if len(cs) < 2 {
-		return nil, fmt.Errorf("codestream too short")
+	if len(cs) == 0 {
+		return nil, fmt.Errorf("codestream is empty")
 	}
+	strict := !tolerant(nil)
 
 	// Parse main header
 	mainHeader, headerEnd, err := parseMainHeader(cs)
@@ -199,6 +210,14 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	folds := 0
 	pos := headerEnd
 	for pos < len(cs) {
+		// Less than the smallest tile-part header, an SOT segment and SOD,
+		// where a tile-part has to begin.
+		if pos+14 > len(cs) && cs[pos] == 0xFF && (pos+1 == len(cs) || cs[pos+1] == 0x90) {
+			if strict {
+				return nil, tilePartCutError(cs, pos)
+			}
+			break
+		}
 		if pos+2 > len(cs) {
 			break
 		}
@@ -210,10 +229,6 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 
 		if marker != uint16(codestream.SOT) {
 			return nil, fmt.Errorf("expected SOT marker at offset %d, got 0x%04X", pos, marker)
-		}
-
-		if pos+12 > len(cs) {
-			return nil, fmt.Errorf("truncated SOT at offset %d", pos)
 		}
 
 		// Parse SOT
@@ -239,6 +254,13 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 					pos, tilePartLength)
 			}
 		}
+
+		// short says the tile-part declares more than the codestream holds,
+		// and open that it runs to an EOC marker the codestream does not
+		// have, so that only its header and its packets can say whether it
+		// lost its end. The decoder judges a cut by the same two.
+		short := uint64(tpStart)+uint64(tilePartLength) > uint64(len(cs))
+		open := tilePartLength == 0 && tpEnd == len(cs)
 
 		// Skip SOT header to find SOD
 		tpHeaderPos := pos + 12 // after SOT marker segment
@@ -270,10 +292,16 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				return nil, fmt.Errorf("expected a marker in the tile-part header at offset %d, got 0x%04X", p, m)
 			}
 			if p+4 > tpEnd {
+				if short || open {
+					break
+				}
 				return nil, fmt.Errorf("truncated marker segment at offset %d", p)
 			}
 			segLen := int(binary.BigEndian.Uint16(cs[p+2 : p+4]))
 			if segLen < 2 || p+2+segLen > tpEnd {
+				if segLen >= 2 && (short || open) {
+					break
+				}
 				return nil, fmt.Errorf("marker segment at offset %d declares %d bytes", p, segLen)
 			}
 			if m == uint16(codestream.PLT) {
@@ -294,6 +322,12 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		var pltLens []int
 		for _, lens := range pltSegs {
 			pltLens = append(pltLens, lens...)
+		}
+		if sodPos < 0 && (short || open) {
+			if strict {
+				return nil, tilePartCutError(cs, pos)
+			}
+			break // the codestream ends inside this header
 		}
 		if sodPos < 0 || sodPos > tpEnd {
 			return nil, fmt.Errorf("no SOD marker found in tile-part at offset %d", pos)
@@ -345,15 +379,26 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				w.header = th
 			}
 		}
+		if short && strict {
+			return nil, tilePartCutError(cs, pos)
+		}
 		tpIdx, tpCount := int(cs[pos+10]), int(cs[pos+11])
 		w.finished = tpCount != 0 && tpIdx == tpCount-1
 		// The lengths PLT lists have to add up to where the packets are, and
 		// in files of four releases of this library they do not: see
 		// pltOnTheData.
 		useSOP, _ := packetMarkers(w.header.CodingStyle.CodingStyle)
-		pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
+		if short {
+			size := int64(tilePartLength) - int64(sodPos-tpStart)
+			pltLens = pltOfCutTilePart(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP, size)
+		} else {
+			pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
+		}
 		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
 			return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
+		}
+		if open && w.cut && strict {
+			return nil, errPacketCut
 		}
 
 		// Advance to next tile-part
@@ -391,6 +436,7 @@ type tileWalk struct {
 	// packet of this tile.
 	ended    bool
 	finished bool // this tile-part is the tile's last
+	cut      bool // the last tile-part's data ended inside a packet
 	tph      codestream.TilePartHeader
 	header   *codestream.Header
 	// dataBytes is how much tile data the tile's tile-parts have held so far,
@@ -605,12 +651,12 @@ func parseMainHeader(cs []byte) (*codestream.Header, int, error) {
 	parser := codestream.NewParser(bytes.NewReader(cs))
 	header, err := parser.ReadHeader()
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, mainHeaderError(err)
 	}
 
 	// Calculate main header size by scanning for first SOT
 	pos := 2 // skip SOC
-	for pos+3 < len(cs) {
+	for pos+1 < len(cs) {
 		marker := codestream.Marker(binary.BigEndian.Uint16(cs[pos : pos+2]))
 		if marker == codestream.SOT {
 			return header, pos, nil
@@ -620,6 +666,9 @@ func parseMainHeader(cs []byte) (*codestream.Header, int, error) {
 		if !marker.HasLength() {
 			pos += 2
 			continue
+		}
+		if pos+3 >= len(cs) {
+			break
 		}
 		segLen := binary.BigEndian.Uint16(cs[pos+2 : pos+4])
 		pos += 2 + int(segLen)
@@ -739,6 +788,7 @@ func (idx *PacketIndex) indexTilePackets(
 	grid := walk.grid
 
 	reader := newPktReader(tileData, header)
+	walk.cut = false
 
 	// Where the next packet begins when the lengths come from PLT, and which
 	// entry this tile-part's first packet is, so the two stay aligned.
@@ -780,15 +830,19 @@ func (idx *PacketIndex) indexTilePackets(
 					off = dataStart + pltPos
 					pltPos += want
 				} else {
+					walk.cut = pltPos < len(tileData)
 					reader.overrun = true
 				}
 			}
 		} else if p < grid.count(r, c) && !reader.overrun && reader.pos < len(tileData) {
 			from := reader.pos
-			if err := readPacketInto(reader, grid, c, r, p, l, true); err == nil && !reader.overrun {
-				data = tileData[from:reader.pos]
-				off = dataStart + from
-			} else {
+			err := readPacketInto(reader, grid, c, r, p, l, true)
+			switch {
+			case reader.overrun || reader.short || reader.unfinished:
+				// The data ends inside this packet, and what follows the cut
+				// is the rest of it and not another packet.
+				reader.overrun, walk.cut = true, true
+			case err != nil:
 				// A packet that does not parse ends the walk: the position of
 				// every packet after it is unknown. One this reader does not
 				// implement is reported rather than indexed as absent.
@@ -796,6 +850,9 @@ func (idx *PacketIndex) indexTilePackets(
 				if errors.Is(err, ErrUnsupportedFeature) && packetErr == nil {
 					packetErr = err
 				}
+			default:
+				data = tileData[from:reader.pos]
+				off = dataStart + from
 			}
 		}
 		px0, py0, px1, py1 := packetImageRect(header, tx0, ty0, tx1, ty1, numRes, r, c, p,

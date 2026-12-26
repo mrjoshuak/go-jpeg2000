@@ -177,7 +177,8 @@ write: -
 evidence: TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode
 remark: A codestream cut short is the one deviation Tolerant goes past; Report lists it. Its decode of
     each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier
-    layers gave a code-block the cut packet names, OpenJPEG's partial decode.
+    layers gave a code-block the cut packet names, OpenJPEG's partial decode. The packet index follows
+    SetDefaultTolerance and has no Report.
 
 id: resilience.strict
 what: Refuse a codestream that ends early (strict mode)
@@ -188,4 +189,5 @@ read: equivalent: Strict, ErrTruncated
 write: -
 evidence: TestACodestreamCutShortIsRefusedByDefault
 remark: The default, as in OpenJPEG and OpenJPH: every decode refuses a codestream cut short with an
-    error that wraps ErrTruncated. Strict holds a decode to it whatever SetDefaultTolerance says.
+    error that wraps ErrTruncated, and so do BuildPacketIndex and ExtractPackets. Strict holds a
+    decode to it whatever SetDefaultTolerance says.

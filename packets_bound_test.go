@@ -205,15 +205,10 @@ func packetIndexCountsAndCosts(t *testing.T) {
 // with the most packets to a byte: OpenJPEG's has 1,408 in 2,136 bytes, so
 // two thirds of its prefixes have fewer bytes than packets.
 //
-// Every prefix that reaches the first tile-part's data is indexed and lists
-// every packet the headers describe (B.6), and every packet that lies wholly
-// inside the prefix is where the whole file's index has it, at the same
-// length.
-//
-// Nothing is asserted of the packet the cut falls in or of those after it.
-// The reader goes on from inside the cut packet's body as if the next packet
-// began there, so what it lists past the cut is not the file's packets
-// (defect 63, open). The count of packets it lists is right all the same.
+// A tolerant index is built of every prefix that reaches the first
+// tile-part's data and lists every packet the headers describe (B.6), and
+// every packet that lies wholly inside the prefix is where the whole file's
+// index has it, at the same length. No other has a range.
 func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 	for _, f := range smallestPrecinctFixtures {
 		cs := readOracle(t, f.name)
@@ -233,20 +228,13 @@ func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 		if f.name != "smallest-precincts.j2k" {
 			step = 11
 		}
-		indexed := 0
+		SetDefaultTolerance(Tolerant)
+		defer SetDefaultTolerance(0)
 		for n := sod; n < len(cs); n += step {
 			idx, err := BuildPacketIndex(cs[:n])
 			if err != nil {
-				// A prefix of the HT file that ends inside a packet is
-				// refused for what the bytes after the cut packet's header
-				// appear to say, which is the same defect. It is the count
-				// that must not refuse.
-				if strings.Contains(err.Error(), "describe") {
-					t.Fatalf("%s cut to %d bytes: %v", f.name, n, err)
-				}
-				continue
+				t.Fatalf("%s cut to %d bytes: %v", f.name, n, err)
 			}
-			indexed++
 			if idx.Len() != f.precincts {
 				t.Fatalf("%s cut to %d bytes: the index lists %d packets, not the %d the headers describe",
 					f.name, n, idx.Len(), f.precincts)
@@ -254,6 +242,9 @@ func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 			for _, addr := range addrs {
 				want, ok := whole.Range(addr)
 				if !ok || want.Offset+want.Length > n {
+					if got, listed := idx.Range(addr); listed {
+						t.Fatalf("%s cut to %d bytes: packet %+v is listed at %+v, and the prefix does not hold it", f.name, n, addr, got)
+					}
 					continue
 				}
 				if got, _ := idx.Range(addr); got != want {
@@ -261,13 +252,6 @@ func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 						"it is at %d for %d", f.name, n, addr, want.Offset+want.Length, got.Offset, got.Length, want.Offset, want.Length)
 				}
 			}
-		}
-		// Every prefix of OpenJPEG's file is indexed.
-		if f.name == "smallest-precincts.j2k" && indexed != len(cs)-sod {
-			t.Errorf("%s: %d of its %d prefixes were indexed", f.name, indexed, len(cs)-sod)
-		}
-		if indexed == 0 {
-			t.Errorf("%s: no prefix was indexed", f.name)
 		}
 	}
 }
