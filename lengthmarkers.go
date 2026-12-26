@@ -224,6 +224,69 @@ func generateTLM(tileIdx []int, lengths []uint32) ([]byte, error) {
 	return out, nil
 }
 
+// pltList is the PLT segments of one tile-part header, by their Zplt. They are
+// one list of lengths, joined in the order of Zplt (A.7.3), which need not be
+// the order they are written in.
+type pltList [][]int
+
+// put adds the lengths of the segment numbered zplt.
+func (l *pltList) put(zplt int, lens []int) error {
+	for len(*l) <= zplt {
+		*l = append(*l, nil)
+	}
+	if (*l)[zplt] != nil {
+		return fmt.Errorf("a second segment with Zplt %d in one tile-part header", zplt)
+	}
+	(*l)[zplt] = append([]int{}, lens...)
+	return nil
+}
+
+// lengths returns the one list.
+func (l pltList) lengths() []int {
+	var out []int
+	for _, lens := range l {
+		out = append(out, lens...)
+	}
+	return out
+}
+
+// headerPLT returns the lengths the PLT segments of a tile-part header list,
+// and none where they cannot be read: a decode does not need them. hdr is the
+// marker segments between the SOT segment and SOD, which have been walked.
+func headerPLT(hdr []byte) []int {
+	var list pltList
+	for p := 0; p+4 <= len(hdr); {
+		m := binary.BigEndian.Uint16(hdr[p:])
+		if codestream.Marker(m).IsReserved() {
+			p += 2
+			continue
+		}
+		n := int(binary.BigEndian.Uint16(hdr[p+2:]))
+		if n < 2 || n > len(hdr)-p-2 {
+			return nil
+		}
+		if m == uint16(codestream.PLT) {
+			zplt, lens, err := parsePLT(hdr[p+4 : p+2+n])
+			if err != nil || list.put(zplt, lens) != nil {
+				return nil
+			}
+		}
+		p += 2 + n
+	}
+	return list.lengths()
+}
+
+// sopAhead reports whether data begins with the SOP segment of a packet after
+// packet k: the packets between are not in the codestream. Nsop is sixteen
+// bits of the number, and more than half their range ahead is behind.
+func sopAhead(data []byte, k int) bool {
+	if len(data) < sopSegmentLen || !sopAt(data, 0, int(binary.BigEndian.Uint16(data[4:]))) {
+		return false
+	}
+	d := binary.BigEndian.Uint16(data[4:]) - uint16(k)
+	return d != 0 && d < 1<<15
+}
+
 // sopSegmentLen is how many bytes an SOP marker segment takes: the marker,
 // Lsop and Nsop (A.8.1).
 const sopSegmentLen = 6

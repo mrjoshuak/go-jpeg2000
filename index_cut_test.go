@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
 	"strings"
 	"testing"
 )
@@ -340,4 +341,71 @@ func TestAnEmptyPacketIsToldFromOneThatIsNotThere(t *testing.T) {
 			t.Error("GetPacket returned no error for a resolution the header does not have")
 		}
 	})
+}
+
+// TestAFileThatDeclaresEPHAndHasNoneIsIndexedWhole sets the bit of Scod that
+// says every packet header is followed by an EPH marker in files that have
+// none, which is what releases of this library before v1.5.9 wrote with
+// EnableEPH. No marker is missing at the end of such a file: every packet is
+// where it is without the bit.
+func TestAFileThatDeclaresEPHAndHasNoneIsIndexedWhole(t *testing.T) {
+	endsEmpty := 0
+	for _, name := range []string{"layers-prec16.j2k", "layers-tpl.j2k", "smallest-precincts.j2c", "tpl-plt.j2k"} {
+		cs := readOracle(t, name)
+		want, err := ExtractPackets(cs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An empty packet to end on: the last packet's bytes are made one.
+		for _, empty := range []bool{false, true} {
+			c := append([]byte(nil), cs...)
+			c[bytes.Index(c, []byte{0xFF, 0x52})+4] |= 0x04
+			if last := len(want[len(want)-1].Data); empty {
+				if name == "tpl-plt.j2k" {
+					continue // its PLT has the length
+				}
+				endsEmpty++
+				parts, _ := walkCodestream(t, c)
+				c = append(c[:len(c)-2-last], 0, 0xFF, 0xD9)
+				sot := parts[len(parts)-1].start
+				binary.BigEndian.PutUint32(c[sot+6:], uint32(len(c)-2-sot))
+				want[len(want)-1].Data = []byte{0}
+			}
+			got, err := ExtractPackets(c)
+			if err != nil || len(got) != len(want) {
+				t.Fatalf("%s: %d packets and %v; there are %d", name, len(got), err, len(want))
+			}
+			for i := range want {
+				if !bytes.Equal(got[i].Data, want[i].Data) {
+					t.Errorf("%s, ending on an empty packet %v: packet %d of %d is %d bytes; it has %d", name, empty, i, len(want), len(got[i].Data), len(want[i].Data))
+					break
+				}
+			}
+		}
+	}
+	if endsEmpty == 0 {
+		t.Error("no file ended on an empty packet")
+	}
+
+	// A flat image with a tile-part for each resolution: an empty packet to
+	// a tile-part, so that none is followed by anything to show it has no EPH.
+	var buf bytes.Buffer
+	flat := image.NewGray(image.Rect(0, 0, 32, 32))
+	for i := range flat.Pix {
+		flat.Pix[i] = 128
+	}
+	if err := Encode(&buf, flat, &Options{Format: FormatJ2K, Lossless: true, NumResolutions: 3, TilePartsPerResolution: true}); err != nil {
+		t.Fatal(err)
+	}
+	c := buf.Bytes()
+	c[bytes.Index(c, []byte{0xFF, 0x52})+4] |= 0x04
+	got, err := ExtractPackets(c)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("a flat image in three tile-parts: %d packets and %v", len(got), err)
+	}
+	for _, p := range got {
+		if len(p.Data) != 1 {
+			t.Errorf("a flat image in three tile-parts: packet %+v is %d bytes; an empty one is 1", p.Address, len(p.Data))
+		}
+	}
 }

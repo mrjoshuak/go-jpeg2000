@@ -744,29 +744,25 @@ func TestAPacketThatIncludesNothingIsReadInNoTime(t *testing.T) {
 	}
 }
 
-// TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays takes the bytes
+// TestATilePartThatEndsInsideAPacketEndsTheTileBothWays takes the bytes
 // off the end of a tile-part that has another after it, and holds every
 // entry point to the same answer with packet headers read down the tree and
 // along the grid.
 //
 // It is where what a reading leaves in a precinct's tag trees after its
-// bytes have run out was found to be read again. A decode joins a tile's
-// tile-parts and reads them as one, and where a header runs out there it
-// goes on only by going back to an SOP segment (sopWalk.recover), which no
-// file here was found to show a difference through. The packet
-// index reads each tile-part with a reader of its own and keeps the tile's
-// precincts from one to the next: a packet whose header runs past the end
-// of its tile-part is lost, the next tile-part is read on from the packet
-// after it, and a later packet of the same precinct is read against trees
-// the lost one left half read. The files are OpenJPEG's, four layers in a
+// bytes have run out used to be read again: the index went on with the next
+// tile-part from the packet after the lost one, against trees that one had
+// left half read. Now the tile ends there (defect 106), in the index and in a
+// decode, and what is held here besides the agreement is that no packet after
+// the lost one is found. The files are OpenJPEG's, four layers in a
 // tile-part each and three resolutions in a tile-part each
 // (testdata/README), so a precinct's later packets are in the tile-parts
 // that follow; every tile-part but the last is shortened by each of its
 // first 48 bytes from the end and by 48 lengths more.
 //
-// What is asked is that the two readings agree, not that either is right:
-// nothing says what a packet read from the middle of another means.
-func TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays(t *testing.T) {
+// That the packets before the cut are the file's is
+// TestATilePartThatLostItsEndIsRefused.
+func TestATilePartThatEndsInsideAPacketEndsTheTileBothWays(t *testing.T) {
 	shortened, lostThenFound := 0, 0
 	for _, name := range []string{"layers-tpl.j2k", "layers-tpr-RPCL.j2k"} {
 		cs, err := os.ReadFile(filepath.Join("testdata", "oracle", name))
@@ -799,11 +795,10 @@ func TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays(t *testing.T) {
 				answersBothWays(t, fmt.Sprintf("%s with %d bytes off the end of tile-part %d", name, k, i), cut)
 				shortened++
 
-				// That a packet was lost and one after it found is what
-				// makes this the case the test is for.
-				idx, err := BuildPacketIndex(cut)
+				var idx *PacketIndex
+				underTolerantDefault(func() { idx, err = BuildPacketIndex(cut) })
 				if err != nil {
-					continue
+					t.Fatalf("%s with %d bytes off the end of tile-part %d: %v", name, k, i, err)
 				}
 				lost := false
 				for _, a := range idx.AllAddresses() {
@@ -819,11 +814,8 @@ func TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays(t *testing.T) {
 		}
 	}
 	t.Logf("%d shortened tile-parts read both ways, %d of them with a packet lost and a later one found", shortened, lostThenFound)
-	// A cut inside a packet's body loses no packet, since the header is
-	// whole, and one near the end of the last packets of a tile-part leaves
-	// nothing after it to find: 79 of the 388 are the case, as measured.
-	if !underRaceDetector && (shortened < 300 || lostThenFound < 50) {
-		t.Errorf("%d shortened tile-parts, %d with a packet lost and a later one found; the files have five tile-parts to shorten, 388 cuts between them and 79 of the kind",
+	if lostThenFound != 0 || !underRaceDetector && shortened < 300 {
+		t.Errorf("%d shortened tile-parts, %d with a packet lost and a later one found; the files have five tile-parts to shorten, 388 cuts between them and none of the kind",
 			shortened, lostThenFound)
 	}
 }
@@ -843,9 +835,9 @@ func twoTileParts(s headerSpec, first, second []byte) []byte {
 	return append(cs, 0xFF, 0xD9)
 }
 
-// TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays reads, both
+// TestAPrecinctIsNotReadAgainAfterAPacketRanOut reads, both
 // ways, codestreams in which a packet header runs past the end of its
-// tile-part and the precinct is read again in the next: one precinct of
+// tile-part and the next has more packets of its precinct: one precinct of
 // 8x8 code-blocks in twelve layers, and two tile-parts of bytes that mean
 // nothing, the first from one byte long to forty; and the same after three,
 // six and nine empty packets, where the packet that runs out is the first
@@ -859,10 +851,11 @@ func twoTileParts(s headerSpec, first, second []byte) []byte {
 // left further behind than that: the reading along the grid went on to
 // look at every code-block under it and each added one, up to the layer's
 // threshold, and the reading down the tree gives the node the same in one
-// step and leaves what is under it alone. Whether it gives the same is
-// what a later packet of the precinct shows, by reading a different number
-// of bits where it does not, and only the index reads one.
-func TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays(t *testing.T) {
+// step and leaves what is under it alone. A later packet of the precinct
+// showed whether it does, while the index read one. It does not now: the
+// tile ends at the packet that ran out (defect 106). That the two leave the
+// same is TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid.
+func TestAPrecinctIsNotReadAgainAfterAPacketRanOut(t *testing.T) {
 	s := baseHeader(32, 32)
 	s.levels, s.layers = 0, 12
 	s.xcb, s.ycb = 2, 2
@@ -893,7 +886,9 @@ func TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays(t *testing.T)
 			answersBothWays(t, fmt.Sprintf("two tile-parts, %d empty packets and %d bytes and then %d, drawn at %.1f", l.empty, l.drawn, len(second), weight), cs)
 			files++
 
-			idx, err := BuildPacketIndex(cs)
+			var idx *PacketIndex
+			var err error
+			underTolerantDefault(func() { idx, err = BuildPacketIndex(cs) })
 			if err != nil {
 				t.Fatalf("BuildPacketIndex: %v", err)
 			}
@@ -915,8 +910,8 @@ func TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays(t *testing.T)
 	if alongGrid == 0 {
 		t.Errorf("no packet was read along the grid for %d codestreams: the two readings compared are not two", files)
 	}
-	if !underRaceDetector && (files != 256 || lostThenFound < 64) {
-		t.Errorf("%d codestreams, %d with a packet lost and a later one found; made for 256 and for half of them", files, lostThenFound)
+	if !underRaceDetector && files != 256 || lostThenFound != 0 {
+		t.Errorf("%d codestreams, %d with a packet lost and a later one found; made for 256 and for none", files, lostThenFound)
 	}
 }
 

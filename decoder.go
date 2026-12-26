@@ -1151,6 +1151,20 @@ func tilePartOrderError(tile, tpsot, seen int) error {
 		tile, tpsot, seen)
 }
 
+// tilePartShortError is the error for a tile-part that lost its end where the
+// tile has another after it, and packetsMissingError for one whose first SOP
+// segment counts packets the ones before it did not hold. The decoder and the
+// packet index both return them.
+func tilePartShortError(tile, part int) error {
+	return fmt.Errorf("jpeg2000: tile %d: tile-part %d ends before its last packet does, "+
+		"and the tile has another after it: %w", tile, part, ErrTruncated)
+}
+
+func packetsMissingError(tile, part int) error {
+	return fmt.Errorf("jpeg2000: tile %d: packets are missing before the first of tile-part %d: %w",
+		tile, part, ErrTruncated)
+}
+
 // lastTilePartEnd returns where the last tile-part of a codestream can end: the
 // EOC marker where the codestream ends with one, and its length where it
 // does not. A tile-part with a Psot of 0 holds all the data until the EOC
@@ -1274,6 +1288,74 @@ func (d *decoder) checkCut() error {
 	return nil
 }
 
+// tilePartWalk hands a tile's data to its packet reader one tile-part at a
+// time. The data is one sequence of packets, but no packet runs from one
+// tile-part into the next ("The divisions between tile-parts must occur at
+// packet boundaries", ISO/IEC 15444-1 B.11), so where a tile-part's data ends
+// inside a packet it has lost its end, and the next one's bytes are not the
+// rest of that packet. Read as one run they were taken for it, and an image
+// came back with no error.
+type tilePartWalk struct {
+	d    *decoder
+	r    *pktReader
+	sops *sopWalk
+	tile int
+	data []byte // the tile-parts' data, end to end
+	part int    // how many have been handed over
+	from int    // where the last of them begins in data
+	read int    // how many of the tile's packets have been come to in it
+}
+
+// more reports whether there is a tile-part with data after the one the
+// reader is in.
+func (w *tilePartWalk) more() bool {
+	return len(w.r.data) < len(w.data)
+}
+
+// next hands over the next tile-part that has data. It returns an error, and
+// hands over nothing, where packets are missing before it: the last one ended
+// short of what its PLT lists, or this one begins with the SOP segment of a
+// later packet than the walk has come to.
+func (w *tilePartWalk) next() error {
+	parts := w.d.tileParts[w.tile]
+	at := len(w.r.data)
+	for w.part < len(parts) {
+		if w.part > 0 {
+			lens, size := w.d.partPLT(w.tile, parts[w.part-1][0]), at-w.from
+			for _, n := range lens {
+				if size -= n; size < 0 && w.read < len(lens) {
+					return tilePartShortError(w.tile, w.part-1)
+				}
+			}
+		}
+		p := parts[w.part]
+		w.part++
+		w.from, w.read = at, 0
+		if p[1] == p[0] {
+			continue
+		}
+		end := at + p[1] - p[0]
+		if w.part > 1 && w.r.useSOP && sopAhead(w.data[at:end], w.sops.seq) {
+			return packetsMissingError(w.tile, w.part-1)
+		}
+		w.r.data = w.data[:end]
+		w.sops.none = false
+		return nil
+	}
+	return nil
+}
+
+// partPLT returns the packet lengths listed in the header of the tile-part of
+// a tile whose data begins at dataStart.
+func (d *decoder) partPLT(tile, dataStart int) []int {
+	for _, r := range d.tilePartHeaders[tile] {
+		if r[1] == dataStart-2 {
+			return headerPLT(d.codestream[r[0]:r[1]])
+		}
+	}
+	return nil
+}
+
 // decodeTileData decodes one tile's packets into its component coefficient
 // arrays.
 //
@@ -1287,7 +1369,7 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 	if len(tileData) == 0 {
 		return nil // No tile data
 	}
-	return d.decodeStandardTileData(h, tile, tileData, qualityLimit, tileIdx == d.openTile)
+	return d.decodeStandardTileData(h, tile, tileIdx, tileData, qualityLimit)
 }
 
 // clampBitPlanes bounds a file-supplied magnitude bit-plane count against the

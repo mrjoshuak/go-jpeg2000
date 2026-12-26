@@ -48,14 +48,30 @@ type pktReader struct {
 	short bool
 	cut   []packetPart
 	// unfinished says the data ends inside something that belongs to a
-	// packet and that a decode does without: the byte stuffed after a header that ends in 0xFF, or the EPH marker the coding
-	// style declares. Only the packet index, which hands out the bytes,
-	// reads it.
+	// packet and that a decode does without: the byte stuffed after a header
+	// that ends in 0xFF, or an EPH marker. Only the packet index, which hands
+	// out the bytes, reads it.
 	unfinished bool
-	useSOP     bool
-	useEPH     bool
-	ht         bool
+	// eph is what is known of the EPH markers the coding style declares; a
+	// decode takes them where they are and does not ask.
+	eph    ephState
+	useSOP bool
+	useEPH bool
+	ht     bool
 }
+
+// ephState is whether the packet headers of a tile that declares EPH markers
+// have them. Releases of this library before v1.5.9 declared them and wrote
+// none, and where such a file's data ends after a packet header no marker is
+// missing.
+type ephState int8
+
+const (
+	ephUnknown  ephState = iota // no header has shown either
+	ephPresumed                 // nor has one, and the tile ends early
+	ephSeen
+	ephAbsent
+)
 
 // newPktReader reads the packets of a tile coded as h describes.
 func newPktReader(data []byte, h *codestream.Header) *pktReader {
@@ -101,12 +117,19 @@ func (r *pktReader) skipEPH() {
 		return
 	}
 	if r.pos+2 > len(r.data) {
-		r.unfinished = true
+		if r.eph == ephUnknown {
+			r.eph = ephAbsent
+		}
+		r.unfinished = r.unfinished || r.eph != ephAbsent
 		return
 	}
 	if r.data[r.pos] != 0xFF || r.data[r.pos+1] != 0x92 {
+		if r.eph != ephSeen {
+			r.eph = ephAbsent
+		}
 		return
 	}
+	r.eph = ephSeen
 	r.pos += 2
 }
 
@@ -1261,10 +1284,10 @@ func pocBudget(n int) int {
 // h is the header in force for this tile, which is the main header unless the
 // tile's own tile-part headers replace part of it.
 //
-// open says the tile's last tile-part runs to an EOC marker the codestream
-// does not have, so that a packet the data ends inside is the codestream cut
-// short.
-func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, tileData []byte, qualityLimit int, open bool) error {
+// A packet the data ends inside is the codestream cut short where the tile's
+// last tile-part runs to an EOC marker the codestream does not have
+// (openTile), and where it ends a tile-part that has another after it.
+func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, tileIdx int, tileData []byte, qualityLimit int) error {
 	numRes := int(h.CodingStyle.NumDecompositions) + 1
 	if numRes < 1 || numRes > codestream.MaxDecompositionLevels+1 {
 		return fmt.Errorf("jpeg2000: COD declares %d resolution levels", numRes)
@@ -1308,7 +1331,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		grid.buildAll()
 	}
 
-	r := newPktReader(tileData, h)
+	r := newPktReader(tileData[:0], h)
 
 	// One packet per precinct. Without an explicit partition there is exactly
 	// one precinct per resolution, which is the geometry this walk used to
@@ -1322,6 +1345,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// The SOP segments the data holds keep the walk in its place: sopWalk
 	// says what is gone by.
 	sops := sopWalk{r: r, limit: -1}
+	parts := tilePartWalk{d: d, r: r, sops: &sops, tile: tileIdx, data: tileData}
+	// damage is what ended the walk before the tile's data did.
+	var damage error
 	visit := func(layer, res, c, prec int) bool {
 		// The walk ends where the data does. Every packet after that point
 		// is absent, and reading an absent packet does nothing, so there is
@@ -1334,6 +1360,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		if r.pos >= len(tileData) {
 			return false
 		}
+		if r.pos >= len(r.data) {
+			if damage = parts.next(); damage != nil {
+				return false
+			}
+		}
+		parts.read++
 		if prec >= grid.count(res, c) {
 			return true
 		}
@@ -1377,6 +1409,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			if r.cut != nil {
 				takeCut(r, grid.set(c, res).at(prec), keep)
 			}
+			if parts.more() {
+				damage = tilePartShortError(tileIdx, parts.part-1)
+			}
 			return false
 		}
 		return true
@@ -1388,8 +1423,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		return perr
 	}
 	d.resyncs += sops.resyncs
-	if open && (r.overrun || r.short) {
-		if err := d.tolerate(errPacketCut); err != nil {
+	if damage == nil && tileIdx == d.openTile && (r.overrun || r.short) {
+		damage = errPacketCut
+	}
+	if damage != nil {
+		if err := d.tolerate(damage); err != nil {
 			return err
 		}
 	}
@@ -1740,9 +1778,8 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 	// code-block under such a node adds to that node and to nothing below
 	// it, so the node is given, when it is first come to, what all of them
 	// would have added, and is not touched again in a later row. What is
-	// left is read again where a reader goes on with the precinct: the
-	// packet index at the end of a tile-part that has another after it, and
-	// a decode's walk where it goes back to an SOP segment (sopWalk.recover).
+	// left is read again where a reader goes on with the precinct: a decode's
+	// walk where it goes back to an SOP segment (sopWalk.recover).
 	first := y == ny<<uint(level)
 	known := n.known
 	if !r.overrun || first {

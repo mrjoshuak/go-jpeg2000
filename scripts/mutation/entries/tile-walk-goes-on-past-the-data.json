@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\tif r.pos >= len(tileData) {\n\t\t\treturn false\n\t\t}\n\t\tif prec >= grid.count(res, c) {",
-      "new": "\t\tif prec >= grid.count(res, c) {"
+      "old": "\t\tif r.pos >= len(tileData) {\n\t\t\treturn false\n\t\t}\n\t\tif r.pos >= len(r.data) {\n",
+      "new": "\t\tif r.pos >= len(r.data) && parts.more() {\n"
     }
   ],
   "existing_tests": [

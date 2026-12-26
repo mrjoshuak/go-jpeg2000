@@ -3504,13 +3504,12 @@ GOEOF
 		# kept in a test and both are given the same bytes, written and
 		# drawn, whole and cut at every byte, and compared state by state and
 		# node by node; a tile-part that ends inside a packet with another
-		# after it, where the index reads a precinct again after a header has
-		# run out, answers the same both ways at every entry point; the
+		# after it ends its tile both ways at every entry point; the
 		# code-blocks are decoded in the order of the grid; and a packet costs
 		# what it includes, in bytes and in time.
 		if named_tests TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid \
-			TestATilePartThatEndsInsideAPacketIsReadOnTheSameBothWays \
-			TestAPrecinctReadAgainAfterAPacketRanOutIsReadTheSameBothWays \
+			TestATilePartThatEndsInsideAPacketEndsTheTileBothWays \
+			TestAPrecinctIsNotReadAgainAfterAPacketRanOut \
 			TestOfTwoCodeBlocksADecodeCannotReadTheFirstInTheGridIsTheOneNamed \
 			TestAPacketCostsWhatItIncludes TestAPacketThatIncludesNothingIsReadInNoTime; then
 			pass "packet headers read down the tag tree: what is read and what is left behind are what looking at every code-block read and left, on written and drawn packets and on tile-parts cut short, and a packet costs what it includes"

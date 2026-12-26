@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\tif open && (r.overrun || r.short) {",
-      "new": "\tif open && r.overrun {"
+      "old": "tileIdx == d.openTile && (r.overrun || r.short) {",
+      "new": "tileIdx == d.openTile && r.overrun {"
     }
   ],
   "existing_tests": [

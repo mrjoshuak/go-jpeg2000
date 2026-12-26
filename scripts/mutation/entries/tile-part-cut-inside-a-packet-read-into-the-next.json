@@ -1,0 +1,37 @@
+{
+  "id": "tile-part-cut-inside-a-packet-read-into-the-next",
+  "codec": "strictness",
+  "description": "A packet that a tile-part ends inside is read on into the tile's next tile-part by a decode, and lost without a word by the index, which numbers the next tile-part's packets on from it",
+  "spec": "ISO/IEC 15444-1 B.11: \"The divisions between tile-parts must occur at packet boundaries\", so a tile-part that ends inside a packet lost its end, and nothing says which packets follow (defect 106).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tw.r.data = w.data[:end]\n",
+      "new": "\t\tw.r.data = w.data\n"
+    },
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\tif w.cut || w.missing {",
+      "new": "\t\t\tif w.parts < 0 && (w.cut || w.missing) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartThatLostItsEndIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -156,6 +156,11 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // holds the packets that lie wholly before the cut, and nothing reports that
 // there was one.
 //
+// So is one with a tile-part that ends inside a packet, or short of the packets
+// its PLT lists or the next SOP segment counts, where the tile has another
+// after it: nothing says which packets those that follow are. A tolerant index
+// of such a tile ends at the first packet that is not there.
+//
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
@@ -280,10 +285,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// it can legitimately contain the two bytes 0xFF93, and a scan would
 		// stop inside it and take the rest of the header for pixel data.
 		sodPos := -1
-		// A header's PLT segments are one list of lengths, joined in the
-		// order of their Zplt (A.7.3), which need not be the order they are
-		// written in.
-		var pltSegs [][]int
+		var pltSegs pltList
 		for p := tpHeaderPos; p+1 < tpEnd; {
 			m := binary.BigEndian.Uint16(cs[p : p+2])
 			if m == uint16(codestream.SOD) {
@@ -316,20 +318,13 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				if err != nil {
 					return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
 				}
-				for len(pltSegs) <= zplt {
-					pltSegs = append(pltSegs, nil)
+				if err := pltSegs.put(zplt, lens); err != nil {
+					return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
 				}
-				if pltSegs[zplt] != nil {
-					return nil, fmt.Errorf("PLT at offset %d: a second segment with Zplt %d in one tile-part header", p, zplt)
-				}
-				pltSegs[zplt] = append([]int{}, lens...)
 			}
 			p += 2 + segLen
 		}
-		var pltLens []int
-		for _, lens := range pltSegs {
-			pltLens = append(pltLens, lens...)
-		}
+		pltLens := pltSegs.lengths()
 		if sodPos < 0 && (short || open) {
 			if strict {
 				return nil, tilePartCutError(cs, pos)
@@ -395,6 +390,35 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// in files of four releases of this library they do not: see
 		// pltOnTheData.
 		useSOP, _ := packetMarkers(w.header.CodingStyle.CodingStyle)
+		// The packets of a tile-part are numbered on from the one before it,
+		// which can only be done when that one held all of its own.
+		if !w.ended && tileDataEnd > sodPos && w.parts > 1 {
+			var lost error
+			if w.cut || w.missing {
+				lost = tilePartShortError(int(tileIndex), w.parts-2)
+			} else if useSOP && sopAhead(cs[sodPos:tileDataEnd], w.done) {
+				lost = packetsMissingError(int(tileIndex), w.parts-1)
+			}
+			if lost != nil && strict {
+				return nil, lost
+			}
+			if lost != nil {
+				// The tile ends where the packets were lost.
+				w.finished = true
+				if err := idx.indexTilePackets(w.header, tileIndex, cs, len(cs), len(cs), nil, w); err != nil {
+					return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
+				}
+			}
+		}
+		// Before any header has shown whether the file has its EPH markers, one
+		// that is not there is taken for lost where the tile ends early: in a
+		// tile-part the codestream ends inside, or the tile's last when the
+		// tile has more than the one packet.
+		style := w.header.CodingStyle
+		several := style.Layers() > 1 || style.NumResolutions() > 1 || w.header.NumComponents > 1
+		if w.eph == ephUnknown && (short || open || w.finished && several) {
+			w.eph = ephPresumed
+		}
 		if short {
 			size := int64(tilePartLength) - int64(sodPos-tpStart)
 			pltLens = pltOfCutTilePart(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP, size)
@@ -444,6 +468,12 @@ type tileWalk struct {
 	ended    bool
 	finished bool // this tile-part is the tile's last
 	cut      bool // the last tile-part's data ended inside a packet
+	// eph is what the tile's packets have shown of EPH markers; see
+	// pktReader.
+	eph ephState
+	// missing says the last tile-part's data ended between packets, before
+	// the last one its PLT lists.
+	missing bool
 	// unread are the packets placed by the lengths of a PLT since the last
 	// tile-part whose packet headers were read: what those headers say has
 	// not been told to grid. See catchUp.
@@ -837,7 +867,9 @@ func (idx *PacketIndex) indexTilePackets(
 	grid := walk.grid
 
 	reader := newPktReader(tileData, header)
-	walk.cut = false
+	reader.eph = walk.eph
+	defer func() { walk.eph = reader.eph }()
+	walk.cut, walk.missing = false, false
 
 	// Where the next packet begins when the lengths come from PLT, and which
 	// entry this tile-part's first packet is, so the two stay aligned.
@@ -886,6 +918,7 @@ func (idx *PacketIndex) indexTilePackets(
 					}
 				} else {
 					walk.cut = pltPos < len(tileData)
+					walk.missing = !walk.cut
 					reader.overrun = true
 				}
 			}

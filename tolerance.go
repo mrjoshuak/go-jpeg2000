@@ -56,8 +56,10 @@ func SetDefaultTolerance(t Tolerance) {
 // ExtractPackets returns for a codestream that ends before its own markers say
 // it does: a tile-part shorter than its Psot declares, a tile-part header or
 // marker segment the data stops inside, a packet the data stops inside where
-// the tile-part runs to an EOC marker that is not there, or a JP2 codestream
-// box shorter than its length. Test for it with errors.Is. A codestream that
+// the tile-part runs to an EOC marker that is not there or the tile has another
+// tile-part after it, packets missing before a tile-part by the count of its
+// SOP segment or the PLT of the one before, or a JP2 codestream box shorter
+// than its length. Test for it with errors.Is. A codestream that
 // ends inside its main header is refused with it whatever the tolerance, since
 // nothing can be decoded without that header; so is its DecodeMetadata.
 //
