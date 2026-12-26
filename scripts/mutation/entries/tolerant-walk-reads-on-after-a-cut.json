@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\t\tif parts.more() {\n\t\t\t\tdamage = tilePartShortError(tileIdx, parts.part-1)\n\t\t\t}\n\t\t\treturn false",
-      "new": "\t\t\tif parts.more() {\n\t\t\t\tdamage = tilePartShortError(tileIdx, parts.part-1)\n\t\t\t}\n\t\t\treturn true"
+      "old": "\t\t\t\tlost[key] = true\n\t\t\t\treturn true\n\t\t\t}\n\t\t\treturn false",
+      "new": "\t\t\t\tlost[key] = true\n\t\t\t\treturn true\n\t\t\t}\n\t\t\treturn true"
     }
   ],
   "existing_tests": [

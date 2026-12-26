@@ -1318,31 +1318,56 @@ func (w *tilePartWalk) more() bool {
 // later packet than the walk has come to.
 func (w *tilePartWalk) next() error {
 	parts := w.d.tileParts[w.tile]
-	at := len(w.r.data)
 	for w.part < len(parts) {
 		if w.part > 0 {
-			lens, size := w.d.partPLT(w.tile, parts[w.part-1][0]), at-w.from
+			lens, size := w.d.partPLT(w.tile, parts[w.part-1][0]), len(w.r.data)-w.from
 			for _, n := range lens {
 				if size -= n; size < 0 && w.read < len(lens) {
 					return tilePartShortError(w.tile, w.part-1)
 				}
 			}
 		}
-		p := parts[w.part]
-		w.part++
-		w.from, w.read = at, 0
-		if p[1] == p[0] {
-			continue
+		if at := len(w.r.data); w.part > 0 && w.r.useSOP && sopAhead(w.data[at:at+w.size(w.part)], w.sops.seq) {
+			return packetsMissingError(w.tile, w.part)
 		}
-		end := at + p[1] - p[0]
-		if w.part > 1 && w.r.useSOP && sopAhead(w.data[at:end], w.sops.seq) {
-			return packetsMissingError(w.tile, w.part-1)
+		if w.hand() {
+			return nil
 		}
-		w.r.data = w.data[:end]
-		w.sops.none = false
-		return nil
 	}
 	return nil
+}
+
+// size is how many bytes of data tile-part i has.
+func (w *tilePartWalk) size(i int) int {
+	p := w.d.tileParts[w.tile][i]
+	return p[1] - p[0]
+}
+
+// hand hands over the next tile-part and reports whether it has data.
+func (w *tilePartWalk) hand() bool {
+	at := len(w.r.data)
+	n := w.size(w.part)
+	w.part++
+	w.from, w.read = at, 0
+	w.r.data = w.data[:at+n]
+	w.sops.none = false
+	return n > 0
+}
+
+// resume goes on after packets were lost, at the first SOP segment of the
+// tile-parts still to come that is in front of a packet still to come, and
+// reports whether there is one. The packets before that one are lost too.
+func (w *tilePartWalk) resume() bool {
+	for w.more() {
+		if !w.hand() {
+			continue
+		}
+		if q, later, _, ok := w.sops.ahead(w.from, w.sops.seq); ok {
+			w.r.pos, w.sops.skipTo = q, w.sops.seq+later
+			return true
+		}
+	}
+	return false
 }
 
 // partPLT returns the packet lengths listed in the header of the tile-part of

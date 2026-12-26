@@ -142,6 +142,19 @@ func (w *sopWalk) place() bool {
 	return true
 }
 
+// stepOver leaves the packet place put the reader on unread: the walk goes on
+// at the next segment of a packet still to come, or where the data ends. The
+// packets between, which have no segment, are lost with it. The place is not,
+// so this is no resynchronization.
+func (w *sopWalk) stepOver() {
+	q, later, _, ok := w.ahead(w.r.pos+1, w.seq)
+	if !ok {
+		w.r.pos = len(w.r.data)
+		return
+	}
+	w.r.pos, w.skipTo = q, w.seq+later
+}
+
 // overran reports that the packet just read reached past the next segment,
 // which no packet does: its header was not what was read.
 func (w *sopWalk) overran() bool {

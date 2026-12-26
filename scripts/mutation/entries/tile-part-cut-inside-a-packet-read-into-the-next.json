@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tw.r.data = w.data[:end]\n",
-      "new": "\t\tw.r.data = w.data\n"
+      "old": "\tw.r.data = w.data[:at+n]\n",
+      "new": "\tw.r.data = w.data\n"
     },
     {
       "file": "packets.go",

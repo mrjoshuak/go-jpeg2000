@@ -29,7 +29,10 @@ const (
 
 	// Tolerant decodes what can be read of such input, and lists what it went
 	// past in Config.Report. What it could not read whole is left as if it
-	// were absent, as OpenJPH's resilient mode leaves it.
+	// were absent, as OpenJPH's resilient mode leaves it. A tile that lost
+	// packets with more of it after them ends there, or goes on at the next
+	// SOP segment where the file has them, without the later packets of the
+	// precincts that lost one.
 	Tolerant
 )
 
@@ -67,6 +70,11 @@ func SetDefaultTolerance(t Tolerance) {
 // lengths corrected to what remains, is not cut short and decodes. So does one
 // that ends after a whole tile-part without an EOC marker, as a prefix of a
 // file written with Options.TilePartsPerResolution does.
+//
+// Whole packets missing from the end of a tile-part, with more of its tile
+// after it, show only where the file has PLT or SOP marker segments: without
+// either, and with lengths that agree, it cannot be told from a file written
+// that way, and decodes to a wrong image with no error.
 var ErrTruncated = errors.New("jpeg2000: codestream is cut short")
 
 // Report is what a tolerant decode went past.

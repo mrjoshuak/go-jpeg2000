@@ -27,8 +27,8 @@ read-note: 7869 samples
 write: not offered
 defect: 106
 remark: A tile-part that ends inside a packet, where the tile has another after it, is refused with
-    ErrTruncated, and a tolerant decode ends the tile there (TestATilePartThatLostItsEndIsRefused;
-    defect 106). One that lost whole packets is told by PLT or SOP and by nothing else.
+    ErrTruncated, and a tolerant decode ends the tile there, or goes on at the next SOP
+    (TestATilePartThatLostItsEndIsRefused; defect 106). One that lost whole packets is told by PLT or SOP and by nothing else.
 
 id: tileparts.component
 what: A tile divided into tile-parts, one per component
@@ -168,7 +168,10 @@ read: equivalent: DecodeCost.Resyncs
 write: -
 evidence: TestSOPResynchronisesAfterCorruption
 remark: Held by this repository's own test with a damaged file; no oracle defines what a decoder
-    should return for one.
+    should return for one. Where a tile-part that is not
+    its tile's last lost its end, only a tolerant decode goes on, at the next one's SOP, and it
+    leaves out the later packets of a precinct that lost one
+    (TestACorruptLastPacketOfATilePartIsResynchronizedOnRequest; defect 106).
 
 id: resilience.tolerant
 what: Carry on past recoverable errors in a damaged codestream

@@ -1,0 +1,31 @@
+{
+  "id": "tolerant-decode-adds-layers-across-a-lost-packet",
+  "codec": "strictness",
+  "description": "After packets lost from the end of a tile-part, a tolerant decode adds the later packets of a precinct that lost one",
+  "spec": "ISO/IEC 15444-1 B.10: a packet header is coded against those of the precinct's earlier layers, and its bytes continue theirs, so past a lost packet a precinct has nothing more to give (defect 106). TestSOPResynchronisesAfterCorruption asks only that the walk goes on.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif lost[key] {\n",
+      "new": "\t\tif lost[key] && r.pos < 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSOPResynchronisesAfterCorruption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartThatLostItsEndIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

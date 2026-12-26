@@ -1151,6 +1151,9 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 	}
 }
 
+// precKey names a precinct of a tile: its component, resolution and number.
+type precKey struct{ c, r, p int }
+
 // forEachTilePacket visits every packet of one tile in the order the
 // codestream holds them: the COD's progression order, or, where the header in
 // force for the tile carries POC entries, each entry's progression in turn.
@@ -1186,7 +1189,6 @@ func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(r
 		return nil
 	}
 
-	type precKey struct{ c, r, p int }
 	done := map[precKey]int{} // layers of each precinct already visited
 	skipped := 0
 	stop := false
@@ -1346,8 +1348,28 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// says what is gone by.
 	sops := sopWalk{r: r, limit: -1}
 	parts := tilePartWalk{d: d, r: r, sops: &sops, tile: tileIdx, data: tileData}
-	// damage is what ended the walk before the tile's data did.
-	var damage error
+	// lost holds the precincts that lost a packet where a tile-part lost its
+	// end. The later packets of one continue what is not there, so they are
+	// stepped over. It is nil until then.
+	var lost map[precKey]bool
+	// goOn is what follows the loss of packets at the end of a tile-part: a
+	// strict decode is refused, and a tolerant one goes on at the next SOP
+	// segment, if there is one, which says what packet it is in front of.
+	goOn := func(damage error) bool {
+		if perr = d.tolerate(damage); perr != nil {
+			return false
+		}
+		r.overrun, r.short, r.cut = false, false, nil
+		r.bitCnt, r.lastFF = 0, false
+		if lost == nil {
+			lost = map[precKey]bool{}
+		}
+		if !r.useSOP || !parts.resume() {
+			return false
+		}
+		sops.resyncs++
+		return true
+	}
 	visit := func(layer, res, c, prec int) bool {
 		// The walk ends where the data does. Every packet after that point
 		// is absent, and reading an absent packet does nothing, so there is
@@ -1361,17 +1383,29 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			return false
 		}
 		if r.pos >= len(r.data) {
-			if damage = parts.next(); damage != nil {
+			if lost != nil {
+				if !parts.resume() {
+					return false
+				}
+			} else if damage := parts.next(); damage != nil && !goOn(damage) {
 				return false
 			}
 		}
 		parts.read++
+		key := precKey{c, res, prec}
 		if prec >= grid.count(res, c) {
 			return true
 		}
 		// A packet lost with the walk's place is not read: the walk goes on
 		// at the packet the next SOP segment names.
 		if r.useSOP && !sops.place() {
+			if lost != nil {
+				lost[key] = true
+			}
+			return true
+		}
+		if lost[key] {
+			sops.stepOver()
 			return true
 		}
 		start := r.pos
@@ -1395,6 +1429,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			// structure would turn a reported failure into a silent one, which
 			// is the worse outcome of the two.
 			if r.useSOP && sops.recover(start) {
+				if lost != nil {
+					lost[key] = true
+				}
 				r.short, r.cut = false, nil
 				return true
 			}
@@ -1409,8 +1446,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 			if r.cut != nil {
 				takeCut(r, grid.set(c, res).at(prec), keep)
 			}
-			if parts.more() {
-				damage = tilePartShortError(tileIdx, parts.part-1)
+			if parts.more() && goOn(tilePartShortError(tileIdx, parts.part-1)) {
+				lost[key] = true
+				return true
 			}
 			return false
 		}
@@ -1423,11 +1461,8 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		return perr
 	}
 	d.resyncs += sops.resyncs
-	if damage == nil && tileIdx == d.openTile && (r.overrun || r.short) {
-		damage = errPacketCut
-	}
-	if damage != nil {
-		if err := d.tolerate(damage); err != nil {
+	if tileIdx == d.openTile && (r.overrun || r.short) {
+		if err := d.tolerate(errPacketCut); err != nil {
 			return err
 		}
 	}
