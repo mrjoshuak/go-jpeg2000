@@ -222,7 +222,7 @@ func auditOps() []auditOp {
 			inverse2D53Stride32bit(d, r.w, r.w, r.h)
 			out = append(out, auditBitsI32(d)...)
 			f := auditFloats(d)
-			forward2D97Stride(f, r.w, r.w, r.h)
+			forward2D97Stride(f, r.w, r.w, r.h, alone)
 			out = append(out, auditBitsF64(f)...)
 			inverse2D97Stride(f, r.w, r.w, r.h)
 			return append(out, auditBitsF64(f)...)

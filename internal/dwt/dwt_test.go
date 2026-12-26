@@ -137,7 +137,7 @@ func Test2D97SingleLevelRoundtrip(t *testing.T) {
 			data := make([]float64, size)
 			copy(data, original)
 
-			forward2D97Stride(data, tt.width, tt.width, tt.height)
+			forward2D97Stride(data, tt.width, tt.width, tt.height, alone)
 			inverse2D97Stride(data, tt.width, tt.width, tt.height)
 
 			for i := range original {

@@ -329,24 +329,28 @@ type Options struct {
 	// Quality specifies the compression quality (1-100).
 	// Only used when Lossless is false. Zero means 100.
 	//
-	// It is an error budget rather than a scale factor: it fixes the largest
-	// difference, in sample counts, between a decoded sample and the source.
-	// 100 asks for half a count at 8-bit precision and each ten points below
-	// doubles that, with the budget scaling with the sample range so a 16-bit
-	// image is held to the same relative accuracy. The quantization step sizes
-	// the QCD marker carries are derived from that budget and the synthesis
-	// gain of each subband, so the guarantee holds for any conforming decoder,
-	// not only for this one. "Interoperability" in the README says what
-	// OpenJPEG and OpenJPH were measured doing with such files.
+	// Quality sets the largest difference between a decoded sample and the
+	// source: at 100 an 8-bit image comes back exactly, and each ten points
+	// down doubles the difference allowed, in proportion at other bit depths.
+	// The encoder measures the error its quantization causes and makes the
+	// file about as small as that allows, so a lower Quality gives a smaller
+	// file.
 	//
-	// Half a count cannot survive rounding to an integer sample, so 100
-	// reproduces an 8-bit gray image exactly. A color image spends the budget
-	// in Y, Cb and Cr, and the inverse color transform can carry it past half
-	// a count in R, G or B: measured through OpenJPEG, OpenJPH and this
-	// decoder, 8-bit RGB at 100 comes back exactly with two or more
-	// resolutions and within one count with one. Two limits can widen the
-	// steps past what was asked at deep decompositions: the five-bit QCD
-	// exponent field, and the 30 bit-plane ceiling the block coder imposes.
+	// In counts, before the decoder rounds to an integer, the difference
+	// allowed at 8 bits is 0.5 at 100, 2.8 at 75, 16 at 50 and 128 at 20,
+	// which is half the range. At 16 bits it is 256 times as much: 128 counts
+	// of 65535 at 100, and 724 at 75. A 16-bit image is therefore not exact at
+	// any Quality.
+	//
+	// Use Lossless for an exact image. It is exact at every depth, and for an
+	// 8-bit image it usually gives a smaller file than Quality does from about
+	// 80 up.
+	//
+	// The difference is held for any decoder that puts a coefficient in the
+	// middle of its quantization step, as OpenJPEG, OpenJPH and this package
+	// do. Two limits can widen the steps past what was asked at deep
+	// decompositions: the five-bit QCD exponent field, and the 30 bit-plane
+	// ceiling the block coder imposes.
 	Quality int
 
 	// CompressionRatio specifies the target compression ratio.

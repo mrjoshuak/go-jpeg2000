@@ -447,28 +447,28 @@ func inverse2D53Stride(data []int32, stride, width, height int) {
 	putIntBuf(col)
 }
 
+// Share runs f over 0 to n in one or more ranges that cover it, and returns
+// when every range is done. The 2D forward 9-7 takes one, because the rows
+// of a level do not depend on each other and nor do its columns.
+type Share func(n int, f func(from, to int))
+
+// alone is the Share that keeps the work where it is.
+func alone(n int, f func(from, to int)) { f(0, n) }
+
 // forward2D97Stride is one level of the 2D forward 9-7 transform over a
 // sub-rectangle with an explicit stride.
 // Columns first, then rows: ISO/IEC 15444-1 F.4.8 orders the forward 2D pass
 // VER_SD before HOR_SD.
-func forward2D97Stride(data []float64, stride, width, height int) {
-	// Transform columns using pooled buffer
-	col := getFloatBuf(height)
-	for x := 0; x < width; x++ {
-		for y := 0; y < height; y++ {
-			col[y] = data[y*stride+x]
-		}
-		Forward97(col, height)
-		for y := 0; y < height; y++ {
-			data[y*stride+x] = col[y]
-		}
-	}
-	putFloatBuf(col)
+func forward2D97Stride(data []float64, stride, width, height int, share Share) {
+	// Transform columns
+	share(width, func(from, to int) { forward97Columns(data, stride, height, from, to) })
 
 	// Transform rows
-	for y := 0; y < height; y++ {
-		Forward97(data[y*stride:y*stride+width], width)
-	}
+	share(height, func(from, to int) {
+		for y := from; y < to; y++ {
+			Forward97(data[y*stride:y*stride+width], width)
+		}
+	})
 }
 
 // inverse2D97Stride is one level of the 2D inverse 9-7 transform over a
@@ -493,6 +493,68 @@ func inverse2D97Stride(data []float64, stride, width, height int) {
 		}
 	}
 	putFloatBuf(col)
+}
+
+// columnBatch is how many columns are transformed together. The samples of a
+// column lie a row apart in memory, so one at a time costs a cache line for
+// every sample.
+const columnBatch = 8
+
+// forward97Columns is Forward97 of columns from to to-1, to the last bit
+// (TestColumnBatchesMatchSingleLines).
+func forward97Columns(data []float64, stride, height, from, to int) {
+	if height < 2 {
+		return
+	}
+	buf := getFloatBuf(height * columnBatch)
+	low := (height + 1) / 2
+	for x := from; x < to; x += columnBatch {
+		n := min(columnBatch, to-x)
+		for y := 0; y < height; y++ {
+			copy(buf[y*columnBatch:], data[y*stride+x:y*stride+x+n])
+		}
+		liftRows(buf, height, n, 1, alpha97)
+		liftRows(buf, height, n, 0, beta97)
+		liftRows(buf, height, n, 1, gamma97)
+		liftRows(buf, height, n, 0, delta97)
+		for y := 0; y < height; y++ {
+			row, scale := y/2, k97Inv
+			if y&1 != 0 {
+				row, scale = low+y/2, k97
+			}
+			scaleRow(data[row*stride+x:row*stride+x+n], buf[y*columnBatch:y*columnBatch+n], scale)
+		}
+	}
+	putFloatBuf(buf)
+}
+
+// scaleRow sets each sample of out to scale times that of in.
+func scaleRow(out, in []float64, scale float64) {
+	in = in[:len(out)]
+	for i := range out {
+		out[i] = float64(in[i] * scale)
+	}
+}
+
+// liftRows is one lifting step down n columns, held columnBatch to a row in
+// buf: it adds c times the sum of the rows above and below to every other row,
+// from first on. The row past either end is the one inside it, as period
+// symmetric extension has it.
+func liftRows(buf []float64, height, n, first int, c float64) {
+	for y := first; y < height; y += 2 {
+		above, below := y-1, y+1
+		if above < 0 {
+			above = below
+		}
+		if below == height {
+			below = y - 1
+		}
+		row := buf[y*columnBatch : y*columnBatch+n]
+		a, b := buf[above*columnBatch:][:len(row)], buf[below*columnBatch:][:len(row)]
+		for i := range row {
+			row[i] += float64(c * (a[i] + b[i]))
+		}
+	}
 }
 
 // Forward53_32bit performs the forward 5-3 reversible wavelet transform
@@ -651,11 +713,21 @@ func ReconstructMultiLevel53(data []int32, width, height, levels int) {
 	}
 }
 
-// DecomposeMultiLevel97 performs multi-level 2D 9-7 wavelet decomposition.
-func DecomposeMultiLevel97(data []float64, width, height, levels int) {
+// shareOf is the caller's Share, or alone if it gave none.
+func shareOf(share []Share) Share {
+	if len(share) == 0 {
+		return alone
+	}
+	return share[0]
+}
+
+// DecomposeMultiLevel97 performs multi-level 2D 9-7 wavelet decomposition,
+// with the work divided by share if one is given. What it returns does not
+// depend on how.
+func DecomposeMultiLevel97(data []float64, width, height, levels int, share ...Share) {
 	w, h := width, height
 	for level := 0; level < levels; level++ {
-		forward2D97Stride(data, width, w, h)
+		forward2D97Stride(data, width, w, h, shareOf(share))
 		w = (w + 1) / 2
 		h = (h + 1) / 2
 	}

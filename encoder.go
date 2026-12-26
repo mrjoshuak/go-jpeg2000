@@ -872,7 +872,9 @@ func (e *encoder) transformIrreversible(numLevels int) error {
 	// different size from a tile of the same dimensions at it (Equation B-15).
 	numBands := 3*numLevels + 1
 	bandMax := make([]float64, numBands)
-	for _, p := range parts {
+	partMax := make([]float64, numBands*len(parts))
+	inParallel(len(parts), func(i int) {
+		p, bandMax := parts[i], partMax[i*numBands:(i+1)*numBands]
 		stride := p.x1 - p.x0
 		codestream.ForEachSubbandAt(p.x0, p.y0, p.x1, p.y1, numRes, func(sb codestream.SubbandRect) {
 			if sb.Index >= len(bandMax) {
@@ -889,37 +891,20 @@ func (e *encoder) transformIrreversible(numLevels int) error {
 			}
 			bandMax[sb.Index] = m
 		})
+	})
+	for i, m := range partMax {
+		bandMax[i%numBands] = math.Max(bandMax[i%numBands], m)
 	}
 
-	steps := packStepSizes(idealStepSizes(numRes, e.options.Quality, prec), numRes, prec)
-
-	// Widen every step size by the same power of two until the indices fit and
-	// no subband declares more bit-planes than the block coder can place.
-	// Halving the exponent field doubles Δ_b, which drops one bit from every
-	// index and one from every Mb, and leaves Mb − (index bits) unchanged.
-	guard := guardBitsFor(bandMax, steps, numRes, prec)
-	for indexBits(bandMax, steps, numRes, prec) > maxQuantIndexBits ||
-		guard+maxStepExponent(steps)-1 > maxBandMb {
-		widened := false
-		for i := range steps {
-			if steps[i].Exponent > 1 {
-				steps[i].Exponent--
-				widened = true
-			}
-		}
-		if !widened {
-			break
-		}
-		guard = guardBitsFor(bandMax, steps, numRes, prec)
-	}
-
+	steps, guard := e.chooseSteps(parts, bandMax, numRes, prec)
 	e.qcdGuardBits = guard
 	e.qcdSteps = steps
 
 	// Quantize, one step size per subband, with the same walk as above: the
 	// rectangle a step size is applied to has to be the rectangle a decoder
 	// will dequantize with it.
-	for _, p := range parts {
+	inParallel(len(parts), func(i int) {
+		p := parts[i]
 		stride := p.x1 - p.x0
 		codestream.ForEachSubbandAt(p.x0, p.y0, p.x1, p.y1, numRes, func(sb codestream.SubbandRect) {
 			if sb.Index >= len(steps) {
@@ -934,7 +919,7 @@ func (e *encoder) transformIrreversible(numLevels int) error {
 				}
 			}
 		})
-	}
+	})
 	return nil
 }
 
@@ -962,38 +947,45 @@ func (e *encoder) irreversibleParts(numLevels int) ([]irrevPart, error) {
 		}
 	}
 
-	var parts []irrevPart
-	for c := 0; c < e.numComponents; c++ {
+	tiles := e.numTiles()
+	parts := make([]irrevPart, e.numComponents*tiles)
+	planes := make([][]float64, e.numComponents)
+	inParallel(e.numComponents, func(c int) {
 		// The transform's input: the color transform's output where there
 		// was one, the level-shifted samples otherwise.
-		var plane []float64
 		if c < len(e.ictData) {
-			plane = e.ictData[c]
-		} else {
-			plane = make([]float64, len(e.componentData[c]))
-			for i, v := range e.componentData[c] {
-				plane[i] = float64(v)
-			}
+			planes[c] = e.ictData[c]
+			return
 		}
+		planes[c] = make([]float64, len(e.componentData[c]))
+		for i, v := range e.componentData[c] {
+			planes[c][i] = float64(v)
+		}
+	})
+	inParallel(len(parts), func(i int) {
+		c, idx := i/tiles, i%tiles
+		plane := planes[c]
 		pw, ph := e.planeDims(c)
-
 		if !tiled {
-			dwt.DecomposeMultiLevel97(plane, pw, ph, numLevels)
-			parts = append(parts, irrevPart{coefs: plane, x1: pw, y1: ph, indices: e.componentData[c]})
-			continue
+			dwt.DecomposeMultiLevel97(plane, pw, ph, numLevels, inRanges)
+			parts[i] = irrevPart{coefs: plane, x1: pw, y1: ph, indices: e.componentData[c]}
+			return
 		}
-		for idx := range e.irrevTiles {
-			cx0, cy0, cx1, cy1 := e.tileComponentBounds(idx, c)
-			coefs, ok := cutTileComponent(plane, pw, cx0, cy0, cx1, cy1)
-			if !ok {
-				return nil, fmt.Errorf("tile %d: component %d is short of samples", idx, c)
-			}
-			dwt.DecomposeMultiLevel97Tile(coefs, cx1-cx0, cy1-cy0, cx0, cy0, numLevels)
-			indices := make([]int32, len(coefs))
-			e.irrevTiles[idx][c] = indices
-			parts = append(parts, irrevPart{
-				coefs: coefs, x0: cx0, y0: cy0, x1: cx1, y1: cy1, indices: indices,
-			})
+		cx0, cy0, cx1, cy1 := e.tileComponentBounds(idx, c)
+		coefs, ok := cutTileComponent(plane, pw, cx0, cy0, cx1, cy1)
+		if !ok {
+			return
+		}
+		dwt.DecomposeMultiLevel97Tile(coefs, cx1-cx0, cy1-cy0, cx0, cy0, numLevels)
+		indices := make([]int32, len(coefs))
+		e.irrevTiles[idx][c] = indices
+		parts[i] = irrevPart{
+			coefs: coefs, x0: cx0, y0: cy0, x1: cx1, y1: cy1, indices: indices,
+		}
+	})
+	for i, p := range parts {
+		if p.coefs == nil {
+			return nil, fmt.Errorf("tile %d: component %d is short of samples", i%tiles, i/tiles)
 		}
 	}
 	e.ictData = nil

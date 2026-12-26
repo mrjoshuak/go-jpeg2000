@@ -160,12 +160,6 @@ func decodedPlanes(t *testing.T, img image.Image, comps int) [][]int {
 	return planes
 }
 
-// ictErrorGain is how far the inverse color transform can carry an error of
-// one count in each of Y, Cb and Cr into a single output component: the sum of
-// the magnitudes of that component's row of the inverse matrix (Equation G-6),
-// largest for blue at 1 + 1.772.
-const ictErrorGain = 1 + 1.772
-
 // lossyTiledCases is the set of tiled irreversible encodes the round trip is
 // run over, for each image kind and each block coder. It is a covering set and
 // not a cross product: every grid at one setting, and one grid — the one with

@@ -99,10 +99,10 @@ func referenceDecompose97(data []float64, width, height, levels int) {
 	w, h := width, height
 	for level := 0; level < levels; level++ {
 		if level == 0 {
-			forward2D97Stride(data, w, w, h)
+			forward2D97Stride(data, w, w, h, alone)
 		} else {
 			sub := llRectF(data, width, w, h)
-			forward2D97Stride(sub, w, w, h)
+			forward2D97Stride(sub, w, w, h, alone)
 			putLLRectF(data, width, sub, w, h)
 		}
 		w = (w + 1) / 2

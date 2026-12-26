@@ -21,8 +21,9 @@ import (
 // magnitude at (v_n + 2) << (30 − K_max), and the product of the two is
 // (|q| + 1/2)·Δ_b in units of the sample range.
 //
-// This file chooses the Δ_b, which the standard leaves entirely to the encoder,
-// and states the reconstruction error that choice bounds.
+// The standard leaves the choice of Δ_b entirely to the encoder. This file has
+// the budget it is made against and what is known of the filters; the choice is
+// made in quant_search.go.
 
 // Peak synthesis gains of the 9/7 filter bank.
 //
@@ -87,11 +88,11 @@ func synthesisGain97(numRes, res, detail int) float64 {
 }
 
 // errorBudget returns the reconstruction error, in DC level shifted sample
-// units, that the step sizes are sized to stay within.
+// units, that Options.Quality allows. It is the one place that is decided;
+// chooseSteps spends it.
 //
-// At quality 100 an eight-bit image is held to half a sample: after the
-// decoder rounds to an integer the result can differ from the source by at most
-// one count. Each ten points of quality below that doubles the budget, and the
+// At quality 100 an eight-bit image is held to half a count, which does not
+// survive the decoder's rounding to an integer. Each ten points of quality below that doubles the budget, and the
 // budget scales with the sample range so that a sixteen-bit image is held to
 // the same relative accuracy rather than to the same absolute one — the latter
 // would need quantization indices wider than the 32-bit coefficients the block
@@ -114,8 +115,23 @@ func errorBudget(quality, precision int) float64 {
 	if precision < 1 {
 		precision = 1
 	}
-	n := 100 - q
-	return math.Ldexp(tenthPowers[n%10], precision-9+n/10)
+	return budgetBelow(q, precision, 0)
+}
+
+// budgetBelow is the budget at quality with down tenths of an octave taken off
+// it. quality is 1 to 100, or 0 for 100, and down may pass the end of that
+// range.
+func budgetBelow(quality, precision, down int) float64 {
+	if quality <= 0 || quality > 100 {
+		quality = 100
+	}
+	n := 100 - quality - down
+	octaves := n / 10
+	if n %= 10; n < 0 {
+		n += 10
+		octaves--
+	}
+	return math.Ldexp(tenthPowers[n], max(precision, 1)-9+octaves)
 }
 
 // tenthPowers is 2^(i/10), each the nearest float64.
@@ -132,8 +148,53 @@ var tenthPowers = [10]float64{
 	1.8660659830736148319,
 }
 
+// synthNorms97 is the L2 norm of the 1D synthesis response of a subband, the
+// lowpass one in the first row and the detail bands in the second, at levels
+// 1 to 10. TestSynthesisL2Norms97 measures them again on the inverse transform.
+// One more level multiplies either by the square root of two, to within two
+// parts in a million from the tenth on.
+var synthNorms97 = [2][10]float64{
+	{1.4021081679, 2.0303718561, 2.9011625563, 4.1152851752, 5.8245108638,
+		8.2387599346, 11.6519546479, 16.4785606471, 23.3042776445, 32.9572515614},
+	{0.7212613825, 0.9834713041, 1.4419624041, 2.0737604197, 2.9473248765,
+		4.1735894589, 5.9043023276, 8.3506390208, 11.8098328516, 16.7017127554},
+}
+
+// synthNorm97 returns the entry of synthNorms97 for a band, 0 for lowpass and 1
+// for detail, at a level. Level 0 is the identity.
+func synthNorm97(band, level int) float64 {
+	if level <= 0 {
+		return 1
+	}
+	v := synthNorms97[band][min(level, 10)-1]
+	for ; level > 10; level-- {
+		v = float64(v * math.Sqrt2)
+	}
+	return v
+}
+
+// balancedStepSizes returns, in QCD order, step sizes in the ratios that cost
+// the least squared error for the bytes: base over the L2 norm of the
+// subband's synthesis response, so that a step in one band does the image as
+// much harm as a step in any other. OpenJPEG and OpenJPH divide by the same
+// norms.
+func balancedStepSizes(base float64, numRes int) []float64 {
+	deltas := make([]float64, 3*(numRes-1)+1)
+	lo := synthNorm97(0, numRes-1)
+	deltas[0] = base / float64(lo*lo)
+	for res := 1; res < numRes; res++ {
+		lo, hi := synthNorm97(0, numRes-res), synthNorm97(1, numRes-res)
+		deltas[codestream.BandIndex(res, codestream.DetailHL)] = base / float64(lo*hi)
+		deltas[codestream.BandIndex(res, codestream.DetailLH)] = base / float64(lo*hi)
+		deltas[codestream.BandIndex(res, codestream.DetailHH)] = base / float64(hi*hi)
+	}
+	return deltas
+}
+
 // idealStepSizes returns the step size for each subband, in QCD order, that
-// spreads the error budget evenly over the subbands.
+// spreads the error budget evenly over the subbands. They keep to the budget
+// whatever the image is, and are many times smaller than an image needs:
+// chooseSteps falls back on them where no larger step it measures will do.
 //
 // Truncating quantization puts a coefficient of magnitude below Δ_b at zero, so
 // the coefficient error is bounded by Δ_b rather than Δ_b/2, and the
@@ -180,9 +241,5 @@ func packStepSizes(deltas []float64, numRes, precision int) []codestream.StepSiz
 // quantizeIndex applies the Annex E quantizer: divide by the step size and
 // truncate toward zero.
 func quantizeIndex(v, delta float64) int32 {
-	q := v / delta
-	if q >= 0 {
-		return int32(math.Floor(q))
-	}
-	return -int32(math.Floor(-q))
+	return int32(v / delta)
 }
