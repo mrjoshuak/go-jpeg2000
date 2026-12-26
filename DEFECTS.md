@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**92 defects: 6 open, 69 fixed, 16 refused, 1 held. 86 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**97 defects: 9 open, 71 fixed, 16 refused, 1 held. 88 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,14 +19,17 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                     | Kind       | What you would see                                                                                  | Known since | Planned for |
-| --------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
-| [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
-| [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
-| [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
-| [75](defects/075.txt) | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | unscheduled |
-| [80](defects/080.txt) | other      | A lossy color encode can write a different file on arm64 than on amd64                              | 2026-12-22  | unscheduled |
+| #                      | Kind       | What you would see                                                                                  | Known since | Planned for |
+| ---------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [103](defects/103.txt) | wrong-data | The packet index returns wrong packets when only some of a tile's tile-parts carry PLT              | 2026-12-26  | v1.6.0      |
+| [105](defects/105.txt) | wrong-data | The progressive decoder returns a wrong image for a packet fed short                                | 2026-12-26  | v1.6.0      |
+| [106](defects/106.txt) | wrong-data | A tile-part that ends inside a packet puts the packets after it under wrong addresses               | 2026-12-26  | v1.6.0      |
+| [107](defects/107.txt) | wrong-data | A sample reconstructed far out of range wraps, and a 32-bit unsigned file decodes black             | 2026-12-26  | v1.6.0      |
+| [104](defects/104.txt) | refusal    | An HT file cut inside an SOP marker segment is refused where a cut elsewhere is not                 | 2026-12-26  | v1.6.0      |
+| [20](defects/020.txt)  | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
+| [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
+| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
+| [75](defects/075.txt)  | other      | A lossy file is far larger than its Quality calls for, and at Quality 100 larger than the raw image | 2026-12-22  | v1.6.0      |
 
 ## Fixed, not yet released
 
@@ -72,6 +75,7 @@ without the fix.
 | [54](defects/054.txt) | wrong-data | On 32-bit platforms, deep or far-from-origin codestreams crashed or decoded wrong              | [b9a6a12] | `TestPositionOrdersDecodeAt33Resolutions`, `TestDecodeAtTheTopOfTheReferenceGrid`, `TestTilePartLengthPastTheEndIsTheRestOfTheCodestream`, `TestPacketLengthPastTheDataEndsTheWalk`, `TestPLTLengthPastTheDataEndsTheWalk` |
 | [55](defects/055.txt) | wrong-data | A decode area lost samples with subsampled components or an image offset                       | [d54fbcc] | `TestRegionDecodeOverSubsampledComponents`, `TestRegionDecodeOfAnImageWithAnOffset`                                                                                                                                        |
 | [62](defects/062.txt) | wrong-data | HT code-blocks whose cleanup pass stops above the lowest bit-plane decoded wrong               | [38c2ccd] | `TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced`                                                                                                                                                                          |
+| [63](defects/063.txt) | wrong-data | A codestream cut inside a packet was read on from inside that packet                           | [ad066ff] | `TestAnIndexOfACutCodestreamHoldsOnlyItsWholePackets`, `TestACodestreamTruncatedAsTheStandardAllowsIndexesItsWholePackets`, `TestEveryCutIsRefusedByDefaultAndDecodedOnRequest`                                            |
 | [71](defects/071.txt) | wrong-data | A decode area with a reduction, in an image with an offset, came back as the wrong rectangle   | [afff233] | `TestDecodeAreaAtAReducedResolutionIsCutOnTheReferenceGrid`                                                                                                                                                                |
 | [72](defects/072.txt) | wrong-data | PLT segments written out of order were indexed at the lengths of the wrong packets             | [c160907] | `TestPLTSegmentsAreJoinedByZplt`                                                                                                                                                                                           |
 | [73](defects/073.txt) | wrong-data | A file with SOP segments on some packets and not others decoded wrong                          | [c048f24] | `TestSOPInFrontOfSomePacketsIsRead`, `TestSOPInFrontOfSomePacketsOfAnHTFileIsRead`, `TestSOPNumberShowsLostPackets`                                                                                                        |
@@ -102,6 +106,7 @@ without the fix.
 | [34](defects/034.txt) | other      | A pooled block coder given a short block kept the rest of the previous one                     | [aa8b126] | `TestAuditSetDataShortInput`                                                                                                                                                                                               |
 | [38](defects/038.txt) | other      | Parser errors printed a marker's name as a hex number                                          | [f861637] | `TestErrorsNameMarkerCodes`                                                                                                                                                                                                |
 | [66](defects/066.txt) | other      | A tile-part that runs to the end of the file was given the end-of-codestream marker as data    | [b30144c] | `TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker`                                                                                                                                                                     |
+| [80](defects/080.txt) | other      | A lossy color encode, and a decode of sYCC, could differ between arm64 and amd64               | [860233a] | `TestResultsAreTheSameOnEveryPlatform`, `TestColorConversionsAreTheSameOnEveryPlatform`                                                                                                                                    |
 | [92](defects/092.txt) | other      | image.DecodeConfig returned no color model, and succeeded for files Decode refuses             | [c9f08a6] | `TestImageDecodeConfigModelIsDecodes`, `TestImageDecodeConfigRefusesWhatDecodeRefuses`, `api.decode.registered`                                                                                                            |
 | [93](defects/093.txt) | other      | A JP2 file with an ICC profile reported its colorspace as bilevel                              | [3ef1924] | `TestAnICCProfiledFileIsOfUnknownColorSpace`, `TestTheConformanceICCFileIsOfUnknownColorSpace`, `jp2.colr.icc`                                                                                                             |
 
@@ -164,12 +169,14 @@ still there.
 [7c48e7a]: https://github.com/mrjoshuak/go-jpeg2000/commit/7c48e7a
 [7cce264]: https://github.com/mrjoshuak/go-jpeg2000/commit/7cce264
 [841ff1a]: https://github.com/mrjoshuak/go-jpeg2000/commit/841ff1a
+[860233a]: https://github.com/mrjoshuak/go-jpeg2000/commit/860233a
 [8b161d5]: https://github.com/mrjoshuak/go-jpeg2000/commit/8b161d5
 [915938a]: https://github.com/mrjoshuak/go-jpeg2000/commit/915938a
 [91963f5]: https://github.com/mrjoshuak/go-jpeg2000/commit/91963f5
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
 [a669933]: https://github.com/mrjoshuak/go-jpeg2000/commit/a669933
 [aa8b126]: https://github.com/mrjoshuak/go-jpeg2000/commit/aa8b126
+[ad066ff]: https://github.com/mrjoshuak/go-jpeg2000/commit/ad066ff
 [ae5d9d5]: https://github.com/mrjoshuak/go-jpeg2000/commit/ae5d9d5
 [afff233]: https://github.com/mrjoshuak/go-jpeg2000/commit/afff233
 [b1304a5]: https://github.com/mrjoshuak/go-jpeg2000/commit/b1304a5

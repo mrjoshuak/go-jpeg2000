@@ -1,9 +1,13 @@
 id: 63
-title: A codestream cut inside a packet is read on from inside that packet
+title: A codestream cut inside a packet was read on from inside that packet
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-22
-target: v1.6.0
-note: Decodes no longer do: a cut is refused by default, and a tolerant decode keeps what the cut packet
-    delivered whole and stops, as OpenJPH's resilient mode does at every cut of an HT file. The packet
-    index, whose behavior on a codestream that ends early is kept, still lists what follows the cut.
+fixed-by: ad066ff
+fixed-in: unreleased
+tests: TestAnIndexOfACutCodestreamHoldsOnlyItsWholePackets,
+    TestACodestreamTruncatedAsTheStandardAllowsIndexesItsWholePackets,
+    TestEveryCutIsRefusedByDefaultAndDecodedOnRequest
+note: The decodes stopped first (defect 30). The packet index now refuses a codestream cut short
+    with ErrTruncated, as a decode does. Under a tolerant default it holds the packets wholly
+    before the cut, and a packet it does not hold has no range and no bytes.

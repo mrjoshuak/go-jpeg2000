@@ -1,0 +1,9 @@
+id: 107
+title: A sample reconstructed far out of range wraps, and a 32-bit unsigned file decodes black
+kind: wrong-data
+status: open
+found: 2026-12-26
+target: v1.6.0
+note: The level shift wraps an unsigned sample near 2^31: Decode returns 0 for white, and a valid
+    32-bit unsigned file comes back black from mid-gray up. DecodeFloat and the progressive
+    decoder do not clip a lossy overshoot at all.

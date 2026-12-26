@@ -1,0 +1,9 @@
+id: 106
+title: A tile-part that ends inside a packet puts the packets after it under wrong addresses
+kind: wrong-data
+status: open
+found: 2026-12-26
+target: v1.6.0
+note: For a tile-part that is not its tile's last, damaged so its data ends inside a packet, the
+    next tile-part's packets are numbered on from it: 473 of 478 cuts misplace them when there
+    is no PLT. Decode, default and tolerant, returns no error and no report.

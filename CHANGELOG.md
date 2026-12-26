@@ -94,6 +94,12 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **Results are the same on every platform** (defect 80). A lossy color encode, and a decode of
+  sYCC, YCbCr(2) or e-sYCC, could differ by a few bytes or one count between arm64 and amd64, and
+  on amd64 built with `GOAMD64=v3` by Go 1.25 or later. Those builds now give what amd64 gave.
+- **`BuildPacketIndex` and `ExtractPackets` refuse a codestream cut short** (defect 63), with the
+  error a decode returns. After `SetDefaultTolerance(Tolerant)` they hold the packets that lie
+  wholly before the cut; a packet they do not hold has no range and no bytes.
 - **`Decode` refuses PhotoYCC, CIELab, CIEJab and ROMM-RGB files** (defects 99 to 102), which it
   converted to the wrong colors, and `Encode` refuses to write those labels. `DecodeFloat` returns
   the stored samples.
