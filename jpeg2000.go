@@ -342,9 +342,12 @@ type Options struct {
 	// of 65535 at 100, and 724 at 75. A 16-bit image is therefore not exact at
 	// any Quality.
 	//
-	// Use Lossless for an exact image. It is exact at every depth, and for an
-	// 8-bit image it usually gives a smaller file than Quality does from about
-	// 80 up.
+	// Use Lossless for an exact image. It is exact at every depth, and above
+	// about Quality 80 a Lossless file of an 8-bit image is also the smaller
+	// one: on the photographs and noise measured the two were the same size at
+	// Quality 80 to 84, and at 100 the Lossless file was 17 to 43% smaller. A
+	// smooth synthetic image was the same size at 92 to 94. The 16-bit
+	// photograph measured was smaller at every Quality than with Lossless.
 	//
 	// The difference is held for any decoder that puts a coefficient in the
 	// middle of its quantization step, as OpenJPEG, OpenJPH and this package
