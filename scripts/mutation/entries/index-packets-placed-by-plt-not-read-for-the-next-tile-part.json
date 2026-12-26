@@ -1,0 +1,31 @@
+{
+  "id": "index-packets-placed-by-plt-not-read-for-the-next-tile-part",
+  "codec": "T2",
+  "description": "A tile-part with no PLT is read against the state its tile had before the tile-parts with one",
+  "spec": "ISO/IEC 15444-1 A.7.3: PLT is optional in each tile-part, and B.10: a packet header is coded against those of the same precinct before it, whichever tile-part they are in (defect 103). TestPLTFormIsToldAtEveryCut has files whose tile-parts all have PLT and cannot see it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif err := idx.catchUp(walk); err != nil {",
+      "new": "\t\tif err := idx.catchUp(&tileWalk{}); err != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileWithPLTInSomeOfItsTilePartsIsIndexedRight"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

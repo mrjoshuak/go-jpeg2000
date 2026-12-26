@@ -281,7 +281,8 @@ remark: OpenJPEG accepts the file and decodes it, which does not check the lengt
     tile-part with more packets than those can list is refused by the writer, as it is by
     OpenJPEG's; the list used to stop at the 256th segment without a word (defect 24). No encode
     here builds a tile-part that large, so that is held where the segments are written and not
-    measured through a file.
+    measured through a file. The packet index reads a tile that has PLT in some of its tile-parts
+    only (TestATileWithPLTInSomeOfItsTilePartsIsIndexedRight; defect 103).
 
 id: marker.plt.segments
 what: A tile-part with more packets than one PLT segment holds

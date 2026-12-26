@@ -458,6 +458,21 @@ oracle/
       the first file a precinct's four packets are in four tile-parts.
       opj_decompress returns the source's samples from each.
 
+  tpl-plt.j2k                           three layers, a tile-part each, under
+  tpl-plt-sop-tiles.j2k                 16x16 precincts, with PLT; and in two
+                                        tiles, 24 samples wide, with SOP too
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/tpl-plt.j2k -n 3 -r 4,2,1 -TP L -PLT -c "[16,16]"
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/tpl-plt-sop-tiles.j2k -n 3 -r 4,2,1 -TP L -PLT -SOP -t 24,40 -c "[16,16]"
+      A precinct has a packet in each of its tile's tile-parts.
+      opj_decompress returns the source from each. Read by
+      plt_some_parts_test.go, which takes the PLT out of some tile-parts, and
+      tilepart_short_test.go, which takes bytes off the end of one.
+
+  tpr-tiles.j2c                         HT, two tiles 24 samples wide, a
+                                        tile-part for each resolution
+      ojph_compress -i oracle/mixed48x40.pgm -o oracle/tpr-tiles.j2c -reversible true -num_decomps 2 -tile_size "{24,40}" -precincts "{16,16}" -tileparts R -prog_order RLCP
+      ojph_expand returns the source. Read by tilepart_short_test.go.
+
   layers-c420-RPCL.j2k                  the three planes of c420-*-plt.j2k in
   layers-c420-PCRL.j2k                  three layers, 8x8 precincts
   layers-c420-CPRL.j2k

@@ -444,11 +444,46 @@ type tileWalk struct {
 	ended    bool
 	finished bool // this tile-part is the tile's last
 	cut      bool // the last tile-part's data ended inside a packet
-	tph      codestream.TilePartHeader
-	header   *codestream.Header
+	// unread are the packets placed by the lengths of a PLT since the last
+	// tile-part whose packet headers were read: what those headers say has
+	// not been told to grid. See catchUp.
+	unread []unreadPacket
+	tph    codestream.TilePartHeader
+	header *codestream.Header
 	// dataBytes is how much tile data the tile's tile-parts have held so far,
 	// which bounds the work its POC progressions may ask for.
 	dataBytes int
+}
+
+// unreadPacket is a packet the index took from a PLT: which entry it is, and
+// the component and precinct as the walk has them, which an address holds in
+// fewer bits.
+type unreadPacket struct {
+	entry      int
+	comp, prec int
+}
+
+// catchUp reads the headers of the tile's packets that were placed by PLT,
+// in order, so that the packets of a tile-part that has none are read against
+// the state they were written against. PLT is optional in each tile-part
+// (ISO/IEC 15444-1 A.7.3), and a packet header is coded against those of the
+// same precinct before it, whichever tile-part they are in. A file whose
+// tile-parts all have PLT never comes here.
+func (idx *PacketIndex) catchUp(walk *tileWalk) error {
+	for _, u := range walk.unread {
+		e := &idx.entries[u.entry]
+		r := newPktReader(e.data, walk.header)
+		err := readPacketInto(r, walk.grid, u.comp, int(e.addr.Resolution), u.prec, int(e.addr.Layer), true)
+		if r.overrun || r.short || (err == nil && r.pos != len(e.data)) {
+			return fmt.Errorf("the packet at offset %d is not the %d bytes its PLT lists, "+
+				"and a later tile-part has no PLT and has to be read after it", e.offset, len(e.data))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	walk.unread = nil
+	return nil
 }
 
 // GetPacket returns the packet data for the given address. For a packet the
@@ -812,6 +847,9 @@ func (idx *PacketIndex) indexTilePackets(
 		// One tile-part without PLT means the index as a whole was not built
 		// from the markers, whatever the others carry.
 		idx.fromPLT = false
+		if err := idx.catchUp(walk); err != nil {
+			return err
+		}
 	}
 
 	// Generate packet addresses in progression order and record each packet's
@@ -843,6 +881,9 @@ func (idx *PacketIndex) indexTilePackets(
 					data = tileData[pltPos : pltPos+want]
 					off = dataStart + pltPos
 					pltPos += want
+					if want > 0 {
+						walk.unread = append(walk.unread, unreadPacket{entry: len(idx.entries), comp: c, prec: p})
+					}
 				} else {
 					walk.cut = pltPos < len(tileData)
 					reader.overrun = true
