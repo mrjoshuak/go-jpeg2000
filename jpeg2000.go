@@ -733,7 +733,8 @@ func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
 // integer component is refused with an error that wraps ErrUnsupportedFeature,
 // rather than returned with the low bits of its samples rounded off. Floating
 // point samples (an NLT segment of type 3, of 16 or 32 bits) are returned as
-// they are.
+// they are. An integer sample that a lossy file reconstructs outside its
+// component's range is returned as the nearest value in it.
 func DecodeFloat(r io.Reader) (*FloatImage, error) {
 	return DecodeFloatConfig(r, nil)
 }

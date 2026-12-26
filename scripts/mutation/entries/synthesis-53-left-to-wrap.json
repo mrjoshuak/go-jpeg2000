@@ -1,0 +1,39 @@
+{
+  "id": "synthesis-53-left-to-wrap",
+  "codec": "decode",
+  "description": "an inverse 5/3 whose samples may not fit 32 bits is computed in 32 bits all the same",
+  "spec": "ISO/IEC 15444-1 G.1.2, NOTE: no procedure is normative for a sample outside the range, and clipping it to the nearest value in range is a typical solution, which OpenJPEG and OpenJPH apply. The lifting steps then wrap, and a sample far above the range comes back anywhere in it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\treturn peak+int64(levels)*(6*peak+4) >= 1<<30-1",
+      "new": "\t_ = peak\n\treturn false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestApplyInverseDWT53"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestSynthesisThatPassesTheBoundFitsInt32"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSynthesisOutsideInt32IsTheNearestInRange"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

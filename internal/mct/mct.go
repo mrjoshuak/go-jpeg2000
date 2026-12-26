@@ -5,6 +5,8 @@
 // - RCT (Reversible Color Transform): RGB to YCrCb for lossless compression
 package mct
 
+import "math"
+
 // Forward transforms
 
 // ForwardICT applies the irreversible color transform (RGB to YCbCr).
@@ -84,20 +86,31 @@ func InverseICT(y, cb, cr []float64) {
 	}
 }
 
-// InverseRCT applies the inverse reversible color transform.
+// InverseRCT applies the inverse reversible color transform to integer
+// samples. It computes in 64 bits and a result int32 cannot hold becomes the
+// nearest it can, which only a damaged file needs: in 32 bits the sum wrapped
+// and a sample far above the range came out below it.
 func InverseRCT(y, u, v []int32) {
 	for i := range y {
-		g := y[i] - ((u[i] + v[i]) >> 2)
-		r := v[i] + g
-		b := u[i] + g
+		uu, vv := int64(u[i]), int64(v[i])
+		g := int64(y[i]) - (uu+vv)>>2
 
-		y[i] = r
-		u[i] = g
-		v[i] = b
+		y[i] = SaturateInt32(vv + g)
+		u[i] = SaturateInt32(g)
+		v[i] = SaturateInt32(uu + g)
 	}
 }
 
-// Clamp functions
+// SaturateInt32 returns the int32 nearest to v.
+func SaturateInt32(v int64) int32 {
+	if v > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if v < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(v)
+}
 
 // DC level shift functions
 
@@ -110,12 +123,51 @@ func DCLevelShiftForward(data []int32, precision int) {
 	}
 }
 
-// DCLevelShiftInverse applies inverse DC level shift after decoding.
-// For unsigned data: add 2^(precision-1)
+// DCLevelShiftInverse applies the inverse DC level shift, adding
+// 2^(precision-1), to words that are not samples yet: those of a component
+// with an NLT point transform, which is undone after it. The sum wraps, as the
+// words do. Samples go through LevelShiftSamples.
 func DCLevelShiftInverse(data []int32, precision int) {
 	shift := int32(1) << (precision - 1)
 	for i := range data {
 		data[i] += shift
+	}
+}
+
+// LevelShiftSamples turns the reconstructed values of an integer component
+// into its samples: it undoes the DC level shift of an unsigned one (ISO/IEC
+// 15444-1 G.1.2) and gives a value outside the component's range the nearest
+// value in it. The standard leaves that case open and names this as the usual
+// answer. The value is bounded before the shift is added, so the sum fits: the
+// other way round it wrapped, and a sample far above the range became the
+// lowest value (defect 107).
+//
+// An unsigned sample of more than 31 bits does not fit int32, and comes back
+// as its highest 31. A signed one of 32 bits or more has no bound to apply
+// that int32 does not.
+func LevelShiftSamples(data []int32, precision int, signed bool) {
+	if precision > 31 {
+		if signed {
+			return
+		}
+		shift, drop := int64(1)<<(precision-1), uint(precision-31)
+		for i, v := range data {
+			data[i] = SaturateInt32(max(int64(v)+shift, 0) >> drop)
+		}
+		return
+	}
+	hi := int32(1)<<(precision-1) - 1
+	lo, shift := -hi-1, int32(0)
+	if !signed {
+		shift = hi + 1
+	}
+	for i, v := range data {
+		if v > hi {
+			v = hi
+		} else if v < lo {
+			v = lo
+		}
+		data[i] = v + shift
 	}
 }
 

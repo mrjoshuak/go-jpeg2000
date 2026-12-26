@@ -13,9 +13,9 @@
     },
     {
       "file": "decoder.go",
-      "count": 2,
-      "old": "\t\tif !h.ComponentInfo[c].IsSigned() {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift",
-      "new": "\t\tif true {\n\t\t\tmct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())\n\t\t}\n\t}\n\n\t// Apply inverse NLT after DC shift"
+      "count": 1,
+      "old": "mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())",
+      "new": "if info.IsSigned() {\n\t\t\t\tmct.DCLevelShiftInverse(componentData[c], info.Precision())\n\t\t\t} else {\n\t\t\t\tmct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())\n\t\t\t}"
     }
   ],
   "existing_tests": [

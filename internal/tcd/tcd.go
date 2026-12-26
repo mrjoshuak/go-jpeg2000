@@ -11,9 +11,11 @@ package tcd
 import (
 	"fmt"
 	"math"
+	"math/bits"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/dwt"
+	"github.com/mrjoshuak/go-jpeg2000/internal/mct"
 )
 
 // Tile represents a single tile in the image.
@@ -47,7 +49,8 @@ type TileComponent struct {
 	// Wide coefficient data. A binary32 component's reversible 5/3
 	// coefficients need 33 to 35 magnitude bit-planes, which int32 cannot
 	// hold; when the codestream's own magnitude budget says so, the block
-	// decoder writes here and Data is left unused.
+	// decoder writes here and Data is left unused. Otherwise it is set by
+	// ApplyInverseDWT, beside Data, where a sample did not fit int32.
 	Data64 []int64
 
 	// Floating point data for 9-7 transform
@@ -321,6 +324,13 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 	// At the origin the two forms agree sample for sample, which
 	// TestTileMatchesOriginZero in the dwt package checks.
 	if h.WaveletTransform == 1 {
+		// A component under an NLT point transform is left to wrap: its words
+		// fill int32, the lifting steps undo each other modulo 2^32, and files
+		// this library wrote before it had the 64-bit path depend on it.
+		if !d.header.HasNLT(tc.Index) && synthesis53Overflows(tc.Data[:width*height], numLevels) {
+			tc.reconstruct53In64(width, height, numLevels)
+			return
+		}
 		// 5-3 reversible. The tiled form carries 64-bit intermediates
 		// throughout, so it covers what ReconstructMultiLevel53_32bit exists
 		// for: full-range int32 samples, as the float pipeline produces.
@@ -353,6 +363,50 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 			tc.Data[i] = RoundSample(v)
 		}
 	}
+}
+
+// synthesis53Overflows reports whether the inverse 5/3 of these coefficients
+// could pass what the 32-bit transforms compute in. One line of synthesis
+// makes an even sample of at most L + H/2 + 1 and an odd one of at most
+// L + 3H/2 + 1 from lowpass values up to L and highpass ones up to H, by the
+// two lifting steps, so a level of rows and columns adds at most
+// 21H/4 + 7/2 to its lowpass band. The bound rounds that up to 6H + 4, and
+// leaves the factor of two that a sum of two samples needs. Magnitudes are
+// taken up to the next power of two, which one pass without a branch finds.
+func synthesis53Overflows(coeffs []int32, levels int) bool {
+	set := int32(0)
+	for _, v := range coeffs {
+		set |= v ^ v>>31
+	}
+	peak := int64(1) << bits.Len32(uint32(set))
+	return peak+int64(levels)*(6*peak+4) >= 1<<30-1
+}
+
+// reconstruct53In64 is the inverse 5/3 of tc.Data in 64 bits, for coefficients
+// whose synthesis may not fit 32. The samples go back to tc.Data, each as the
+// nearest int32, and where one did not fit tc.Data64 keeps them all for the
+// color transform, which can bring them back into range.
+func (tc *TileComponent) reconstruct53In64(width, height, numLevels int) {
+	wide := make([]int64, width*height)
+	for i := range wide {
+		wide[i] = int64(tc.Data[i])
+	}
+	dwt.ReconstructMultiLevel53Tile64(wide, width, height, tc.X0, tc.Y0, numLevels)
+	for i, v := range wide {
+		tc.Data[i] = mct.SaturateInt32(v)
+		if int64(tc.Data[i]) != v {
+			tc.Data64 = wide
+		}
+	}
+}
+
+// Sample64 is sample i of a component whose synthesis ran in 32 bits, or in 64
+// where that was needed, before it is narrowed.
+func (tc *TileComponent) Sample64(i int) int64 {
+	if tc.Data64 != nil {
+		return tc.Data64[i]
+	}
+	return int64(tc.Data[i])
 }
 
 // RoundSample converts a reconstructed sample to an integer: the nearest one,

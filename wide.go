@@ -373,6 +373,13 @@ func (w *wideDecode) finish(h *codestream.Header, dst [][]int32) error {
 			// to the float bits 0xFFFFFFFF, which the hostile-content fixture
 			// carries, so excluding it rejects a sample the codec round-trips
 			// exactly.
+			//
+			// An integer sample of up to 32 bits that does not fit is outside
+			// its component's range, so levelShift gives it the end of the
+			// range that this keeps it on the side of.
+			if !h.HasNLT(c) && h.ComponentInfo[c].Precision() <= 32 {
+				v = int64(mct.SaturateInt32(v))
+			}
 			if v > math.MaxInt32 || v < math.MinInt32 {
 				return fmt.Errorf("%w: component %d sample %d is %d",
 					ErrSampleNotRepresentable, c, i, v)

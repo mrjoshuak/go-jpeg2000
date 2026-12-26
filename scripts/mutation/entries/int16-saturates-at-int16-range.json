@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\t\tcomponents[c][i] = int16(clampInt32(v, lo, hi))",
-      "new": "\t\t\t_, _ = lo, hi\n\t\t\tcomponents[c][i] = int16(clampInt32(v, math.MinInt16, math.MaxInt16))"
+      "old": "mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())",
+      "new": "p := info.Precision()\n\t\t\tif info.IsSigned() && p < 16 {\n\t\t\t\tp = 16\n\t\t\t}\n\t\t\tmct.LevelShiftSamples(componentData[c], p, info.IsSigned())"
     }
   ],
   "existing_tests": [

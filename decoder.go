@@ -693,6 +693,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	// Under the irreversible color transform the first three components stay
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
+	rct := &rctDecode{}
 
 	// Decode each tile
 	tileDecoder := d.newTileDecoder(h, reduce)
@@ -702,7 +703,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, width, height, cfg); err != nil {
+		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, rct, width, height, cfg); err != nil {
 			return nil, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
@@ -730,19 +731,14 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 			if hasNLT && precision > 16 {
 				mct.InverseRCT32(componentData[0], componentData[1], componentData[2])
 			} else {
-				mct.InverseRCT(componentData[0], componentData[1], componentData[2])
+				rct.finish(componentData)
 			}
 		} else if ict != nil {
 			ict.finish(componentData)
 		}
 	}
 
-	// Apply DC level shift
-	for c := 0; c < numComp; c++ {
-		if !h.ComponentInfo[c].IsSigned() {
-			mct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())
-		}
-	}
+	levelShift(h, componentData)
 
 	// Apply inverse NLT after DC shift
 	if hasNLT {
@@ -763,6 +759,7 @@ func (d *decoder) decodeTile(
 	componentData [][]int32,
 	wide *wideDecode,
 	ict *ictDecode,
+	rct *rctDecode,
 	imgWidth, imgHeight int,
 	cfg *Config,
 ) error {
@@ -835,6 +832,7 @@ func (d *decoder) decodeTile(
 			dy = max(int(d.header.ComponentInfo[c].SubsamplingY), 1)
 		}
 		ictPlane := ict.plane(c)
+		rctPlane := rct.plane(c, tc, wide == nil, componentData)
 		for y := tc.Y0; y < tc.Y1; y++ {
 			for x := tc.X0; x < tc.X1; x++ {
 				srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
@@ -857,6 +855,9 @@ func (d *decoder) decodeTile(
 						}
 						if srcIdx < len(tc.Data) {
 							componentData[c][dstIdx] = tc.Data[srcIdx]
+							if rctPlane != nil {
+								rctPlane[dstIdx] = tc.Sample64(srcIdx)
+							}
 						}
 						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
 							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
@@ -1627,6 +1628,62 @@ func (b *ictDecode) finish(dst [][]int32) {
 	}
 }
 
+// rctDecode holds the first three components of a codestream that uses the
+// reversible color transform in 64 bits, from the first tile whose wavelet
+// synthesis did not fit 32 until the transform has run. Only a damaged file
+// has one, so nothing is allocated for any other.
+type rctDecode struct {
+	planes [3][]int64
+}
+
+// plane returns the 64-bit plane the samples of component c also go to, or
+// nil where there is none. The first tile-component that has 64-bit samples
+// makes all three, from what the earlier ones put in the integer planes. on is
+// false where the whole codestream is decoded in 64 bits already.
+func (r *rctDecode) plane(c int, tc *tcd.TileComponent, on bool, componentData [][]int32) []int64 {
+	if !on || c >= len(r.planes) || len(componentData) < len(r.planes) {
+		return nil
+	}
+	if r.planes[c] == nil && tc.Data64 != nil {
+		for i := range r.planes {
+			r.planes[i] = make([]int64, len(componentData[i]))
+			for j, v := range componentData[i] {
+				r.planes[i][j] = int64(v)
+			}
+		}
+	}
+	return r.planes[c]
+}
+
+// finish applies the inverse color transform to the integer planes.
+func (r *rctDecode) finish(dst [][]int32) {
+	if r.planes[0] == nil {
+		mct.InverseRCT(dst[0], dst[1], dst[2])
+		return
+	}
+	mct.InverseRCT64(r.planes[0], r.planes[1], r.planes[2])
+	for c := range r.planes {
+		for i, v := range r.planes[c] {
+			dst[c][i] = mct.SaturateInt32(v)
+		}
+	}
+}
+
+// levelShift undoes the DC level shift of the unsigned components, and holds
+// every integer sample to its component's range, as the references do. A
+// component with an NLT point transform holds words that are not samples
+// until inverseNLT has run, so those are not bounded.
+func levelShift(h *codestream.Header, componentData [][]int32) {
+	for c := range componentData {
+		info := h.ComponentInfo[c]
+		if !h.HasNLT(c) {
+			mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())
+		} else if !info.IsSigned() {
+			mct.DCLevelShiftInverse(componentData[c], info.Precision())
+		}
+	}
+}
+
 // inverseNLT applies the inverse NLT Type 3 point transform to every component
 // that carries an NLT marker, at the sample width that marker declares. A
 // precision the transform is not defined for is reported as an error rather
@@ -1700,6 +1757,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	// Under the irreversible color transform the first three components stay
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
+	rct := &rctDecode{}
 
 	tileDecoder := d.newTileDecoder(h, reduce)
 	numTiles, err := d.numTiles()
@@ -1708,7 +1766,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, width, height, cfg); err != nil {
+		if err := d.decodeTile(tileDecoder, tileIdx, componentData, wide, ict, rct, width, height, cfg); err != nil {
 			return nil, 0, 0, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
@@ -1725,19 +1783,14 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 			if hasNLT && precision > 16 {
 				mct.InverseRCT32(componentData[0], componentData[1], componentData[2])
 			} else {
-				mct.InverseRCT(componentData[0], componentData[1], componentData[2])
+				rct.finish(componentData)
 			}
 		} else if ict != nil {
 			ict.finish(componentData)
 		}
 	}
 
-	// Apply DC level shift (skip for signed/float data)
-	for c := 0; c < numComp; c++ {
-		if !h.ComponentInfo[c].IsSigned() {
-			mct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())
-		}
-	}
+	levelShift(h, componentData)
 
 	// Apply inverse NLT after DC shift
 	if hasNLT {
@@ -1858,15 +1911,11 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 	for c := 0; c < numComp; c++ {
 		p := h.ComponentInfo[c].Precision()
 		depth = max(depth, p)
-		// A lossless decode is in range by construction. A lossy one can
-		// overshoot by a little, and saturating is the honest answer -- at the
-		// ends of the range the codestream declares, not of int16: a 12-bit
-		// component decoded to 4294 is outside what its header says a sample
-		// can be, and both reference decoders keep it at 2047.
-		lo, hi := -(int32(1) << (p - 1)), int32(1)<<(p-1)-1
+		// levelShift has held every sample to the range the component
+		// declares, which is at most int16's.
 		components[c] = make([]int16, width*height)
 		for i, v := range componentData[c] {
-			components[c][i] = int16(clampInt32(v, lo, hi))
+			components[c][i] = int16(v)
 		}
 	}
 

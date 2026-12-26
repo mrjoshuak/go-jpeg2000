@@ -171,7 +171,7 @@ read: untested: opj_decompress converts none of these, so nothing checks the con
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ; via none ; expect
     colr.enumcs=11
 write: offered, unverified
-write-note: 9945 bytes written; no oracle here reads it
+write-note: 9979 bytes written; no oracle here reads it
 defect: 95
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
@@ -179,8 +179,8 @@ remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2
     unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"), and
     which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
     refused by name, with the option too: no text this package follows defines its conversion,
-    OpenJPEG makes none, no image type holds its four components as what they are, and until
-    defect 95 was fixed it came back with K as the alpha.
+    OpenJPEG makes none, no image type holds its four components as what they are, and until defect
+    95 was fixed it came back with K as the alpha.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)
@@ -231,7 +231,7 @@ read: untested: OpenJPEG returns the stored samples of all three
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr3 ; via none ;
     expect colr.enumcs=4
 write: offered, unverified
-write-note: 9945 bytes written; no oracle here reads it
+write-note: 9979 bytes written; no oracle here reads it
 defect: 98
 evidence: TestVideoRangeIsConvertedAsTheITURTextsDefine TestVideoRangeFilesDecodeAndRefuse
 remark: Reading: the ITU-R forward equations inverted, Y 16 to 235 and C 16 to 240 at 8 bits,
@@ -349,7 +349,7 @@ read: untested: opj_decompress does not convert e-sRGB, and no other oracle here
 write-probe: go rgba64 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceESRGB ; via none ;
     expect colr.enumcs=20
 write: offered, unverified
-write-note: 20975 bytes written; no oracle here reads it
+write-note: 21009 bytes written; no oracle here reads it
 defect: 91
 evidence: TestESRGBIsConvertedAsPIMA7667Defines TestDecodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine
     TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine

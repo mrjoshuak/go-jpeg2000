@@ -242,3 +242,32 @@ func TestDCLevelShift_AnnexG1(t *testing.T) {
 		}
 	}
 }
+
+// TestLevelShiftSamples checks samples in the range, one past each end and
+// far past them against G.1.2 and the clipping its note names.
+func TestLevelShiftSamples(t *testing.T) {
+	const top, bottom = math.MaxInt32, math.MinInt32
+	for _, c := range []struct {
+		precision int
+		signed    bool
+		in, want  []int32
+	}{
+		{8, false, []int32{-128, 0, 127, 128, -129, top, top - 127, top - 128, bottom}, []int32{0, 128, 255, 255, 0, 255, 255, 255, 0}},
+		{8, true, []int32{-128, 0, 127, 128, -129, top, bottom}, []int32{-128, 0, 127, 127, -128, 127, -128}},
+		{1, false, []int32{-1, 0, 1, -2, top, bottom}, []int32{0, 1, 1, 0, 1, 0}},
+		{1, true, []int32{-1, 0, 1, -2}, []int32{-1, 0, 0, -1}},
+		{31, false, []int32{-1 << 30, 0, 1<<30 - 1, 1 << 30, top, bottom}, []int32{0, 1 << 30, top, top, top, 0}},
+		{31, true, []int32{1<<30 - 1, 1 << 30, -1 << 30, bottom}, []int32{1<<30 - 1, 1<<30 - 1, -1 << 30, -1 << 30}},
+		{32, true, []int32{top, bottom}, []int32{top, bottom}},
+		// The highest 31 bits of 32: v + 2^31 halved.
+		{32, false, []int32{bottom, bottom + 2, 0, top}, []int32{0, 1, 1 << 30, top}},
+	} {
+		got := append([]int32{}, c.in...)
+		LevelShiftSamples(got, c.precision, c.signed)
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%d bits, signed %v: %d gives %d, want %d", c.precision, c.signed, c.in[i], got[i], c.want[i])
+			}
+		}
+	}
+}

@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-from-narrowed-samples",
+  "codec": "decode",
+  "description": "the inverse reversible color transform starts from luma and chroma already narrowed to 32 bits",
+  "spec": "ISO/IEC 15444-1 G.1.2, NOTE: no procedure is normative for a sample outside the range, and clipping it to the nearest value in range is a typical solution, which OpenJPEG and OpenJPH apply. G.2.2 can bring values past 2^31 back into range, so they have to reach it whole: narrowed first, the sum is of other numbers.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\t\t\ttc.Data64 = wide\n",
+      "new": "\t\t\t_ = wide\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSynthesisOutsideInt32IsTheNearestInRange"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "level-shift-wraps",
+  "codec": "decode",
+  "description": "the inverse DC level shift is added before the sample is clipped, in 32 bits",
+  "spec": "ISO/IEC 15444-1 G.1.2, NOTE: no procedure is normative for a sample outside the range, and clipping it to the nearest value in range is a typical solution, which OpenJPEG and OpenJPH apply. A value within 2^(p-1) of 2^31 wraps and becomes the lowest sample: white came back black at 8 bits from 2^31-128 up, and at 31 bits from one count past the range.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/mct/mct.go",
+      "count": 1,
+      "old": "\t\tif v > hi {\n\t\t\tv = hi\n\t\t} else if v < lo {\n\t\t\tv = lo\n\t\t}\n\t\tdata[i] = v + shift",
+      "new": "\t\tv += shift\n\t\tif v > hi+shift {\n\t\t\tv = hi + shift\n\t\t} else if v < lo+shift {\n\t\t\tv = lo + shift\n\t\t}\n\t\tdata[i] = v"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/mct/",
+      "run": "TestDCLevelShift_AnnexG1"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/mct/",
+      "run": "TestLevelShiftSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSampleOutsideTheRangeIsTheNearestInIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

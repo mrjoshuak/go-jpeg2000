@@ -7,7 +7,6 @@ import (
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
-	"github.com/mrjoshuak/go-jpeg2000/internal/mct"
 	"github.com/mrjoshuak/go-jpeg2000/internal/tcd"
 )
 
@@ -40,7 +39,9 @@ type DecoderOption func(*ProgressiveDecoder)
 // ErrUnsupportedFeature, everything the full decoder refuses, and two layouts
 // the full decoder reads: subsampled components, and coefficients wider than
 // 32 bits. Like DecodeFloat, it refuses samples deeper than the 24 bits
-// float32 holds exactly, and unlike it, it refuses them under an NLT too.
+// float32 holds exactly, and unlike it, it refuses them under an NLT too. A
+// sample reconstructed outside its component's range is returned as the
+// nearest value in it, as DecodeFloat returns it.
 type ProgressiveDecoder struct {
 	header        *codestream.Header
 	receivedPkts  map[PacketAddress][]byte
@@ -269,6 +270,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	// Under the irreversible color transform the first three components stay
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
+	rct := &rctDecode{}
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !d.hasTileData(uint16(tileIdx)) {
@@ -362,6 +364,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			tileDec.ApplyInverseDWT(tc)
 
 			ictPlane := ict.plane(c)
+			rctPlane := rct.plane(c, tc, true, componentData)
 			for y := tc.Y0; y < tc.Y1 && y-imgYOff < height; y++ {
 				for x := tc.X0; x < tc.X1 && x-imgXOff < width; x++ {
 					srcIdx := (y-tc.Y0)*(tc.X1-tc.X0) + (x - tc.X0)
@@ -371,6 +374,9 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 						dstIdx := dstY*width + dstX
 						if srcIdx < len(tc.Data) {
 							componentData[c][dstIdx] = tc.Data[srcIdx]
+							if rctPlane != nil {
+								rctPlane[dstIdx] = tc.Sample64(srcIdx)
+							}
 						}
 						if ictPlane != nil && srcIdx < len(tc.DataFloat) {
 							ictPlane[dstIdx] = tc.DataFloat[srcIdx]
@@ -384,18 +390,13 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	// Apply inverse MCT
 	if h.CodingStyle.MultipleComponentXf != 0 && numComp >= 3 {
 		if h.CodingStyle.IsReversible() {
-			mct.InverseRCT(componentData[0], componentData[1], componentData[2])
+			rct.finish(componentData)
 		} else if ict != nil {
 			ict.finish(componentData)
 		}
 	}
 
-	// Apply DC level shift
-	for c := 0; c < numComp; c++ {
-		if !h.ComponentInfo[c].IsSigned() {
-			mct.DCLevelShiftInverse(componentData[c], h.ComponentInfo[c].Precision())
-		}
-	}
+	levelShift(h, componentData)
 
 	return d.buildFloatImage(componentData, width, height, numComp, precision, signed)
 }
