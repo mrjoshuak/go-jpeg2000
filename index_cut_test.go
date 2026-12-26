@@ -308,3 +308,36 @@ func TestACutHeaderIsIndexedForWhatTheCodestreamHolds(t *testing.T) {
 		}
 	}
 }
+
+// TestAnEmptyPacketIsToldFromOneThatIsNotThere cuts a tile after one empty
+// packet, a zero byte (B.10.3), of its two. The packet that is there has a
+// range and a byte, the other has neither, and an address the header does not
+// describe is an error.
+func TestAnEmptyPacketIsToldFromOneThatIsNotThere(t *testing.T) {
+	s := baseHeader(16, 16)
+	s.levels, s.data, s.psot = 1, []byte{0}, 16
+	cs := bytes.TrimSuffix(s.codestream(), []byte{0xFF, 0xD9})
+	underTolerantDefault(func() {
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packets, err := ExtractPackets(cs)
+		if err != nil || len(packets) != 2 {
+			t.Fatalf("ExtractPackets returned %d packets and %v; the header describes two", len(packets), err)
+		}
+		for i, want := range []int{1, 0} {
+			a := PacketAddress{Resolution: uint8(i)}
+			r, ok := idx.Range(a)
+			data, err := idx.GetPacket(a)
+			if ok != (want > 0) || r.Length != want || err != nil || len(data) != want ||
+				packets[i].Address != a || len(packets[i].Data) != want {
+				t.Errorf("resolution %d: Range %+v %v, GetPacket %d bytes and %v, ExtractPackets %+v; want %d bytes",
+					i, r, ok, len(data), err, packets[i], want)
+			}
+		}
+		if _, err := idx.GetPacket(PacketAddress{Resolution: 2}); err == nil {
+			t.Error("GetPacket returned no error for a resolution the header does not have")
+		}
+	})
+}

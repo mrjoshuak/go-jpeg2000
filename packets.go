@@ -21,7 +21,9 @@ type PacketAddress struct {
 	Precinct   uint16
 }
 
-// Packet is a wavelet packet: the atomic unit of progressive data.
+// Packet is a wavelet packet: the atomic unit of progressive data. Data is
+// empty for a packet the codestream does not hold whole. A packet it does hold
+// is never empty: one that contributes nothing is still a byte or more.
 type Packet struct {
 	Address PacketAddress
 	Data    []byte
@@ -105,9 +107,13 @@ func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
 }
 
 // ExtractPackets parses a J2K codestream and returns all packets with their
-// data: every packet its headers describe, with no bytes for one the
-// codestream does not reach. It refuses a codestream cut short as
-// BuildPacketIndex does.
+// data: every packet its headers describe. One the codestream does not hold
+// whole is in the list with Data of length 0, and no packet it does hold is
+// (see GetPacket).
+//
+// A codestream cut short is refused with an error that wraps ErrTruncated.
+// SetDefaultTolerance(Tolerant), which is for the whole program, is the way to
+// have the packets before the cut; nothing then reports that there was one.
 //
 // That is a Packet for each, whatever the codestream holds, so it refuses a
 // codestream that cannot be complete and describes more than 2^22 packets. A
@@ -145,12 +151,13 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // refused here, so such a codestream can be indexed though not decoded.
 //
 // A codestream cut short is refused with an error that wraps ErrTruncated, as
-// a decode refuses it. Under SetDefaultTolerance(Tolerant) it is indexed as
-// far as it goes: the index holds the packets that lie wholly before the cut,
-// and there is no report of the cut.
+// a decode refuses it. SetDefaultTolerance(Tolerant), which is for the whole
+// program, is the way to have it indexed as far as it goes: the index then
+// holds the packets that lie wholly before the cut, and nothing reports that
+// there was one.
 //
-// A packet the codestream holds only part of has no bytes and no range in an
-// index. One whose tile-part lengths were corrected to what remains (ISO/IEC
+// A packet the codestream holds only part of is one it does not hold: Range
+// returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
 //
 // The index answers for every packet the headers of its tiles describe,
@@ -444,7 +451,14 @@ type tileWalk struct {
 	dataBytes int
 }
 
-// GetPacket returns the packet data for the given address.
+// GetPacket returns the packet data for the given address. For a packet the
+// headers describe and the codestream does not hold whole it returns no bytes
+// and a nil error, and for an address they do not describe, an error.
+//
+// No bytes always means a packet that is not there. One that is there and
+// contributes nothing is a zero bit filled out to a byte (ISO/IEC 15444-1
+// B.10.3), with its SOP and EPH markers if it has them, and is returned as
+// those bytes. Range says the same without a copy.
 func (idx *PacketIndex) GetPacket(addr PacketAddress) ([]byte, error) {
 	i, ok := idx.addrMap[addr]
 	if !ok {
@@ -996,6 +1010,10 @@ func refCoord(a int, n uint, s int) int {
 
 // Range returns where one packet sits in the codestream, without copying it.
 // A caller planning reads over a network wants this rather than GetPacket.
+//
+// It returns false for a packet the codestream does not hold whole, and for an
+// address its headers do not describe. When it returns true the length is at
+// least 1, for an empty packet too.
 func (idx *PacketIndex) Range(addr PacketAddress) (PacketRange, bool) {
 	i, ok := idx.addrMap[addr]
 	if !ok {
