@@ -8,8 +8,8 @@
     {
       "file": "quant.go",
       "count": 1,
-      "old": "\tn := 100 - q\n\treturn math.Ldexp(tenthPowers[n%10], precision-9+n/10)",
-      "new": "\treturn math.Ldexp(0.5, precision-8) * math.Pow(2, float64(100-q)/10)"
+      "old": "\treturn math.Ldexp(tenthPowers[n], max(precision, 1)-9+octaves)",
+      "new": "\treturn math.Ldexp(0.5, max(precision, 1)-8) * math.Pow(2, float64(10*octaves+n)/10)"
     }
   ],
   "existing_tests": [

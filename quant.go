@@ -92,11 +92,10 @@ func synthesisGain97(numRes, res, detail int) float64 {
 // chooseSteps spends it.
 //
 // At quality 100 an eight-bit image is held to half a count, which does not
-// survive the decoder's rounding to an integer. Each ten points of quality below that doubles the budget, and the
-// budget scales with the sample range so that a sixteen-bit image is held to
-// the same relative accuracy rather than to the same absolute one — the latter
-// would need quantization indices wider than the 32-bit coefficients the block
-// coder carries.
+// survive the decoder's rounding to an integer. Each ten points of quality
+// below that doubles the budget, and the budget scales with the sample range
+// so that a sixteen-bit image is held to the same relative accuracy rather
+// than to the same absolute one.
 //
 // The power of two is taken from tenthPowers and not from math.Pow, whose
 // last bit depends on the platform: it differed between arm64 and amd64 at
