@@ -54,9 +54,11 @@ var platformCases = []struct {
 // on the edge of a quantization step than a picture. Defect 80 was in the
 // 8-bit color ones without a wavelet: where the step is a power of two, a
 // weighted sum of three integers is often an exact multiple of it, and
-// whether the sum was rounded once or twice then decides its index. The seeds
-// of those are ones for which the arm64 build wrote another file than amd64
-// at commit 527f4b3, before the products were made explicit.
+// whether the sum was rounded once or twice then decides its index. The steps are
+// seldom such a number, so few images show it: with the products in
+// mct.ForwardICT left to the compiler, arm64 writes another file for 2 to 4 of
+// 1,500 seeds at each of qualities 100, 90, 80 and 70. The seeds of those rows
+// are among them.
 //
 // The steps are chosen by comparing measured errors, so a platform that
 // measured another error could choose other steps, and every file here would
@@ -69,16 +71,16 @@ var platformLossyCases = []struct {
 	encoded string
 	decoded string
 }{
-	{"rgb, no wavelet, quality 100, Part 1", platformNoise(11), Options{Quality: 100, NumResolutions: 1},
-		"7b5da6ac77693f4f13af3ae3e8a82e6a", "61d1a31ad7085aa9fd3568edcc2c4348"},
+	{"rgb, no wavelet, quality 100, Part 1", platformNoise(47), Options{Quality: 100, NumResolutions: 1},
+		"ce5e1a6da7d377e6884450ffb4f7818a", "7480def78dcb1f802f5ed3412e55a337"},
 	{"rgb, no wavelet, quality 95, Part 1", platformNoise(117), Options{Quality: 95, NumResolutions: 1},
 		"5b2c2f65c53603ed9ab58adfa1afff04", "9350590d25fad16eb8cd196dc6398dc1"},
-	{"rgb, no wavelet, quality 90, Part 1", platformNoise(11), Options{Quality: 90, NumResolutions: 1},
-		"6f3629c40da2780178e9cc8740de84a1", "e7ef83dfca58573be74d0a8eb45e950c"},
-	{"rgb, no wavelet, quality 80, Part 1", platformNoise(11), Options{Quality: 80, NumResolutions: 1},
-		"24185259f3f61752e9e32705fda15c95", "cbf9744cabb7d3f9f30e21f983a7f04f"},
-	{"rgb, no wavelet, quality 70, Part 1", platformNoise(11), Options{Quality: 70, NumResolutions: 1},
-		"f7b9ff525195013e30e19e46fd0723fb", "366caf7f1c16ead7f215d27d5296f7e7"},
+	{"rgb, no wavelet, quality 90, Part 1", platformNoise(47), Options{Quality: 90, NumResolutions: 1},
+		"ba4885fd5224f76cfc466778aedb9642", "290478f31ae96686378a2d7423d1811a"},
+	{"rgb, no wavelet, quality 80, Part 1", platformNoise(797), Options{Quality: 80, NumResolutions: 1},
+		"c061c3a892cf4d30574294b362a69b58", "d7ecc64ac8228c8b3addb675d3f60ac0"},
+	{"rgb, no wavelet, quality 70, Part 1", platformNoise(1297), Options{Quality: 70, NumResolutions: 1},
+		"ed6af0bc73d74f83bcce6d571c7b2f91", "0870ada6385d8b6fc330589cde2f8c49"},
 	{"rgb, no wavelet, quality 60, Part 1", platformNoise(11), Options{Quality: 60, NumResolutions: 1},
 		"92654e22c91ce0fb0507bdcf877d3b71", "75dde5cc6e9c7c2977cd5f0ebb538a08"},
 	{"rgb 16-bit, no wavelet, quality 100, Part 1", platformNoise16(11), Options{Quality: 100, NumResolutions: 1},
@@ -99,16 +101,16 @@ var platformLossyCases = []struct {
 		"8f0737c36b4058bada8c23fd52009af2", "2e08c2afb9017147cffc5ecc22c5b898"},
 	{"rgb, 9/7 in 21x19 tiles, quality 10, Part 1", platformNoise(11), Options{Quality: 10, NumResolutions: 3, TileSize: image.Pt(21, 19)},
 		"5b16fd6e763addebc07dfe75764e7e82", "51cda6d0490bf5a640051b4aff6ff71f"},
-	{"rgb, no wavelet, quality 100, HT", platformNoise(11), Options{Quality: 100, NumResolutions: 1, HighThroughput: true},
-		"7d08321dba095982fe1a5d57985d9466", "61d1a31ad7085aa9fd3568edcc2c4348"},
+	{"rgb, no wavelet, quality 100, HT", platformNoise(47), Options{Quality: 100, NumResolutions: 1, HighThroughput: true},
+		"01199ff69e0ce3d22496e8159bb5937c", "7480def78dcb1f802f5ed3412e55a337"},
 	{"rgb, no wavelet, quality 95, HT", platformNoise(117), Options{Quality: 95, NumResolutions: 1, HighThroughput: true},
 		"72714d6585b7afd1dee218046c3531b0", "9350590d25fad16eb8cd196dc6398dc1"},
-	{"rgb, no wavelet, quality 90, HT", platformNoise(11), Options{Quality: 90, NumResolutions: 1, HighThroughput: true},
-		"9517090ef1ff6a3922d29290ff0da8f0", "e7ef83dfca58573be74d0a8eb45e950c"},
-	{"rgb, no wavelet, quality 80, HT", platformNoise(11), Options{Quality: 80, NumResolutions: 1, HighThroughput: true},
-		"7c2cd852f1079eda7be28aaf0e37e18e", "cbf9744cabb7d3f9f30e21f983a7f04f"},
-	{"rgb, no wavelet, quality 70, HT", platformNoise(11), Options{Quality: 70, NumResolutions: 1, HighThroughput: true},
-		"7a1ea3a0ef82d391f9cf0fb2fba08b6c", "366caf7f1c16ead7f215d27d5296f7e7"},
+	{"rgb, no wavelet, quality 90, HT", platformNoise(47), Options{Quality: 90, NumResolutions: 1, HighThroughput: true},
+		"01981fca064f0442e626930fcd72c001", "290478f31ae96686378a2d7423d1811a"},
+	{"rgb, no wavelet, quality 80, HT", platformNoise(797), Options{Quality: 80, NumResolutions: 1, HighThroughput: true},
+		"db5b35e3fb2ba05135fd339432a346de", "d7ecc64ac8228c8b3addb675d3f60ac0"},
+	{"rgb, no wavelet, quality 70, HT", platformNoise(1297), Options{Quality: 70, NumResolutions: 1, HighThroughput: true},
+		"0d58a334e7291b4b073d015b32fc0bf9", "0870ada6385d8b6fc330589cde2f8c49"},
 	{"rgb, no wavelet, quality 60, HT", platformNoise(11), Options{Quality: 60, NumResolutions: 1, HighThroughput: true},
 		"8ac892e6d1bc919485c5659081a4bf83", "75dde5cc6e9c7c2977cd5f0ebb538a08"},
 	{"rgb 16-bit, no wavelet, quality 100, HT", platformNoise16(11), Options{Quality: 100, NumResolutions: 1, HighThroughput: true},
