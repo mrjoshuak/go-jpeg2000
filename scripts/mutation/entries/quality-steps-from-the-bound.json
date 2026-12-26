@@ -1,0 +1,35 @@
+{
+  "id": "quality-steps-from-the-bound",
+  "codec": "quant",
+  "description": "The steps of a lossy encode are the ones a worst-case bound proves, whatever the image needs, as they were until this branch",
+  "spec": "ISO/IEC 15444-1 Annex E leaves the step sizes to the encoder and has a decoder reconstruct the middle of the step (E-6 with r = 1/2). What they have to do here is what Options.Quality documents. The bound has every coefficient wrong by a whole step with the worst sign, and the error of an image came to a hundredth of the budget: a smooth 256x192 RGB image was larger at quality 100 than raw and exact at every quality down to 40 (defect 75). Every test of the error passes, since it is only smaller than it has to be.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\tproven := true\n",
+      "new": "\t\tproven := true\n\t\tfor i := range deltas {\n\t\t\tdeltas[i] = floor[i]\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncode_LossyQuality"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestStepsAreTheLargestThatKeepTheBudget"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

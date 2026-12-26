@@ -1,0 +1,31 @@
+{
+  "id": "quality-only-first-tile-measured",
+  "codec": "quant",
+  "description": "The error of the first tile stands for that of every tile",
+  "spec": "ISO/IEC 15444-1 A.6.4: the QCD of the main header gives the steps of every tile, so they have to do for the tile that needs the smallest.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\tfor y := p.y0; y < p.y1; y += errorBlockSize {\n",
+      "new": "\t\tif i%tiles != 0 {\n\t\t\tcontinue\n\t\t}\n\t\tfor y := p.y0; y < p.y1; y += errorBlockSize {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryTileAndComponentIsMeasured"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

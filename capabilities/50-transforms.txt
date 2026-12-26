@@ -377,11 +377,13 @@ covers: Options.Quality
 read: -
 write-probe: go gray8 *Quality=50 ; baseline Quality=90 ; expect cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it exactly
-defect: 21
-remark: Verified means OpenJPEG's decode is inside the error the file's own step sizes imply. The
-    budget the documentation promises for a given Quality is a different claim; defect 21 is one
-    place it does not hold.
+write-note: OpenJPEG decodes it within 15 of the source, inside the 18197.9 its QCD implies
+remark: Quality is the largest difference allowed between a decoded sample and the source, and the
+    encoder takes the largest steps it measures to keep to it. Verified means OpenJPEG's decode is
+    inside the error the file's own step sizes imply. The budget itself is held by
+    TestNoSampleIsFurtherThanQualityAllows and by the gate through both references, and the size at
+    equal PSNR by the gate against both. OpenJPEG's -q is a PSNR and OpenJPH's -qfactor a visual
+    quality; neither is this.
 
 id: write.ratio
 what: A target compression ratio (Options.CompressionRatio)

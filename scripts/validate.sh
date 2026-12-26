@@ -799,10 +799,15 @@ func main() {
 }
 GOEOF
 
-	# Prints "<max sample error> <bound>" and exits non-zero if the error is
-	# outside the bound the file's own QCD marker implies.
+	#
+	# That bound grows with the steps, so it cannot say that they are too large.
+	# The error is therefore held as well to what the Quality asked for allows:
+	# half a count at 8 bits and 100, doubling every ten points down.
+	#
+	# Prints "<max sample error> <bound> <budget>" and exits non-zero if the
+	# error is outside either.
 	lossy_check() {
-		python3 - "$1" "$2" "$3" <<'PYEOF'
+		python3 - "$1" "$2" "$3" "$4" <<'PYEOF'
 import struct, sys
 
 def rd(p):
@@ -856,14 +861,15 @@ if len(a) != len(b):
     print("raster length %d vs %d" % (len(a), len(b)))
     sys.exit(2)
 err = max(abs(x - y) for x, y in zip(a, b))
-print("%d %.3f" % (err, bound))
-sys.exit(0 if err <= bound + 0.5 else 1)
+budget = 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - int(sys.argv[4])) / 10.0)
+print("%d %.3f %.3f" % (err, bound, budget))
+sys.exit(0 if err <= min(bound, budget) + 0.5 else 1)
 PYEOF
 	}
 
 	for size in 32 64 127; do
 		for nres in 1 3 5; do
-			for q in 100 75; do
+			for q in 100 75 40; do
 				f="$WORK/l_${size}_${nres}_$q.j2c"
 				if ! go run "$WORK/enclossy.go" "$f" "$size" "$nres" "$q" >/dev/null 2>&1; then
 					fail "lossy ${size}px ${nres} res q$q: our encoder failed"
@@ -873,8 +879,9 @@ PYEOF
 					fail "lossy ${size}px ${nres} res q$q: OpenJPH refused our codestream: $(head -1 "$WORK/l.err")"
 					continue
 				fi
-				if out=$(lossy_check "$f" "$f.pgm" "$f.out.pgm"); then
-					pass "lossy 9/7 ${size}px ${nres} res q$q: OpenJPH decodes within the QCD's own bound (max error ${out% *} of ${out#* })"
+				if out=$(lossy_check "$f" "$f.pgm" "$f.out.pgm" "$q"); then
+					read -r worst bound budget <<<"$out"
+					pass "lossy 9/7 ${size}px ${nres} res q$q: OpenJPH decodes within the QCD's own bound and the Quality's budget (max error $worst of $bound and $budget)"
 				else
 					fail "lossy 9/7 ${size}px ${nres} res q$q: $out"
 				fi
@@ -2867,7 +2874,44 @@ PYEOF
 	# source exactly.
 	for nres in 1 3 5; do
 		p1_write "lossy_${nres}res_q100" 64 "$nres" 0 1 8 1 100
+		p1_write "lossy_rgb_${nres}res_q100" 64 "$nres" 0 3 8 1 100
 	done
+
+	# How many bytes a lossy file takes, against the reference encoder of the
+	# same block coder at the same PSNR. OpenJPEG truncates each block by
+	# rate-distortion optimization and this library does not, which is what the
+	# 5% is for (measured, up to 4.3% here); OpenJPH does what this library
+	# does, and 1% is for that (measured, under 0.1%). The division of the
+	# error between subbands this library had before was 8 to 26% over on this
+	# picture, and its files at these qualities were exact, so that there was
+	# nothing to compare (defect 75).
+	if go build -o "$WORK/ratecmp" ./scripts/ratecmp >/dev/null 2>&1; then
+		for kind in gray rgb; do
+			for c in p1 ht; do
+				reference="opj_compress" most=1.05
+				[ "$c" = ht ] && reference="ojph_compress" most=1.01
+				if ! have "$reference"; then
+					gap "size at equal PSNR, $kind $c: $reference not installed"
+					continue
+				fi
+				for q in 65 50; do
+					if ! out=$("$WORK/ratecmp" "$WORK" "$kind" "$c" "$q" 2>&1); then
+						fail "size at equal PSNR, $kind $c q$q: $(echo "$out" | head -1 | cut -c1-160)"
+						continue
+					fi
+					read -r ours theirs ratio psnr <<<"$out"
+					what="size at equal PSNR, $kind $c q$q: $ours bytes, and $reference needs $theirs for the same $psnr dB (ratio $ratio, at most $most)"
+					if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) <= float(sys.argv[2]) else 1)' "$ratio" "$most"; then
+						pass "$what"
+					else
+						fail "$what"
+					fi
+				done
+			done
+		done
+	else
+		fail "size at equal PSNR: could not build scripts/ratecmp"
+	fi
 
 	for src in src src32; do
 		for n in 1 2 3; do
@@ -3693,7 +3737,8 @@ PYEOF
 	#
 	#   1. it decodes the file at all;
 	#   2. the error against the source is inside the bound the file's own QCD
-	#      implies, with half a count for the decoder's rounding;
+	#      implies, and inside what the Quality asked for allows, with half a
+	#      count for the decoder's rounding;
 	#   3. tiling cost nothing: the mean error is no more than a quarter above
 	#      that of the same image written untiled at the same Quality and read
 	#      by the same decoder (measured, the ratio runs from 0.96 to 1.10; the
@@ -3708,7 +3753,7 @@ PYEOF
 			fail "write lossy tiled $name: our encoder failed: $(echo "$ref" | head -1)"
 			return
 		fi
-		local decoders="opj_decompress" dec t="" ut=""
+		local decoders="opj_decompress" dec t="" ut="" budget
 		[ "$ht" = 1 ] && have ojph_expand && decoders="opj_decompress ojph_expand"
 		for dec in $decoders; do
 			if ! "$dec" -i "$f" -o "$f.$dec.$ext" >/dev/null 2>&1; then
@@ -3725,10 +3770,11 @@ PYEOF
 			fi
 			# t: max bias pct mae bound    ut: max bias pct mae
 			set -- $t $ut
-			if python3 -c 'import sys; mx, mae, bound, umae = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= bound + 0.5 and mae <= 1.25 * umae + 0.05 else 1)' "$1" "$4" "$5" "$9"; then
-				pass "write lossy tiled $name: $dec decodes it within the QCD's own bound (max error $1 of $5) and no worse than untiled (mean error $4 against $9)"
+			budget=$(python3 -c 'import sys; print("%.3f" % (0.5 * 2.0 ** (int(sys.argv[1]) - 8) * 2.0 ** ((100 - int(sys.argv[2])) / 10.0)))' "$depth" "$q")
+			if python3 -c 'import sys; mx, mae, bound, umae, budget = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= min(bound, budget) + 0.5 and mae <= 1.25 * umae + 0.05 else 1)' "$1" "$4" "$5" "$9" "$budget"; then
+				pass "write lossy tiled $name: $dec decodes it within the QCD's own bound and the Quality's budget (max error $1 of $5 and $budget) and no worse than untiled (mean error $4 against $9)"
 			else
-				fail "write lossy tiled $name: $dec: max error $1 against a bound of $5, mean error $4 against $9 untiled"
+				fail "write lossy tiled $name: $dec: max error $1 against a bound of $5 and a budget of $budget, mean error $4 against $9 untiled"
 			fi
 		done
 	}
@@ -3839,6 +3885,7 @@ PYEOF
 				# 16-bit samples.
 				lt_write "${c}_rgb8_t20_q75" 64 3 20 3 8 75 "$ht"
 				lt_write "${c}_rgb8_t13_q100" 64 4 13 3 8 100 "$ht"
+				lt_write "${c}_rgb8_t20_1res_q100" 64 1 20 3 8 100 "$ht"
 				lt_write "${c}_gray16_t20_q75" 64 3 20 1 16 75 "$ht"
 				lt_write "${c}_gray16_t13_q100" 64 4 13 1 16 100 "$ht"
 			done
@@ -3846,7 +3893,7 @@ PYEOF
 			# At Quality 100 the steps are sized for half a count, so an 8-bit
 			# image has to come back exactly, tiled as it does untiled.
 			for c in p1 ht; do
-				for name in "${c}_gray8_t20_q100" "${c}_rgb8_t13_q100"; do
+				for name in "${c}_gray8_t20_q100" "${c}_rgb8_t13_q100" "${c}_rgb8_t20_1res_q100"; do
 					ext=pgm
 					case $name in *rgb8*) ext=ppm ;; esac
 					f="$WORK/ltw_$name.j2k"

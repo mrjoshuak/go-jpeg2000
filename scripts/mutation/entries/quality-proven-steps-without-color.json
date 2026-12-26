@@ -1,0 +1,31 @@
+{
+  "id": "quality-proven-steps-without-color",
+  "codec": "quant",
+  "description": "The steps the bound proves are taken without the room the inverse color transform needs, so that a color image with one resolution has a step of half a count in each of Y, Cb and Cr, as it was until this branch",
+  "spec": "ISO/IEC 15444-1 Equation G-6: the errors of the three add up to 2.772 times one of them. An 8-bit color image with one resolution came back at quality 100 with up to 6% of its samples one count out (defect 21).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\tfloor[i] = float64(floor[i] / room)\n",
+      "new": "\t\tfloor[i] = float64(floor[i] / 1)\n\t\t_ = room\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOneResolutionColorIsExactAtQuality100"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

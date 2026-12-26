@@ -1,0 +1,31 @@
+{
+  "id": "region97-reach-one-short",
+  "codec": "quant",
+  "description": "The inverse 9-7 of a region takes three samples to either side of it and not four",
+  "spec": "ISO/IEC 15444-1 F.3.8.2: the inverse has four lifting steps, each reaching one sample further, so a sample depends on the four to either side.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/dwt/region97.go",
+      "count": 1,
+      "old": "const reach97 = 4",
+      "new": "const reach97 = 3"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/dwt/",
+      "run": "TestMultiLevel97TileMatchesSpec"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/dwt/",
+      "run": "TestRegion97MatchesTheWholeTransform"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "quality-search-skips-grid-points",
+  "codec": "quant",
+  "description": "The search for the step sizes goes down the grid three points at a time",
+  "spec": "ISO/IEC 15444-1 Annex E leaves the step sizes to the encoder and has a decoder reconstruct the middle of the step (E-6 with r = 1/2). What they have to do here is what Options.Quality documents. The largest step that keeps to a budget cannot be smaller than the largest that keeps to a smaller one. A search that passes over points finds something less than the largest, by a different amount at each quality, and a lower quality then gives a larger file: 700 of 14,400 encodes did under one that jumped.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "for down := 0; ; down++ {",
+      "new": "for down := 0; ; down += 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestStepsAreTheLargestThatKeepTheBudget"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
