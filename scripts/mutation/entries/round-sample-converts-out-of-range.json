@@ -1,0 +1,36 @@
+{
+  "id": "round-sample-converts-out-of-range",
+  "codec": "decode",
+  "description": "a reconstructed sample outside int32 is converted as it is",
+  "spec": "The Go specification, Conversions: when a value cannot be represented by the integer type the result is implementation-dependent. amd64 gave -2^31 for a sample too large and arm64 2^31-1. The test that kills it is pinned to GOARCH amd64, which the amd64 conformance job runs natively; on arm64 the instruction already returns the nearest int32.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\tif !(r < math.MaxInt32) {\n\t\treturn math.MaxInt32\n\t}\n\tif r < math.MinInt32 {\n\t\treturn math.MinInt32\n\t}\n\treturn int32(r)",
+      "new": "\treturn int32(r)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestApplyInverseDWT97"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestRoundSampleOutsideInt32",
+      "goarch": "amd64"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "magnitude-bits-by-log2",
+  "codec": "quantization",
+  "description": "the bits of a coefficient's magnitude are counted by rounding down math.Log2",
+  "spec": "ISO/IEC 15444-1 Equation E-2: Mb has to cover the index, whose bit count is the exponent of its magnitude. Package math promises no particular last bit of Log2, and it returned n for the float64 below 2^n at 50 of the 59 powers up to 2^59, one bit too many.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\t_, bits := math.Frexp(v) // v = f * 2^bits, f in [0.5, 1)\n\treturn bits",
+      "new": "\treturn int(math.Floor(math.Log2(v))) + 1"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleMbCoversIndices"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMagnitudeBitsAtPowersOfTwo"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

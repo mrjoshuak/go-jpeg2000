@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"math/big"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -323,6 +324,50 @@ func TestErrorBudgetScaling(t *testing.T) {
 	for q := 1; q < 100; q++ {
 		if errorBudget(q, 8) <= errorBudget(q+1, 8) {
 			t.Fatalf("error budget is not decreasing in quality at %d", q)
+		}
+	}
+}
+
+// TestErrorBudgetPowersAreTheNearest checks each entry of tenthPowers in exact
+// arithmetic: 2^(i/10) lies within half a unit in the last place of it exactly
+// when 2^i lies between the tenth powers of the two midpoints around it. The
+// budget is then that entry times a power of two, which is exact.
+func TestErrorBudgetPowersAreTheNearest(t *testing.T) {
+	tenth := func(a, b float64) *big.Rat { // ((a+b)/2)^10
+		m := new(big.Rat).Add(new(big.Rat).SetFloat64(a), new(big.Rat).SetFloat64(b))
+		m.Mul(m, big.NewRat(1, 2))
+		p := big.NewRat(1, 1)
+		for i := 0; i < 10; i++ {
+			p.Mul(p, m)
+		}
+		return p
+	}
+	for i, v := range tenthPowers {
+		want := new(big.Rat).SetInt64(1 << i)
+		if tenth(math.Nextafter(v, 0), v).Cmp(want) >= 0 || tenth(v, math.Nextafter(v, 4)).Cmp(want) <= 0 {
+			t.Errorf("tenthPowers[%d] = %v is not the float64 nearest to 2^(%d/10)", i, v, i)
+		}
+	}
+	for q := 1; q <= 100; q++ {
+		n := 100 - q
+		want := 0.5 * tenthPowers[n%10] * float64(int(1)<<(n/10))
+		if got := errorBudget(q, 8); got != want {
+			t.Errorf("errorBudget(%d, 8) = %v, want %v", q, got, want)
+		}
+	}
+}
+
+// TestMagnitudeBitsAtPowersOfTwo checks the count at each power of two and at
+// the float64 below it, whose integer part has one bit fewer. Rounding down
+// math.Log2 gave the same count for both at 50 of the 59 powers up to 2^59.
+func TestMagnitudeBitsAtPowersOfTwo(t *testing.T) {
+	for n := 0; n < 60; n++ {
+		p := math.Ldexp(1, n)
+		if got := magnitudeBits(p); got != n+1 {
+			t.Errorf("magnitudeBits(2^%d) = %d, want %d", n, got, n+1)
+		}
+		if got := magnitudeBits(math.Nextafter(p, 0)); got != n {
+			t.Errorf("magnitudeBits just below 2^%d = %d, want %d", n, got, n)
 		}
 	}
 }

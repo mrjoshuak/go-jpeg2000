@@ -160,7 +160,7 @@ func BandGainLog2(res, detail int) int {
 // the units of the wavelet coefficients themselves, that is DC level shifted
 // sample units.
 func (s StepSize) Delta(rb int) float64 {
-	return math.Ldexp(1+float64(s.Mantissa)/2048.0, rb-int(s.Exponent))
+	return math.Ldexp(1+float64(float64(s.Mantissa)/2048), rb-int(s.Exponent))
 }
 
 // PackStepSize expresses a step size as the (ε_b, μ_b) pair Equation E-3

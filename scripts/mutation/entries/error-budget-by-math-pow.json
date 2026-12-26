@@ -1,0 +1,35 @@
+{
+  "id": "error-budget-by-math-pow",
+  "codec": "quantization",
+  "description": "the error budget's power of two comes from math.Pow",
+  "spec": "Package math promises no particular last bit of Pow, and arm64 and amd64 gave different ones at seven of the hundred qualities. 2^(i/10) is checked against the tenth powers of the midpoints around it in exact arithmetic.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant.go",
+      "count": 1,
+      "old": "\tn := 100 - q\n\treturn math.Ldexp(tenthPowers[n%10], precision-9+n/10)",
+      "new": "\treturn math.Ldexp(0.5, precision-8) * math.Pow(2, float64(100-q)/10)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorBudgetScaling"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorBudgetPowersAreTheNearest"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

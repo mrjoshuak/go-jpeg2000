@@ -1,0 +1,36 @@
+{
+  "id": "color-conversion-products-fused",
+  "codec": "decode",
+  "description": "the conversion of sYCC and e-sYCC lets the compiler fuse its products into its sums",
+  "spec": "The Go specification, Floating-point operators: an implementation may fuse x*y+z, and an explicit conversion prevents it. The matrices have four decimals, so a result is often exactly a half from the next integer, and one rounding or two decides which way it goes. The tests that kill it are pinned to GOARCH arm64, whose compiler fuses: the arm64 conformance job runs them natively, and the amd64 one cannot execute them and says so. On amd64 the products are not fused with or without the conversion.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "v := float64(m[c][0]*y) + float64(m[c][1]*cb) + float64(m[c][2]*cr)",
+      "new": "v := m[c][0]*y + m[c][1]*cb + m[c][2]*cr"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestConvertSYCCToRGB"
+    },
+    {
+      "pkg": "./",
+      "run": "TestConvertEYCCToRGB"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorConversionsAreTheSameOnEveryPlatform",
+      "goarch": "arm64"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

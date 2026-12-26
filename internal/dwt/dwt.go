@@ -142,6 +142,13 @@ func Inverse53(data []int32, length int) {
 	}
 }
 
+// The 9-7 arithmetic here and in tile.go is the same on every platform. The Go
+// specification lets a compiler round x*y+z once instead of twice, and says
+// an explicit conversion prevents it, so every product is converted to float64
+// before anything is added to it. Leaving one out changes nothing on amd64,
+// whose compiler does not fuse by default, and the low bits on arm64
+// (TestIrreversibleTransformsAreTheSameOnEveryPlatform).
+
 // 9-7 filter coefficients (from ITU-T Rec. T.800)
 const (
 	alpha97 = -1.586134342059924 // Step 1
@@ -161,44 +168,44 @@ func Forward97(data []float64, length int) {
 
 	// Step 1: Predict (alpha)
 	for i := 1; i < length-1; i += 2 {
-		data[i] += alpha97 * (data[i-1] + data[i+1])
+		data[i] += float64(alpha97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 == 0 {
-		data[length-1] += 2 * alpha97 * data[length-2]
+		data[length-1] += float64(2 * alpha97 * data[length-2])
 	}
 
 	// Step 2: Update (beta)
-	data[0] += 2 * beta97 * data[1]
+	data[0] += float64(2 * beta97 * data[1])
 	for i := 2; i < length-1; i += 2 {
-		data[i] += beta97 * (data[i-1] + data[i+1])
+		data[i] += float64(beta97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 != 0 {
-		data[length-1] += 2 * beta97 * data[length-2]
+		data[length-1] += float64(2 * beta97 * data[length-2])
 	}
 
 	// Step 3: Predict (gamma)
 	for i := 1; i < length-1; i += 2 {
-		data[i] += gamma97 * (data[i-1] + data[i+1])
+		data[i] += float64(gamma97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 == 0 {
-		data[length-1] += 2 * gamma97 * data[length-2]
+		data[length-1] += float64(2 * gamma97 * data[length-2])
 	}
 
 	// Step 4: Update (delta)
-	data[0] += 2 * delta97 * data[1]
+	data[0] += float64(2 * delta97 * data[1])
 	for i := 2; i < length-1; i += 2 {
-		data[i] += delta97 * (data[i-1] + data[i+1])
+		data[i] += float64(delta97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 != 0 {
-		data[length-1] += 2 * delta97 * data[length-2]
+		data[length-1] += float64(2 * delta97 * data[length-2])
 	}
 
 	// Step 5: Scale
 	for i := 0; i < length; i += 2 {
-		data[i] *= k97Inv
+		data[i] = float64(data[i] * k97Inv)
 	}
 	for i := 1; i < length; i += 2 {
-		data[i] *= k97
+		data[i] = float64(data[i] * k97)
 	}
 
 	// Rearrange coefficients
@@ -216,44 +223,44 @@ func Inverse97(data []float64, length int) {
 
 	// Undo scaling
 	for i := 0; i < length; i += 2 {
-		data[i] *= k97
+		data[i] = float64(data[i] * k97)
 	}
 	for i := 1; i < length; i += 2 {
-		data[i] *= k97Inv
+		data[i] = float64(data[i] * k97Inv)
 	}
 
 	// Undo Step 4: Update (delta)
-	data[0] -= 2 * delta97 * data[1]
+	data[0] -= float64(2 * delta97 * data[1])
 	for i := 2; i < length-1; i += 2 {
-		data[i] -= delta97 * (data[i-1] + data[i+1])
+		data[i] -= float64(delta97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 != 0 {
-		data[length-1] -= 2 * delta97 * data[length-2]
+		data[length-1] -= float64(2 * delta97 * data[length-2])
 	}
 
 	// Undo Step 3: Predict (gamma)
 	for i := 1; i < length-1; i += 2 {
-		data[i] -= gamma97 * (data[i-1] + data[i+1])
+		data[i] -= float64(gamma97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 == 0 {
-		data[length-1] -= 2 * gamma97 * data[length-2]
+		data[length-1] -= float64(2 * gamma97 * data[length-2])
 	}
 
 	// Undo Step 2: Update (beta)
-	data[0] -= 2 * beta97 * data[1]
+	data[0] -= float64(2 * beta97 * data[1])
 	for i := 2; i < length-1; i += 2 {
-		data[i] -= beta97 * (data[i-1] + data[i+1])
+		data[i] -= float64(beta97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 != 0 {
-		data[length-1] -= 2 * beta97 * data[length-2]
+		data[length-1] -= float64(2 * beta97 * data[length-2])
 	}
 
 	// Undo Step 1: Predict (alpha)
 	for i := 1; i < length-1; i += 2 {
-		data[i] -= alpha97 * (data[i-1] + data[i+1])
+		data[i] -= float64(alpha97 * (data[i-1] + data[i+1]))
 	}
 	if length&1 == 0 {
-		data[length-1] -= 2 * alpha97 * data[length-2]
+		data[length-1] -= float64(2 * alpha97 * data[length-2])
 	}
 }
 

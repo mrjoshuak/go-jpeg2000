@@ -1064,6 +1064,9 @@ func indexBits(bandMax []float64, steps []codestream.StepSize, numRes, prec int)
 }
 
 // magnitudeBits returns the number of bits needed for the integer part of v.
+// It reads v's exponent, which is exact. It used to round down math.Log2(v),
+// whose last bit depends on the platform and which gave one bit too many just
+// below most powers of two.
 func magnitudeBits(v float64) int {
 	if !(v >= 1) {
 		return 0
@@ -1071,7 +1074,8 @@ func magnitudeBits(v float64) int {
 	if math.IsInf(v, 0) {
 		return 63
 	}
-	return int(math.Floor(math.Log2(v))) + 1
+	_, bits := math.Frexp(v) // v = f * 2^bits, f in [0.5, 1)
+	return bits
 }
 
 // checkTilePartDivision refuses a tile-part division the progression order

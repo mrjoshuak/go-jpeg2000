@@ -9,11 +9,16 @@ package mct
 
 // ForwardICT applies the irreversible color transform (RGB to YCbCr).
 // This is used for lossy compression.
+//
+// Each product is converted to float64 before it is added, here and in
+// InverseICT, so that the compiler rounds it: the Go specification lets it
+// fuse a multiply and an add otherwise, which arm64 does and amd64 does not,
+// and the encoder then wrote different files on the two.
 func ForwardICT(r, g, b []float64) {
 	for i := range r {
-		y := 0.299*r[i] + 0.587*g[i] + 0.114*b[i]
-		cb := -0.16875*r[i] - 0.33126*g[i] + 0.5*b[i]
-		cr := 0.5*r[i] - 0.41869*g[i] - 0.08131*b[i]
+		y := float64(0.299*r[i]) + float64(0.587*g[i]) + float64(0.114*b[i])
+		cb := float64(-0.16875*r[i]) - float64(0.33126*g[i]) + float64(0.5*b[i])
+		cr := float64(0.5*r[i]) - float64(0.41869*g[i]) - float64(0.08131*b[i])
 
 		r[i] = y
 		g[i] = cb
@@ -68,9 +73,9 @@ func InverseRCT32(y, u, v []int32) {
 // InverseICT applies the inverse irreversible color transform (YCbCr to RGB).
 func InverseICT(y, cb, cr []float64) {
 	for i := range y {
-		r := y[i] + 1.402*cr[i]
-		g := y[i] - 0.34413*cb[i] - 0.71414*cr[i]
-		b := y[i] + 1.772*cb[i]
+		r := y[i] + float64(1.402*cr[i])
+		g := y[i] - float64(0.34413*cb[i]) - float64(0.71414*cr[i])
+		b := y[i] + float64(1.772*cb[i])
 
 		y[i] = r
 		cb[i] = g

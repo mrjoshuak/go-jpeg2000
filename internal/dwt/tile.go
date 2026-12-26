@@ -215,7 +215,7 @@ func Forward97Line(data []float64, n, i0 int) {
 			if (i&1 != 0) != odd {
 				continue
 			}
-			buf[i-base] += c * (buf[i-1-base] + buf[i+1-base])
+			buf[i-base] += float64(c * (buf[i-1-base] + buf[i+1-base]))
 		}
 	}
 	lift(i0-3, i1+3, true, alpha97)
@@ -227,10 +227,10 @@ func Forward97Line(data []float64, n, i0 int) {
 	for i := i0; i < i1; i++ {
 		v := buf[i-base]
 		if i&1 == 0 {
-			data[lo] = v * k97Inv
+			data[lo] = float64(v * k97Inv)
 			lo++
 		} else {
-			data[hi] = v * k97
+			data[hi] = float64(v * k97)
 			hi++
 		}
 	}
@@ -255,10 +255,10 @@ func Inverse97Line(data []float64, n, i0 int) {
 	lo, hi := 0, LowpassCount(i0, i1)
 	for i := i0; i < i1; i++ {
 		if i&1 == 0 {
-			y[i-i0] = data[lo] * k97
+			y[i-i0] = float64(data[lo] * k97)
 			lo++
 		} else {
-			y[i-i0] = data[hi] * k97Inv
+			y[i-i0] = float64(data[hi] * k97Inv)
 			hi++
 		}
 	}
@@ -276,7 +276,7 @@ func Inverse97Line(data []float64, n, i0 int) {
 			if (i&1 != 0) != odd {
 				continue
 			}
-			buf[i-base] -= c * (buf[i-1-base] + buf[i+1-base])
+			buf[i-base] -= float64(c * (buf[i-1-base] + buf[i+1-base]))
 		}
 	}
 	lift(i0-3, i1+3, false, delta97)

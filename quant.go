@@ -96,6 +96,10 @@ func synthesisGain97(numRes, res, detail int) float64 {
 // the same relative accuracy rather than to the same absolute one — the latter
 // would need quantization indices wider than the 32-bit coefficients the block
 // coder carries.
+//
+// The power of two is taken from tenthPowers and not from math.Pow, whose
+// last bit depends on the platform: it differed between arm64 and amd64 at
+// seven of the hundred qualities.
 func errorBudget(quality, precision int) float64 {
 	q := quality
 	if q <= 0 {
@@ -110,7 +114,22 @@ func errorBudget(quality, precision int) float64 {
 	if precision < 1 {
 		precision = 1
 	}
-	return math.Ldexp(0.5, precision-8) * math.Pow(2, float64(100-q)/10)
+	n := 100 - q
+	return math.Ldexp(tenthPowers[n%10], precision-9+n/10)
+}
+
+// tenthPowers is 2^(i/10), each the nearest float64.
+var tenthPowers = [10]float64{
+	1,
+	1.0717734625362931642,
+	1.1486983549970350068,
+	1.2311444133449162844,
+	1.3195079107728942594,
+	1.4142135623730950488,
+	1.5157165665103980823,
+	1.6245047927124710452,
+	1.7411011265922482782,
+	1.8660659830736148319,
 }
 
 // idealStepSizes returns the step size for each subband, in QCD order, that

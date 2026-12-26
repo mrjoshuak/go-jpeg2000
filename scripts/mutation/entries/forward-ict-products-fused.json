@@ -1,0 +1,37 @@
+{
+  "id": "forward-ict-products-fused",
+  "codec": "quantization",
+  "description": "the forward color transform's luma lets the compiler fuse its products into its sums",
+  "spec": "The Go specification, Floating-point operators: an implementation may fuse x*y+z, and an explicit conversion prevents it. With a step that is a power of two a luma is often an exact multiple of it, and one rounding or two decides its index: a 61x47 RGB noise image at Quality 100 without a wavelet encoded to another file on arm64 than on amd64 for 352 of 400 seeds. The tests that kill it are pinned to GOARCH arm64, whose compiler fuses: the arm64 conformance job runs them natively, and the amd64 one cannot execute them and says so. On amd64 the products are not fused with or without the conversion.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/mct/mct.go",
+      "count": 1,
+      "old": "y := float64(0.299*r[i]) + float64(0.587*g[i]) + float64(0.114*b[i])",
+      "new": "y := 0.299*r[i] + 0.587*g[i] + 0.114*b[i]"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/mct/",
+      "run": "TestForwardICT_InverseICT_Roundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/mct/",
+      "run": "TestIrreversibleTransformIsTheSameOnEveryPlatform",
+      "goarch": "arm64"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform",
+      "goarch": "arm64"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -372,8 +372,19 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 //
 // With one or more wavelet levels the synthesis filters are irrational and an
 // exact half all but never occurs; the three rules then give the same answer.
+//
+// A sample outside int32, which only a damaged or hostile file reconstructs,
+// becomes the nearest int32. Go leaves the conversion of such a value to the
+// platform: amd64 gave -2^31 for one too large and arm64 2^31-1.
 func RoundSample(v float64) int32 {
-	return int32(math.RoundToEven(v))
+	r := math.RoundToEven(v)
+	if !(r < math.MaxInt32) {
+		return math.MaxInt32
+	}
+	if r < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(r)
 }
 
 // dequantize expands the quantization indices in tc.Data into coefficients in
@@ -429,9 +440,9 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 				}
 				switch {
 				case q > 0:
-					tc.DataFloat[i] = (float64(q) + half) * delta
+					tc.DataFloat[i] = float64((float64(q) + half) * delta)
 				case q < 0:
-					tc.DataFloat[i] = -(float64(-q) + half) * delta
+					tc.DataFloat[i] = float64(-(float64(-q) + half) * delta)
 				default:
 					tc.DataFloat[i] = 0
 				}

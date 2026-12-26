@@ -210,6 +210,10 @@ var syccInverseN = [3][3]float64{
 // convertYCCMatrix applies a luma-chroma inverse matrix to samples of the
 // given precision, Cb and Cr offset by 2^(precision-1), and clips the result
 // to the range.
+//
+// The products are converted to float64 here, in convertYCbCr601ToRGB and in
+// convertVideoYCC so that each is rounded before it is added, on every
+// platform: without it the compiler may fuse the two, and arm64's does.
 func convertYCCMatrix(componentData [][]int32, precision int, m [3][3]float64) {
 	maxVal := float64(int32(1)<<precision - 1)
 	halfVal := float64(int32(1) << (precision - 1))
@@ -220,7 +224,7 @@ func convertYCCMatrix(componentData [][]int32, precision int, m [3][3]float64) {
 		cr := float64(componentData[2][i]) - halfVal
 
 		for c := 0; c < 3; c++ {
-			v := m[c][0]*y + m[c][1]*cb + m[c][2]*cr
+			v := float64(m[c][0]*y) + float64(m[c][1]*cb) + float64(m[c][2]*cr)
 			componentData[c][i] = clampToInt32(v, 0, maxVal)
 		}
 	}
@@ -242,9 +246,9 @@ func convertYCbCr601ToRGB(componentData [][]int32, precision int) {
 		cr := float64(componentData[2][i]) - halfVal
 
 		// ITU-R BT.601-5 inverse matrix
-		r := y + 1.402*cr
-		g := y - 0.344136*cb - 0.714136*cr
-		b := y + 1.772*cb
+		r := y + float64(1.402*cr)
+		g := y - float64(0.344136*cb) - float64(0.714136*cr)
+		b := y + float64(1.772*cb)
 
 		componentData[0][i] = clampToInt32(r, 0, maxVal)
 		componentData[1][i] = clampToInt32(g, 0, maxVal)
@@ -505,7 +509,7 @@ func convertVideoYCC(componentData [][]int32, precision int, v videoYCC) {
 		rMinusY := (float64(componentData[2][i])/scale - 128) / 224 / v.cr
 		r := y + rMinusY
 		b := y + bMinusY
-		g := (y - v.ry*r - v.by*b) / v.gy
+		g := (y - float64(v.ry*r) - float64(v.by*b)) / v.gy
 		componentData[0][i] = clampToInt32(r*maxVal, 0, maxVal)
 		componentData[1][i] = clampToInt32(g*maxVal, 0, maxVal)
 		componentData[2][i] = clampToInt32(b*maxVal, 0, maxVal)
@@ -539,7 +543,9 @@ var esyccInverse = [3][3]float64{
 	{1, 3.5440, 0.0003},
 }
 
-// clampToInt32 clamps a float64 to the given range and converts to int32.
+// clampToInt32 clamps a float64 to the given range and converts to int32. The
+// conversion of v rounds a product the caller passes before the half is added
+// to it, which the compiler could otherwise fuse once this is inlined.
 func clampToInt32(v, min, max float64) int32 {
 	if v < min {
 		return int32(min)
@@ -547,5 +553,5 @@ func clampToInt32(v, min, max float64) int32 {
 	if v > max {
 		return int32(max)
 	}
-	return int32(v + 0.5) // Round
+	return int32(float64(v) + 0.5) // Round
 }

@@ -1,0 +1,42 @@
+{
+  "id": "wavelet-97-lifting-fused",
+  "codec": "quantization",
+  "description": "a 9/7 lifting step, one of each direction, lets the compiler fuse its product into its sum",
+  "spec": "The Go specification, Floating-point operators: an implementation may fuse x*y+z, and an explicit conversion prevents it. The difference is in the last bits of the coefficients, which no encoded file in the tables shows, so the hashes of the raw coefficients are what sees it. The tests that kill it are pinned to GOARCH arm64, whose compiler fuses: the arm64 conformance job runs them natively, and the amd64 one cannot execute them and says so. On amd64 the products are not fused with or without the conversion.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/dwt/dwt.go",
+      "count": 1,
+      "old": "data[i] += float64(gamma97 * (data[i-1] + data[i+1]))",
+      "new": "data[i] += gamma97 * (data[i-1] + data[i+1])"
+    },
+    {
+      "file": "internal/dwt/dwt.go",
+      "count": 1,
+      "old": "data[i] -= float64(gamma97 * (data[i-1] + data[i+1]))",
+      "new": "data[i] -= gamma97 * (data[i-1] + data[i+1])"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/dwt/",
+      "run": "TestForward97_Inverse97_Roundtrip"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/dwt/",
+      "run": "TestIrreversibleTransformsAreTheSameOnEveryPlatform",
+      "goarch": "arm64"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
