@@ -25,6 +25,7 @@ read-probe: opj rgb8 -n 3 -r 4,2,1 -TP L ; lossy ; expect tileparts=3
 read: exact
 read-note: 7869 samples
 write: not offered
+defect: 106
 remark: A tile-part that ends inside a packet, where the tile has another after it, is refused with
     ErrTruncated, and a tolerant decode ends the tile there (TestATilePartThatLostItsEndIsRefused;
     defect 106). One that lost whole packets is told by PLT or SOP and by nothing else.
@@ -177,6 +178,7 @@ covers: ojph_expand -resilient, Tolerance, Tolerant, Config.Tolerance, SetDefaul
     Report.Tolerated, Config.Report
 read: equivalent: Config.Tolerance, SetDefaultTolerance
 write: -
+defect: 104, 106
 evidence: TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode
 remark: A codestream cut short is the one deviation Tolerant goes past; Report lists it. Its decode of
     each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier

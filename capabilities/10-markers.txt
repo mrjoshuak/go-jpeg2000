@@ -274,6 +274,7 @@ write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *WritePacket
     expect tph.PLT=4 main.TLM=1 plt.short=0
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 103
 evidence: TestGeneratePLTRefusesWhatItCannotWrite
 remark: OpenJPEG accepts the file and decodes it, which does not check the lengths: it does not use
     them, and neither does OpenJPH. What holds them here is that they add up to the packet data
@@ -378,6 +379,7 @@ read-note: 7869 samples
 write-probe: go gray8 Lossless=true *EnableSOP=true ; expect n.SOP>=6 cod.scod=2
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 104
 remark: A codestream that ends inside an SOP segment is read as one that ends where it begins
     (TestACutInsideAnSOPSegmentIsACutWhereItBegins; defect 104).
 
