@@ -1,11 +1,12 @@
 id: 97
 title: A JP2 file of colorspace 1, YCbCr(1), was read as sYCC
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-24
-target: v1.6.0
+fixed-by: ae5d9d5
+fixed-in: unreleased
 tests: TestColorspacesWithoutAReadableDefinitionAreRefusedByName,
     jp2.colr.ycbcr1
-note: Its video range was ignored: white, 235, came back 235. It is reported as ColorSpaceYCbCr1
-    and refused by name now. Every release through v1.5.12 wrote ColorSpaceSYCC as 1 (defect
-    46), so those files are refused too: how they are to be read is not settled.
+note: Its video range was ignored: white, 235, came back 235. ISO/IEC 15444-2 does not settle its
+    luma, so it is reported as ColorSpaceYCbCr1 and refused by name. Releases through v1.5.12
+    wrote ColorSpaceSYCC as 1 (defect 46); those files are refused too, and DecodeFloat reads them.

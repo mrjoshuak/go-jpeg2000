@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**92 defects: 7 open, 69 fixed, 15 refused, 1 held. 85 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**92 defects: 6 open, 69 fixed, 16 refused, 1 held. 86 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -22,7 +22,6 @@ security defect found from now on is listed without its details until the releas
 | #                     | Kind       | What you would see                                                                                  | Known since | Planned for |
 | --------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | [63](defects/063.txt) | wrong-data | A codestream cut inside a packet is read on from inside that packet                                 | 2026-12-22  | v1.6.0      |
-| [97](defects/097.txt) | wrong-data | A JP2 file of colorspace 1, YCbCr(1), was read as sYCC                                              | 2026-12-24  | v1.6.0      |
 | [20](defects/020.txt) | other      | Five fields of Options are read by nothing: setting them changes nothing                            | 2026-12-19  | unscheduled |
 | [21](defects/021.txt) | other      | Lossy 8-bit RGB at Quality 100 with one resolution is within one count, not exact                   | 2026-12-19  | unscheduled |
 | [37](defects/037.txt) | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
@@ -132,6 +131,7 @@ still there.
 | [61](defects/061.txt)  | wrong-data | refused | A file with an NLT segment the decoder does not apply was decoded as if it were the float type  | [b1304a5] | unreleased | `TestNLTTypesOtherThanThreeAreRefused`                                                                                 |
 | [70](defects/070.txt)  | wrong-data | refused | An HT code-block left no bit-plane by its packet header was skipped with no error               | [0ba43d8] | unreleased | `TestHTCodeBlockLeftNoBitPlaneIsRefused`, `TestPart1CodeBlockLeftNoBitPlaneIsZeros`                                    |
 | [95](defects/095.txt)  | wrong-data | refused | A YCCK JP2 file decoded to an RGBA image whose alpha was the K channel                          | [1b34b6c] | unreleased | `TestJP2ColorBoxesAreRefusedByName`, `jp2.colr.other`                                                                  |
+| [97](defects/097.txt)  | wrong-data | refused | A JP2 file of colorspace 1, YCbCr(1), was read as sYCC                                          | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.ycbcr1`                                         |
 | [99](defects/099.txt)  | wrong-data | refused | A PhotoYCC JP2 file was converted to the wrong colors                                           | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.photoycc`                                       |
 | [100](defects/100.txt) | wrong-data | refused | A CIELab JP2 file was converted to the wrong colors                                             | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.cielab`                                         |
 | [101](defects/101.txt) | wrong-data | refused | A CIEJab JP2 file was converted to the wrong colors                                             | [ae5d9d5] | unreleased | `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`, `jp2.colr.ciejab`                                         |
