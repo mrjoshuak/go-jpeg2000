@@ -2060,14 +2060,16 @@ func (d *decoder) skipForResolution(res, numRes int) bool {
 // decoding a block that was not needed costs time and skipping one that was
 // costs correctness.
 //
-// It answers false whenever anything is uncertain: no region, a reduced decode
-// (where the resolution count the region was expressed against is not this
-// one), or a band whose geometry is degenerate.
+// In a decode reduced by k the region is in the coordinates of the output, k
+// levels down, and so is everything here: the scale is 2^(numRes-1-k-r).
+//
+// It answers false whenever anything is uncertain: no region, or a band whose
+// geometry is degenerate.
 func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int, tc *tcd.TileComponent) bool {
-	if d.region == nil || d.reduceRes > 0 || bg == nil || tc == nil {
+	if d.region == nil || bg == nil || tc == nil {
 		return false
 	}
-	// Band coordinates scale to output coordinates by 2^(numRes-1-res) for the
+	// Band coordinates scale to output coordinates by 2^(numRes-1-k-res) for the
 	// LL band at resolution 0, and by one factor more for the detail bands of
 	// every resolution above it: those sit at half the resolution's own grid,
 	// so a coefficient at band coordinate b reaches resolution samples around
@@ -2077,7 +2079,7 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 	// blocks that do reach the region — measured, when this first went in, as
 	// 254 of 256 samples wrong in a corner region while the middle of the
 	// image was fine.
-	shift := uint(numRes - 1 - res)
+	shift := uint(numRes - 1 - res - d.reduceRes)
 	if res > 0 {
 		shift++
 	}
@@ -2109,7 +2111,7 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 	// image's corner (decodeRegion), so the rectangle is taken there before
 	// the two are compared: a sample of the component covers XRsiz columns
 	// and YRsiz rows of the reference grid from its own coordinate times
-	// those (A.5.1), and the image's corner is at XOsiz, YOsiz.
+	// those (A.5.1), and the image's corner is at XOsiz, YOsiz, k levels down.
 	//
 	// The two used to be compared as they stood. With a component subsampled
 	// by two, a block that reaches reference column 240 was taken to end at
@@ -2125,7 +2127,8 @@ func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int,
 		ci := d.header.ComponentInfo[tc.Index]
 		sx, sy = max(int64(ci.SubsamplingX), 1), max(int64(ci.SubsamplingY), 1)
 	}
-	ox, oy := int64(d.header.ImageXOffset), int64(d.header.ImageYOffset)
+	ox := int64(codestream.CeilShift(int(d.header.ImageXOffset), d.reduceRes))
+	oy := int64(codestream.CeilShift(int(d.header.ImageYOffset), d.reduceRes))
 	x0, x1 = x0*sx-ox, x1*sx-ox
 	y0, y1 = y0*sy-oy, y1*sy-oy
 

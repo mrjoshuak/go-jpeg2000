@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\tox, oy := int64(d.header.ImageXOffset), int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox",
-      "new": "\tox, oy := 0*int64(d.header.ImageXOffset), 0*int64(d.header.ImageYOffset)\n\tx0, x1 = x0*sx-ox, x1*sx-ox"
+      "old": "\tox := int64(codestream.CeilShift(int(d.header.ImageXOffset), d.reduceRes))\n\toy := int64(codestream.CeilShift(int(d.header.ImageYOffset), d.reduceRes))\n",
+      "new": "\tox, oy := int64(0), int64(0)\n"
     }
   ],
   "existing_tests": [

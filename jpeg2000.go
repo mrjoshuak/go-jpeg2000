@@ -674,12 +674,17 @@ type DecodeCost struct {
 	Resyncs int
 }
 
+// cost is what the decode spent, for every way a decode reports it.
+func (d *decoder) cost() DecodeCost {
+	return DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes, Resyncs: d.resyncs}
+}
+
 // DecodeConfigCost decodes with the given configuration and reports what the
 // decode cost, for callers measuring the saving a region buys.
 func DecodeConfigCost(r io.Reader, cfg *Config) (image.Image, DecodeCost, error) {
 	d := newDecoderConfig(r, cfg)
 	img, err := d.decode(cfg)
-	return img, DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes, Resyncs: d.resyncs}, err
+	return img, d.cost(), err
 }
 
 // DecodeConfig decodes a JPEG 2000 image with the specified configuration.
@@ -846,7 +851,7 @@ func DecodeInt16Config(r io.Reader, cfg *Config) (*Int16Image, error) {
 	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeInt16(cfg)
 	if img != nil {
-		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}
+		img.Cost = d.cost()
 	}
 	return img, err
 }
@@ -871,7 +876,7 @@ func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
 	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeHalf(cfg)
 	if img != nil {
-		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}
+		img.Cost = d.cost()
 	}
 	return img, err
 }
@@ -900,7 +905,7 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 	d := newDecoderConfig(r, cfg)
 	img, err := d.decodeFloat(cfg)
 	if img != nil {
-		img.Cost = DecodeCost{Decoded: d.regionBytes, Skipped: d.skippedBytes}
+		img.Cost = d.cost()
 	}
 	return img, err
 }

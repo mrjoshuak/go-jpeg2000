@@ -1,0 +1,31 @@
+{
+  "id": "region-skip-ignores-the-reduction",
+  "codec": "decoder",
+  "description": "an area with a reduction is compared with where a code-block reaches at full resolution",
+  "spec": "The area is in the coordinates of the output, which is k levels down, and a block at band coordinate b of resolution r reaches 2^(N-k-r) b there. At the full scale blocks the area needs look far from it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tshift := uint(numRes - 1 - res - d.reduceRes)\n",
+      "new": "\tshift := uint(numRes - 1 - res)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestRegionDecodeReadsASubset"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaAtAReducedResolutionCostsWhatItReaches"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
