@@ -1,9 +1,11 @@
 id: 121
 title: One missing precinct holds the progressive image at half size
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: The size of the image Reconstruct returns follows the first precinct of each resolution alone:
-    with every packet fed but that one of the finest resolution, a 128x128 image comes back 64x64.
-    A viewport away from the top left corner never gets past the resolution it has that one of.
+fixed-by: e127a45
+fixed-in: unreleased
+tests: TestAnyPrecinctOfAResolutionBringsTheImageToIt
+note: The size Reconstruct returns followed the first precinct of each resolution alone: with every
+    packet fed but that one of the finest, a 128x128 image came back 64x64. Any packet of a
+    resolution brings the image to it, once something of each lower one has arrived.

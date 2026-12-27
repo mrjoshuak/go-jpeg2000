@@ -1,9 +1,11 @@
 id: 143
 title: Encode writes a colorspace label on an image the label is not true of
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: ColorSpaceBilevel is written on 8-bit samples, ColorSpaceSRGB on one component, and
-    ColorSpaceGray on an image with straight alpha without its channel definition box, which
-    Decode then returns as premultiplied.
+fixed-by: 906f674
+fixed-in: unreleased
+tests: TestEncodeLabelsOnlyWhatTheColorspaceIs
+note: ColorSpaceBilevel was written on 8-bit samples, ColorSpaceSRGB on one component,
+    ColorSpaceGray on three with an alpha and ColorSpaceCMYK on an alpha. The samples were right
+    and a reader that believes the label takes them for something else. Such a label is an error.

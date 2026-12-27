@@ -1,9 +1,12 @@
 id: 122
 title: The packet index and the progressive decoder refuse some valid files
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: They count a tile's packets as components by resolutions by layers and refuse more than the
-    file has bytes for; resolutions with no samples have no packets. A 1x1 image of 4 components,
-    6 resolutions and 18 layers from OpenJPEG is refused for 432 packets. Decode reads it.
+fixed-by: e127a45
+fixed-in: unreleased
+tests: TestTheIndexAndTheProgressiveDecoderReadWhatADecodeReads,
+    TestProgressiveDecoderReconstructsWhereATileReducesToNothing
+note: They counted a tile's packets as components by resolutions by layers and refused more than
+    the file has bytes for: a 1x1 image of 4 components, 6 resolutions and 18 layers from OpenJPEG
+    was refused for 432 packets. Resolutions with no samples have no packets and are not counted.

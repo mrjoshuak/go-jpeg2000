@@ -1,9 +1,12 @@
 id: 118
 title: PacketsForRegion leaves out packets an area needs
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: It returns 3 of 21 packets for a 32x32 area of a 128x128 file, and a decode of them is wrong
-    at precinct edges: the wavelet's reach is not counted. In a file with an image offset it
-    counts from the reference grid, where Config.DecodeArea counts from the image's corner.
+fixed-by: 74ac87c
+fixed-in: unreleased
+tests: TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds,
+    TestPacketsForRegionOutsideTheImage
+note: It returned 3 of 21 packets for a 32x32 area of a 128x128 file, without those the wavelet
+    reaches into, and counted from the reference grid. It returns every packet a decode of the
+    area needs, and counts from the image's corner as Config.DecodeArea does.

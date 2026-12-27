@@ -1,7 +1,11 @@
 id: 149
 title: An encode from samples can panic or ask for memory without bound
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 002440f
+fixed-in: unreleased
+tests: TestAnEncodeRefusesASizeItCannotHold
+note: EncodeFloat, EncodeHalf and EncodeInt16 multiplied width by height unchecked: 2^32 by 2^32
+    with an empty plane passed, asked for 32 GiB and panicked, as 65,536 by 65,536 does where int
+    has 32 bits. More than 2^38 samples a component (2^28 there) is an error before allocation.

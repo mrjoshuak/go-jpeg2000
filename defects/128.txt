@@ -1,9 +1,11 @@
 id: 128
 title: A palette with translucent entries and no fully transparent one loses its alpha
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: Encode decides whether an image has alpha by converting one transparent color, and a palette
-    returns its nearest entry. A pixel of NRGBA 200,100,50,128 is written as three components and
-    read back opaque, at 100,50,25. image/png returns such palettes.
+fixed-by: 3197cc4
+fixed-in: unreleased
+tests: TestEncodeTakesAlphaFromAPalettesEntries
+note: Encode asked a palette for alpha by converting one transparent color, which gives the
+    nearest entry: NRGBA 200,100,50,128 was written as three components and read back opaque.
+    The palette's entries decide. image/png returns such palettes.

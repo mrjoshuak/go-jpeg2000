@@ -123,6 +123,28 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **`Decode` refuses integer samples deeper than 31 bits** (defect 141). It returned them wrong:
   234 of 1,024 at 33 bits, and one count off in 17 of 2,000,000 at 32. No call returns integers
   that deep, so such a file is not read; 32-bit float files are not affected.
+- **`PacketIndex.PacketsForRegion` counts the area from the image's corner** (defect 118), as
+  `Config.DecodeArea` does, and returns every packet a decode of it needs. If you add the image's
+  offset yourself, stop: with it you now get the packets of another area. It left out the packets
+  the wavelet reaches into, 18 of 21 for a 32 by 32 area of a 128 by 128 file.
+- **`ProgressiveDecoder.Complete` is true when every packet of the file has arrived, and not
+  before** (defect 112). `FeedPacket` returns an error for a packet the file does not have.
+- **`ProgressiveDecoder.Reconstruct` returns an image as large as the highest resolution any
+  packet has arrived of** (defect 121), once something of each lower one has, so it can be larger,
+  earlier, than it was. One missing precinct held it at half size.
+- **The packet index and the progressive decoder refuse what a packet's address cannot hold**
+  (defect 117), with `ErrUnsupportedFeature`: more than 256 components, or 65,536 precincts in a
+  resolution. They returned other packets. `Decode` reads such files.
+- **`BuildPacketIndex` and `ExtractPackets` check SOP markers as a decode does** (defect 147). A
+  damaged file whose packets are not where its markers are is `ErrTruncated`; under `Tolerant` the
+  tile's later packets are listed with no bytes. Misread packets were returned with no error.
+- **`Encode` stores an `*image.CMYK` as its four inks** (defect 131) in a JP2 file labeled CMYK,
+  so `Decode` returns the same image; it was converted to RGB. It is refused in `FormatJ2K`, which
+  has no label. `ColorSpaceYCCK` is refused, since `Decode` refuses the files.
+- **`Encode` refuses an `Options.ColorSpace` the image is not in** (defect 143):
+  `ColorSpaceBilevel` on anything but one component of one bit, `ColorSpaceGray` and
+  `ColorSpaceSRGB` on the wrong number of colors, `ColorSpaceCMYK` on anything but an
+  `*image.CMYK`, and any label on signed samples. It wrote the label regardless.
 - **A damaged file with SOP markers is an error** (defect 110). A decode that lost its place among
   the packets went on at the next marker and returned a damaged image with a nil error. It now
   returns an error that wraps `ErrTruncated`. A `Tolerant` decode still goes on, lists the loss in
@@ -513,6 +535,22 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ### Fixed
 - **The color transform is signalled only over components on one grid** (defect 136). The encoder
   compared the sizes of the planes, which agree by accident on an image one sample wide.
+- **`Encode` stores an image of any type at the depth and with the channels it has** (defect 127).
+  A type other than `*image.Gray16`, `*image.RGBA64` and `*image.NRGBA64` was cut to 8 bits,
+  `Lossless` or not, and a gray one became three components. Where no layout holds every pixel
+  exactly, `Lossless` is refused by name.
+- **`Encode` keeps the alpha of a palette that has translucent entries and no transparent one**
+  (defect 128), as `image/png` returns. It was dropped.
+- **`Encode` returns an error for an image it cannot read** (defect 139): an `*image.Uniform`, a
+  nil image, an empty palette, a pixel index past its palette, and an image built by hand whose
+  `Pix` does not hold every pixel of its `Rect`. It panicked, the last after allocating by the
+  `Rect`: 1 GiB for an `*image.RGBA64` of 8192 by 8192.
+- **`EncodeFloat`, `EncodeHalf` and `EncodeInt16` return an error for a size whose width times
+  height overflows** (defect 149), before anything is allocated. They asked for up to 32 GiB and
+  panicked.
+- **The packet index and the progressive decoder read files whose small tiles have resolutions
+  with no samples** (defect 122), which they refused, and `IndexCost` counts the bytes read when
+  there is no PLT (defect 125).
 - **`DecodeConfig` panicked on a small area with a resolution reduction** (defect 116), in
   v1.6.0-beta.3 and v1.6.0-beta.4 only: a divide by zero, for an area that falls between the
   samples of the reduced resolution. Such an area is refused by name.
@@ -1954,6 +1992,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **A lossy color encode can write a different file on arm64 than on amd64**
   (defect 80): 1 to 6 samples, up to 4 counts, in 8 of 400 small images
   with one resolution. A file decodes alike on both.
+- **A JP2 file written by `EncodeInt16`, `EncodeHalf` or `EncodeFloat` is labeled gray or sRGB**,
+  which Part 1 keeps for unsigned samples (T.800 Table I.10): it has no enumerated colorspace for
+  signed ones. The samples are exact; a reader that goes by the label alone may not expect them.
 - **What a header alone can still make a reader build.** The planes a decode
   returns may hold 2^28 samples. A precinct is set up when a packet names
   it, and costs under a kilobyte where its bands are one code-block each. A

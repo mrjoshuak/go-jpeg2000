@@ -1,9 +1,14 @@
 id: 131
 title: An image.CMYK is stored as RGB and labeled CMYK, and the YCCK label is always refused
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: C10 M200 Y30 K40 is written as 207,46,190 under the CMYK label, and Decode refuses the file,
-    so the *image.CMYK that Decode returns cannot be written back. ColorSpaceYCCK is written for
-    every image and refused by Decode for every one.
+fixed-by: 3cd6f06
+fixed-in: unreleased
+tests: TestEncodeWritesAnImageCMYKAsItsInks,
+    TestEncodeRefusesTheLabelsDecodeRefuses,
+    TestEncodeOfAnImageCMYKWithNoLabelChosen,
+    TestEncodeRefusesInksWithoutTheirLabel
+note: C10 M200 Y30 K40 was written as 207,46,190 under the CMYK label, in a file Decode refuses.
+    An *image.CMYK is stored as its four inks in a JP2 file labeled CMYK, and refused as a raw
+    codestream, which has no label. Encode refuses ColorSpaceYCCK, which Decode refuses.

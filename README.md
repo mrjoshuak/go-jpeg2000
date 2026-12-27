@@ -546,9 +546,14 @@ fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 - `image.Gray` / `image.Gray16`
 - `image.RGBA` / `image.RGBA64`
 - `image.NRGBA` / `image.NRGBA64`
-- `image.YCbCr`
-- `image.Paletted`
+- `image.Alpha` / `image.Alpha16`
+- `image.Paletted`, with the alpha its entries have
+- `image.YCbCr` / `image.NYCbCrA`, converted to RGB at 8 bits; no decode returns the Y, Cb and Cr
+- `image.CMYK`, as its four inks, in a JP2 file
+- Any other `image.Image`, at the depth and with the channels its pixels have
 - `jpeg2000.FloatImage` - Planar float32 components (via `EncodeFloat`)
+- `jpeg2000.HalfImage` - Planar half-float components (via `EncodeHalf`)
+- `jpeg2000.Int16Image` - Planar signed integer components of 1 to 16 bits (via `EncodeInt16`)
 
 ## Testing
 

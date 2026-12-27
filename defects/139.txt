@@ -1,7 +1,13 @@
 id: 139
 title: Encode can panic on an image value
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 7cd4895
+fixed-in: unreleased
+tests: TestEncodeRefusesAnImageWithoutSamples,
+    TestEncodeHoldsAnImagesBufferToItsRectangle,
+    TestEncodeRefusesABufferExactlyWhereAtPanics
+note: An *image.Uniform, an empty palette, a pixel index past its palette and a nil image panicked.
+    A hand-built image whose Pix does not hold its Rect was allocated by the Rect first: 1 GiB
+    for an *image.RGBA64 of 8192x8192. Each is an error before anything is allocated by its size.

@@ -1,9 +1,12 @@
 id: 112
 title: ProgressiveDecoder.Complete is true before every packet has arrived, or never
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: It leaves precincts out of its count: true after 3 of 110 packets of a file with 16x16
-    precincts, when the image is a quarter of its size. For a file whose last tile is one sample
-    wide it is never true. Packets for addresses the file does not have are accepted.
+fixed-by: e127a45
+fixed-in: unreleased
+tests: TestCompleteIsTrueAtTheLastPacketAndNotBefore,
+    TestCompleteAsksOfEachPacketOnce
+note: It left precincts out of its count: true after 3 of 110 packets of a file with 16x16
+    precincts, and never true where the last tile is one sample wide. It follows the packets each
+    tile really has, and FeedPacket returns an error for an address the file does not have.

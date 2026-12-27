@@ -1,9 +1,11 @@
 id: 117
 title: Past 256 components or 65,536 precincts the packet index returns another packet
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: PacketAddress holds a component in 8 bits and a precinct in 16, and larger numbers are cut to
-    fit: with 300 components 88 packets come back as another's and the progressive image is wrong
-    in 5,531 samples, with no error. Decode is right.
+fixed-by: e127a45
+fixed-in: unreleased
+tests: TestPacketsWithNoAddressAreRefusedByName
+note: PacketAddress holds a component in 8 bits and a precinct in 16, and larger numbers were cut
+    to fit: 88 packets of a 300-component file came back as another's. BuildPacketIndex,
+    ExtractPackets and the progressive decoder refuse such a file by name. Decode reads it.

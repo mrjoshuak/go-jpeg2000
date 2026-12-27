@@ -1,9 +1,11 @@
 id: 147
 title: The packet index returns misread packets from a damaged file with SOP markers
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: A decode of such a file is an error (defect 110); BuildPacketIndex and ExtractPackets do not
-    look at SOP. Of 4,243 one-byte changes to a 12-packet file, 92 move a packet boundary with a
-    nil error, and 87 of those return a packet that does not begin at an SOP marker.
+fixed-by: 74ac87c
+fixed-in: unreleased
+tests: TestDamageInAFileWithSOPIsRefusedOrLeftOut
+note: The index did not look at SOP: of 4,243 one-byte changes to a 12-packet file, 92 moved a
+    packet boundary with a nil error. It checks SOP as a decode does: ErrTruncated, or under
+    Tolerant the tile's later packets are listed with no bytes. The limits are defect 110's.
