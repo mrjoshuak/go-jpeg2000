@@ -106,17 +106,20 @@ func (e *encoder) preprocessWide() error {
 // mctApplies reports whether the multiple component transform is used, which
 // generateCOD signals and the decoder inverts.
 //
-// It mixes the first three components sample by sample, so they must sit on the
-// same grid. Subsampling them differently makes that impossible and the format
-// forbids the combination; applying it anyway read past the end of the shorter
-// plane.
+// "The three components input into the RCT shall have the same separation on
+// the reference grid and the same bit-depth" (ISO/IEC 15444-1 G.2, and G.3 in
+// the same words for the ICT). The separation is XRsiz and YRsiz, not the size
+// of the plane they leave: a one-column image has planes of one size at any
+// factor. Every component this encoder writes has the same depth.
 func (e *encoder) mctApplies() bool {
 	if e.numComponents < 3 {
 		return false
 	}
-	w0, h0 := e.planeDims(0)
+	if len(e.compDX) < 3 {
+		return true // not subsampled
+	}
 	for c := 1; c < 3; c++ {
-		if w, h := e.planeDims(c); w != w0 || h != h0 {
+		if e.compDX[c] != e.compDX[0] || e.compDY[c] != e.compDY[0] {
 			return false
 		}
 	}

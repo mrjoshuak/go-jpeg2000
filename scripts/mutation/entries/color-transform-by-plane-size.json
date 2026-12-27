@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-by-plane-size",
+  "codec": "encode",
+  "description": "The color transform is applied where the first three planes are of one size, whatever grids they are on",
+  "spec": "ISO/IEC 15444-1 G.2 and G.3: the three components \"shall have the same separation on the reference grid\". An image one column wide has planes of one size at any factor, and OpenJPEG decodes such a file exactly, so only the bit in COD shows it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "if e.compDX[c] != e.compDX[0] || e.compDY[c] != e.compDY[0] {",
+      "new": "if e.compW[c] != e.compW[0] || e.compH[c] != e.compH[0] {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorTransformNeedsOneGrid"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

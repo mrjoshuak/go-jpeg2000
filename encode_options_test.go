@@ -434,3 +434,75 @@ func TestOpenJPEGReadsTheLastValidValueOfEachOption(t *testing.T) {
 		})
 	}
 }
+
+// transformCases is images of four components and the multiple component
+// transformation bit SGcod has to carry. ISO/IEC 15444-1 G.2 and G.3: "The
+// three components input into the RCT shall have the same separation on the
+// reference grid and the same bit-depth". The first three images have planes
+// of one size on grids that differ.
+var transformCases = []struct {
+	name    string
+	w, h    int
+	factors []image.Point
+	want    byte
+}{
+	{"one column", 1, 8, []image.Point{{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 2, Y: 1}, {X: 1, Y: 1}}, 0},
+	{"one row", 8, 1, []image.Point{{X: 1, Y: 1}, {X: 1, Y: 1}, {X: 1, Y: 2}, {X: 1, Y: 1}}, 0},
+	{"four columns by 2 and 3", 4, 6, []image.Point{{X: 2, Y: 1}, {X: 3, Y: 1}, {X: 3, Y: 1}, {X: 1, Y: 1}}, 0},
+	{"4:2:0", 8, 8, []image.Point{{X: 1, Y: 1}, {X: 2, Y: 2}, {X: 2, Y: 2}, {X: 1, Y: 1}}, 0},
+	{"one coarser grid for all three", 8, 8, []image.Point{{X: 2, Y: 2}, {X: 2, Y: 2}, {X: 2, Y: 2}, {X: 1, Y: 1}}, 1},
+	{"not subsampled", 8, 8, nil, 1},
+}
+
+func transformImage(w, h int) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	copy(img.Pix, optionNoise(4*w, h).Pix)
+	return img
+}
+
+// TestColorTransformNeedsOneGrid reads the transform bit out of COD.
+func TestColorTransformNeedsOneGrid(t *testing.T) {
+	for _, c := range transformCases {
+		for _, lossless := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/lossless=%t", c.name, lossless), func(t *testing.T) {
+				var w bytes.Buffer
+				if err := Encode(&w, transformImage(c.w, c.h), &Options{Lossless: lossless, ComponentSubsampling: c.factors}); err != nil {
+					t.Fatal(err)
+				}
+				if got := mainHeaderSegment(t, w.Bytes(), 0xFF52)[4]; got != c.want {
+					t.Errorf("the multiple component transformation field is %d, want %d", got, c.want)
+				}
+			})
+		}
+	}
+}
+
+// TestOpenJPEGReadsComponentsOnUnequalGrids has opj_decompress return the
+// samples of the same images, lossless.
+func TestOpenJPEGReadsComponentsOnUnequalGrids(t *testing.T) {
+	tool := openJPEG(t)
+	for _, c := range transformCases {
+		t.Run(c.name, func(t *testing.T) {
+			img := transformImage(c.w, c.h)
+			var w bytes.Buffer
+			if err := Encode(&w, img, &Options{Lossless: true, ComponentSubsampling: c.factors}); err != nil {
+				t.Fatal(err)
+			}
+			want := make([][]int32, 4)
+			for comp := range want {
+				f := image.Pt(1, 1)
+				if c.factors != nil {
+					f = c.factors[comp]
+				}
+				for y := 0; y < c.h; y += f.Y {
+					for x := 0; x < c.w; x += f.X {
+						want[comp] = append(want[comp], int32(img.Pix[y*img.Stride+4*x+comp]))
+					}
+				}
+			}
+			if got := opjPlanes(t, tool, w.Bytes(), 4); !reflect.DeepEqual(got, want) {
+				t.Errorf("opj_decompress returns %v, want %v", got, want)
+			}
+		})
+	}
+}
