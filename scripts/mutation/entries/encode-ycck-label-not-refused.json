@@ -1,0 +1,31 @@
+{
+  "id": "encode-ycck-label-not-refused",
+  "codec": "JP2",
+  "description": "Encode labels three colors with an alpha YCCK, and writes a file Decode refuses",
+  "spec": "T.801 Table M.25 gives YCCK four channels, and Decode refuses every YCCK file. The library does not write a file it refuses to read.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSYCCK:\n\t\treturn \"YCCK (EnumCS 13)\", \"no image",
+      "new": "\tcase box.CSYCCK + 99:\n\t\treturn \"YCCK (EnumCS 13)\", \"no image"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesTheLabelsDecodeRefuses"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeLabelsOnlyWhatTheColorspaceIs"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

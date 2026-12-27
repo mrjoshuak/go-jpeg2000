@@ -5122,24 +5122,24 @@ CLREOF
 		# in the box, and the stored samples back. For sRGB and grayscale the
 		# number is the standard's. For the rest it is recorded as it is.
 		plain="" bad=""
-		while IFS='|' read -r name want; do
-			ours="$CLR/${name}_3.jp2"
+		while IFS='|' read -r name want comps planes; do
+			ours="$CLR/${name}_${comps:-3}.jp2"
 			got=$(colr_enum "$ours")
 			if [ "$got" != "$want" ]; then
 				bad="$bad $name holds EnumCS $got, expected $want;"
 			elif ! colr_decode "$ours" "$CLR/ours_$name.whole"; then
 				bad="$bad $name: OpenJPEG refuses the file or warns about it;"
-			elif ! cmp -s "$CLR/ours_$name.whole.all" "$CLR/planes3.raw"; then
+			elif ! cmp -s "$CLR/ours_$name.whole.all" "$CLR/${planes:-planes3}.raw"; then
 				bad="$bad $name: OpenJPEG does not return the stored samples;"
 			else
 				plain="${plain:+$plain, }${name#ColorSpace} $want"
 			fi
 		done <<'CLREOF'
 ColorSpaceSRGB|16
-ColorSpaceGray|17
+ColorSpaceGray|17|1|planes1
 ColorSpaceUnspecified|16
 ColorSpaceUnknown|16
-ColorSpaceBilevel|15
+ColorSpaceBilevel|15|1|planes1_1
 ColorSpaceYCbCr2|3
 ColorSpaceYCbCr3|4
 ColorSpaceCMY|11

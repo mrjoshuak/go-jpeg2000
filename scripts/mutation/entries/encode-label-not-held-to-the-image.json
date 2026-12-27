@@ -1,0 +1,31 @@
+{
+  "id": "encode-label-not-held-to-the-image",
+  "codec": "JP2",
+  "description": "Encode writes any label over any image: bi-level over 8-bit samples, sRGB over one component, CMYK over an alpha",
+  "spec": "T.801 (06/2021) Table M.25, EnumCS 15: \"Each image sample is one bit\". T.800 Table I.18: an RGB colorspace has three colors, grayscale one, CMYK four.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif what == \"\" && (e.namesColorSpace() || e.cmyk) {",
+      "new": "\tif what == \"\" && (e.namesColorSpace() || e.cmyk) && e == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesTheLabelsDecodeRefuses"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeLabelsOnlyWhatTheColorspaceIs"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

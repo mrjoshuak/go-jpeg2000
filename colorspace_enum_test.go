@@ -376,7 +376,6 @@ func TestEncodeRefusesTheLabelsDecodeRefuses(t *testing.T) {
 		"YCbCr3":          {ColorSpaceYCbCr3, rgb, 0},
 		"YPbPr60 10":      {ColorSpaceYPbPr60, rgb, 10},
 		"YPbPr50":         {ColorSpaceYPbPr50, rgb, 0},
-		"Bilevel 8-bit":   {ColorSpaceBilevel, gray, 0},
 		"YCbCr3 as J2K":   {ColorSpaceYCbCr3, gray, 0},
 		"CIELab as J2K":   {ColorSpaceCIELab, rgb, 0},
 		"Bilevel one bit": {ColorSpaceBilevel, gray, 1},
@@ -395,6 +394,86 @@ func TestEncodeRefusesTheLabelsDecodeRefuses(t *testing.T) {
 				t.Errorf("the file written does not decode: %v", err)
 			}
 		})
+	}
+}
+
+// TestEncodeLabelsOnlyWhatTheColorspaceIs asks Encode for every ColorSpace
+// constant on images of every shape it stores, at four depths, and holds what
+// it writes and refuses to a table of the standards' own words: the channels
+// of ISO/IEC 15444-1 Table I.18 (RGB, YCbCr and CMY three, grayscale one, CMYK
+// four), "Each image sample is one bit" for bi-level (ISO/IEC 15444-2 Table
+// M.25), and the depths BT.601-5, BT.709-3 and PIMA 7667 define. An opacity is
+// a channel besides the colors (15444-1 Table I.16). A colorspace Decode
+// converts at no shape is written for none. Decode reads every file written.
+//
+// Encode used to write bi-level over 8-bit samples, sRGB over one component
+// and gray over four (defect 143).
+func TestEncodeLabelsOnlyWhatTheColorspaceIs(t *testing.T) {
+	any := []int{1, 8, 10, 12, 16}
+	labels := map[ColorSpace]struct {
+		colors int
+		depths []int
+	}{
+		ColorSpaceSRGB: {3, any}, ColorSpaceSYCC: {3, any}, ColorSpaceEYCC: {3, any},
+		ColorSpaceYCbCr2: {3, any}, ColorSpaceCMY: {3, any}, ColorSpaceGray: {1, any},
+		ColorSpaceBilevel: {1, []int{1}}, ColorSpaceCMYK: {4, []int{8}},
+		ColorSpaceESRGB: {3, []int{10, 12, 16}}, ColorSpaceYCbCr3: {3, []int{8, 10}},
+		ColorSpaceYPbPr60: {3, []int{8, 10}}, ColorSpaceYPbPr50: {3, []int{8}},
+		ColorSpaceYCbCr1: {}, ColorSpacePhotoYCC: {}, ColorSpaceYCCK: {}, ColorSpaceCIELab: {},
+		ColorSpaceCIEJab: {}, ColorSpaceROMMRGB: {},
+	}
+	rect := image.Rect(0, 0, 8, 8)
+	images := []struct {
+		m      image.Image
+		colors int
+	}{
+		{image.NewGray(rect), 1}, {image.NewGray16(rect), 1}, {image.NewYCbCr(rect, image.YCbCrSubsampleRatio444), 3},
+		{image.NewRGBA(rect), 3}, {image.NewNRGBA(rect), 3}, {image.NewNRGBA64(rect), 3}, {image.NewCMYK(rect), 4},
+	}
+	for cs := ColorSpaceSRGB; cs <= ColorSpaceYCbCr1; cs++ {
+		label, ok := labels[cs]
+		if !ok {
+			t.Fatalf("no row for ColorSpace %d", cs)
+		}
+		for _, im := range images {
+			for _, depth := range any {
+				fits := false
+				for _, d := range label.depths {
+					fits = fits || d == depth && label.colors == im.colors
+				}
+				var buf bytes.Buffer
+				err := Encode(&buf, im.m, &Options{Format: FormatJP2, Lossless: true, Precision: depth, ColorSpace: cs})
+				if fits != (err == nil) {
+					t.Errorf("ColorSpace %d on a %T at %d bits: error %v, and the label fits: %v", cs, im.m, depth, err, fits)
+				}
+				if err != nil {
+					if buf.Len() != 0 || !strings.Contains(err.Error(), "jpeg2000: writing ") {
+						t.Errorf("ColorSpace %d on a %T at %d bits: %d bytes written with the error %v", cs, im.m, depth, buf.Len(), err)
+					}
+					continue
+				}
+				if _, err := Decode(bytes.NewReader(buf.Bytes())); err != nil {
+					t.Errorf("ColorSpace %d on a %T at %d bits was written, and Decode refuses it: %v", cs, im.m, depth, err)
+				}
+			}
+		}
+		// T.800 Table I.10: "shall be used with channels carrying unsigned
+		// values only".
+		signed := &Int16Image{Width: 2, Height: 1, Components: [][]int16{{-1, 1}, {-1, 1}, {-1, 1}}}
+		if label.colors == 1 {
+			signed.Components = signed.Components[:1]
+		}
+		err := EncodeInt16(&bytes.Buffer{}, signed, &Options{Format: FormatJP2, ColorSpace: cs})
+		if err == nil || !strings.Contains(err.Error(), "jpeg2000: writing ") {
+			t.Errorf("ColorSpace %d on signed samples is not refused by name: %v", cs, err)
+		}
+	}
+	for _, cs := range []ColorSpace{ColorSpaceUnspecified, ColorSpaceUnknown} {
+		for _, im := range images {
+			if err := Encode(&bytes.Buffer{}, im.m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: cs}); err != nil {
+				t.Errorf("a %T with no label asked for: %v", im.m, err)
+			}
+		}
 	}
 }
 

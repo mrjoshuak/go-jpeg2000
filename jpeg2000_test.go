@@ -2407,13 +2407,14 @@ func TestDecodeMetadata_AllColorspaces(t *testing.T) {
 		name       string
 		colorSpace ColorSpace
 		expected   ColorSpace
+		img        image.Image
 	}{
-		{"Bilevel", ColorSpaceBilevel, ColorSpaceBilevel},
-		{"Gray", ColorSpaceGray, ColorSpaceGray},
-		{"sRGB", ColorSpaceSRGB, ColorSpaceSRGB},
-		{"sYCC", ColorSpaceSYCC, ColorSpaceSYCC},
-		{"e-sYCC", ColorSpaceEYCC, ColorSpaceEYCC},
-		{"CMYK", ColorSpaceCMYK, ColorSpaceCMYK},
+		{"Bilevel", ColorSpaceBilevel, ColorSpaceBilevel, image.NewGray(img.Rect)},
+		{"Gray", ColorSpaceGray, ColorSpaceGray, image.NewGray(img.Rect)},
+		{"sRGB", ColorSpaceSRGB, ColorSpaceSRGB, img},
+		{"sYCC", ColorSpaceSYCC, ColorSpaceSYCC, img},
+		{"e-sYCC", ColorSpaceEYCC, ColorSpaceEYCC, img},
+		{"CMYK", ColorSpaceCMYK, ColorSpaceCMYK, image.NewCMYK(img.Rect)},
 	}
 
 	for _, tc := range testCases {
@@ -2423,8 +2424,11 @@ func TestDecodeMetadata_AllColorspaces(t *testing.T) {
 			opts.Format = FormatJP2
 			opts.Lossless = true
 			opts.ColorSpace = tc.colorSpace
+			if tc.colorSpace == ColorSpaceBilevel {
+				opts.Precision = 1
+			}
 
-			if err := Encode(&buf, img, opts); err != nil {
+			if err := Encode(&buf, tc.img, opts); err != nil {
 				t.Fatalf("Encode() error: %v", err)
 			}
 

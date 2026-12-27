@@ -97,18 +97,21 @@ func TestColorSpaceOptionWritesTheStandardsEnumeration(t *testing.T) {
 	for i := range img.Pix {
 		img.Pix[i] = uint8(20 + i*7%200)
 	}
+	gray := image.NewGray(img.Rect)
+	copy(gray.Pix, img.Pix)
 	for _, c := range []struct {
 		name string
 		cs   ColorSpace
+		m    image.Image
 		want uint32 // ISO/IEC 15444-1 I.5.3.3
 	}{
-		{"sRGB", ColorSpaceSRGB, 16},
-		{"grayscale", ColorSpaceGray, 17},
-		{"sYCC", ColorSpaceSYCC, 18},
+		{"sRGB", ColorSpaceSRGB, img, 16},
+		{"grayscale", ColorSpaceGray, gray, 17},
+		{"sYCC", ColorSpaceSYCC, img, 18},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := Encode(&buf, img, &Options{Format: FormatJP2, Lossless: true, ColorSpace: c.cs}); err != nil {
+			if err := Encode(&buf, c.m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: c.cs}); err != nil {
 				t.Fatalf("Encode: %v", err)
 			}
 			got, ok := colrEnumeration(buf.Bytes())

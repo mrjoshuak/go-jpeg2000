@@ -120,9 +120,9 @@ func encodeESRGB(t *testing.T, sixteen bool, v uint16) []byte {
 // or four components e-sRGB in a JP2 file at a depth PIMA 7667 does not
 // define (clause 4.1: 10, 12 and 16 bits), and writes nothing: an 8-bit RGBA
 // image, and EncodeFloat's 32-bit samples. At 12 bits (Options.Precision) and
-// 16 the file is written and decodes. Where Decode converts nothing, it is
-// written as before: one component, and a raw codestream, which has no colr
-// box to carry the label.
+// 16 the file is written and decodes. So is a raw codestream, which has no
+// colr box to carry the label. One component is refused at any depth, by
+// TestEncodeLabelsOnlyWhatTheColorspaceIs.
 func TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine(t *testing.T) {
 	rgba := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	rgba64 := image.NewRGBA64(image.Rect(0, 0, 8, 8))
@@ -164,9 +164,6 @@ func TestEncodeRefusesESRGBAtDepthsPIMA7667DoesNotDefine(t *testing.T) {
 		"RGBA64 at 16 bits": func(b *bytes.Buffer) error { return Encode(b, rgba64, esrgb(Options{Format: FormatJP2})) },
 		"RGBA64 at Precision 12": func(b *bytes.Buffer) error {
 			return Encode(b, rgba64, esrgb(Options{Format: FormatJP2, Precision: 12}))
-		},
-		"8-bit gray": func(b *bytes.Buffer) error {
-			return Encode(b, image.NewGray(image.Rect(0, 0, 8, 8)), esrgb(Options{Format: FormatJP2}))
 		},
 		"8-bit RGBA as J2K": func(b *bytes.Buffer) error { return Encode(b, rgba, esrgb(Options{Format: FormatJ2K})) },
 	}

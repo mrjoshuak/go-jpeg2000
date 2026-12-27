@@ -428,22 +428,27 @@ type Options struct {
 	// The image starts at the origin of the reference grid.
 	ImageOffset image.Point
 
-	// ColorSpace specifies the color space a JP2 file is labeled with; a
-	// FormatJ2K file has no label, and it has no effect there.
-	// ColorSpaceUnspecified and ColorSpaceUnknown label an image of one
-	// component ColorSpaceGray and any other ColorSpaceSRGB.
+	// ColorSpace specifies the color space a JP2 file is labeled with. The
+	// samples are stored as given, not converted. ColorSpaceUnspecified and
+	// ColorSpaceUnknown label an image by its channels: gray, sRGB, or CMYK
+	// for an *image.CMYK. FormatJ2K has no label, and ignores it.
 	//
-	// The samples are stored as given, not converted. A label Decode would refuse
-	// to convert at the image's shape is refused, since the library does not
-	// write a file it refuses to read: ColorSpaceYCbCr1, ColorSpacePhotoYCC,
-	// ColorSpaceCIELab, ColorSpaceCIEJab and ColorSpaceROMMRGB at any shape;
-	// ColorSpaceYCbCr3, ColorSpaceYPbPr60 and ColorSpaceYPbPr50 with fewer than
-	// three components or at a depth their standards do not define;
-	// ColorSpaceESRGB on three or four components at a depth other than 10,
-	// 12 or 16 bits; ColorSpaceYCCK at any shape; and ColorSpaceCMYK on
-	// anything but four components of 8 bits. An *image.CMYK is labeled CMYK
-	// with ColorSpaceUnspecified or ColorSpaceUnknown, and refused with any
-	// label but ColorSpaceCMYK.
+	// A label the image does not fit is refused, and so is one Decode would
+	// refuse to read:
+	//
+	//   - ColorSpaceGray is for one component, and ColorSpaceBilevel for one
+	//     of one bit (Precision 1);
+	//   - ColorSpaceCMYK is for an *image.CMYK, which takes no other;
+	//   - ColorSpaceSRGB, ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2 and
+	//     ColorSpaceCMY are for three colors, with or without an alpha;
+	//   - so are ColorSpaceESRGB, at 10, 12 or 16 bits, ColorSpaceYCbCr3 and
+	//     ColorSpaceYPbPr60, at 8 or 10, and ColorSpaceYPbPr50, at 8;
+	//   - ColorSpaceYCbCr1, ColorSpacePhotoYCC, ColorSpaceYCCK,
+	//     ColorSpaceCIELab, ColorSpaceCIEJab and ColorSpaceROMMRGB are for
+	//     none.
+	//
+	// All of them are for unsigned samples, so EncodeInt16, EncodeHalf and
+	// EncodeFloat refuse every label that is asked for.
 	ColorSpace ColorSpace
 
 	// ICCProfile is not implemented: a profile with anything in it is refused.

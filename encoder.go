@@ -1859,7 +1859,7 @@ func (e *encoder) writeJP2(codestream []byte) error {
 		uint16(e.numComponents),
 		bpc,
 		colorspace,
-		e.channelDefinition(colorspace)...,
+		e.channelDefinition()...,
 	)
 	if err := boxWriter.WriteBox(jp2hBox); err != nil {
 		return err
@@ -1881,18 +1881,11 @@ func (e *encoder) writeJP2(codestream []byte) error {
 // Without it a reader cannot tell the opacity from a color, nor straight from
 // premultiplied, and this package wrote image.NRGBA and image.RGBA the same.
 //
-// The box is written only where the colorspace has one color fewer than the
-// image has components, so that a file labeled CMYK, whose fourth component
-// is black, gets none.
-func (e *encoder) channelDefinition(colorspace uint32) []*box.Box {
-	colors := 3
-	switch colorspace {
-	case box.CSGray, box.CSBilevel1, box.CSBilevel2:
-		colors = 1
-	case box.CSCMYK, box.CSYCCK:
-		colors = 4
-	}
-	if e.opacity == 0 || e.numComponents != colors+1 {
+// An image with an opacity has three colors whatever its label:
+// labelRefusal holds the label to that.
+func (e *encoder) channelDefinition() []*box.Box {
+	const colors = 3
+	if e.opacity == 0 {
 		return nil
 	}
 	defs := make([]box.ChannelDefinition, 0, e.numComponents)

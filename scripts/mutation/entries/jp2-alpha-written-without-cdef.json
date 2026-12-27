@@ -8,8 +8,8 @@
     {
       "file": "encoder.go",
       "count": 1,
-      "old": "if e.opacity == 0 || e.numComponents != colors+1 {",
-      "new": "if e.opacity != 99 || e.numComponents != colors+1 {"
+      "old": "if e.opacity == 0 {",
+      "new": "if e.opacity != 99 {"
     }
   ],
   "existing_tests": [

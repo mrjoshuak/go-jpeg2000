@@ -7,7 +7,9 @@
 //
 // The first form writes <outdir>/planes3.raw and planes4.raw, the 8-bit
 // planes of a 32x24 image of three and of four components, one plane after
-// another, and codes each losslessly once for every constant. It prints a
+// another, and codes each losslessly once for every constant that is a label
+// for it. Gray and bi-level have one component: planes1.raw holds the first
+// plane, and planes1_1.raw its top bit, a byte a sample. It prints a
 // tab-separated row for each file: the constant's name, the number of
 // components and the path. The planes are written out so that the other
 // implementation can be given the same samples to label for itself.
@@ -78,6 +80,31 @@ func four() image.Image {
 		}
 	}
 	return img
+}
+
+// one is the first plane alone.
+func one() image.Image {
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetGray(x, y, color.Gray{Y: sample(0, x, y)})
+		}
+	}
+	return img
+}
+
+// oneBit writes the top bit of each sample of the first plane, which is what
+// Options.Precision 1 stores.
+func oneBit(path string) {
+	bits := make([]byte, 0, width*height)
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			bits = append(bits, sample(0, x, y)>>7)
+		}
+	}
+	if err := os.WriteFile(path, bits, 0o644); err != nil {
+		fail("%v", err)
+	}
 }
 
 // inks is the four planes as an image.CMYK.
@@ -204,7 +231,8 @@ func main() {
 		fail("usage: colrgen <outdir> | colrgen -read <file.jp2>")
 	}
 	out := os.Args[1]
-	for _, comps := range []int{3, 4} {
+	oneBit(filepath.Join(out, "planes1_1.raw"))
+	for _, comps := range []int{1, 3, 4} {
 		planes := make([]byte, 0, comps*width*height)
 		for c := 0; c < comps; c++ {
 			for y := 0; y < height; y++ {
@@ -217,7 +245,10 @@ func main() {
 			fail("%v", err)
 		}
 		var img image.Image = three{}
-		if comps == 4 {
+		switch comps {
+		case 1:
+			img = one()
+		case 4:
 			img = four()
 		}
 		for _, s := range spaces {
@@ -227,19 +258,26 @@ func main() {
 			if refused[s.cs] {
 				continue
 			}
-			src := img
-			if s.cs == jp2.ColorSpaceCMYK {
+			// Encode refuses a label the image does not fit.
+			if (s.cs == jp2.ColorSpaceGray || s.cs == jp2.ColorSpaceBilevel) != (comps == 1) {
+				continue
+			}
+			src, precision := img, 0
+			switch s.cs {
+			case jp2.ColorSpaceCMYK:
 				if comps != 4 {
-					continue // CMYK has four, and Encode refuses three
+					continue
 				}
 				src = inks()
+			case jp2.ColorSpaceBilevel:
+				precision = 1
 			}
 			path := filepath.Join(out, fmt.Sprintf("%s_%d.jp2", s.name, comps))
 			f, err := os.Create(path)
 			if err != nil {
 				fail("%v", err)
 			}
-			err = jp2.Encode(f, src, &jp2.Options{Format: jp2.FormatJP2, Lossless: true, ColorSpace: s.cs})
+			err = jp2.Encode(f, src, &jp2.Options{Format: jp2.FormatJP2, Lossless: true, ColorSpace: s.cs, Precision: precision})
 			if cerr := f.Close(); err == nil {
 				err = cerr
 			}

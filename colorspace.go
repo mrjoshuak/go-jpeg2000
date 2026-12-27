@@ -395,15 +395,16 @@ func conversionRefusal(enumcs uint32, what, why string) error {
 
 // checkColorSpaceLabel refuses an encode that would label its image with a
 // colorspace Decode refuses to convert at its shape, since the library does
-// not write a file it refuses to read. Only a JP2 file carries the label.
+// not write a file it refuses to read, or with one the image is not in by its
+// channels, depth or sign (labelRefusal). Only a JP2 file carries the label.
 func (e *encoder) checkColorSpaceLabel() error {
 	if e.options.Format != FormatJP2 {
 		return nil
 	}
 	enumcs := e.enumCS()
 	what, why := colorSpaceRefusal(enumcs, e.numComponents, e.maxPrecision())
-	if what == "" {
-		what, why = e.inkRefusal(enumcs)
+	if what == "" && (e.namesColorSpace() || e.cmyk) {
+		what, why = e.labelRefusal(enumcs)
 	}
 	if what == "" {
 		return nil
@@ -411,30 +412,75 @@ func (e *encoder) checkColorSpaceLabel() error {
 	return fmt.Errorf("jpeg2000: writing %s is not supported (%s)", what, why)
 }
 
-// inkRefusal is colorSpaceRefusal for the colorspaces of four inks, which
-// Decode returns unconverted or not at all (planChannels and checkShape in
-// jp2_channels.go), and for an image.CMYK under the label of another, whose
-// fourth component would be read as an alpha.
-func (e *encoder) inkRefusal(enumcs uint32) (what, why string) {
-	switch {
-	case enumcs == box.CSYCCK:
-		return "YCCK (EnumCS 13)", "neither ISO/IEC 15444-1 nor OpenJPEG defines its conversion to RGB, and Decode refuses it"
-	case enumcs == box.CSCMYK && e.numComponents != 4:
-		return fmt.Sprintf("CMYK (EnumCS 12) of %d component(s)", e.numComponents), "CMYK has four, and Decode refuses another count"
-	case enumcs == box.CSCMYK && e.maxPrecision() != 8:
-		return fmt.Sprintf("CMYK (EnumCS 12) of %d bits", e.maxPrecision()), "Decode returns an image.CMYK, which holds 8"
-	case enumcs != box.CSCMYK && e.cmyk:
-		return fmt.Sprintf("the inks of an image.CMYK as EnumCS %d", enumcs),
-			"it is stored as its four samples and labeled CMYK; convert it to an RGB image to label it so"
+// labelRefusal says why an image is not one a colorspace can be the label of,
+// and returns "" for both where it is. ISO/IEC 15444-1 Tables I.10 and I.18
+// and ISO/IEC 15444-2 Table M.25 give each colorspace its channels, all of
+// them unsigned: one for gray and bi-level, whose samples are one bit, four
+// for CMYK and YCCK, and three for every other. An opacity is a channel
+// besides (I.5.3.6), and is not the fourth ink.
+//
+// It is for the label a caller asks for. The depths of the encodings that
+// have their own are colorSpaceRefusal's, which Decode refuses by as well.
+func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
+	name, colors := "a colorspace of three colors", 3
+	switch enumcs {
+	case box.CSGray:
+		name, colors = "grayscale", 1
+	case box.CSBilevel1, box.CSBilevel2:
+		name, colors = "bi-level", 1
+	case box.CSCMYK:
+		name, colors = "CMYK", 4
+	case box.CSSRGB:
+		name = "sRGB"
+	case box.CSsYCC:
+		name = "sYCC"
+	case box.CSeSYCC:
+		name = "e-sYCC"
+	case box.CSYCbCr2:
+		name = "YCbCr(2)"
+	case box.CSCMY:
+		name = "CMY"
+	case box.CSeSRGB:
+		name = "e-sRGB"
+	case box.CSYCCK:
+		return "YCCK (EnumCS 13)", "no image type holds its samples as what they are, and Decode refuses it"
+	}
+	name = fmt.Sprintf("%s (EnumCS %d)", name, enumcs)
+	for _, signed := range e.componentSigned {
+		if signed {
+			return name + " on signed samples", "the samples of every enumerated colorspace are unsigned"
+		}
+	}
+	if e.cmyk && enumcs != box.CSCMYK {
+		return name + " on an image.CMYK", "it is stored as its four inks and labeled CMYK; convert it to RGB to label it otherwise"
+	}
+	n, opacity := e.numComponents, ""
+	if e.opacity != 0 {
+		n, opacity = n-1, " and an opacity"
+	}
+	if n != colors {
+		return fmt.Sprintf("%s on %d color channel(s)%s", name, n, opacity), fmt.Sprintf("the colorspace has %d", colors)
+	}
+	switch depth := e.maxPrecision(); {
+	case enumcs == box.CSBilevel2 && depth != 1:
+		return fmt.Sprintf("%s on samples of %d bits", name, depth),
+			"ISO/IEC 15444-2 Table M.25 defines a bi-level sample as one bit; Options.Precision 1 makes it one"
+	case enumcs == box.CSCMYK && depth != 8:
+		return fmt.Sprintf("%s on samples of %d bits", name, depth), "Decode returns an image.CMYK, which holds 8"
 	}
 	return "", ""
+}
+
+// namesColorSpace reports whether the caller asked for a label.
+func (e *encoder) namesColorSpace() bool {
+	return e.options.ColorSpace != ColorSpaceUnspecified && e.options.ColorSpace != ColorSpaceUnknown
 }
 
 // enumCS is the enumerated colorspace a JP2 file of this image is written
 // with: Options.ColorSpace, or where that names none, CMYK for an image.CMYK
 // and what colrEnum gives any other.
 func (e *encoder) enumCS() uint32 {
-	if e.cmyk && (e.options.ColorSpace == ColorSpaceUnspecified || e.options.ColorSpace == ColorSpaceUnknown) {
+	if e.cmyk && !e.namesColorSpace() {
 		return box.CSCMYK
 	}
 	return colrEnum(e.options.ColorSpace, e.numComponents)

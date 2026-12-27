@@ -380,7 +380,7 @@ func TestCMYKDecodesAsImageCMYK(t *testing.T) {
 // OpenJPEG wrote alpha-straight.jp2 from. The channel definition box written
 // for an *image.NRGBA is OpenJPEG's for the same pixels, byte for byte; for
 // an *image.RGBA it is the same but for the type, premultiplied; and each
-// decodes to its own type with its own samples. A file labeled CMYK, whose
+// decodes to its own type with its own samples. An *image.CMYK, whose
 // fourth component is black, and a gray image get no box.
 func TestEncodeWritesTheChannelDefinitionOpenJPEGWrites(t *testing.T) {
 	straight, _ := headerBox(t, readOracle(t, "alpha-straight.jp2"), "cdef")
@@ -406,7 +406,7 @@ func TestEncodeWritesTheChannelDefinitionOpenJPEGWrites(t *testing.T) {
 		{"RGBA", &image.RGBA{Pix: src.Pix, Stride: src.Stride, Rect: rect}, 0, premultiplied},
 		{"NRGBA64", &image.NRGBA64{Pix: wide(src.Pix), Stride: 2 * src.Stride, Rect: rect}, 0, straight},
 		{"RGBA64", &image.RGBA64{Pix: wide(src.Pix), Stride: 2 * src.Stride, Rect: rect}, 0, premultiplied},
-		{"RGBA labeled CMYK", &image.RGBA{Pix: src.Pix, Stride: src.Stride, Rect: rect}, ColorSpaceCMYK, nil},
+		{"CMYK", &image.CMYK{Pix: src.Pix, Stride: src.Stride, Rect: rect}, ColorSpaceCMYK, nil},
 		{"Gray", gray, 0, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -158,8 +158,8 @@ remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb.
     OpenJPEG's, which truncates where the standard library rounds. CMYK of other than 8 bits, or
     with a fifth channel, is refused by name: image.CMYK holds neither. Until defect 47 was fixed
     the file came back as an image.RGBA whose alpha was the K channel. Writing: an image.CMYK is
-    labeled CMYK without being asked, and ColorSpaceCMYK labels any other image of four 8-bit
-    components; on another shape it is refused, as Decode refuses the file.
+    labeled CMYK without being asked, and ColorSpaceCMYK on any other image is refused: an alpha is
+    not an ink.
 
 id: jp2.colr.other
 what: The other enumerated colorspaces: YCbCr(2), CMY, YCCK, and numbers with no conversion
@@ -189,16 +189,18 @@ source: T.801 Table M.25; colorspace.go convertBilevel0
 basis: source
 covers: ColorSpaceBilevel
 read: untested: OpenJPEG returns the stored bits of both, so no oracle applies the polarity of 0
-write-probe: go gray8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceBilevel ; via none ;
-    expect colr.enumcs=15
-write: offered, unverified
-write-note: 2609 bytes written; no oracle here reads it
+write-probe: go gray8 Lossless=true Format=FormatJP2 Precision=1 *ColorSpace=ColorSpaceBilevel ;
+    expect colr.enumcs=15 siz.depth=1
+write: verified
+write-note: OpenJPEG decodes it exactly
 defect: 96
 evidence: TestBilevelZeroIsDecodedWithTheStandardsPolarity
 remark: Reading: EnumCS 0 is "0 = white, 1 = black" and 15 "1 = white, 0 = black". Decode returns
     white as white for both; a file with 0 of any shape but one component of one bit is refused by
     name. Until defect 96 a stored 0 was black under both. Writing: ColorSpaceBilevel is written as
     15, whose 1 is white as in the gray image coded; it was written as 0, which said the opposite.
+    It is written for one component of one bit (Options.Precision 1) and refused for anything else,
+    by Table M.25's "Each image sample is one bit". OpenJPEG returns the stored bits.
 
 id: jp2.colr.ycbcr1
 what: Color specification: enumerated YCbCr(1) (1)
