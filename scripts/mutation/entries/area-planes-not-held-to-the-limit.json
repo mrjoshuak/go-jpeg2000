@@ -1,0 +1,31 @@
+{
+  "id": "area-planes-not-held-to-the-limit",
+  "codec": "decoder",
+  "description": "The planes a decode area returns are not held to the sample limit by themselves",
+  "spec": "CONTRIBUTING: what a decode builds follows from what it is given. A tile is built and transformed whole, and the samples a decode holds are bounded at 2^28 (maxDecodedSamples): for an area, over the tiles it reaches. ",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "if r.Dy() > limit/r.Dx() || numComp > limit/(r.Dx()*r.Dy()) {",
+      "new": "if false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOfALargeHeaderCostsTheTilesItReaches/an_area_past_the_limit_itself"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "tile-allocated-before-it-is-counted",
+  "codec": "decoder",
+  "description": "InitTile allocates each tile-component as it counts it, so a tile past the sample limit is refused only after up to 1 GiB has been allocated",
+  "spec": "CONTRIBUTING: what a decode builds follows from what it is given. A tile is built and transformed whole, and the samples a decode holds are bounded at 2^28 (maxDecodedSamples): for an area, over the tiles it reaches. ",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\t\ttotal += samples\n",
+      "new": "\t\ttotal += samples\n\t\ttc.Data = make([]int32, samples)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestInitTile_SampleLimit"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/tcd",
+      "run": "TestInitTileCountsBeforeItAllocates"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

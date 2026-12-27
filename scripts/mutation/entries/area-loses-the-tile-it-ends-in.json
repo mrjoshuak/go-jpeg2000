@@ -1,0 +1,31 @@
+{
+  "id": "area-loses-the-tile-it-ends-in",
+  "codec": "decoder",
+  "description": "A tile that has only the last column or row of the decode area is taken to be outside it, and those samples come back as the middle of the range",
+  "spec": "ISO/IEC 15444-1 B.3 and A.5.1: a tile covers [tx0, tx1) of the reference grid, and a sample of a component subsampled by XRsiz covers that many columns from its own coordinate times XRsiz, so what an area needs is decided by where the samples are and not by the tile's own edges. ",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "int64(c0)*int64(sub) < s.hi",
+      "new": "int64(c0)*int64(sub) < s.hi-1"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaInTilesIsThatPartOfTheFullDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

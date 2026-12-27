@@ -8,7 +8,7 @@
     {
       "file": "internal/tcd/tcd.go",
       "count": 1,
-      "old": "\t\tif width <= 0 || height <= 0 {\n\t\t\ttile.Components[c] = tc\n",
+      "old": "\t\tif width <= 0 || height <= 0 {\n\t\t\tcontinue\n",
       "new": "\t\tif width <= 0 || height <= 0 {\n\t\t\treturn fmt.Errorf(\"tcd: tile %d component %d has empty bounds %dx%d\", tileIndex, c, width, height)\n"
     }
   ],

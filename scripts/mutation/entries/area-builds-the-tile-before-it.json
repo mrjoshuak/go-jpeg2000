@@ -1,0 +1,31 @@
+{
+  "id": "area-builds-the-tile-before-it",
+  "codec": "decoder",
+  "description": "A tile that ends where the decode area begins is taken to be reached, so an area costs a tile more at its left and at its top",
+  "spec": "ISO/IEC 15444-1 B.3 and A.5.1: a tile covers [tx0, tx1) of the reference grid, and a sample of a component subsampled by XRsiz covers that many columns from its own coordinate times XRsiz, so what an area needs is decided by where the samples are and not by the tile's own edges. ",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "int64(c1)*int64(sub) > s.lo",
+      "new": "int64(c1)*int64(sub) >= s.lo"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheTilesAnAreaReachesAreTheOnesBuiltAndCounted"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
