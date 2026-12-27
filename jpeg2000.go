@@ -431,7 +431,7 @@ type Options struct {
 	// ColorSpace specifies the color space a JP2 file is labeled with. The
 	// samples are stored as given, not converted. ColorSpaceUnspecified and
 	// ColorSpaceUnknown label an image by its channels: gray, sRGB, or CMYK
-	// for an *image.CMYK. FormatJ2K has no label, and ignores it.
+	// for an *image.CMYK. FormatJ2K has no label, and ignores this.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
@@ -696,11 +696,12 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 //   - gray of 8 or 16 bits is one component of that depth;
 //   - RGBA, NRGBA and Alpha of 8 or 16 bits are four, an Alpha being white
 //     premultiplied by it;
-//   - CMYK is its four inks, labeled CMYK in a JP2 file. A raw codestream has
-//     no label, and Decode returns the inks from one as an *image.RGBA;
-//   - YCbCr is converted to three components of 8-bit RGB, and NYCbCrA to
-//     those and its straight alpha, by color.YCbCrToRGB. This is the one
-//     conversion made, and Lossless does not undo it;
+//   - CMYK is its four inks, in a JP2 file labeled CMYK. FormatJ2K, which has
+//     no label, is refused;
+//   - YCbCr is converted to RGB before it is stored, as three components of 8
+//     bits, and NYCbCrA to those and its straight alpha, by
+//     color.YCbCrToRGB. This is the one conversion made. Lossless keeps that
+//     RGB exactly, and no decode returns the Y, Cb and Cr;
 //   - a palette is expanded to RGB, with an alpha if any of its entries is
 //     not opaque.
 //

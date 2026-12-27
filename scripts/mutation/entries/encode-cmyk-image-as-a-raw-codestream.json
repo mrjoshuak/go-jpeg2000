@@ -1,0 +1,31 @@
+{
+  "id": "encode-cmyk-image-as-a-raw-codestream",
+  "codec": "encode",
+  "description": "An image.CMYK is written as a raw codestream, from which Decode returns K as an alpha",
+  "spec": "ISO/IEC 15444-1 Annex A has no marker that says what a component is; the color specification box of a JP2 file does. The library does not write what it then misreads.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif e.cmyk && e.options.Format == FormatJ2K {",
+      "new": "\tif e.cmyk && e.options.Format == FormatJ2K && e.numComponents == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesAnImageCMYKAsItsInks"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesInksWithoutTheirLabel"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

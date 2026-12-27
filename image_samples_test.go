@@ -45,12 +45,15 @@ func stirred(x, y, c int) uint16 {
 }
 
 // storedSamples encodes m losslessly, in both formats and with both block
-// coders, and returns the depth and the samples the codestream holds, pixel
+// coders (inks in JP2 alone), and returns the depth and the samples the codestream holds, pixel
 // by pixel, which DecodeFloat returns as they are stored. The file has to
 // decode as an image too.
 func storedSamples(t *testing.T, m image.Image) (depth int, pixels [][]int) {
 	t.Helper()
 	for i, o := range []Options{{Format: FormatJP2}, {Format: FormatJ2K}, {Format: FormatJP2, HighThroughput: true}} {
+		if o.Format == FormatJ2K && m.ColorModel() == color.CMYKModel {
+			continue
+		}
 		o.Lossless = true
 		var buf bytes.Buffer
 		if err := Encode(&buf, m, &o); err != nil {
@@ -417,6 +420,56 @@ func TestEncodeWritesAnImageCMYKAsItsInks(t *testing.T) {
 		err := Encode(&bytes.Buffer{}, m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: cs})
 		if err == nil || !strings.Contains(err.Error(), "jpeg2000: writing ") {
 			t.Errorf("an image.CMYK under ColorSpace %d is not refused by name: %v", cs, err)
+		}
+	}
+}
+
+// TestEncodeOfAnImageCMYKWithNoLabelChosen: nil options and DefaultOptions
+// name no colorspace, so they never refuse an image.CMYK. Both are lossy, at
+// quality 75, whose bound at 8 bits is 2.8 counts (Options.Quality), and the
+// inks come back within it.
+func TestEncodeOfAnImageCMYKWithNoLabelChosen(t *testing.T) {
+	m := image.NewCMYK(image.Rect(0, 0, 24, 16))
+	for c := 0; c < 4; c++ {
+		for i, v := range fixturePlane(c) {
+			m.Pix[4*i+c] = v
+		}
+	}
+	for name, o := range map[string]*Options{"nil": nil, "DefaultOptions": DefaultOptions()} {
+		var buf bytes.Buffer
+		if err := Encode(&buf, m, o); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if enum, _ := colrEnumeration(buf.Bytes()); enum != 12 {
+			t.Errorf("%s: the file holds EnumCS %d, want 12", name, enum)
+		}
+		back, ok := decodeBytes(t, buf.Bytes()).(*image.CMYK)
+		if !ok || back.Rect != m.Rect {
+			t.Fatalf("%s: the file does not decode to an *image.CMYK of its size", name)
+		}
+		for i := range m.Pix {
+			if d := int(back.Pix[i]) - int(m.Pix[i]); d < -3 || d > 3 {
+				t.Fatalf("%s: sample %d is %d, encoded as %d", name, i, back.Pix[i], m.Pix[i])
+			}
+		}
+	}
+}
+
+// TestEncodeRefusesInksWithoutTheirLabel: a raw codestream has nowhere to say
+// that four components are inks, and Decode would return K as the alpha of an
+// image.RGBA.
+func TestEncodeRefusesInksWithoutTheirLabel(t *testing.T) {
+	inks := image.NewCMYK(image.Rect(0, 0, 4, 4))
+	for _, m := range []image.Image{inks, paintedImage{color.CMYKModel, inks.Rect, inks.At}} {
+		for _, lossless := range []bool{true, false} {
+			var buf bytes.Buffer
+			err := Encode(&buf, m, &Options{Format: FormatJ2K, Lossless: lossless})
+			if err == nil || !strings.Contains(err.Error(), "use FormatJP2") {
+				t.Errorf("a %T as a raw codestream is not refused by name: %v", m, err)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("%d bytes written with the refusal", buf.Len())
+			}
 		}
 	}
 }

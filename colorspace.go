@@ -396,8 +396,13 @@ func conversionRefusal(enumcs uint32, what, why string) error {
 // checkColorSpaceLabel refuses an encode that would label its image with a
 // colorspace Decode refuses to convert at its shape, since the library does
 // not write a file it refuses to read, or with one the image is not in by its
-// channels, depth or sign (labelRefusal). Only a JP2 file carries the label.
+// channels, depth or sign (labelRefusal). Only a JP2 file carries the label,
+// and inks are not written without it.
 func (e *encoder) checkColorSpaceLabel() error {
+	if e.cmyk && e.options.Format == FormatJ2K {
+		return fmt.Errorf("jpeg2000: writing an image.CMYK as a raw codestream is not supported (it has nowhere " +
+			"to say that its components are inks, and K would be read as an alpha; use FormatJP2)")
+	}
 	if e.options.Format != FormatJP2 {
 		return nil
 	}

@@ -81,8 +81,8 @@ read: -
 write-probe: go ycbcr420 Lossless=true ; expect siz.ncomp=3 siz.sub=1x1,1x1,1x1
 write: verified
 write-note: OpenJPEG decodes it exactly
-remark: Converted to full-resolution RGB before coding: the chroma is upsampled and the result is
-    stored as three RGB components. To keep 4:2:0, set Options.ComponentSubsampling.
+remark: Converted to full-resolution 8-bit RGB before coding: the chroma is upsampled and the result is
+    stored as three RGB components, so no decode returns the Y, Cb and Cr. To keep 4:2:0, set Options.ComponentSubsampling.
 
 id: encode.paletted
 what: Encode an image.Paletted
@@ -133,13 +133,15 @@ what: Encode an image.CMYK
 source: jpeg2000.go Encode
 basis: library
 read: -
-write-probe: go cmyk Lossless=true ; expect siz.ncomp=4 siz.depth=8
+write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect siz.ncomp=4 siz.depth=8
+    colr.enumcs=12
 write: verified
-write-note: OpenJPEG decodes it exactly
+write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 evidence: TestEncodeWritesAnImageCMYKAsItsInks
 remark: The four inks as they are. A JP2 file is labeled CMYK where Options.ColorSpace names no
     colorspace, and Decode returns the same image.CMYK (jp2.colr.cmyk); a label other than CMYK is
-    refused. A raw codestream has no label, and Decode returns the inks from one as an image.RGBA.
+    refused, and so is a raw codestream, which has none. The gate reads the stored inks back through
+    OpenJPEG ("write JP2 colorspace ColorSpaceCMYK").
 
 id: encode.own-gray
 what: Encode grays of a caller's own image type, at the depth of its color model
