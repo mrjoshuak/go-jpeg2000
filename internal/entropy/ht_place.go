@@ -1,6 +1,6 @@
 package entropy
 
-import "math"
+import "math/bits"
 
 // DecodePlaced decodes a code-block and puts what its cleanup pass holds in
 // its place among the bit-planes of its subband.
@@ -47,12 +47,17 @@ import "math"
 // taken as they came, the block was decoded as if coded to its last bit, and
 // later such a block was refused.
 //
-// A magnitude that does not fit the word once placed, which a block coded to
-// the standard cannot hold, is held at the word's largest value.
-func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, truncated []bool) {
+// need is the number of magnitude bit-planes the largest coefficient takes once
+// placed. An int32 holds 31. Of a block that needs more, coeffs are not its
+// coefficients, and the caller has to refuse it. They used to be held at the
+// largest value, or to wrap, with nothing said (defect 153).
+func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, truncated []bool, need int) {
 	coeffs = d.Decode(data)
 	if planes <= 1 {
-		return coeffs, nil
+		return coeffs, nil, d.planesNeeded(1)
+	}
+	if need = d.planesNeeded(planes); need > 31 {
+		return coeffs, nil, need
 	}
 	shift := uint(planes - 1)
 	truncated = make([]bool, len(coeffs))
@@ -60,44 +65,48 @@ func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, trunc
 		if v == 0 {
 			continue
 		}
-		coeffs[i] = int32(placeHT(int64(v), shift, math.MaxInt32))
+		coeffs[i] = int32(placeHT(int64(v), shift))
 		truncated[i] = true
 	}
-	return coeffs, truncated
+	return coeffs, truncated, need
 }
 
 // DecodePlaced64 is DecodePlaced for a code-block whose coefficients need
 // more than 32 bits. Those are reversible, where dequantization adds no half
-// step to leave out, so there is nothing to mark.
-func (d *HTDecoder) DecodePlaced64(data []byte, planes int) []int64 {
-	coeffs := d.Decode64(data)
+// step to leave out, so there is nothing to mark. An int64 holds a need of 63.
+func (d *HTDecoder) DecodePlaced64(data []byte, planes int) (coeffs []int64, need int) {
+	coeffs = d.Decode64(data)
 	if planes <= 1 {
-		return coeffs
+		return coeffs, d.planesNeeded(1)
+	}
+	if need = d.planesNeeded(planes); need > 63 {
+		return coeffs, need
 	}
 	shift := uint(planes - 1)
 	for i, v := range coeffs {
 		if v != 0 {
-			coeffs[i] = placeHT(v, shift, math.MaxInt64)
+			coeffs[i] = placeHT(v, shift)
 		}
 	}
-	return coeffs
+	return coeffs, need
+}
+
+// planesNeeded is how many magnitude bit-planes the largest coefficient of the
+// block just decoded takes, with planes left to the block: 0 where all are zero.
+func (d *HTDecoder) planesNeeded(planes int) int {
+	if d.magnitudes == 0 {
+		return 0
+	}
+	return bits.Len64(d.magnitudes) + planes - 1
 }
 
 // placeHT moves a nonzero coefficient up by shift bit-planes, shift being at
-// least one, and sets the half of what was left out below it. A result past
-// limit is held at limit.
-func placeHT(v int64, shift uint, limit int64) int64 {
-	m := v
-	if m < 0 {
-		m = -m
-	}
-	if m < 0 || shift >= 63 || m > (limit-int64(1)<<(shift-1))>>shift {
-		m = limit
-	} else {
-		m = m<<shift + int64(1)<<(shift-1)
-	}
+// least one, and sets the half of what was left out below it. The caller has
+// seen that the result fits.
+func placeHT(v int64, shift uint) int64 {
+	half := int64(1) << (shift - 1)
 	if v < 0 {
-		return -m
+		return -(-v<<shift + half)
 	}
-	return m
+	return v<<shift + half
 }

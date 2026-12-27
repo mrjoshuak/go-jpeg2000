@@ -1,0 +1,47 @@
+{
+  "id": "ht-block-past-the-word-not-refused",
+  "codec": "HT",
+  "description": "The magnitudes of an HT code-block that needs more bit-planes than its word holds are held at the word's end, as they were, and the block is neither refused by default nor left out by a tolerant decode",
+  "spec": "ISO/IEC 15444-1 Equation E-1 gives the i-th magnitude bit the weight 2^(M_b - i), and M_b can reach 37 (E.1), so a coefficient can take more than the 31 magnitude bits of an int32. ojph_expand 0.33.0 decodes files whose blocks do, and opj_decompress 2.5.4 refuses them: \"32 bits are not enough to decode this codeblock\".",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "need > holds {",
+      "new": "need > 1000*holds {"
+    },
+    {
+      "file": "internal/entropy/ht_place.go",
+      "count": 1,
+      "old": "\tif need = d.planesNeeded(planes); need > 31 {\n\t\treturn coeffs, nil, need\n\t}\n",
+      "new": "\tneed = d.planesNeeded(planes)\n"
+    },
+    {
+      "file": "internal/entropy/ht_place.go",
+      "count": 1,
+      "old": "\t\tcoeffs[i] = int32(placeHT(int64(v), shift))\n",
+      "new": "\t\tcoeffs[i] = int32(max(-(1<<31 - 1), min(1<<31-1, placeHT(int64(v), shift))))\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTBlocksPastTheCoefficientWordAreRefused"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATolerantDecodeLeavesOutAnHTBlockPastTheWord"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

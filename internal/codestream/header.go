@@ -829,7 +829,8 @@ func (h *Header) MaxBandMb() int {
 //
 // Only the reversible path is considered: the irreversible path carries
 // quantisation indices, which this encoder keeps well inside 32 bits, and its
-// dequantisation is expressed in float64 regardless.
+// dequantisation is expressed in float64 regardless. A file whose indices do
+// not fit is refused at the code-block that holds one.
 //
 // A 32-bit component with a point transform is wide whatever the budget. Its
 // coefficients may all fit 31 bits, and the lowpass values its synthesis goes

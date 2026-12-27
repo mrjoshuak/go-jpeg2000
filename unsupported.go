@@ -563,6 +563,25 @@ func checkMQPlanes(planes int) error {
 	return nil
 }
 
+// checkHTPlanes is checkMQPlanes for an HT code-block. need is what the largest
+// coefficient takes: the bits its cleanup pass holds, and the bit-planes the
+// packet header leaves below them. Only the block says how many the pass holds,
+// so M_b alone refuses nothing: a file with an M_b of 37 whose coefficients
+// fit is decoded.
+//
+// Such a coefficient was held at 2^31 - 1, and an image came back with no
+// error: 552 of 4,096 samples wrong in a file with M_b 33 that OpenJPH reads
+// right, and OpenJPEG refuses (defect 153). A tolerant decode leaves the block
+// at zero and lists this error: a changed byte in the block's data can ask for
+// as many bit-planes as a file that means it, and the rest of the image is
+// there. The progressive decoder has no report to list it in, and refuses.
+func checkHTPlanes(need int, wide bool) error {
+	if holds := codestream.BitPlaneLimit(wide); need > holds {
+		return unsupportedf("an HT code-block whose coefficients need %d magnitude bit-planes (they have %d here)", need, holds)
+	}
+	return nil
+}
+
 // maxSampleBits is the most bits an unsigned integer sample can have in the
 // int32 planes Decode builds its image from. A deeper one used to come back as
 // its highest 31 bits, or held at the end of the range.

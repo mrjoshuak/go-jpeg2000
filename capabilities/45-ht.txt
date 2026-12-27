@@ -82,7 +82,8 @@ read-probe: ojph gray8 -reversible true ; derive qcdexp 1 ; expect cod.sty=0x40
 read: exact
 read-note: 2623 samples
 write: not offered
-evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced
+defect: 153
+evidence: TestHTCleanupPassAboveTheLowestBitPlaneIsPlaced, TestHTBlocksPastTheCoefficientWordAreRefused, TestATolerantDecodeLeavesOutAnHTBlockPastTheWord
 remark: This is how a rate-controlled HT file from another encoder is read. An HT encoder that meets
     a rate by ending a block's cleanup pass above bit-plane zero writes such blocks. No installed
     encoder does: every block ojph_compress writes, and every block this library writes, is coded to

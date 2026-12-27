@@ -28,6 +28,10 @@ type HTDecoder struct {
 	wide   bool
 	data64 []int64
 
+	// magnitudes is every magnitude of the block or'ed together, before any is
+	// narrowed to the output word: its length in bits is that of the largest.
+	magnitudes uint64
+
 	// MEL decoder state
 	mel melState
 
@@ -137,6 +141,7 @@ func (d *HTDecoder) Decode64(data []byte) []int64 {
 
 // clearOutput zeroes whichever output buffer this decode is writing to.
 func (d *HTDecoder) clearOutput() {
+	d.magnitudes = 0
 	if d.wide {
 		for i := range d.data64 {
 			d.data64[i] = 0
@@ -1288,7 +1293,10 @@ func (d *HTDecoder) decodeSample(qinf uint16, uq uint32, n, x, y int) (uint64, b
 		// storing (v_n + 2) << (p-1) and shifting down by p later. Returning
 		// plain coefficients, those cancel to a single right shift: the
 		// representation is 2*mu + 0.5, so mu = (v_n + 2) >> 1.
-		mag := int64((vn + 2) >> 1)
+		// v_n is odd, so that is v_n>>1 + 1, which no v_n carries out of the word.
+		mu := vn>>1 + 1
+		d.magnitudes |= mu
+		mag := int64(mu)
 		if ms&1 != 0 {
 			mag = -mag
 		}

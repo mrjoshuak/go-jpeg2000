@@ -1,9 +1,6 @@
 package entropy
 
-import (
-	"math"
-	"testing"
-)
+import "testing"
 
 // TestHTDecodePlaced holds the placement of an HT cleanup pass that ends
 // above the lowest bit-plane to the arithmetic the two texts give.
@@ -41,7 +38,10 @@ func TestHTDecodePlaced(t *testing.T) {
 		t.Fatal("the encoder produced no segment")
 	}
 	for planes := -1; planes <= 4; planes++ {
-		got, truncated := NewHTDecoder(w, h).DecodePlaced(seg, planes)
+		got, truncated, need := NewHTDecoder(w, h).DecodePlaced(seg, planes)
+		if want := 7 + max(planes, 1) - 1; need != want { // the largest is 64
+			t.Errorf("%d planes: the block is said to need %d bit-planes, want %d", planes, need, want)
+		}
 		for i, v := range src {
 			want, mark := v, false
 			if planes > 1 && v != 0 {
@@ -74,7 +74,10 @@ func TestHTDecodePlaced(t *testing.T) {
 		t.Fatal("the encoder produced no wide segment")
 	}
 	for planes := 1; planes <= 3; planes++ {
-		got := NewHTDecoder(2, 2).DecodePlaced64(seg64, planes)
+		got, need := NewHTDecoder(2, 2).DecodePlaced64(seg64, planes)
+		if want := 35 + planes - 1; need != want {
+			t.Errorf("wide, %d planes: the block is said to need %d bit-planes, want %d", planes, need, want)
+		}
 		for i, v := range src64 {
 			want := v
 			if planes > 1 && v != 0 {
@@ -94,31 +97,70 @@ func TestHTDecodePlaced(t *testing.T) {
 		}
 	}
 
-	// A magnitude that no longer fits its word is held at the word's end and
-	// keeps its sign: a block coded to the standard cannot hold one, and a
-	// wrapped one would come back with the other sign.
 	for _, c := range []struct {
 		v     int64
 		shift uint
-		limit int64
 		want  int64
 	}{
-		{5, 1, math.MaxInt32, 11},
-		{-5, 3, math.MaxInt32, -44},
-		{1 << 29, 1, math.MaxInt32, 1<<30 + 1},
-		{1 << 29, 2, math.MaxInt32, math.MaxInt32},
-		{-(1 << 29), 2, math.MaxInt32, -math.MaxInt32},
-		{1, 31, math.MaxInt32, math.MaxInt32},
-		{1, 40, math.MaxInt32, math.MaxInt32},
-		{1, 40, math.MaxInt64, 1<<40 + 1<<39},
-		{-3, 61, math.MaxInt64, -(3<<61 + 1<<60)},
-		{4, 61, math.MaxInt64, math.MaxInt64},
-		{1, 63, math.MaxInt64, math.MaxInt64},
-		{1, 200, math.MaxInt64, math.MaxInt64},
-		{math.MinInt64, 1, math.MaxInt64, -math.MaxInt64},
+		{5, 1, 11},
+		{-5, 3, -44},
+		{1 << 29, 1, 1<<30 + 1},
+		{1, 30, 1<<30 + 1<<29},
+		{1, 40, 1<<40 + 1<<39},
+		{-3, 61, -(3<<61 + 1<<60)},
 	} {
-		if got := placeHT(c.v, c.shift, c.limit); got != c.want {
-			t.Errorf("placeHT(%d, %d) within %d: %d, want %d", c.v, c.shift, c.limit, got, c.want)
+		if got := placeHT(c.v, c.shift); got != c.want {
+			t.Errorf("placeHT(%d, %d): %d, want %d", c.v, c.shift, got, c.want)
 		}
+	}
+}
+
+// TestHTDecodePlacedCountsWhatABlockNeeds holds the count a caller refuses a
+// block by: that of the block's own largest magnitude, so that the last one an
+// int32 holds is returned and the next is told, and a block of zeros or one
+// that is empty needs none wherever it is placed.
+func TestHTDecodePlacedCountsWhatABlockNeeds(t *testing.T) {
+	encode := func(v ...int32) []byte {
+		enc := NewHTEncoder(2, 2)
+		enc.SetData(v)
+		return enc.Encode()
+	}
+	for _, c := range []struct {
+		name         string
+		seg          []byte
+		planes, need int
+	}{
+		{"seven bits, 25 planes", encode(100, 0, -127, 3), 25, 31},
+		{"seven bits, 26 planes", encode(100, 0, -127, 3), 26, 32},
+		{"one bit, 31 planes", encode(0, 0, -1, 0), 31, 31},
+		{"one bit, 38 planes", encode(0, 0, -1, 0), 38, 38},
+		{"no segment", nil, 38, 0},
+	} {
+		got, _, need := NewHTDecoder(2, 2).DecodePlaced(c.seg, c.planes)
+		if need != c.need {
+			t.Errorf("%s: needs %d bit-planes, want %d", c.name, need, c.need)
+		}
+		if c.need != 31 {
+			continue
+		}
+		if want := -int32(1 << (c.need - 1)); got[2] > want {
+			t.Errorf("%s: the largest coefficient is %d, want %d or below", c.name, got[2], want)
+		}
+	}
+
+	// Coded to its last bit and past an int32 all the same.
+	seg := EncodeCleanup64([]int64{1 << 34, 0, 0, 3}, 2, 2)
+	if _, _, need := NewHTDecoder(2, 2).DecodePlaced(seg, 1); need != 35 {
+		t.Errorf("a coefficient of 2^34 with one plane left: needs %d bit-planes, want 35", need)
+	}
+
+	// The count is the block's own and not that of the one before it.
+	d := NewHTDecoder(2, 2)
+	d.DecodePlaced(encode(100, 0, -127, 3), 26)
+	if _, _, need := d.DecodePlaced(encode(0, 0, -1, 0), 2); need != 2 {
+		t.Errorf("a decoder used again: needs %d bit-planes, want 2", need)
+	}
+	if _, _, need := d.DecodePlaced(nil, 2); need != 0 {
+		t.Errorf("a decoder used again on no segment: needs %d bit-planes, want 0", need)
 	}
 }

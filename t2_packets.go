@@ -1589,7 +1589,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 							// tag tree above gives how many leading ones are all
 							// zero in this block, so the coded planes are the
 							// difference. The clamp bounds a file-supplied count
-							// against the coefficient word being decoded into.
+							// against the coefficient word being decoded into. The
+							// HT decoder is given the count itself, since what a
+							// block needs of the word takes both it and the block.
 							mb := h.BandMb(res, b)
 							if roiShift > 0 {
 								if err := checkROIBlock(roiShift, c, mb-cb.zeroPlanes, cb.numPasses, ht); err != nil {
@@ -1616,12 +1618,26 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								// The signalled magnitude budget does not fit a
 								// 32-bit coefficient word; see wide.go.
 								dec := entropy.GetHTDecoder(w, hh)
-								coeffs64 = append([]int64(nil),
-									dec.DecodePlaced64(cb.data, numbps)...)
+								placed, need := dec.DecodePlaced64(cb.data, mb-cb.zeroPlanes)
+								coeffs64 = append([]int64(nil), placed...)
 								entropy.PutHTDecoder(dec)
+								if err := checkHTPlanes(need, wide); err != nil {
+									if err := d.tolerate(err); err != nil {
+										return err
+									}
+									continue // the block stays zero
+								}
 							case ht:
 								htDec = entropy.GetHTDecoder(w, hh)
-								coeffs, truncated = htDec.DecodePlaced(cb.data, numbps)
+								var need int
+								coeffs, truncated, need = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)
+								if err := checkHTPlanes(need, wide); err != nil {
+									entropy.PutHTDecoder(htDec)
+									if err := d.tolerate(err); err != nil {
+										return err
+									}
+									continue // the block stays zero
+								}
 							default:
 								// The Part 1 MQ coder carries int32 coefficients
 								// and nothing wider, which checkMQPlanes has

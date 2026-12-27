@@ -835,7 +835,11 @@ func decodePacketsIntoTile(
 				var truncated []bool
 				if ht {
 					dec := entropy.GetHTDecoder(w, hh)
-					coeffs, truncated = dec.DecodePlaced(cb.data, numbps)
+					var need int
+					coeffs, truncated, need = dec.DecodePlaced(cb.data, numbps)
+					if err := checkHTPlanes(need, false); err != nil {
+						return err
+					}
 					coeffs = append([]int32(nil), coeffs...)
 					entropy.PutHTDecoder(dec)
 				} else {

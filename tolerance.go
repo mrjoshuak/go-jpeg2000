@@ -8,8 +8,10 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// One kind of deviation is tolerated today, bytes that are not there or not
-// what they were, as far as the codestream shows it (ErrTruncated).
+// Two kinds of deviation are tolerated today: bytes that are not there or not
+// what they were, as far as the codestream shows it (ErrTruncated), and an HT
+// code-block whose coefficients do not fit the decoder's word
+// (ErrUnsupportedFeature).
 
 import (
 	"errors"
@@ -33,7 +35,10 @@ const (
 	// were absent, as OpenJPH's resilient mode leaves it. A tile that lost
 	// packets, or has a damaged one, with more of it after them ends there, or
 	// goes on at the next SOP segment where the file has them, without that
-	// packet and the later packets of the precincts that lost one.
+	// packet and the later packets of the precincts that lost one. An HT
+	// code-block whose coefficients need more bit-planes than this decoder
+	// has is left at zero. Nothing else this decoder does not implement is
+	// tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
 
@@ -95,7 +100,16 @@ var ErrTruncated = errors.New("jpeg2000: codestream is cut short")
 type Report struct {
 	// Tolerated holds, in the order found, the error a strict decode would
 	// have returned for each deviation a tolerant one went past. Each wraps
-	// the error that names its kind, today always ErrTruncated. It is empty
+	// the error that names its kind; tell them apart with errors.Is:
+	//
+	//   - ErrTruncated: the file ended early, or lost or damaged packets. What
+	//     they held is missing from the image, a tile's detail or all of it.
+	//   - ErrUnsupportedFeature: the file holds an HT code-block this decoder
+	//     does not decode, one entry for each. The block is zero, so the
+	//     samples it reaches are wrong and the others are as they should be.
+	//     Damage inside a block can look like this too.
+	//
+	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most
 	// one entry, for a codestream without all the tile-parts its tiles declare,
 	// which is not always an error; see ErrTruncated.
