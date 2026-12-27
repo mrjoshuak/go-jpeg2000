@@ -101,20 +101,7 @@ func synthesisGain97(numRes, res, detail int) float64 {
 // last bit depends on the platform: it differed between arm64 and amd64 at
 // seven of the hundred qualities.
 func errorBudget(quality, precision int) float64 {
-	q := quality
-	if q <= 0 {
-		q = 100
-	}
-	if q > 100 {
-		q = 100
-	}
-	if q < 1 {
-		q = 1
-	}
-	if precision < 1 {
-		precision = 1
-	}
-	return budgetBelow(q, precision, 0)
+	return budgetBelow(orDefault(quality, 100), precision, 0)
 }
 
 // budgetBelow is the budget at quality with down tenths of an octave taken off

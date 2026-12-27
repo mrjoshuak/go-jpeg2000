@@ -1,0 +1,31 @@
+{
+  "id": "option-profile-not-checked",
+  "codec": "encode",
+  "description": "Any 16 bits are written into Rsiz as the profile",
+  "spec": "ISO/IEC 15444-1 Table A.10 reserves the numbers it does not list, and 0x0FFF says that a PRF marker segment follows, which is not written.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "v == ProfilePart2 || profileDefined(v) {",
+      "new": "v == ProfilePart2 || profileDefined(v) || true {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -117,10 +117,7 @@ func (e *encoder) htCoder() bool { return e.options.HighThroughput || e.wide }
 // agree on this value: the COD marker records it, and the DWT, the subband
 // layout and the code-block partition are all derived from it.
 func (e *encoder) numResolutions() int {
-	n := e.options.NumResolutions
-	if n <= 0 {
-		n = 6
-	}
+	n := orDefault(e.options.NumResolutions, defaultResolutions)
 	// Clamp to what the image can actually carry: each extra resolution halves
 	// the LL band, so a level whose band would be empty cannot be coded. A
 	// 16x16 image supports at most 5. This clamp applies to the HT path only,
@@ -239,21 +236,22 @@ func (e *encoder) encode() error {
 	}
 
 	// Generate codestream
-	codestream, err := e.generateCodestream()
+	cs, err := e.generateCodestream()
 	if err != nil {
 		return fmt.Errorf("generating codestream: %w", err)
 	}
 
-	// Write output based on format
-	switch e.options.Format {
-	case FormatJP2:
-		return e.writeJP2(codestream)
-	case FormatJ2K:
-		_, err := e.w.Write(codestream)
-		return err
-	default:
-		return fmt.Errorf("unsupported format: %s", e.options.Format)
+	return e.write(cs)
+}
+
+// write hands the codestream over in the format asked for, which is one of
+// the two checkOptions lets through.
+func (e *encoder) write(cs []byte) error {
+	if e.options.Format == FormatJP2 {
+		return e.writeJP2(cs)
 	}
+	_, err := e.w.Write(cs)
+	return err
 }
 
 // extractImageData extracts pixel data from the source image.
@@ -461,22 +459,16 @@ func (e *encoder) applySubsampling() error {
 	if len(subs) == 0 {
 		return nil
 	}
-	if len(subs) != e.numComponents {
-		return fmt.Errorf("jpeg2000: ComponentSubsampling has %d entries for %d components",
-			len(subs), e.numComponents)
+	if err := checkSubsamplingCount(e.options, e.numComponents); err != nil {
+		return err
 	}
 
 	any := false
 	for c, p := range subs {
-		dx, dy := p.X, p.Y
-		if dx <= 0 {
-			dx = 1
-		}
-		if dy <= 0 {
-			dy = 1
-		}
-		if dx > 255 || dy > 255 {
-			return fmt.Errorf("jpeg2000: component %d subsampling %dx%d exceeds the 255 SIZ allows", c, dx, dy)
+		dx, dy := orDefault(p.X, 1), orDefault(p.Y, 1)
+		if dx < 0 || dy < 0 || dx > 255 || dy > 255 {
+			return fmt.Errorf("jpeg2000: Options.ComponentSubsampling[%d] is %dx%d, want factors of 1 to 255, or 0 for 1 "+
+				"(ISO/IEC 15444-1 Table A.9)", c, p.X, p.Y)
 		}
 		e.compDX[c], e.compDY[c] = dx, dy
 		if dx != 1 || dy != 1 {
@@ -571,15 +563,7 @@ func (e *encoder) encodeFloat() error {
 		return fmt.Errorf("generating codestream: %w", err)
 	}
 
-	switch e.options.Format {
-	case FormatJP2:
-		return e.writeJP2(cs)
-	case FormatJ2K:
-		_, err := e.w.Write(cs)
-		return err
-	default:
-		return fmt.Errorf("unsupported format: %s", e.options.Format)
-	}
+	return e.write(cs)
 }
 
 // extractHalfData extracts pixel data from a HalfImage, reinterpreting the
@@ -638,15 +622,7 @@ func (e *encoder) encodeHalf() error {
 		return fmt.Errorf("generating codestream: %w", err)
 	}
 
-	switch e.options.Format {
-	case FormatJP2:
-		return e.writeJP2(cs)
-	case FormatJ2K:
-		_, err := e.w.Write(cs)
-		return err
-	default:
-		return fmt.Errorf("unsupported format: %s", e.options.Format)
-	}
+	return e.write(cs)
 }
 
 // extractInt16Data takes the samples of an Int16Image as they are. Each
@@ -717,15 +693,7 @@ func (e *encoder) encodeInt16() error {
 		return fmt.Errorf("generating codestream: %w", err)
 	}
 
-	switch e.options.Format {
-	case FormatJP2:
-		return e.writeJP2(cs)
-	case FormatJ2K:
-		_, err := e.w.Write(cs)
-		return err
-	default:
-		return fmt.Errorf("unsupported format: %s", e.options.Format)
-	}
+	return e.write(cs)
 }
 
 // preprocess applies preprocessing transforms.

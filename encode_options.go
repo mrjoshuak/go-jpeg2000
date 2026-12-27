@@ -1,0 +1,145 @@
+package jpeg2000
+
+// What Encode accepts in Options.
+//
+// A value the encoder cannot honor is an error that names the field, returned
+// before the image is read. Nothing after this point clamps an option or cuts
+// it to the width of its marker field, so the header says what was asked for.
+
+import (
+	"fmt"
+	"image"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
+)
+
+const (
+	defaultResolutions = 6
+
+	maxLayers = 65535 // SGcod has 16 bits for it, and 0 is not a count
+)
+
+// checkOptions refuses an option value the encoder cannot honor. ht says
+// that the code-blocks will be HT-coded, whoever asked for it.
+func checkOptions(o *Options, ht bool) error {
+	if o.Format != FormatJ2K && o.Format != FormatJP2 {
+		return fmt.Errorf("jpeg2000: writing Options.Format %d (%s) is not supported (FormatJ2K and FormatJP2 are)",
+			int(o.Format), o.Format)
+	}
+	if err := checkProfile(o.Profile, ht); err != nil {
+		return err
+	}
+	if o.ColorSpace < ColorSpaceUnknown || o.ColorSpace > ColorSpaceYCbCr1 {
+		return fmt.Errorf("jpeg2000: Options.ColorSpace is %d, which is none of the ColorSpace constants", int(o.ColorSpace))
+	}
+	for _, f := range []struct {
+		name  string
+		value int
+		max   int
+		why   string
+	}{
+		{"Quality", o.Quality, 100, "1 to 100, or 0 for 100"},
+		{"NumResolutions", o.NumResolutions, codestream.MaxDecompositionLevels + 1,
+			"1 to 33, or 0 for 6 (ISO/IEC 15444-1 Table A.15: at most 32 decomposition levels)"},
+		{"NumLayers", o.NumLayers, maxLayers, "1 to 65535, or 0 for 1 (ISO/IEC 15444-1 Table A.14)"},
+	} {
+		if f.value < 0 || f.value > f.max {
+			return fmt.Errorf("jpeg2000: Options.%s is %d, want %s", f.name, f.value, f.why)
+		}
+	}
+	if err := checkTileSize(o.TileSize); err != nil {
+		return err
+	}
+	if err := checkPrecinctSizes(o); err != nil {
+		return err
+	}
+	return nil
+}
+
+// profileCAP is bit 14 of Rsiz: a CAP marker segment is present. The encoder
+// sets it itself for HT, so the Profile DecodeMetadata reports for an HT file
+// carries it.
+const profileCAP Profile = 0x4000
+
+// checkProfile refuses a number that ISO/IEC 15444-1 Table A.10 does not
+// define, and one that announces a marker segment the file does not have.
+func checkProfile(p Profile, ht bool) error {
+	if p&profileCAP != 0 && !ht {
+		return fmt.Errorf("jpeg2000: Options.Profile 0x%04X announces a CAP marker segment, which only an HT file has", uint16(p))
+	}
+	if v := p &^ profileCAP; v == ProfilePart2 || profileDefined(v) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: Options.Profile 0x%04X is not a profile that can be written "+
+		"(ISO/IEC 15444-1 Table A.10)", uint16(p))
+}
+
+// profileDefined reports whether Table A.10 defines the number. 0x0FFF, a
+// profile named in a PRF marker segment, is left out, since none is written.
+func profileDefined(p Profile) bool {
+	mainLevel, subLevel := int(p&0xF), int(p>>4&0xF)
+	switch family := p >> 8; family {
+	case 0:
+		return p <= ProfileCinemaSLTE
+	case 1, 2: // broadcast; Table A.49
+		return subLevel == 0 && mainLevel <= 11
+	case 3: // broadcast, reversible; Table A.50
+		return subLevel == 0 && (mainLevel == 6 || mainLevel == 7)
+	case 4, 5, 6, 7, 8, 9: // IMF; Table A.53
+		if mainLevel == 0 {
+			return subLevel <= 9
+		}
+		return mainLevel <= 11 && subLevel <= max(1, mainLevel-2)
+	}
+	return false
+}
+
+// checkTileSize holds the tile size to what this package reads. XTsiz and
+// YTsiz go to 2^32-1 (ISO/IEC 15444-1 Table A.9); Decode stops at 2^31-1.
+func checkTileSize(size image.Point) error {
+	for _, v := range []int{size.X, size.Y} {
+		if v < 0 || int64(v) > codestream.MaxDimension {
+			return fmt.Errorf("jpeg2000: Options.TileSize is %dx%d, want 1 to %d each way, or 0 for the image's own size "+
+				"(the largest this package reads)", size.X, size.Y, codestream.MaxDimension)
+		}
+	}
+	return nil
+}
+
+// orDefault returns what a field left at zero stands for, or its value.
+func orDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
+// checkPrecinctSizes holds PrecinctSizes to ISO/IEC 15444-1 Table A.21:
+// exponents of four bits, and zero at the lowest resolution only.
+func checkPrecinctSizes(o *Options) error {
+	numRes := orDefault(o.NumResolutions, defaultResolutions)
+	if len(o.PrecinctSizes) > numRes {
+		return fmt.Errorf("jpeg2000: Options.PrecinctSizes has %d entries for %d resolutions", len(o.PrecinctSizes), numRes)
+	}
+	for r, p := range o.PrecinctSizes {
+		if p.WidthExp > codestream.MaxPrecinctExp || p.HeightExp > codestream.MaxPrecinctExp {
+			return fmt.Errorf("jpeg2000: Options.PrecinctSizes[%d] is %d,%d, want base-2 exponents of at most 15 "+
+				"(ISO/IEC 15444-1 Table A.21)", r, p.WidthExp, p.HeightExp)
+		}
+		// The last entry stands for every resolution above it.
+		reachesAbove := r > 0 || (len(o.PrecinctSizes) == 1 && numRes > 1)
+		if reachesAbove && (p.WidthExp == 0 || p.HeightExp == 0) {
+			return fmt.Errorf("jpeg2000: Options.PrecinctSizes[%d] is %d,%d, and an exponent of 0 is for the lowest "+
+				"resolution only (ISO/IEC 15444-1 Table A.21)", r, p.WidthExp, p.HeightExp)
+		}
+	}
+	return nil
+}
+
+// checkSubsamplingCount refuses a list that is not one entry a component.
+func checkSubsamplingCount(o *Options, components int) error {
+	if n := len(o.ComponentSubsampling); n != 0 && n != components {
+		return fmt.Errorf("jpeg2000: Options.ComponentSubsampling has %d entries for %d components", n, components)
+	}
+	return nil
+}

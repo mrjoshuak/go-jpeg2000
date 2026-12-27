@@ -1,0 +1,31 @@
+{
+  "id": "option-precinct-exponent-wraps",
+  "codec": "encode",
+  "description": "A precinct exponent past 15 is cut to its four bits, and the packets are laid out by the whole of it",
+  "spec": "ISO/IEC 15444-1 Table A.21 has four bits for each exponent. 18 goes out as 2.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if p.WidthExp > codestream.MaxPrecinctExp || p.HeightExp > codestream.MaxPrecinctExp {",
+      "new": "if false && (p.WidthExp > codestream.MaxPrecinctExp || p.HeightExp > codestream.MaxPrecinctExp) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

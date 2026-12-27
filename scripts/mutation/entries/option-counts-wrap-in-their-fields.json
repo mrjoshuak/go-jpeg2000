@@ -1,0 +1,31 @@
+{
+  "id": "option-counts-wrap-in-their-fields",
+  "codec": "encode",
+  "description": "NumResolutions, NumLayers, Quality and Precision are not held to their ranges, and the first two are cut to the width of their marker fields",
+  "spec": "ISO/IEC 15444-1 Table A.14 gives 1 to 65,535 layers and Table A.15 at most 32 decomposition levels. 65,537 layers go out as 1, over packets coded for 65,537, and every reader returns another image without an error. Files with valid values are not affected, so tests of those do not notice.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if f.value < 0 || f.value > f.max {",
+      "new": "if false && (f.value < 0 || f.value > f.max) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

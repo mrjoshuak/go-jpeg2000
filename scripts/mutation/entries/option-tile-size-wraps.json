@@ -1,0 +1,31 @@
+{
+  "id": "option-tile-size-wraps",
+  "codec": "encode",
+  "description": "A tile size past 2^31-1 is cut to 32 bits, or written for this package to refuse",
+  "spec": "XTsiz and YTsiz have 32 bits (ISO/IEC 15444-1 Table A.9), and Decode reads up to 2^31-1. 2^32+8 goes out as 8, over an image coded as one tile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if v < 0 || int64(v) > codestream.MaxDimension {",
+      "new": "if false && (v < 0 || int64(v) > codestream.MaxDimension) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

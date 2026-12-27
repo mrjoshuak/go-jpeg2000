@@ -631,6 +631,9 @@ func Encode(w io.Writer, m image.Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
+	if err := checkOptions(o, o.HighThroughput); err != nil {
+		return err
+	}
 	e := newEncoder(w, m, o)
 	return e.encode()
 }
@@ -642,6 +645,9 @@ func Encode(w io.Writer, m image.Image, o *Options) error {
 func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
+	}
+	if err := checkOptions(o, true); err != nil {
+		return err
 	}
 	// Copy before forcing Lossless, as EncodeHalf does: o belongs to the caller,
 	// who may be sharing it with other encodes, some of them in flight.
@@ -663,6 +669,9 @@ func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
+	}
+	if err := checkOptions(o, o.HighThroughput); err != nil {
+		return err
 	}
 	// Copy before forcing Lossless: o belongs to the caller, and reusing it for
 	// a later Encode must not silently inherit a setting made here.
@@ -687,6 +696,9 @@ func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
+	}
+	if err := checkOptions(o, o.HighThroughput); err != nil {
+		return err
 	}
 	// Copy before forcing Lossless, as EncodeHalf does: o belongs to the
 	// caller.

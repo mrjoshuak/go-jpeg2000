@@ -1,0 +1,31 @@
+{
+  "id": "subsampling-factor-below-one-replaced",
+  "codec": "encode",
+  "description": "A negative subsampling factor is written as another number",
+  "spec": "XRsiz and YRsiz are 1 to 255 (ISO/IEC 15444-1 Table A.9).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "if dx < 0 || dy < 0 || dx > 255 || dy > 255 {",
+      "new": "dx, dy = max(dx, 1), max(dy, 1)\n\t\tif dx > 255 || dy > 255 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesSubsamplingSIZCannotHold"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
