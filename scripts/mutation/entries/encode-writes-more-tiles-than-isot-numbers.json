@@ -1,0 +1,31 @@
+{
+  "id": "encode-writes-more-tiles-than-isot-numbers",
+  "codec": "encode",
+  "description": "An image is cut into more than 65,535 tiles, and the tile index wraps",
+  "spec": "Isot is 0 to 65,534 (ISO/IEC 15444-1 A.4.2).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if int64(nx)*int64(ny) > codestream.MaxTiles {",
+      "new": "if false && int64(nx)*int64(ny) > codestream.MaxTiles {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageNoFileHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

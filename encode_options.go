@@ -22,6 +22,10 @@ const (
 	maxCodeBlockExpSum = codestream.MaxCodeBlockExpSum + 4
 
 	maxLayers = 65535 // SGcod has 16 bits for it, and 0 is not a count
+
+	// maxCommentBytes is what Lcom, 16 bits that count themselves and Rcom,
+	// leaves for the text (T.800 Table A.43).
+	maxCommentBytes = 65535 - 4
 )
 
 // checkOptions refuses an option value the encoder cannot honor. ht says
@@ -36,6 +40,10 @@ func checkOptions(o *Options, ht bool) error {
 	}
 	if o.ColorSpace < ColorSpaceUnknown || o.ColorSpace > ColorSpaceYCbCr1 {
 		return fmt.Errorf("jpeg2000: Options.ColorSpace is %d, which is none of the ColorSpace constants", int(o.ColorSpace))
+	}
+	if o.ProgressionOrder < LRCP || o.ProgressionOrder > CPRL {
+		return fmt.Errorf("jpeg2000: Options.ProgressionOrder is %d, want LRCP, RLCP, RPCL, PCRL or CPRL "+
+			"(ISO/IEC 15444-1 Table A.16)", int(o.ProgressionOrder))
 	}
 	for _, f := range []struct {
 		name  string
@@ -62,7 +70,8 @@ func checkOptions(o *Options, ht bool) error {
 	if err := checkPrecinctSizes(o); err != nil {
 		return err
 	}
-	return nil
+	_, err := commentBytes(o.Comment)
+	return err
 }
 
 // profileCAP is bit 14 of Rsiz: a CAP marker segment is present. The encoder
@@ -172,10 +181,43 @@ func checkPrecinctSizes(o *Options) error {
 	return nil
 }
 
+// commentBytes returns the comment as the COM marker segment stores it.
+func commentBytes(s string) ([]byte, error) {
+	if len(s) > maxCommentBytes {
+		return nil, fmt.Errorf("jpeg2000: Options.Comment is %d bytes, and a COM marker segment holds at most %d "+
+			"(ISO/IEC 15444-1 Table A.43)", len(s), maxCommentBytes)
+	}
+	return []byte(s), nil
+}
+
 // checkSubsamplingCount refuses a list that is not one entry a component.
 func checkSubsamplingCount(o *Options, components int) error {
 	if n := len(o.ComponentSubsampling); n != 0 && n != components {
 		return fmt.Errorf("jpeg2000: Options.ComponentSubsampling has %d entries for %d components", n, components)
+	}
+	return nil
+}
+
+// checkGrid refuses an image that SIZ cannot describe or this package does
+// not read (ISO/IEC 15444-1 Table A.9), and a tile grid of more tiles than
+// Isot can number (A.4.2).
+func checkGrid(width, height, components int, o *Options) error {
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("jpeg2000: the image is %dx%d, and a file holds at least one sample", width, height)
+	}
+	if int64(width) > codestream.MaxDimension || int64(height) > codestream.MaxDimension {
+		return fmt.Errorf("jpeg2000: the image is %dx%d, and the largest this package reads is %d each way",
+			width, height, codestream.MaxDimension)
+	}
+	if components > codestream.MaxComponents {
+		return fmt.Errorf("jpeg2000: the image has %d components, and a file holds at most %d (ISO/IEC 15444-1 Table A.9)",
+			components, codestream.MaxComponents)
+	}
+	nx := ceilDivInt(width, orDefault(o.TileSize.X, width))
+	ny := ceilDivInt(height, orDefault(o.TileSize.Y, height))
+	if int64(nx)*int64(ny) > codestream.MaxTiles {
+		return fmt.Errorf("jpeg2000: Options.TileSize %dx%d cuts the %dx%d image into %dx%d tiles, and a file holds at most %d "+
+			"(ISO/IEC 15444-1 A.4.2)", o.TileSize.X, o.TileSize.Y, width, height, nx, ny, codestream.MaxTiles)
 	}
 	return nil
 }

@@ -1,0 +1,31 @@
+{
+  "id": "encode-writes-more-components-than-siz-allows",
+  "codec": "encode",
+  "description": "More than 16,384 components are written, and from 21,833 Lsiz wraps",
+  "spec": "Csiz is 1 to 16,384 (ISO/IEC 15444-1 Table A.9).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if components > codestream.MaxComponents {",
+      "new": "if false && components > codestream.MaxComponents {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageNoFileHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

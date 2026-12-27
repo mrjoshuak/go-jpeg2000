@@ -124,6 +124,9 @@ func TestEncodeRefusesOptionsPastTheirFields(t *testing.T) {
 		{"65536 layers", "NumLayers", func(o *Options) { o.NumLayers = 65536 }},
 		{"layers that wrap to 1", "NumLayers", func(o *Options) { o.NumLayers = 65537 }},
 		{"negative layers", "NumLayers", func(o *Options) { o.NumLayers = -1 }},
+		{"order 5", "ProgressionOrder", func(o *Options) { o.ProgressionOrder = 5 }},
+		{"order that wraps to LRCP", "ProgressionOrder", func(o *Options) { o.ProgressionOrder = 256 }},
+		{"negative order", "ProgressionOrder", func(o *Options) { o.ProgressionOrder = -1 }},
 		{"precinct exponent 16", "PrecinctSizes", prec(PrecinctSize{16, 15})},
 		{"precinct exponent that wraps to 2", "PrecinctSizes", prec(PrecinctSize{15, 18})},
 		{"precinct exponent 0 at resolution 1", "PrecinctSizes", prec(PrecinctSize{0, 0}, PrecinctSize{1, 0})},
@@ -132,6 +135,7 @@ func TestEncodeRefusesOptionsPastTheirFields(t *testing.T) {
 			o.NumResolutions, o.PrecinctSizes = 2, []PrecinctSize{{7, 7}, {7, 7}, {8, 8}}
 		}},
 		{"negative tile size", "TileSize", func(o *Options) { o.TileSize = image.Pt(8, -1) }},
+		{"comment one byte too long", "Comment", func(o *Options) { o.Comment = strings.Repeat("c", 65532) }},
 		{"quality 101", "Quality", func(o *Options) { o.Quality = 101 }},
 		{"negative quality", "Quality", func(o *Options) { o.Quality = -1 }},
 		{"colorspace past the last", "ColorSpace", func(o *Options) { o.ColorSpace = ColorSpaceYCbCr1 + 1 }},
@@ -186,6 +190,35 @@ func TestEncodeRefusesSubsamplingSIZCannotHold(t *testing.T) {
 			err := optionEntries()[entry](&w, &Options{ComponentSubsampling: []image.Point{p}})
 			requireRefused(t, err, &w, "Options.ComponentSubsampling[0]")
 		}
+	}
+}
+
+// TestEncodeRefusesAnImageNoFileHolds is an image SIZ cannot describe
+// (ISO/IEC 15444-1 Table A.9: at least one sample, at most 16,384
+// components), and one cut into more tiles than Isot numbers (A.4.2: 0 to
+// 65,534).
+func TestEncodeRefusesAnImageNoFileHolds(t *testing.T) {
+	for _, r := range []image.Rectangle{image.Rect(0, 0, 0, 0), image.Rect(0, 0, 0, 5), image.Rect(3, 3, 8, 3)} {
+		var w bytes.Buffer
+		err := Encode(&w, image.NewGray(r), nil)
+		requireRefused(t, err, &w, fmt.Sprintf("%dx%d", r.Dx(), r.Dy()))
+	}
+
+	const past = 16385
+	f, h, i := &FloatImage{Width: 1, Height: 1}, &HalfImage{Width: 1, Height: 1}, &Int16Image{Width: 1, Height: 1}
+	for c := 0; c < past; c++ {
+		f.Components = append(f.Components, []float32{0})
+		h.Components = append(h.Components, []uint16{0})
+		i.Components = append(i.Components, []int16{0})
+	}
+	var w bytes.Buffer
+	requireRefused(t, EncodeFloat(&w, f, nil), &w, "16385 components")
+	requireRefused(t, EncodeHalf(&w, h, nil), &w, "16385 components")
+	requireRefused(t, EncodeInt16(&w, i, nil), &w, "16385 components")
+
+	for _, tlm := range []bool{false, true} {
+		err := Encode(&w, optionNoise(256, 256), &Options{TileSize: image.Pt(1, 1), WriteTilePartLengths: tlm})
+		requireRefused(t, err, &w, "Options.TileSize", "256x256 tiles")
 	}
 }
 

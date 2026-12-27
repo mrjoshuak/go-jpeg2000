@@ -1,0 +1,31 @@
+{
+  "id": "encode-writes-an-empty-image",
+  "codec": "encode",
+  "description": "An image of no samples is written as a file with Xsiz or Ysiz 0",
+  "spec": "Xsiz and Ysiz are 1 to 2^32-1 (ISO/IEC 15444-1 Table A.9).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if width <= 0 || height <= 0 {",
+      "new": "if false && (width <= 0 || height <= 0) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageNoFileHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

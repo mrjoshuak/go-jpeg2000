@@ -212,6 +212,11 @@ func newEncoder(w io.Writer, img image.Image, options *Options) *encoder {
 
 // encode encodes the image.
 func (e *encoder) encode() error {
+	// One component here: an image.Image has at most four.
+	if err := checkGrid(e.width, e.height, 1, e.options); err != nil {
+		return err
+	}
+
 	// Extract image data
 	if err := e.extractImageData(); err != nil {
 		return fmt.Errorf("extracting image data: %w", err)
@@ -504,6 +509,9 @@ func (e *encoder) extractFloatData() error {
 	if e.floatImg.Width <= 0 || e.floatImg.Height <= 0 {
 		return fmt.Errorf("invalid float image size %dx%d", e.floatImg.Width, e.floatImg.Height)
 	}
+	if err := checkGrid(e.floatImg.Width, e.floatImg.Height, len(e.floatImg.Components), e.options); err != nil {
+		return err
+	}
 	want := e.floatImg.Width * e.floatImg.Height
 	for c, comp := range e.floatImg.Components {
 		if len(comp) != want {
@@ -562,6 +570,9 @@ func (e *encoder) extractHalfData() error {
 	}
 	if e.halfImg.Width <= 0 || e.halfImg.Height <= 0 {
 		return fmt.Errorf("invalid half image size %dx%d", e.halfImg.Width, e.halfImg.Height)
+	}
+	if err := checkGrid(e.halfImg.Width, e.halfImg.Height, len(e.halfImg.Components), e.options); err != nil {
+		return err
 	}
 	want := e.halfImg.Width * e.halfImg.Height
 	for c, comp := range e.halfImg.Components {
@@ -622,6 +633,9 @@ func (e *encoder) extractInt16Data() error {
 	}
 	if m.Width <= 0 || m.Height <= 0 {
 		return fmt.Errorf("invalid int16 image size %dx%d", m.Width, m.Height)
+	}
+	if err := checkGrid(m.Width, m.Height, len(m.Components), e.options); err != nil {
+		return err
 	}
 	depth := m.BitDepth
 	if depth == 0 {

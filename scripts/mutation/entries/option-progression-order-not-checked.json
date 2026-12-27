@@ -1,0 +1,31 @@
+{
+  "id": "option-progression-order-not-checked",
+  "codec": "encode",
+  "description": "A progression order that is not defined is written into COD",
+  "spec": "ISO/IEC 15444-1 Table A.16 defines 0 to 4 and reserves the rest, so no reader takes the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if o.ProgressionOrder < LRCP || o.ProgressionOrder > CPRL {",
+      "new": "if false && (o.ProgressionOrder < LRCP || o.ProgressionOrder > CPRL) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

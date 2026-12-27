@@ -1,0 +1,31 @@
+{
+  "id": "option-comment-length-wraps",
+  "codec": "encode",
+  "description": "A comment longer than a COM marker segment holds is written with Lcom cut to 16 bits",
+  "spec": "Lcom counts itself, Rcom and the text and goes to 65,535 (ISO/IEC 15444-1 Table A.43). Past that a reader takes the rest of the text for markers.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if len(s) > maxCommentBytes {",
+      "new": "if false && len(s) > maxCommentBytes {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsPastTheirFields"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
