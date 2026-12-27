@@ -507,6 +507,26 @@ func TestOpenJPEGReadsComponentsOnUnequalGrids(t *testing.T) {
 	}
 }
 
+// TestPositionOrdersTakePowersOfTwoOnly is ISO/IEC 15444-1 B.12.1.3 and
+// B.12.1.4: "XRsiz and YRsiz values must be powers of two for each component".
+// The other three orders have no such rule.
+func TestPositionOrdersTakePowersOfTwoOnly(t *testing.T) {
+	for order := LRCP; order <= CPRL; order++ {
+		for _, f := range []image.Point{{X: 3, Y: 1}, {X: 1, Y: 6}, {X: 4, Y: 128}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", order, f.X, f.Y), func(t *testing.T) {
+				factors := []image.Point{{X: 1, Y: 1}, {X: 1, Y: 1}, f, {X: 1, Y: 1}}
+				var w bytes.Buffer
+				err := Encode(&w, transformImage(20, 20), &Options{ProgressionOrder: order, ComponentSubsampling: factors})
+				if f.X != 4 && (order == RPCL || order == PCRL) {
+					requireRefused(t, err, &w, "Options.ComponentSubsampling[2]", order.String(), "B.12.1.3")
+				} else if err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+}
+
 // TestOptionsAreCheckedInEveryOrder asks for a value past its range with
 // each progression order. 257 resolutions once reached the packet walk of
 // RPCL and divided by zero there.

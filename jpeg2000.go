@@ -471,6 +471,9 @@ type Options struct {
 	// the format specifies no filter and decimation is the one choice a
 	// decoder can invert exactly.
 	//
+	// With RPCL or PCRL every factor must be a power of two, as ISO/IEC 15444-1
+	// B.12.1.3 and B.12.1.4 require.
+	//
 	// The color transform needs the first three components on one grid, so it
 	// is not applied when the factors of those three differ.
 	//
@@ -620,7 +623,9 @@ func DefaultOptions() *Options {
 // function in this package.
 //
 // What a decode builds follows what it is given. The planes it returns may
-// hold 2^28 samples in all, and more is refused with an error that says so.
+// hold 2^28 samples in all, and more is refused with an error that says so;
+// Config.ReduceResolution brings a larger image under it, and Config.DecodeArea
+// does not: the limit is on the whole image at the resolution decoded.
 // The precincts a header describes are set up as their packets are read, so
 // a header with little behind it costs little more than those planes. A
 // tile is set up when it has data, every resolution of every component of
@@ -680,6 +685,9 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 // A nil o means DefaultOptions. An option out of its range, an image with no
 // samples, and one of more tiles than a file can number are refused before
 // anything is written.
+//
+// An image of more than 2^28 samples over all its components is written, and
+// Decode refuses to return one whole; see Decode.
 func Encode(w io.Writer, m image.Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()

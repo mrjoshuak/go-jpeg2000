@@ -75,6 +75,9 @@ func checkOptions(o *Options, ht bool) error {
 	if err := checkPrecinctSizes(o); err != nil {
 		return err
 	}
+	if err := checkPositionFactors(o); err != nil {
+		return err
+	}
 	_, _, err := comment(o.Comment)
 	return err
 }
@@ -165,6 +168,25 @@ func checkPrecinctSizes(o *Options) error {
 			return fmt.Errorf("jpeg2000: Options.PrecinctSizes[%d] is %d,%d, and an exponent of 0 is for the lowest "+
 				"resolution only (ISO/IEC 15444-1 Table A.21)", r, p.WidthExp, p.HeightExp)
 		}
+	}
+	return nil
+}
+
+// checkPositionFactors refuses a subsampling factor that is not a power of two
+// in the two orders that step through positions common to every component.
+// ISO/IEC 15444-1 B.12.1.3, for RPCL: "To use this progression, XRsiz and
+// YRsiz values must be powers of two for each component." B.12.1.4 has the
+// same for PCRL.
+func checkPositionFactors(o *Options) error {
+	if o.ProgressionOrder != RPCL && o.ProgressionOrder != PCRL {
+		return nil
+	}
+	for c, p := range o.ComponentSubsampling {
+		if p.X&(p.X-1) == 0 && p.Y&(p.Y-1) == 0 {
+			continue
+		}
+		return fmt.Errorf("jpeg2000: Options.ComponentSubsampling[%d] is %dx%d, and the factors must be powers of two in %s order "+
+			"(ISO/IEC 15444-1 B.12.1.3 and B.12.1.4)", c, p.X, p.Y, o.ProgressionOrder)
 	}
 	return nil
 }
