@@ -911,6 +911,12 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 }
 
 // DecodeMetadata reads only the header information without decoding the image.
+// It reads the input as far as the main header and a buffer past it, so the start
+// of a file that holds the headers whole is enough, of a JP2 file as of a raw
+// codestream. A JPX file that does not list jp2 or jph as compatible is read to
+// its end, since what follows its codestream may say that it is more than one
+// image.
+//
 // It refuses a file whose image is not what its first codestream's header
 // describes; see ErrUnsupportedFeature. Of a JPX file that lists jp2 or jph as
 // compatible it describes the first codestream, which is what Decode returns.

@@ -107,6 +107,27 @@ func (r *Reader) ReadBox() (*Box, error) {
 	return r.readContents(boxType, length, headerLen)
 }
 
+// ReadBoxOrOpen is ReadBox, but for a box of type open, which it returns without
+// its contents and with a reader of them. Nothing of those has been read then.
+func (r *Reader) ReadBoxOrOpen(open Type) (*Box, io.Reader, error) {
+	boxType, length, headerLen, err := r.readHeader()
+	if err != nil {
+		return nil, nil, err
+	}
+	if boxType != open {
+		b, err := r.readContents(boxType, length, headerLen)
+		return b, nil, err
+	}
+	b := &Box{Type: boxType, Length: length}
+	if length == 0 {
+		return b, r.r, nil // to the end of the file
+	}
+	if length < headerLen {
+		return nil, nil, fmt.Errorf("invalid box length: %d", length)
+	}
+	return b, io.LimitReader(r.r, int64(min(length-headerLen, math.MaxInt64))), nil
+}
+
 // ReadBoxIf returns the next box with its contents if want is true of its
 // type, and otherwise steps over them, whatever they hold and however many
 // there are, and returns the box without.

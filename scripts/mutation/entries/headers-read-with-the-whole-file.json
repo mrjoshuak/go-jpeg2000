@@ -1,0 +1,35 @@
+{
+  "id": "headers-read-with-the-whole-file",
+  "codec": "decoder",
+  "description": "DecodeMetadata and image.DecodeConfig read the file to its end before its header",
+  "spec": "A JP2 file's codestream box is as long as the image, so reading it whole made the start of a file, with every header in it, a file cut short.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\td.headersOnly = true\n",
+      "new": "\td.headersOnly = false\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileIsReadToItsEndForItsHeaders"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHeadersAreReadFromTheStartOfAFile"
+    },
+    {
+      "pkg": "./",
+      "run": "TestReadingHeadersDoesNotReadTheFile"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

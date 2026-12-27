@@ -25,6 +25,10 @@ type decoder struct {
 	header     *codestream.Header
 	jp2Header  *box.JP2Header
 	codestream []byte
+	// headersOnly says that only the headers are asked for, and opened is then
+	// the codestream, not read yet, in place of codestream; see readHeaders.
+	headersOnly bool
+	opened      io.Reader
 
 	// tileParts maps a tile index to the byte ranges of its tile-parts' data,
 	// in tile-part order, built once on first use. tilePartErr holds, for a
@@ -117,11 +121,7 @@ func (d *decoder) decode(cfg *Config) (image.Image, error) {
 
 // readMetadata reads only the metadata without decoding.
 func (d *decoder) readMetadata() (*Metadata, error) {
-	if err := d.readFormat(); err != nil {
-		return nil, err
-	}
-
-	if err := d.parseCodestream(); err != nil {
+	if err := d.readHeaders(); err != nil {
 		return nil, err
 	}
 
@@ -219,6 +219,20 @@ func (d *decoder) getColorSpace() ColorSpace {
 	}
 }
 
+// readHeaders reads the format and the main header, and as little after them as
+// the buffer in front of the input takes: the start of a file is enough for it.
+//
+// A JPX file that does not list jp2 or jph as compatible is the exception. Boxes
+// after its codestream may say that it is more than one image, so it is read to
+// its end as a decode reads it; see extendedFile.
+func (d *decoder) readHeaders() error {
+	d.headersOnly = true
+	if err := d.readFormat(); err != nil {
+		return err
+	}
+	return d.parseCodestream()
+}
+
 // readFormat detects the file format and reads file-level structures.
 func (d *decoder) readFormat() error {
 	// Peek at first bytes to detect format
@@ -264,9 +278,18 @@ func (d *decoder) readJP2() error {
 	var ext *extendedFile
 
 	for {
-		b, err := boxReader.ReadBox()
+		var b *box.Box
+		var err error
+		if d.headersOnly && ext == nil {
+			b, d.opened, err = boxReader.ReadBoxOrOpen(box.TypeContCodestream)
+		} else {
+			b, err = boxReader.ReadBox()
+		}
 		if err == io.EOF {
 			break
+		}
+		if d.opened != nil {
+			return nil
 		}
 		// A codestream box that ends before its length says is a codestream
 		// cut short: a tolerant decode reads what there is of it.
@@ -329,6 +352,10 @@ func (d *decoder) readJP2() error {
 
 // readJ2K reads a raw J2K codestream.
 func (d *decoder) readJ2K() error {
+	if d.headersOnly {
+		d.opened = d.r
+		return nil
+	}
 	// Read entire codestream
 	data, err := io.ReadAll(d.r)
 	if err != nil {
@@ -340,11 +367,15 @@ func (d *decoder) readJ2K() error {
 
 // parseCodestream parses the codestream header.
 func (d *decoder) parseCodestream() error {
-	if d.codestream == nil {
-		return fmt.Errorf("no codestream available")
+	from := d.opened
+	if from == nil {
+		if d.codestream == nil {
+			return fmt.Errorf("no codestream available")
+		}
+		from = bytes.NewReader(d.codestream)
 	}
 
-	parser := codestream.NewParser(bytes.NewReader(d.codestream))
+	parser := codestream.NewParser(from)
 	header, err := parser.ReadHeader()
 	if err != nil {
 		return mainHeaderError(err)
@@ -1669,10 +1700,7 @@ func imageColorModel(numComp, precision int) color.Model {
 // It used to return a Config with a nil ColorModel for every file, and one
 // for files Decode refuses (defect 92).
 func (d *decoder) imageConfig() (image.Config, error) {
-	if err := d.readFormat(); err != nil {
-		return image.Config{}, err
-	}
-	if err := d.parseCodestream(); err != nil {
+	if err := d.readHeaders(); err != nil {
 		return image.Config{}, err
 	}
 	h := d.header
