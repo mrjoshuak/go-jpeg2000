@@ -483,6 +483,9 @@ func TestRoundtrip_Grayscale_Lossless(t *testing.T) {
 		t.Errorf("Dimension mismatch: original %dx%d, decoded %dx%d",
 			origBounds.Dx(), origBounds.Dy(), decBounds.Dx(), decBounds.Dy())
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 func TestRoundtrip_RGB_Lossless(t *testing.T) {
@@ -521,6 +524,9 @@ func TestRoundtrip_RGB_Lossless(t *testing.T) {
 	if origBounds.Dx() != decBounds.Dx() || origBounds.Dy() != decBounds.Dy() {
 		t.Errorf("Dimension mismatch: original %dx%d, decoded %dx%d",
 			origBounds.Dx(), origBounds.Dy(), decBounds.Dx(), decBounds.Dy())
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -564,6 +570,9 @@ func TestRoundtrip_JP2_Format(t *testing.T) {
 	if origBounds.Dx() != decBounds.Dx() || origBounds.Dy() != decBounds.Dy() {
 		t.Errorf("Dimension mismatch: original %dx%d, decoded %dx%d",
 			origBounds.Dx(), origBounds.Dy(), decBounds.Dx(), decBounds.Dy())
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -669,6 +678,9 @@ func TestImageDecode_JP2Registration(t *testing.T) {
 		t.Errorf("decoded dimensions = %dx%d, want 8x8",
 			decoded.Bounds().Dx(), decoded.Bounds().Dy())
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 func TestImageDecodeConfig_JP2Registration(t *testing.T) {
@@ -726,6 +738,9 @@ func TestImageDecode_J2KRegistration(t *testing.T) {
 	if decoded.Bounds().Dx() != 8 || decoded.Bounds().Dy() != 8 {
 		t.Errorf("decoded dimensions = %dx%d, want 8x8",
 			decoded.Bounds().Dx(), decoded.Bounds().Dy())
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -850,29 +865,69 @@ func TestEncode_NRGBA(t *testing.T) {
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
 	}
+	if !samePix(decoded, &image.RGBA{Pix: img.Pix}) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
-// Test generic image type (non-standard)
+// TestEncode_GenericImage encodes images of a type that is not one of package
+// image's, which Encode knows only through At. One has a form that holds it
+// exactly: lossless it decodes to its pixels, and lossy to within a bound. The
+// other has none, for its one clear pixel has a color of its own and the rest
+// are premultiplied: lossless it is refused, and lossy it is stored as the 16
+// bits RGBA returns. The bounds are for the largest difference of any channel,
+// of 255 and of 65535. Measured, they are 14, 3 and 1, and 3823, 653 and 164; a
+// quarter is added to each.
+// TestEncodeStoresEveryImageTypeExactly has the other types and depths,
+// lossless.
 func TestEncode_GenericImage(t *testing.T) {
-	img := image.NewYCbCr(image.Rect(0, 0, 8, 8), image.YCbCrSubsampleRatio444)
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
+	rect := image.Rect(-3, 5, 45, 41)
+	exact := paintedImage{color.RGBAModel, rect, func(x, y int) color.Color {
+		return color.RGBA{R: uint8(5*x + 20), G: uint8(6 * (y - 5)), B: uint8(stirred(x, y, 0)>>11) + uint8(2*x+3*y), A: 255}
+	}}
+	inexact := paintedImage{color.RGBA64Model, rect, func(x, y int) color.Color {
+		if x == 0 && y == 10 {
+			return color.NRGBA{R: 200, G: 100, B: 50}
+		}
+		return color.RGBA64{R: uint16(600*x + 2001), G: uint16(700 * (y - 5)), B: stirred(x, y, 0) >> 5, A: uint16(0x8001 + 300*x)}
+	}}
+	// farthest encodes m and returns the largest difference from what At
+	// returns of any channel of any pixel, at 16 bits.
+	farthest := func(m image.Image, o Options) int {
+		var buf bytes.Buffer
+		if err := Encode(&buf, m, &o); err != nil {
+			t.Fatal(err)
+		}
+		got := decodeBytes(t, buf.Bytes())
+		if b := got.Bounds(); b != image.Rect(0, 0, rect.Dx(), rect.Dy()) {
+			t.Fatalf("decoded bounds %v", b)
+		}
+		most := 0
+		for y := 0; y < rect.Dy(); y++ {
+			for x := 0; x < rect.Dx(); x++ {
+				r1, g1, b1, a1 := got.At(x, y).RGBA()
+				r2, g2, b2, a2 := m.At(rect.Min.X+x, rect.Min.Y+y).RGBA()
+				for _, d := range []int{int(r1) - int(r2), int(g1) - int(g2), int(b1) - int(b2), int(a1) - int(a2)} {
+					most = max(most, d, -d)
+				}
+			}
+		}
+		return most
 	}
 
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
+	if d := farthest(exact, Options{Format: FormatJP2, Lossless: true}); d != 0 {
+		t.Errorf("lossless: a channel is off by %d of 65535", d)
 	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
+	if err := Encode(&bytes.Buffer{}, inexact, &Options{Format: FormatJP2, Lossless: true}); err == nil {
+		t.Error("an image with no exact form is encoded with Lossless")
+	}
+	for _, c := range []struct{ quality, exact, inexact int }{{50, 18, 4779}, {75, 4, 817}, {95, 2, 205}} {
+		if d := farthest(exact, Options{Format: FormatJP2, Quality: c.quality}) / 0x101; d > c.exact {
+			t.Errorf("quality %d: a channel is off by %d of 255, and %d is the bound", c.quality, d, c.exact)
+		}
+		if d := farthest(inexact, Options{Format: FormatJP2, Quality: c.quality}); d > c.inexact {
+			t.Errorf("quality %d, no exact form: a channel is off by %d of 65535, and %d is the bound", c.quality, d, c.inexact)
+		}
 	}
 }
 
@@ -973,6 +1028,9 @@ func TestEncode_WithSOPEPH(t *testing.T) {
 		t.Errorf("decoded dimensions = %dx%d, want 8x8",
 			decoded.Bounds().Dx(), decoded.Bounds().Dy())
 	}
+	if !samePix(decoded, img) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 func TestEncode_WithDifferentProgressionOrders(t *testing.T) {
@@ -1054,6 +1112,9 @@ func TestEncode_WithCodeBlockSize(t *testing.T) {
 	if decoded.Bounds().Dx() != 64 || decoded.Bounds().Dy() != 64 {
 		t.Errorf("decoded dimensions = %dx%d, want 64x64",
 			decoded.Bounds().Dx(), decoded.Bounds().Dy())
+	}
+	if !samePix(decoded, img) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -1344,6 +1405,9 @@ func TestDecode_Gray16Roundtrip(t *testing.T) {
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("Decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // TestDecode_RGB16Roundtrip exercises RGB16 (RGBA64) decode path
@@ -1380,6 +1444,9 @@ func TestDecode_RGB16Roundtrip(t *testing.T) {
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("Decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // TestDecode_RGBA8Roundtrip exercises RGBA (4-component 8-bit) decode path
@@ -1415,6 +1482,9 @@ func TestDecode_RGBA8Roundtrip(t *testing.T) {
 	bounds := decoded.Bounds()
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("Decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
+	}
+	if !samePix(decoded, &image.RGBA{Pix: original.Pix}) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -1561,6 +1631,9 @@ func TestDecode_WithNegativeClamp(t *testing.T) {
 	if decoded == nil {
 		t.Fatal("Decode() returned nil image")
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // TestDecode_WithMaxValues tests handling of maximum pixel values
@@ -1589,6 +1662,9 @@ func TestDecode_WithMaxValues(t *testing.T) {
 
 	if decoded == nil {
 		t.Fatal("Decode() returned nil image")
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -1624,6 +1700,9 @@ func TestDecode_RGBWithEdgeValues(t *testing.T) {
 
 	if decoded == nil {
 		t.Fatal("Decode() returned nil image")
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -1800,6 +1879,9 @@ func TestDecode_GrayPrecisionScaling(t *testing.T) {
 	if decoded == nil {
 		t.Fatal("Decode() returned nil image")
 	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // Test RGB with non-8-bit precision scaling
@@ -1832,6 +1914,9 @@ func TestDecode_RGBPrecisionScaling(t *testing.T) {
 
 	if decoded == nil {
 		t.Fatal("Decode() returned nil image")
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -1870,6 +1955,9 @@ func TestEncode_NRGBA64(t *testing.T) {
 
 	if decoded == nil {
 		t.Fatal("Decode() returned nil")
+	}
+	if !samePix(decoded, img) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -2029,6 +2117,9 @@ func TestEncode_LargerImage(t *testing.T) {
 	if bounds.Dx() != 128 || bounds.Dy() != 128 {
 		t.Errorf("Decoded dimensions = %dx%d, want 128x128", bounds.Dx(), bounds.Dy())
 	}
+	if !samePix(decoded, img) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // Test JP2 decode with full colorspace paths
@@ -2109,6 +2200,9 @@ func TestDecode_FullPipeline(t *testing.T) {
 			if bounds.Dx() != 32 || bounds.Dy() != 32 {
 				t.Errorf("dimensions = %dx%d, want 32x32", bounds.Dx(), bounds.Dy())
 			}
+			if cfg.lossless && !samePix(decoded, original) {
+				t.Error("the decoded samples are not the ones encoded")
+			}
 		})
 	}
 }
@@ -2134,6 +2228,9 @@ func TestDecodeConfig_NilConfig(t *testing.T) {
 
 	if decoded == nil {
 		t.Fatal("DecodeConfig() returned nil image")
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -2269,6 +2366,9 @@ func TestDecode_RGBA16Path(t *testing.T) {
 	bounds := decoded.Bounds()
 	if bounds.Dx() != 4 || bounds.Dy() != 4 {
 		t.Errorf("Decoded dimensions = %dx%d, want 4x4", bounds.Dx(), bounds.Dy())
+	}
+	if !samePix(decoded, &image.RGBA{Pix: original.Pix}) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -2647,6 +2747,9 @@ func TestEncode_NRGBA64_4Component(t *testing.T) {
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("Decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
 	}
+	if !samePix(decoded, &image.RGBA64{Pix: img.Pix}) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // Test encoding with custom precision (4-bit) exercises precision scaling in decoder
@@ -2912,6 +3015,9 @@ func TestDecode_NRGBA64Roundtrip(t *testing.T) {
 			}
 		}
 	}
+	if !samePix(decoded, &image.RGBA64{Pix: original.Pix}) {
+		t.Error("the decoded samples are not the ones encoded")
+	}
 }
 
 // TestDecodeConfig_ReduceResolutionMax tests reducing to LL subband only.
@@ -2986,6 +3092,9 @@ func TestDecodeConfig_ReduceResolution0Compat(t *testing.T) {
 	if b0.Dx() != b1.Dx() || b0.Dy() != b1.Dy() {
 		t.Errorf("reduce=0 dims %dx%d != nil config dims %dx%d",
 			b0.Dx(), b0.Dy(), b1.Dx(), b1.Dy())
+	}
+	if !samePix(decoded, original) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
@@ -3070,6 +3179,9 @@ func TestDecode_JP2_BoxExtendsToEOF(t *testing.T) {
 	bounds := decoded.Bounds()
 	if bounds.Dx() != 8 || bounds.Dy() != 8 {
 		t.Errorf("Decoded size = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
+	}
+	if !samePix(decoded, img) {
+		t.Error("the decoded samples are not the ones encoded")
 	}
 }
 
