@@ -15,13 +15,17 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestEncode_CustomPrecision4Bit"
+      "run": "TestEncode_CustomPrecision/RGBA_to_12_bits"
     }
   ],
   "added_tests": [
     {
       "pkg": "./",
       "run": "TestPrecisionScalesBackWhatDecodeScaledUp"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncode_CustomPrecision/gray_to_4_bits"
     },
     {
       "pkg": "./",

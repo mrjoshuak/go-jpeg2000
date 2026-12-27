@@ -2,9 +2,12 @@ package jpeg2000
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"os"
 	"testing"
 )
@@ -294,28 +297,31 @@ func TestEncode_LosslessOption(t *testing.T) {
 	}
 }
 
+// TestEncodeNilOptions: nil options are DefaultOptions, which is lossy at
+// quality 75, and the samples are as near as that allows.
 func TestEncodeNilOptions(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetGray(x, y, color.Gray{Y: uint8(x + y*8)})
-		}
+	for i := range img.Pix {
+		img.Pix[i] = uint8(stirred(i, 0, 0) >> 8)
 	}
 
-	var buf bytes.Buffer
+	var buf, defaults bytes.Buffer
 	if err := Encode(&buf, img, nil); err != nil {
 		t.Fatalf("Encode() with nil options error: %v", err)
 	}
-
-	// Nil options should use defaults (JP2 format, lossless=false by default)
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
+	if err := Encode(&defaults, img, DefaultOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), defaults.Bytes()) {
+		t.Error("nil options do not write the file DefaultOptions writes")
 	}
 
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("decoded dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
+	decoded, ok := decodeBytes(t, buf.Bytes()).(*image.Gray)
+	if !ok || decoded.Rect != img.Rect {
+		t.Fatalf("decoded %T, want an *image.Gray of %v", decoded, img.Rect)
+	}
+	if d, most := farthestByte(t, decoded.Pix, img.Pix), qualityAllows(75, 8); d > most {
+		t.Errorf("a sample is off by %d, and quality 75 allows %d", d, most)
 	}
 }
 
@@ -770,70 +776,6 @@ func TestImageDecodeConfig_J2KRegistration(t *testing.T) {
 	}
 }
 
-// Test encoding different image types
-func TestEncode_Gray16(t *testing.T) {
-	img := image.NewGray16(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetGray16(x, y, color.Gray16{Y: uint16((x + y) * 4096)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 16 {
-		t.Errorf("BitsPerComponent = %d, want 16", meta.BitsPerComponent[0])
-	}
-	if meta.NumComponents != 1 {
-		t.Errorf("NumComponents = %d, want 1", meta.NumComponents)
-	}
-}
-
-func TestEncode_RGBA64(t *testing.T) {
-	img := image.NewRGBA64(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetRGBA64(x, y, color.RGBA64{
-				R: uint16(x * 8192),
-				G: uint16(y * 8192),
-				B: uint16((x + y) * 4096),
-				A: 65535,
-			})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.NumComponents != 4 {
-		t.Errorf("NumComponents = %d, want 4", meta.NumComponents)
-	}
-	if meta.BitsPerComponent[0] != 16 {
-		t.Errorf("BitsPerComponent = %d, want 16", meta.BitsPerComponent[0])
-	}
-}
-
 func TestEncode_NRGBA(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
 	for y := 0; y < 8; y++ {
@@ -875,9 +817,7 @@ func TestEncode_NRGBA(t *testing.T) {
 // exactly: lossless it decodes to its pixels, and lossy to within a bound. The
 // other has none, for its one clear pixel has a color of its own and the rest
 // are premultiplied: lossless it is refused, and lossy it is stored as the 16
-// bits RGBA returns. The bounds are for the largest difference of any channel,
-// of 255 and of 65535. Measured, they are 14, 3 and 1, and 3823, 653 and 164; a
-// quarter is added to each.
+// bits RGBA returns. The bounds are what Options.Quality allows.
 // TestEncodeStoresEveryImageTypeExactly has the other types and depths,
 // lossless.
 func TestEncode_GenericImage(t *testing.T) {
@@ -921,14 +861,37 @@ func TestEncode_GenericImage(t *testing.T) {
 	if err := Encode(&bytes.Buffer{}, inexact, &Options{Format: FormatJP2, Lossless: true}); err == nil {
 		t.Error("an image with no exact form is encoded with Lossless")
 	}
-	for _, c := range []struct{ quality, exact, inexact int }{{50, 18, 4779}, {75, 4, 817}, {95, 2, 205}} {
-		if d := farthest(exact, Options{Format: FormatJP2, Quality: c.quality}) / 0x101; d > c.exact {
-			t.Errorf("quality %d: a channel is off by %d of 255, and %d is the bound", c.quality, d, c.exact)
+	for _, q := range []int{50, 75, 95} {
+		if d, most := farthest(exact, Options{Format: FormatJP2, Quality: q})/0x101, qualityAllows(q, 8); d > most {
+			t.Errorf("quality %d: a channel is off by %d of 255, and %d is allowed", q, d, most)
 		}
-		if d := farthest(inexact, Options{Format: FormatJP2, Quality: c.quality}); d > c.inexact {
-			t.Errorf("quality %d, no exact form: a channel is off by %d of 65535, and %d is the bound", c.quality, d, c.inexact)
+		if d, most := farthest(inexact, Options{Format: FormatJP2, Quality: q}), qualityAllows(q, 16); d > most {
+			t.Errorf("quality %d, no exact form: a channel is off by %d of 65535, and %d is allowed", q, d, most)
 		}
 	}
+}
+
+// qualityAllows is the most counts a decoded sample may be from the source by
+// the documentation of Options.Quality: half a count at 8 bits and 100, twice
+// that for each ten points below, in proportion at other depths, and half a
+// count for the decoder's rounding.
+func qualityAllows(quality, precision int) int {
+	return int(0.5*math.Pow(2, float64(precision-8)+float64(100-quality)/10) + 0.5)
+}
+
+// farthestByte is the largest difference between two images' samples, where
+// each is a byte.
+func farthestByte(t *testing.T, got, want []uint8) int {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%d samples, want %d", len(got), len(want))
+	}
+	most := 0
+	for i := range got {
+		d := int(got[i]) - int(want[i])
+		most = max(most, d, -d)
+	}
+	return most
 }
 
 // Test clampInt32 helper
@@ -1140,45 +1103,6 @@ func TestEncode_WithNumLayers(t *testing.T) {
 	}
 }
 
-// Test lossy encoding with different quality values
-func TestEncode_LossyQuality(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 32, 32))
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			img.SetGray(x, y, color.Gray{Y: uint8((x*17 + y*31) % 256)})
-		}
-	}
-
-	qualities := []int{10, 50, 90}
-	sizes := make([]int, len(qualities))
-	for i, q := range qualities {
-		var buf bytes.Buffer
-		opts := DefaultOptions()
-		opts.Format = FormatJ2K
-		opts.Lossless = false
-		opts.Quality = q
-
-		if err := Encode(&buf, img, opts); err != nil {
-			t.Fatalf("Encode() with quality=%d error: %v", q, err)
-		}
-		sizes[i] = buf.Len()
-
-		// Verify decodable
-		decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-		if err != nil {
-			t.Fatalf("Decode() with quality=%d error: %v", q, err)
-		}
-		if decoded.Bounds().Dx() != 32 || decoded.Bounds().Dy() != 32 {
-			t.Errorf("quality=%d: decoded dimensions wrong", q)
-		}
-	}
-
-	// Higher quality should produce larger (or equal) output
-	if sizes[2] < sizes[0] {
-		t.Errorf("quality 90 (%d bytes) should be >= quality 10 (%d bytes)", sizes[2], sizes[0])
-	}
-}
-
 // Test unsupported format encoding
 func TestEncode_UnsupportedFormat(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 8, 8))
@@ -1330,46 +1254,6 @@ func TestOptions_Extended(t *testing.T) {
 	}
 	if len(opts.ICCProfile) != 2 {
 		t.Errorf("ICCProfile length = %d, want 2", len(opts.ICCProfile))
-	}
-}
-
-// Test decoding with reduced resolution
-func TestDecodeConfig_ReducedResolution(t *testing.T) {
-	// Create and encode an image
-	original := image.NewGray(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			original.SetGray(x, y, color.Gray{Y: uint8((x + y) * 2)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.NumResolutions = 4
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode with reduced resolution
-	cfg := &Config{
-		ReduceResolution: 1,
-	}
-
-	decoded, err := DecodeConfig(bytes.NewReader(buf.Bytes()), cfg)
-	if err != nil {
-		t.Fatalf("DecodeConfig() error: %v", err)
-	}
-
-	// With ReduceResolution=1, dimensions should be halved
-	expectedWidth := 32
-	expectedHeight := 32
-	bounds := decoded.Bounds()
-	if bounds.Dx() != expectedWidth || bounds.Dy() != expectedHeight {
-		t.Errorf("Decoded dimensions = %dx%d, want %dx%d",
-			bounds.Dx(), bounds.Dy(), expectedWidth, expectedHeight)
 	}
 }
 
@@ -1739,118 +1623,6 @@ func TestDecode_JP2AllBoxes(t *testing.T) {
 	}
 }
 
-// Test decode with lossy compression
-func TestDecode_Lossy(t *testing.T) {
-	original := image.NewGray(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			original.SetGray(x, y, color.Gray{Y: uint8((x*16 + y*16) % 256)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = false
-	opts.Quality = 80
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 16 || bounds.Dy() != 16 {
-		t.Errorf("Decoded dimensions = %dx%d, want 16x16", bounds.Dx(), bounds.Dy())
-	}
-}
-
-// Test decode RGB lossy
-func TestDecode_RGBLossy(t *testing.T) {
-	original := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			original.SetRGBA(x, y, color.RGBA{
-				R: uint8(x * 16),
-				G: uint8(y * 16),
-				B: uint8((x + y) * 8),
-				A: 255,
-			})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = false
-	opts.Quality = 75
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 16 || bounds.Dy() != 16 {
-		t.Errorf("Decoded dimensions = %dx%d, want 16x16", bounds.Dx(), bounds.Dy())
-	}
-}
-
-// Test multiple reduced resolution levels
-func TestDecodeConfig_MultipleReductions(t *testing.T) {
-	original := image.NewGray(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			original.SetGray(x, y, color.Gray{Y: uint8((x + y) * 2)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.NumResolutions = 5
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Test multiple reduction levels
-	reductions := []struct {
-		level       int
-		expectedDim int
-	}{
-		{0, 64},
-		{1, 32},
-		{2, 16},
-	}
-
-	for _, r := range reductions {
-		cfg := &Config{
-			ReduceResolution: r.level,
-		}
-
-		decoded, err := DecodeConfig(bytes.NewReader(buf.Bytes()), cfg)
-		if err != nil {
-			t.Fatalf("DecodeConfig() with reduction %d error: %v", r.level, err)
-		}
-
-		bounds := decoded.Bounds()
-		if bounds.Dx() != r.expectedDim || bounds.Dy() != r.expectedDim {
-			t.Errorf("Reduction %d: dimensions = %dx%d, want %dx%d",
-				r.level, bounds.Dx(), bounds.Dy(), r.expectedDim, r.expectedDim)
-		}
-	}
-}
-
 // Test Gray with non-8-bit precision scaling
 func TestDecode_GrayPrecisionScaling(t *testing.T) {
 	// Create 8-bit gray image with varied values
@@ -1989,98 +1761,48 @@ func TestDecodeMetadata_JP2Grayscale(t *testing.T) {
 	}
 }
 
-// Test encoder with signed component (for coverage of signed encoding path)
-func TestEncode_WithSignedOption(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
+// TestEncode_ZeroOptions: the zero of each option that has a default is the
+// default its documentation gives, so the file is the one that value writes,
+// and a third value writes another. Lossless the file decodes exactly, and so
+// does an 8-bit image at quality 100, which is what a Quality of zero means.
+func TestEncode_ZeroOptions(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 80, 72))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(stirred(i%80, i/80, 0) >> 8)
 	}
-
-	if buf.Len() == 0 {
-		t.Error("Encode() produced empty output")
-	}
-}
-
-// Test encoder with zero NumResolutions (should use default)
-func TestEncode_ZeroResolutions(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.NumResolutions = 0 // Should default to 6
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	if buf.Len() == 0 {
-		t.Error("Encode() produced empty output")
-	}
-}
-
-// Test encoder with zero NumLayers (should use default)
-func TestEncode_ZeroLayers(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.NumLayers = 0 // Should default to 1
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	if buf.Len() == 0 {
-		t.Error("Encode() produced empty output")
-	}
-}
-
-// Test encoder with zero CodeBlockSize (should use default)
-func TestEncode_ZeroCodeBlockSize(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 64, 64))
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.CodeBlockSize = image.Point{X: 0, Y: 0} // Should default
-	opts.Lossless = true
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	if buf.Len() == 0 {
-		t.Error("Encode() produced empty output")
-	}
-}
-
-// Test encode with lossy zero quality (special case)
-func TestEncode_LossyZeroQuality(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetGray(x, y, color.Gray{Y: uint8(x*16 + y*16)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Lossless = false
-	opts.Quality = 0 // Edge case
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	if buf.Len() == 0 {
-		t.Error("Encode() produced empty output")
+	for _, c := range []struct {
+		name                 string
+		zero, means, another func(o *Options)
+	}{
+		{"NumResolutions", func(o *Options) { o.NumResolutions = 0 }, func(o *Options) { o.NumResolutions = 6 }, func(o *Options) { o.NumResolutions = 5 }},
+		{"NumLayers", func(o *Options) { o.NumLayers = 0 }, func(o *Options) { o.NumLayers = 1 }, func(o *Options) { o.NumLayers = 2 }},
+		{"CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Point{} }, func(o *Options) { o.CodeBlockSize = image.Pt(6, 6) },
+			func(o *Options) { o.CodeBlockSize = image.Pt(5, 5) }},
+		{"Quality", func(o *Options) { o.Lossless, o.Quality = false, 0 }, func(o *Options) { o.Lossless, o.Quality = false, 100 },
+			func(o *Options) { o.Lossless, o.Quality = false, 75 }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			encode := func(set func(o *Options)) []byte {
+				o := DefaultOptions()
+				o.Lossless = true
+				set(o)
+				var buf bytes.Buffer
+				if err := Encode(&buf, img, o); err != nil {
+					t.Fatal(err)
+				}
+				return buf.Bytes()
+			}
+			zero := encode(c.zero)
+			if !bytes.Equal(zero, encode(c.means)) {
+				t.Error("zero does not write the file of the default documented")
+			}
+			if bytes.Equal(zero, encode(c.another)) {
+				t.Error("another value writes the same file, so this shows nothing")
+			}
+			if !samePix(decodeBytes(t, zero), img) {
+				t.Error("the decoded samples are not the ones encoded")
+			}
+		})
 	}
 }
 
@@ -2200,8 +1922,18 @@ func TestDecode_FullPipeline(t *testing.T) {
 			if bounds.Dx() != 32 || bounds.Dy() != 32 {
 				t.Errorf("dimensions = %dx%d, want 32x32", bounds.Dx(), bounds.Dy())
 			}
-			if cfg.lossless && !samePix(decoded, original) {
-				t.Error("the decoded samples are not the ones encoded")
+			if cfg.lossless {
+				if !samePix(decoded, original) {
+					t.Error("the decoded samples are not the ones encoded")
+				}
+				return
+			}
+			m, ok := decoded.(*image.RGBA)
+			if !ok {
+				t.Fatalf("decoded %T, want *image.RGBA", decoded)
+			}
+			if d, most := farthestByte(t, m.Pix, original.Pix), qualityAllows(cfg.quality, 8); d > most {
+				t.Errorf("a sample is off by %d, and quality %d allows %d", d, cfg.quality, most)
 			}
 		})
 	}
@@ -2231,43 +1963,6 @@ func TestDecodeConfig_NilConfig(t *testing.T) {
 	}
 	if !samePix(decoded, original) {
 		t.Error("the decoded samples are not the ones encoded")
-	}
-}
-
-// Test all init branches by checking formats
-func TestInit_FormatRegistration(t *testing.T) {
-	// Test that both formats are registered
-	// JP2 format
-	jp2Img := image.NewGray(image.Rect(0, 0, 4, 4))
-	var jp2Buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJP2
-	if err := Encode(&jp2Buf, jp2Img, opts); err != nil {
-		t.Fatalf("JP2 Encode() error: %v", err)
-	}
-
-	_, format, err := image.Decode(bytes.NewReader(jp2Buf.Bytes()))
-	if err != nil {
-		t.Fatalf("image.Decode JP2 error: %v", err)
-	}
-	if format != "jp2" {
-		t.Errorf("JP2 format = %q, want \"jp2\"", format)
-	}
-
-	// J2K format
-	j2kImg := image.NewGray(image.Rect(0, 0, 4, 4))
-	var j2kBuf bytes.Buffer
-	opts.Format = FormatJ2K
-	if err := Encode(&j2kBuf, j2kImg, opts); err != nil {
-		t.Fatalf("J2K Encode() error: %v", err)
-	}
-
-	_, format, err = image.Decode(bytes.NewReader(j2kBuf.Bytes()))
-	if err != nil {
-		t.Fatalf("image.Decode J2K error: %v", err)
-	}
-	if format != "j2k" {
-		t.Errorf("J2K format = %q, want \"j2k\"", format)
 	}
 }
 
@@ -2369,33 +2064,6 @@ func TestDecode_RGBA16Path(t *testing.T) {
 	}
 	if !samePix(decoded, &image.RGBA{Pix: original.Pix}) {
 		t.Error("the decoded samples are not the ones encoded")
-	}
-}
-
-// Test encode profile options
-func TestEncode_WithProfile(t *testing.T) {
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-
-	// An 8x8 gray image keeps to Profile-0 and Profile-1 with the defaults.
-	profiles := []Profile{
-		ProfileNone,
-		1,
-		2,
-	}
-
-	for _, p := range profiles {
-		var buf bytes.Buffer
-		opts := DefaultOptions()
-		opts.Profile = p
-		opts.Lossless = true
-
-		if err := Encode(&buf, img, opts); err != nil {
-			t.Fatalf("Encode() with profile %d error: %v", p, err)
-		}
-
-		if buf.Len() == 0 {
-			t.Errorf("Encode() with profile %d produced empty output", p)
-		}
 	}
 }
 
@@ -2752,211 +2420,58 @@ func TestEncode_NRGBA64_4Component(t *testing.T) {
 	}
 }
 
-// Test encoding with custom precision (4-bit) exercises precision scaling in decoder
-func TestEncode_CustomPrecision4Bit(t *testing.T) {
-	// Create an 8-bit grayscale image
-	img := image.NewGray(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetGray(x, y, color.Gray{Y: uint8(x*16 + y*16)})
+// TestEncode_CustomPrecision encodes images of 8 and 16 bits at another depth,
+// and holds the samples of the file to what Options.Precision says of each:
+// the top bits, or for a greater depth the sample times (2^p - 1) / (2^n - 1),
+// truncated. The samples are not only the ones Decode scales up to, which
+// TestPrecisionScalesBackWhatDecodeScaledUp has.
+func TestEncode_CustomPrecision(t *testing.T) {
+	const w, h = 32, 24
+	rect := image.Rect(0, 0, w, h)
+	gray, gray16, rgba, nrgba := image.NewGray(rect), image.NewGray16(rect), image.NewRGBA(rect), image.NewNRGBA(rect)
+	for _, pix := range [][]uint8{gray.Pix, gray16.Pix, rgba.Pix, nrgba.Pix} {
+		for i := range pix {
+			pix[i] = uint8(i*7 + i/256)
 		}
 	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.Precision = 4 // 4-bit precision
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode - this should exercise precision scaling (4-bit to 8-bit output)
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
-	}
-
-	// Verify metadata shows 4-bit precision
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 4 {
-		t.Errorf("BitsPerComponent[0] = %d, want 4", meta.BitsPerComponent[0])
-	}
-}
-
-// Test encoding with custom precision (6-bit) for RGB exercises precision scaling in decoder
-func TestEncode_CustomPrecision6BitRGB(t *testing.T) {
-	// Create an 8-bit RGB image
-	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetRGBA(x, y, color.RGBA{R: uint8(x * 32), G: uint8(y * 32), B: 128, A: 255})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.Precision = 6 // 6-bit precision (< 8, so goes to 8-bit output path with scaling)
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode - this should exercise RGB precision scaling (6-bit to 8-bit output)
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
-	}
-
-	// Verify metadata shows 6-bit precision
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 6 {
-		t.Errorf("BitsPerComponent[0] = %d, want 6", meta.BitsPerComponent[0])
-	}
-}
-
-// Test encoding with custom precision (12-bit) for RGB (goes to 16-bit output path)
-func TestEncode_CustomPrecision12BitRGB(t *testing.T) {
-	// Create an 8-bit RGB image
-	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetRGBA(x, y, color.RGBA{R: uint8(x * 32), G: uint8(y * 32), B: 128, A: 255})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.Precision = 12 // 12-bit precision (> 8, goes to 16-bit output path)
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
-	}
-
-	// Verify metadata shows 12-bit precision
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 12 {
-		t.Errorf("BitsPerComponent[0] = %d, want 12", meta.BitsPerComponent[0])
-	}
-}
-
-// Test encoding with custom precision (6-bit) for RGBA exercises precision scaling in decoder
-func TestEncode_CustomPrecision6BitRGBA(t *testing.T) {
-	// Create an 8-bit NRGBA image (4 components)
-	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 32), G: uint8(y * 32), B: 128, A: 200})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.Precision = 6 // 6-bit precision (< 8, so goes to 8-bit output path with scaling)
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode - this should exercise RGBA precision scaling (6-bit to 8-bit output)
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
-	}
-
-	// Verify metadata shows 6-bit precision and 4 components
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 6 {
-		t.Errorf("BitsPerComponent[0] = %d, want 6", meta.BitsPerComponent[0])
-	}
-	if meta.NumComponents != 4 {
-		t.Errorf("NumComponents = %d, want 4", meta.NumComponents)
-	}
-}
-
-// Test encoding with custom precision (10-bit) for 16-bit input
-func TestEncode_CustomPrecision10BitFrom16Bit(t *testing.T) {
-	// Create a 16-bit grayscale image
-	img := image.NewGray16(image.Rect(0, 0, 8, 8))
-	for y := 0; y < 8; y++ {
-		for x := 0; x < 8; x++ {
-			img.SetGray16(x, y, color.Gray16{Y: uint16((x + y) * 4096)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.Precision = 10 // 10-bit precision
-
-	if err := Encode(&buf, img, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	// Decode
-	decoded, err := Decode(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("Decode() error: %v", err)
-	}
-
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("dimensions = %dx%d, want 8x8", bounds.Dx(), bounds.Dy())
-	}
-
-	// Verify metadata shows 10-bit precision
-	meta, err := DecodeMetadata(bytes.NewReader(buf.Bytes()))
-	if err != nil {
-		t.Fatalf("DecodeMetadata() error: %v", err)
-	}
-	if meta.BitsPerComponent[0] != 10 {
-		t.Errorf("BitsPerComponent[0] = %d, want 10", meta.BitsPerComponent[0])
+	for _, c := range []struct {
+		name       string
+		img        image.Image
+		pix        []uint8
+		components int
+		from, to   int
+	}{
+		{"gray to 4 bits", gray, gray.Pix, 1, 8, 4},
+		{"RGBA to 6 bits", rgba, rgba.Pix, 4, 8, 6},
+		{"NRGBA to 6 bits", nrgba, nrgba.Pix, 4, 8, 6},
+		{"RGBA to 12 bits", rgba, rgba.Pix, 4, 8, 12},
+		{"16-bit gray to 10 bits", gray16, gray16.Pix, 1, 16, 10},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := Encode(&buf, c.img, &Options{Format: FormatJ2K, Lossless: true, Precision: c.to}); err != nil {
+				t.Fatal(err)
+			}
+			got := planes(t, buf.Bytes())
+			if got.Width != w || got.Height != h || got.BitDepth != c.to || len(got.Components) != c.components {
+				t.Fatalf("the file is %dx%d of %d components at %d bits", got.Width, got.Height, len(got.Components), got.BitDepth)
+			}
+			for k, plane := range got.Components {
+				for i, v := range plane {
+					source := int(c.pix[c.components*i+k])
+					if c.from == 16 {
+						source = int(c.pix[2*i])<<8 | int(c.pix[2*i+1])
+					}
+					want := source >> max(c.from-c.to, 0)
+					if c.to > c.from {
+						want = source * (1<<c.to - 1) / (1<<c.from - 1)
+					}
+					if v != float32(want) {
+						t.Fatalf("component %d: sample %d is %v in the file, and %d of %d bits is %d of %d", k, i, v, source, c.from, want, c.to)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -3020,40 +2535,49 @@ func TestDecode_NRGBA64Roundtrip(t *testing.T) {
 	}
 }
 
-// TestDecodeConfig_ReduceResolutionMax tests reducing to LL subband only.
+// TestDecodeConfig_ReduceResolutionMax reduces a lossless file by one level
+// and more, down to where its LL band is all that is left. An image reduced n
+// levels is the low-pass band of the n-th decomposition, which is computed
+// here from the source, columns first and then rows.
+// TestReducedDecodeOfAnOffsetImageMatchesOpenJPEG holds a reduction of one and
+// two levels to OpenJPEG's, for an odd size away from the origin.
 func TestDecodeConfig_ReduceResolutionMax(t *testing.T) {
-	original := image.NewGray(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			original.SetGray(x, y, color.Gray{Y: uint8((x + y) * 2)})
-		}
+	const size, levels = 64, 3
+	original := image.NewGray(image.Rect(0, 0, size, size))
+	band := make([]int64, size*size)
+	for i := range band {
+		original.Pix[i] = uint8(40 + i%size + i/size + int(stirred(i%size, i/size, 0)>>10))
+		band[i] = int64(original.Pix[i]) - 128
 	}
-
 	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.NumResolutions = 4 // 3 decompositions
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
+	if err := Encode(&buf, original, &Options{Format: FormatJ2K, Lossless: true, NumResolutions: levels + 1}); err != nil {
+		t.Fatal(err)
 	}
 
-	// Reduce by numDecompositions (3) should give LL subband only
-	cfg := &Config{
-		ReduceResolution: 3,
-	}
-
-	decoded, err := DecodeConfig(bytes.NewReader(buf.Bytes()), cfg)
-	if err != nil {
-		t.Fatalf("DecodeConfig() error: %v", err)
-	}
-
-	// 64 / 2^3 = 8
-	bounds := decoded.Bounds()
-	if bounds.Dx() != 8 || bounds.Dy() != 8 {
-		t.Errorf("Max reduction: dimensions = %dx%d, want 8x8",
-			bounds.Dx(), bounds.Dy())
+	for reduce := 1; reduce <= levels; reduce++ {
+		n := size >> reduce
+		band, _, _ = lowpass53(band, 2*n, 2*n)
+		cfg := &Config{ReduceResolution: reduce}
+		img, err := DecodeConfig(bytes.NewReader(buf.Bytes()), cfg)
+		if err != nil {
+			t.Fatalf("DecodeConfig, %d levels down: %v", reduce, err)
+		}
+		f, err := DecodeFloatConfig(bytes.NewReader(buf.Bytes()), cfg)
+		if err != nil {
+			t.Fatalf("DecodeFloatConfig, %d levels down: %v", reduce, err)
+		}
+		g, ok := img.(*image.Gray)
+		if !ok || g.Rect != image.Rect(0, 0, n, n) || f.Width != n || f.Height != n {
+			t.Fatalf("%d levels down: %T of %v, and %dx%d planar, want %dx%d", reduce, img, img.Bounds(), f.Width, f.Height, n, n)
+		}
+		for i, v := range band {
+			if got := f.Components[0][i]; got != float32(v+128) {
+				t.Fatalf("DecodeFloatConfig, %d levels down: sample %d is %v, and the band has %d", reduce, i, got, v+128)
+			}
+			if got, want := g.Pix[i], uint8(min(max(v+128, 0), 255)); got != want {
+				t.Fatalf("DecodeConfig, %d levels down: sample %d is %d, and the band has %d", reduce, i, got, want)
+			}
+		}
 	}
 }
 
@@ -3095,37 +2619,6 @@ func TestDecodeConfig_ReduceResolution0Compat(t *testing.T) {
 	}
 	if !samePix(decoded, original) {
 		t.Error("the decoded samples are not the ones encoded")
-	}
-}
-
-// TestDecodeFloatConfig_ReduceResolution tests resolution reduction on float path.
-func TestDecodeFloatConfig_ReduceResolution(t *testing.T) {
-	original := image.NewGray(image.Rect(0, 0, 64, 64))
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			original.SetGray(x, y, color.Gray{Y: uint8((x + y) * 2)})
-		}
-	}
-
-	var buf bytes.Buffer
-	opts := DefaultOptions()
-	opts.Format = FormatJ2K
-	opts.Lossless = true
-	opts.NumResolutions = 4
-
-	if err := Encode(&buf, original, opts); err != nil {
-		t.Fatalf("Encode() error: %v", err)
-	}
-
-	cfg := &Config{ReduceResolution: 1}
-	decoded, err := DecodeFloatConfig(bytes.NewReader(buf.Bytes()), cfg)
-	if err != nil {
-		t.Fatalf("DecodeFloatConfig() error: %v", err)
-	}
-
-	if decoded.Width != 32 || decoded.Height != 32 {
-		t.Errorf("Float reduce=1: dims = %dx%d, want 32x32",
-			decoded.Width, decoded.Height)
 	}
 }
 
@@ -3209,6 +2702,16 @@ func TestDecode_JP2_Issue2_RealFile(t *testing.T) {
 	// File is 800x600 (0x320 x 0x258) 8-bit grayscale
 	if bounds.Dx() != 800 || bounds.Dy() != 600 {
 		t.Errorf("Decoded size = %dx%d, want 800x600", bounds.Dx(), bounds.Dy())
+	}
+	// The hash is of the samples opj_decompress 2.5.4 writes for the file:
+	// opj_decompress -i 8bit_GRAY_DWT.jp2 -o out.pgm; tail -c 480000 out.pgm | shasum -a 256
+	const oracle = "acaa3fa77c6f49973c59988ec4b13703b5bd89b6be2ea761c6eae8a2334d10d5"
+	g, ok := decoded.(*image.Gray)
+	if !ok {
+		t.Fatalf("decoded %T, want *image.Gray", decoded)
+	}
+	if got := fmt.Sprintf("%x", sha256.Sum256(g.Pix)); got != oracle {
+		t.Errorf("the samples hash to %s, and OpenJPEG's to %s", got, oracle)
 	}
 
 	// Verify metadata

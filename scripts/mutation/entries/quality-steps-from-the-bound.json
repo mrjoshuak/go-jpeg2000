@@ -19,7 +19,7 @@
     },
     {
       "pkg": "./",
-      "run": "TestEncode_LossyQuality"
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
     }
   ],
   "added_tests": [

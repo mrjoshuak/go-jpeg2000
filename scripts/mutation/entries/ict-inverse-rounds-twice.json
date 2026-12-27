@@ -15,14 +15,14 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestDecode_RGBLossy"
-    },
-    {
-      "pkg": "./",
       "run": "TestDecodeFloat_Lossy"
     }
   ],
   "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    },
     {
       "pkg": "./",
       "run": "TestLossyOracleFixturesDecode"
