@@ -766,6 +766,8 @@ func decodePacketsIntoTile(
 					if err := checkHTPlacement(numbps); err != nil {
 						return err
 					}
+				} else if err := checkMQPlanes(numbps); err != nil {
+					return err
 				}
 				if numbps < 1 {
 					continue

@@ -1594,6 +1594,8 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								if err := checkHTPlacement(mb - cb.zeroPlanes); err != nil {
 									return err
 								}
+							} else if err := checkMQPlanes(mb - cb.zeroPlanes); err != nil {
+								return err
 							}
 							numbps := clampBitPlanes(mb-cb.zeroPlanes, wide)
 							if numbps < 1 {
@@ -1616,12 +1618,10 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								coeffs, truncated = htDec.DecodePlaced(cb.data, numbps)
 							default:
 								// The Part 1 MQ coder carries int32 coefficients
-								// and nothing wider. A codestream that declares a
-								// budget above 32 bits and codes it with MQ is out
-								// of this decoder's reach; widening what MQ
-								// produces at least keeps the data flow consistent
-								// with the wide tile-component, rather than
-								// running the HT decoder over MQ bytes.
+								// and nothing wider, which checkMQPlanes has
+								// held this block to. In a wide tile-component
+								// they are widened, since the inverse wavelet
+								// may need the room.
 								//
 								// The block is decoded as far as the packets
 								// that were kept carry it and no further.

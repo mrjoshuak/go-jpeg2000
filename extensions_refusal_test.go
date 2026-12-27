@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"image"
 	"os"
@@ -279,4 +280,98 @@ func TestExtensionsAreRecordedOncePerMarker(t *testing.T) {
 			t.Errorf("%d extensions recorded, want 2", len(h.Extensions))
 		}
 	})
+}
+
+// deepened makes the k-times doubled image of a lossless 8-bit OpenJPEG file
+// with no decomposition: M_b and the precision are both raised by k, so each
+// coefficient stands k bit-planes higher and nothing coded changes. At 8+k
+// bits up to 30, opj_decompress 2.5.4 returns the same.
+func deepened(t *testing.T, cs []byte, mb, precision int, signed bool) []byte {
+	t.Helper()
+	ssiz := byte(precision - 1)
+	if signed {
+		ssiz |= 0x80
+	}
+	guard := max(2, mb+1-31)
+	return csEdits(patched(codestream.SIZ, 36, ssiz),
+		patched(codestream.QCD, 0, byte(guard<<5), byte((mb+1-guard)<<3)))(t, cs)
+}
+
+// TestSamplesTooDeepAreRefused holds defect 141. Decode is exact to 31 bits
+// and refuses more by name; 32 and up came back wrong, 234 of 1,024 samples
+// at 33 bits, with no error.
+func TestSamplesTooDeepAreRefused(t *testing.T) {
+	base := oracleFile(t, "gray8-n1.j2k")
+	src, err := DecodeFloat(bytes.NewReader(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mb := parseHeader(t, base).MaxBandMb()
+	for prec := 9; prec <= codestream.MaxPrecision; prec++ {
+		k := prec - 8
+		cs := deepened(t, base, mb+k, prec, false)
+		img, err := Decode(bytes.NewReader(cs))
+		_, _, cerr := image.DecodeConfig(bytes.NewReader(cs))
+		if prec > 31 {
+			checkRefusal(t, "Decode", err, "integer samples deeper than 31 bits")
+			checkRefusal(t, "image.DecodeConfig", cerr, "integer samples deeper than 31 bits")
+			continue
+		}
+		if err != nil || cerr != nil {
+			t.Fatalf("%d bits: %v, %v", prec, err, cerr)
+		}
+		pix := img.(*image.Gray16).Pix
+		for i, v := range src.Components[0] {
+			// What lies below the last coding pass is not known, and each
+			// coefficient but zero is put in the middle of it (T.800
+			// E.1.1.2, r = 1/2).
+			c := (int64(v) - 128) << k
+			if c > 0 {
+				c += 1 << (k - 1)
+			} else if c < 0 {
+				c -= 1 << (k - 1)
+			}
+			top := int64(1)<<prec - 1
+			want := min(max(c+128<<k, 0), top) * 65535 / top
+			if got := int64(binary.BigEndian.Uint16(pix[2*i:])); got != want {
+				t.Fatalf("%d bits: sample %d is %d, want %d", prec, i, got, want)
+			}
+		}
+	}
+}
+
+// TestPart1BlocksPastTheCoefficientWordAreRefused raises M_b alone, so that
+// the blocks of a file whose samples every decode can hold need more than the
+// 31 bit-planes of an int32 coefficient.
+func TestPart1BlocksPastTheCoefficientWordAreRefused(t *testing.T) {
+	const want = "a code-block of 32 magnitude bit-planes"
+	base := oracleFile(t, "gray8-n1.j2k")
+	mb := parseHeader(t, base).MaxBandMb()
+	// The block's eight planes stand one below the band's nine.
+	if mb != 9 {
+		t.Fatalf("the base has M_b %d, want 9", mb)
+	}
+	_, err := Decode(bytes.NewReader(deepened(t, base, 33, 31, false)))
+	checkRefusal(t, "Decode", err, want)
+	_, err = DecodeFloat(bytes.NewReader(deepened(t, base, 33, 24, false)))
+	checkRefusal(t, "DecodeFloat", err, want)
+	_, err = DecodeInt16(bytes.NewReader(deepened(t, base, 33, 16, true)))
+	checkRefusal(t, "DecodeInt16", err, want)
+	if _, err := Decode(bytes.NewReader(deepened(t, base, 32, 31, false))); err != nil {
+		t.Errorf("31 bit-planes: %v", err)
+	}
+
+	// The irreversible path, which the progressive decoder takes at any M_b.
+	lossy := oracleFile(t, "gray8-n1-lossy.j2k")
+	planes := parseHeader(t, lossy).MaxBandMb()
+	cs := patched(codestream.QCD, 0, 0xE2, 31<<3)(t, lossy) // seven guard bits, exponent 31: M_b 37
+	if planes > 11 {
+		t.Fatalf("the lossy base has M_b %d", planes)
+	}
+	for _, e := range sampleEntryPoints {
+		if strings.Contains(e.name, "reduced") {
+			continue // no decomposition to reduce by
+		}
+		checkRefusal(t, e.name, e.run(cs), "magnitude bit-planes (the Part 1 block decoder holds 31)")
+	}
 }

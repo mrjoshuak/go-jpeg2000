@@ -1,0 +1,35 @@
+{
+  "id": "samples-past-31-bits-returned",
+  "codec": "T1",
+  "description": "Decode returns unsigned samples deeper than its int32 planes hold",
+  "spec": "ISO/IEC 15444-1 A.5.1 lets a component have 38 bits. An unsigned sample of 32 or more does not fit int32.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "p > maxSampleBits {\n",
+      "new": "p > 99 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSamplesDeeperThan24BitsAreRefusedAsFloat32"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSamplesTooDeepAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

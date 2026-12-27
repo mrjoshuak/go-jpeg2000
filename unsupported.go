@@ -540,6 +540,29 @@ func checkHTPlacement(planes int) error {
 	return nil
 }
 
+// checkMQPlanes refuses a Part 1 code-block of more bit-planes than its
+// coefficients have.
+//
+// planes is what the packet header leaves the block: M_b, which can reach 37
+// (ISO/IEC 15444-1 Equation E-2), less its missing bit-planes. The Part 1
+// block decoder has int32 coefficients, which hold 31. A block of more was
+// decoded as if it had 31, or with its top planes shifted out of the word, and
+// an image came back with no error: 234 of 1,024 samples wrong at 33 bits.
+// OpenJPEG stops at such a block too. What M_b itself is does not matter: a
+// 31-bit file has bands of 32 planes and more, and blocks that fit.
+func checkMQPlanes(planes int) error {
+	if planes > codestream.MaxBitPlanes {
+		return unsupportedf("a code-block of %d magnitude bit-planes (the Part 1 block decoder holds %d)",
+			planes, codestream.MaxBitPlanes)
+	}
+	return nil
+}
+
+// maxSampleBits is the most bits an unsigned integer sample can have in the
+// int32 planes Decode builds its image from. A deeper one used to come back as
+// its highest 31 bits, or held at the end of the range.
+const maxSampleBits = 31
+
 // maxFloat32Integer is the most bits an integer sample can have and come
 // through float32 exactly: its significand holds 24.
 const maxFloat32Integer = 24
@@ -588,6 +611,10 @@ func checkImageComponents(h *codestream.Header) error {
 	}
 	p0 := h.ComponentInfo[0].Precision()
 	for c, ci := range h.ComponentInfo {
+		if p := ci.Precision(); p > maxSampleBits {
+			return unsupportedf("decoding integer samples deeper than %d bits (component %d has %d bits)",
+				maxSampleBits, c, p)
+		}
 		if ci.Precision() != p0 {
 			return unsupportedf("returning components of different precisions as an image.Image "+
 				"(component %d has %d bits, component 0 has %d; DecodeFloat returns each as it is)",

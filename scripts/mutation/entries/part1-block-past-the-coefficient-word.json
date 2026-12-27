@@ -1,0 +1,35 @@
+{
+  "id": "part1-block-past-the-coefficient-word",
+  "codec": "T1",
+  "description": "A Part 1 code-block of more than 31 bit-planes is decoded into int32 coefficients",
+  "spec": "ISO/IEC 15444-1 Equation E-2 lets M_b reach 37. An int32 coefficient holds 31 magnitude bit-planes, and the planes above were shifted out of it: 234 of 1,024 samples wrong at 33 bits, with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\tif planes > codestream.MaxBitPlanes {\n",
+      "new": "\tif planes > 99 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSamplesDeeperThan24BitsAreRefusedAsFloat32"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart1BlocksPastTheCoefficientWordAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

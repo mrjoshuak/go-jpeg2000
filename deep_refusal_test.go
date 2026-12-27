@@ -25,6 +25,35 @@ func deepSource(depth int) []uint32 {
 	return v
 }
 
+// TestA31BitImageDecodesFromItsDarkestToItsBrightestSample is defect 107 at the
+// deepest samples still read: an unsigned value near 2^31 came back as the
+// lowest sample. OpenJPH's file holds both ends of the range, through three
+// levels of the 5/3, and every sample is held to the source.
+func TestA31BitImageDecodesFromItsDarkestToItsBrightestSample(t *testing.T) {
+	const top = 1<<31 - 1
+	data, err := os.ReadFile(filepath.Join("testdata", "oracle", "deep31.j2c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := deepSource(31)
+	if src[0] != 0 || src[1] != top {
+		t.Fatalf("the source starts %d, %d and does not hold both ends of the range", src[0], src[1])
+	}
+	img, err := Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pix := img.(*image.Gray16).Pix
+	if dark, bright := binary.BigEndian.Uint16(pix), binary.BigEndian.Uint16(pix[2:]); dark != 0 || bright != 65535 {
+		t.Errorf("the darkest sample is %d and the brightest %d, want 0 and 65535", dark, bright)
+	}
+	for i, v := range src {
+		if got, want := binary.BigEndian.Uint16(pix[2*i:]), uint16(uint64(v)*65535/top); got != want {
+			t.Fatalf("sample %d, %d of %d, is %d, want %d", i, v, top, got, want)
+		}
+	}
+}
+
 // TestSamplesDeeperThan24BitsAreRefusedAsFloat32 holds defect 45. DecodeFloat
 // and the progressive decoder return integer samples as float32, which holds
 // 24 bits; a deeper sample lost its low bits with no error. They now refuse a

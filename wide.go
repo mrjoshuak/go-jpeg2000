@@ -357,9 +357,12 @@ func newWideDecode(numComp, n int) *wideDecode {
 	return w
 }
 
-// ErrSampleNotRepresentable is returned by a decode of a component of more than
-// 32 bits, losslessly coded in coefficients wider than 32 bits, that has a
-// sample outside the range of int32, which is what decoded samples are held in.
+// ErrSampleNotRepresentable is returned where a decoded sample is outside the
+// range of int32, which is what decoded samples are held in. Only a component
+// of more than 32 bits can have one, and no decode returns such a component:
+// integers that deep are refused with ErrUnsupportedFeature before anything is
+// decoded. That leaves one with an NLT segment of more than 32 bits, which is
+// no floating-point format and is an error either way.
 //
 // It is not returned for floating-point samples. A 32-bit float file decoded at
 // a reduced resolution or from fewer layers used to fail with it where a sample
@@ -396,9 +399,10 @@ func (w *wideDecode) finish(h *codestream.Header, dst [][]int32, approx bool) er
 			if float {
 				v = words.hold(v)
 			}
-			// An integer sample of up to 32 bits that does not fit is outside
-			// its component's range, so levelShift gives it the end of the
-			// range that this keeps it on the side of.
+			// An integer sample, which has at most 31 bits here
+			// (checkImageComponents), and does not fit is outside its
+			// component's range: levelShift gives it the end of the range
+			// that this keeps it on the side of. A float's word fits by now.
 			if precision <= 32 {
 				v = int64(mct.SaturateInt32(v))
 			}

@@ -147,20 +147,9 @@ func DCLevelShiftInverse(data []int32, precision int) {
 // sum, which can wrap, it made a sample far above the range the lowest value
 // (defect 107).
 //
-// An unsigned sample of more than 31 bits does not fit int32, and comes back
-// as its highest 31. A signed one of 32 bits or more has no bound to apply
-// that int32 does not.
+// precision is at most 31: an unsigned sample of more does not fit int32, and
+// every decode refuses one.
 func LevelShiftSamples(data []int32, precision int, signed bool) {
-	if precision > 31 {
-		if signed {
-			return
-		}
-		shift, drop := int64(1)<<(precision-1), uint(precision-31)
-		for i, v := range data {
-			data[i] = SaturateInt32(max(int64(v)+shift, 0) >> drop)
-		}
-		return
-	}
 	hi := int32(1)<<(precision-1) - 1
 	lo, shift := -hi-1, int32(0)
 	if !signed {

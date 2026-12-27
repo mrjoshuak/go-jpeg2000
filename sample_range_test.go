@@ -275,8 +275,7 @@ func (s rangeSpec) checkRange(t *testing.T, name string, cs []byte, want [][]int
 			if s.prec <= 8 {
 				return v * 255 / (1<<uint(s.prec) - 1)
 			}
-			p := uint(min(s.prec, 31)) // Decode scales the highest 31 bits to 16
-			return v >> (uint(s.prec) - p) * 65535 / (1<<p - 1)
+			return v * 65535 / (1<<uint(s.prec) - 1)
 		})
 	}
 	if s.signed && s.prec <= 16 {
@@ -315,12 +314,12 @@ func progressiveWhole(cs []byte) (*FloatImage, error) {
 }
 
 // rangeDepths are the components the tests below make: every decode has some
-// it takes, and 31 and 32 bits are where a sample just past the range, not
+// it takes, and 31 bits, the deepest, is where a sample just past the range, not
 // only one far past it, used to wrap.
 var rangeDepths = []struct {
 	prec   int
 	signed bool
-}{{1, false}, {8, false}, {12, false}, {16, false}, {24, false}, {30, false}, {31, false}, {32, false},
+}{{1, false}, {8, false}, {12, false}, {16, false}, {24, false}, {30, false}, {31, false},
 	{8, true}, {12, true}, {16, true}, {24, true}}
 
 // TestSampleOutsideTheRangeIsTheNearestInIt decodes files whose values before
