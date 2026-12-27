@@ -151,13 +151,18 @@ func (d *decoder) codePoints() *box.CodePoints {
 
 // lumaCoefficients returns KR and KB of the YCbCr that a MatrixCoefficients
 // value of ITU-T H.273 Table 4 names, for the values Decode converts: 1,
-// BT.709; 5 and 6, BT.601; and 9, BT.2020 with non-constant luminance.
+// BT.709; 4, the FCC's of 47 CFR 73.682; 5 and 6, BT.601; 7, SMPTE ST 240; and
+// 9, BT.2020 with non-constant luminance.
 func lumaCoefficients(matrix uint16) (kr, kb float64, ok bool) {
 	switch matrix {
 	case 1:
 		return 0.2126, 0.0722, true
+	case 4:
+		return 0.30, 0.11, true
 	case 5, 6:
 		return 0.299, 0.114, true
+	case 7:
+		return 0.212, 0.087, true
 	case 9:
 		return 0.2627, 0.0593, true
 	}

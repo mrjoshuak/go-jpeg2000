@@ -102,7 +102,9 @@ type lumaWeights struct{ kr, kb int64 }
 
 var (
 	bt709  = &lumaWeights{2126, 722}
+	fcc    = &lumaWeights{3000, 1100}
 	bt601  = &lumaWeights{2990, 1140}
+	st240  = &lumaWeights{2120, 870}
 	bt2020 = &lumaWeights{2627, 593}
 )
 
@@ -237,7 +239,7 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 	for _, m := range []struct {
 		matrix uint16
 		k      *lumaWeights
-	}{{0, nil}, {1, bt709}, {2, nil}, {4, nil}, {5, bt601}, {6, bt601}, {7, nil}, {8, nil}, {9, bt2020}, {10, nil}, {14, nil}, {999, nil}} {
+	}{{0, nil}, {1, bt709}, {2, nil}, {4, fcc}, {5, bt601}, {6, bt601}, {7, st240}, {8, nil}, {9, bt2020}, {10, nil}, {14, nil}, {999, nil}} {
 		for _, full := range []bool{true, false} {
 			for _, depth := range []int{8, 10, 12, 16} {
 				cases = append(cases, tcase{fmt.Sprintf("METH 5, matrix %d, full %v, %d bits", m.matrix, full, depth), depth,

@@ -643,7 +643,7 @@ func DefaultOptions() *Options {
 //
 // A file of brand jph or jpx may give its color by code points of ITU-T H.273
 // (METH 5 of the color specification box). Decode converts when the matrix is
-// 1, 5, 6 or 9, the image has three color components and they are of 8 bits or
+// 1, 4, 5, 6, 7 or 9, the image has three color components and they are of 8 bits or
 // more; in every other case the samples are returned as stored. Either way
 // the colorspace is ColorSpaceUnknown and the code points are in
 // Metadata.CodePoints. The conversion is from YCbCr in full or narrow range to
@@ -1007,7 +1007,7 @@ type Metadata struct {
 // 23091-2), as the file holds them. Matrix and FullRange describe the stored
 // samples.
 //
-// Decode converts when the matrix is 1, 5, 6 or 9, the image has three color
+// Decode converts when the matrix is 1, 4, 5, 6, 7 or 9, the image has three color
 // components and they are of 8 bits or more; in every other case the samples
 // are returned as stored, with ColorSpaceUnknown and the code points in
 // Metadata.CodePoints. ColorSpace is the same for both, so this rule is what

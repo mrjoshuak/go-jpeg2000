@@ -293,8 +293,12 @@ func TestColorConversionsAreTheSameOnEveryPlatform(t *testing.T) {
 		{"e-sYCC as OpenJPEG", convertEYCCAsOpenJPEG, "5089f947e9e94dd39652aaebcf68843e"},
 		{"H.273 matrix 1, full range true", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: true}), "4002d61064292de5153b1b1e2d9ad5be"},
 		{"H.273 matrix 1, full range false", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: false}), "ea25e867cb1f8547c18d61cc49675e60"},
+		{"H.273 matrix 4, full range true", codePointsConversion(&box.CodePoints{Matrix: 4, FullRange: true}), "15daa14792d7e8ec8513fe606506a9bc"},
+		{"H.273 matrix 4, full range false", codePointsConversion(&box.CodePoints{Matrix: 4, FullRange: false}), "8e619801631e13fb25ccecd275cd4a60"},
 		{"H.273 matrix 6, full range true", codePointsConversion(&box.CodePoints{Matrix: 6, FullRange: true}), "aa2e6e924fff596bc279917c88a656f7"},
 		{"H.273 matrix 6, full range false", codePointsConversion(&box.CodePoints{Matrix: 6, FullRange: false}), "23ab8a4c11d8780de6c84b80f386ce53"},
+		{"H.273 matrix 7, full range true", codePointsConversion(&box.CodePoints{Matrix: 7, FullRange: true}), "6f2d6763a769519ed7585b2354f89ba2"},
+		{"H.273 matrix 7, full range false", codePointsConversion(&box.CodePoints{Matrix: 7, FullRange: false}), "8b3b452fbfc76b3bb2676361bc047f5c"},
 		{"H.273 matrix 9, full range true", codePointsConversion(&box.CodePoints{Matrix: 9, FullRange: true}), "fb694ceb3fc8d326539e4c393d53d08e"},
 		{"H.273 matrix 9, full range false", codePointsConversion(&box.CodePoints{Matrix: 9, FullRange: false}), "916c0a33c049c0def6401257bb062932"},
 	} {

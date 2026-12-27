@@ -1,0 +1,31 @@
+{
+  "id": "code-points-fcc-read-as-st240",
+  "codec": "JP2",
+  "description": "YCbCr of H.273 matrix 4 is converted with the luma coefficients of matrix 7",
+  "spec": "ITU-T H.273 (07/2024) Table 4: MatrixCoefficients 4 has KR = 0.30 and KB = 0.11, and 7 has KR = 0.212 and KB = 0.087.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "return 0.30, 0.11, true",
+      "new": "return 0.212, 0.087, true"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeIsConvertedAsTheITURTextsDefine"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
