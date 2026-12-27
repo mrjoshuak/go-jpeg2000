@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "encoder.go",
+      "file": "encode_profile.go",
       "count": 1,
-      "old": "\tif e.isFloat {\n\t\trsiz |= 0x8200\n",
-      "new": "\tif false {\n\t\trsiz |= 0x8200\n"
+      "old": "\tif nlt {\n\t\tp |= profileNLT\n",
+      "new": "\tif false {\n\t\tp |= profileNLT\n"
     }
   ],
   "existing_tests": [

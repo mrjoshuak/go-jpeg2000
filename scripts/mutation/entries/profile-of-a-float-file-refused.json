@@ -1,0 +1,31 @@
+{
+  "id": "profile-of-a-float-file-refused",
+  "codec": "NLT",
+  "description": "Options.Profile refuses the number DecodeMetadata reports of a float or half file, so that a caller who copies it to the re-encode gets an error",
+  "spec": "ISO/IEC 15444-2 A.3.10 and Table A.2 have Rsiz declare the NLT segment: 0x8200, and with the CAP bit of ISO/IEC 15444-15 A.2 0xC200. A file of these samples carries that number whatever the caller asks for, so asking for it asks for nothing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_profile.go",
+      "count": 1,
+      "old": "\tif p == declaredCapabilities(ht, nlt) {",
+      "new": "\tif p == declaredCapabilities(ht, false) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheProfileOfAFileIsTakenForItsReEncode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -20,10 +20,31 @@ import (
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
-// profileCAP is bit 14 of Rsiz: a CAP marker segment is present. The encoder
-// sets it itself for HT, so the Profile DecodeMetadata reports for an HT file
-// carries it.
-const profileCAP Profile = 0x4000
+const (
+	// profileCAP is bit 14 of Rsiz: a CAP marker segment is present. Without it
+	// a conforming decoder reads the file as Part 1 and rejects the HT block
+	// data; OpenJPH reports the file as "not a JPH file".
+	profileCAP Profile = 0x4000
+
+	// profileNLT is the two bits of an NLT marker segment, which is "Present
+	// only if the non-linearity point transformation capability bit in the Rsiz
+	// parameter ... is a one value" (ISO/IEC 15444-2 A.3.10): 0x0200, under the
+	// bit that says the file uses Part 2 (Table A.2). OpenJPH writes both.
+	profileNLT = ProfilePart2 | 0x0200
+)
+
+// declaredCapabilities is what Rsiz says of a file whatever Options.Profile is:
+// ht, that its code-blocks are HT-coded, and nlt, that it holds float or half
+// samples. The Profile DecodeMetadata reports for the file carries it.
+func declaredCapabilities(ht, nlt bool) (p Profile) {
+	if ht {
+		p |= profileCAP
+	}
+	if nlt {
+		p |= profileNLT
+	}
+	return p
+}
 
 const (
 	profile0 Profile = 1 // Table A.45; the package has no constant for either
@@ -33,8 +54,12 @@ const (
 // checkProfile refuses a number no file of this encoder can carry, whatever
 // the image: one ISO/IEC 15444-1 Table A.10 does not define, one that
 // announces something the file does not have, and one whose requirements no
-// setting meets.
-func checkProfile(p Profile, ht bool) error {
+// setting meets. The number the file will carry anyway is taken, so that the
+// Metadata.Profile of a file can be given to its re-encode.
+func checkProfile(p Profile, ht, nlt bool) error {
+	if p == declaredCapabilities(ht, nlt) {
+		return nil
+	}
 	refuse := func(why string) error {
 		return fmt.Errorf("jpeg2000: writing Options.Profile 0x%04X is not supported (%s)", uint16(p), why)
 	}
@@ -87,7 +112,7 @@ type profileRule struct {
 // naming the first requirement that fails.
 func (e *encoder) checkProfileMet() error {
 	p := e.options.Profile &^ profileCAP
-	if p == ProfileNone {
+	if p == ProfileNone || e.options.Profile == declaredCapabilities(e.htCoder(), e.isFloat) {
 		return nil
 	}
 	table, rules := "A.45", []profileRule(nil)

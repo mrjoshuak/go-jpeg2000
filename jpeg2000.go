@@ -349,7 +349,10 @@ type Options struct {
 	// for the same reason no file can meet the other cinema profiles, and they
 	// are refused. So are ProfilePart2 and, with HighThroughput or in
 	// EncodeFloat, every profile. 1 and 2 are Profile-0 and Profile-1, which
-	// have no constant.
+	// have no constant. What the file declares by itself is accepted and
+	// changes nothing, so the Metadata.Profile of a file can be given to its
+	// re-encode: 0x4000 for HT, 0xC200 for float or half samples with HT and
+	// 0x8200 for half samples without.
 	Profile Profile
 
 	// Lossless specifies whether to use lossless compression.
@@ -737,7 +740,7 @@ func Encode(w io.Writer, m image.Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
-	if err := checkOptions(o, o.HighThroughput); err != nil {
+	if err := checkOptions(o, o.HighThroughput, false); err != nil {
 		return err
 	}
 	if err := checkImage(m); err != nil {
@@ -759,7 +762,7 @@ func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
-	if err := checkOptions(o, true); err != nil {
+	if err := checkOptions(o, true, true); err != nil {
 		return err
 	}
 	// Copy before forcing Lossless, as EncodeHalf does: o belongs to the caller,
@@ -786,7 +789,7 @@ func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
-	if err := checkOptions(o, o.HighThroughput); err != nil {
+	if err := checkOptions(o, o.HighThroughput, true); err != nil {
 		return err
 	}
 	// Copy before forcing Lossless: o belongs to the caller, and reusing it for
@@ -814,7 +817,7 @@ func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
-	if err := checkOptions(o, o.HighThroughput); err != nil {
+	if err := checkOptions(o, o.HighThroughput, false); err != nil {
 		return err
 	}
 	if err := checkInt16Options(o); err != nil {

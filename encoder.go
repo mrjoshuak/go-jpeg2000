@@ -1130,23 +1130,9 @@ func (e *encoder) generateSIZ() []byte {
 	binary.BigEndian.PutUint16(buf[0:2], uint16(codestream.SIZ))
 	binary.BigEndian.PutUint16(buf[2:4], uint16(length))
 
-	// Rsiz (profile). In HTJ2K mode bit 14 must also be set, to declare that
-	// extended capabilities are signalled in the CAP marker. Without it a
-	// conforming decoder reads the stream as baseline Part 1 and rejects the
-	// HT-coded block data; OpenJPH reports the file as "not a JPH file".
-	rsiz := uint16(e.options.Profile)
-	if e.htCoder() {
-		rsiz |= 0x4000
-	}
-	// An NLT segment is "Present only if the non-linearity point transformation
-	// capability bit in the Rsiz parameter ... is a one value" (ISO/IEC 15444-2
-	// A.3.10): 0x0200, under the bit that says the file uses Part 2 (Table
-	// A.2). OpenJPH writes the two as well. A profile cannot be there with
-	// them: checkProfileMet refuses one for a file with NLT.
-	if e.isFloat {
-		rsiz |= 0x8200
-	}
-	binary.BigEndian.PutUint16(buf[4:6], rsiz)
+	// Rsiz: the profile, or what the file declares by itself. No profile goes
+	// with an HT file or with one of float or half samples.
+	binary.BigEndian.PutUint16(buf[4:6], uint16(e.options.Profile|declaredCapabilities(e.htCoder(), e.isFloat)))
 
 	// Image dimensions
 	binary.BigEndian.PutUint32(buf[6:10], uint32(e.width))

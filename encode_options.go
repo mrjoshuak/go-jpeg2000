@@ -31,8 +31,9 @@ const (
 )
 
 // checkOptions refuses an option value the encoder cannot honor. ht says
-// that the code-blocks will be HT-coded, whoever asked for it.
-func checkOptions(o *Options, ht bool) error {
+// that the code-blocks will be HT-coded, whoever asked for it, and nlt that the
+// samples are float or half ones.
+func checkOptions(o *Options, ht, nlt bool) error {
 	if err := checkUnimplementedOptions(o); err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func checkOptions(o *Options, ht bool) error {
 		return fmt.Errorf("jpeg2000: writing Options.Format %d (%s) is not supported (FormatJ2K and FormatJP2 are)",
 			int(o.Format), o.Format)
 	}
-	if err := checkProfile(o.Profile, ht); err != nil {
+	if err := checkProfile(o.Profile, ht, nlt); err != nil {
 		return err
 	}
 	if o.ColorSpace < ColorSpaceUnknown || o.ColorSpace > ColorSpaceYCbCr1 {

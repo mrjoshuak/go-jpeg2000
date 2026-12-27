@@ -103,3 +103,70 @@ func TestAFileWithNLTDeclaresItInRsiz(t *testing.T) {
 		requireRefused(t, EncodeHalf(&b, hf, &o), &b, "Options.Profile")
 	}
 }
+
+// TestTheProfileOfAFileIsTakenForItsReEncode gives Options.Profile what
+// DecodeMetadata reports of a file, and requires the same file again, for each
+// kind that declares something of itself. The number is one the file carries
+// anyway, so any other kind has to refuse it.
+func TestTheProfileOfAFileIsTakenForItsReEncode(t *testing.T) {
+	const w, h = 24, 16
+	fl := &FloatImage{Width: w, Height: h, Components: [][]float32{make([]float32, w*h)}}
+	hf := &HalfImage{Width: w, Height: h, Components: [][]uint16{make([]uint16, w*h)}}
+	for i := 0; i < w*h; i++ {
+		fl.Components[0][i] = float32(math.Sin(float64(i))) * float32(i)
+		hf.Components[0][i] = uint16(0x3000+i*13) | uint16(i&1)<<15
+	}
+	kinds := []struct {
+		name    string
+		profile Profile
+		ht      bool
+		encode  func(b *bytes.Buffer, o *Options) error
+		takes   []Profile
+	}{
+		// 0x4000 is what a release that did not declare NLT reported of an HT
+		// float file. It is still taken, and the file says 0xC200.
+		{"float", 0xC200, false, func(b *bytes.Buffer, o *Options) error { return EncodeFloat(b, fl, o) }, []Profile{0x4000}},
+		{"float, HT asked for", 0xC200, true, func(b *bytes.Buffer, o *Options) error { return EncodeFloat(b, fl, o) }, []Profile{0x4000}},
+		{"half, HT", 0xC200, true, func(b *bytes.Buffer, o *Options) error { return EncodeHalf(b, hf, o) }, []Profile{0x4000}},
+		{"half, Part 1", 0x8200, false, func(b *bytes.Buffer, o *Options) error { return EncodeHalf(b, hf, o) }, nil},
+		{"integer, HT", 0x4000, true, func(b *bytes.Buffer, o *Options) error { return Encode(b, optionNoise(w, h), o) }, nil},
+		{"integer, Part 1", 0, false, func(b *bytes.Buffer, o *Options) error { return Encode(b, optionNoise(w, h), o) }, nil},
+	}
+	for _, k := range kinds {
+		t.Run(k.name, func(t *testing.T) {
+			o := Options{Format: FormatJ2K, Lossless: true, HighThroughput: k.ht}
+			var first bytes.Buffer
+			if err := k.encode(&first, &o); err != nil {
+				t.Fatal(err)
+			}
+			m, err := DecodeMetadata(bytes.NewReader(first.Bytes()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Profile != k.profile {
+				t.Fatalf("Metadata.Profile is 0x%04X, want 0x%04X", uint16(m.Profile), uint16(k.profile))
+			}
+			for _, p := range append([]Profile{m.Profile}, k.takes...) {
+				o.Profile = p
+				var again bytes.Buffer
+				if err := k.encode(&again, &o); err != nil {
+					t.Errorf("Options.Profile 0x%04X: %v", uint16(p), err)
+				} else if !bytes.Equal(again.Bytes(), first.Bytes()) {
+					t.Errorf("Options.Profile 0x%04X gives another file", uint16(p))
+				}
+			}
+			for _, p := range []Profile{0x4000, 0x8000, 0x8200, 0xC000, 0xC200, 0x0200 | 0x4000} {
+				taken := p == k.profile
+				for _, q := range k.takes {
+					taken = taken || p == q
+				}
+				if taken {
+					continue
+				}
+				o.Profile = p
+				var b bytes.Buffer
+				requireRefused(t, k.encode(&b, &o), &b, "Options.Profile")
+			}
+		})
+	}
+}
