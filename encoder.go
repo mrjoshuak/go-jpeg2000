@@ -1413,10 +1413,7 @@ func (e *encoder) generateCAP() []byte {
 	binary.BigEndian.PutUint16(buf[0:2], uint16(codestream.CAP))
 	binary.BigEndian.PutUint16(buf[2:4], uint16(length))
 	binary.BigEndian.PutUint32(buf[4:8], codestream.CapPcapHTJ2K)
-	// Ccap^15 declares the largest magnitude budget any subband of this
-	// codestream carries. It was a constant, which said "10 bit-planes" for
-	// every file this library wrote, including binary32 ones needing 35.
-	binary.BigEndian.PutUint16(buf[8:10], codestream.CapCcapHTDefault|ccapMagB(e.maxBandMbSignalled()))
+	binary.BigEndian.PutUint16(buf[8:10], e.ccap15())
 
 	return buf
 }

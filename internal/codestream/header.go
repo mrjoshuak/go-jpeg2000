@@ -260,19 +260,9 @@ type CapabilitiesMarker struct {
 // Verified against a codestream produced by OpenJPH, which emits 0x00020000.
 const CapPcapHTJ2K uint32 = 0x00020000 // Bit 15, i.e. 1<<(32-15)
 
-// CapCcapHTDefault holds the Ccap^15 bits that do not depend on the
-// codestream's magnitude budget, for a stream in which every code-block uses
-// the HT block coder with default parameters. Part 15 requires one 16-bit Ccap
-// field to follow Pcap for each capability bit set in Pcap; a CAP marker
-// carrying Pcap alone is malformed.
-//
-// The remaining bits are the B_p field, which declares the largest number of
-// magnitude bit-planes any subband carries; the encoder ORs that in. This
-// constant used to be 0x0022, which is B_p = 2 — "at most ten bit-planes" —
-// declared unconditionally, whatever the file actually held, plus a bit whose
-// meaning nothing here relies on. ojph_compress writes B_p alone: 0x0000 for an
-// 8-bit image, 0x000a for 16-bit and 0x0015 for binary32.
-const CapCcapHTDefault uint16 = 0x0000
+// CcapIrreversible is bit 5 of Ccap15: HT code-blocks can be used with the
+// irreversible transform (ISO/IEC 15444-15 A.3.6).
+const CcapIrreversible uint16 = 0x0020
 
 // NLTMarker holds data from an NLT (Non-Linearity point Transform) marker.
 // NLT Type 3 is used for IEEE 754 float data encoded as int32 bit patterns,

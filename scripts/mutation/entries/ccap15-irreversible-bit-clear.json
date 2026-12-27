@@ -1,0 +1,31 @@
+{
+  "id": "ccap15-irreversible-bit-clear",
+  "codec": "HT",
+  "description": "A lossy HT file declares in Ccap15 that its HT code-blocks are used only with the reversible transform",
+  "spec": "ISO/IEC 15444-15 A.3.6: with bit 5 clear \"the codestream shall belong to the HTREV set\". Neither OpenJPH nor OpenJPEG looks at it, so both decode the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif !e.options.Lossless {\n\t\tfield |= ",
+      "new": "\tif false && !e.options.Lossless {\n\t\tfield |= "
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFloatDeclaresMagnitudeBudgetInCAP"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCAPSaysWhatAnHTFileHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

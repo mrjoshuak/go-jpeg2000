@@ -277,13 +277,11 @@ func jobNumBPS(job codeBlockJob) int {
 	return computeNumBPS(job.data)
 }
 
-// ccapMagB returns the Ccap^15 B_p field for a codestream whose largest
-// subband magnitude budget is magb bit-planes.
-//
-// ISO/IEC 15444-15 Table A.3 encodes the budget in five bits: exactly for small
-// values, and in steps of four above 27. The mapping is OpenJPH's, checked
-// against the CAP markers ojph_compress writes: 0 at 8 bits, 2 at 10, 7 at 15,
-// 10 at 18 and 21 at 34 and 35.
+// ccapMagB returns bits 0 to 4 of Ccap15 for a magnitude bound B of magb: the
+// number P of the smallest set in ISO/IEC 15444-15 Table 4 that covers it. The
+// field has every value to 27, and one in four above. OpenJPH maps it the
+// same way, by the CAP segments ojph_compress writes: 0 at 8, 2 at 10, 7 at
+// 15, 10 at 18 and 21 at 34 and 35.
 //
 // The field used to be a constant, so every codestream this library wrote
 // declared the budget of a 10-bit one whatever it actually carried.
@@ -300,19 +298,45 @@ func ccapMagB(magb int) uint16 {
 	}
 }
 
-// maxBandMbSignalled returns the largest Mb this codestream declares, which is
-// what the CAP marker's B_p field has to cover.
-func (e *encoder) maxBandMbSignalled() int {
+// ccap15 returns the Ccap15 field of the CAP marker segment (ISO/IEC 15444-15
+// A.3, 06/2019), which tells a decoder what the codestream can hold.
+//
+// Bit 5 is set where HT code-blocks are used with the irreversible transform
+// (A.3.6). Bits 0 to 4 are the magnitude bound. The others are clear, and
+// each is true of every HT file this encoder writes: all code-blocks are HT
+// (bits 14 and 15), each has at most one HT set (13), there is no region of
+// interest (12), and no functional marker segment is in a tile-part header
+// (11).
+func (e *encoder) ccap15() uint16 {
+	field := ccapMagB(e.magnitudeBound())
+	if !e.options.Lossless {
+		field |= codestream.CcapIrreversible
+	}
+	return field
+}
+
+// magnitudeBound returns the parameter B of the MAGB set the codestream
+// belongs to (ISO/IEC 15444-15 8.7.3). A subband's magnitudes have at most Mb
+// bits. They have to be below 2^B under the reversible transform, and below
+// 2^(B+nb-1) under the irreversible one, nb being the subband's decomposition
+// level: the lowest resolution and the one above it share the last level.
+func (e *encoder) magnitudeBound() int {
 	numRes := e.numResolutions()
-	m := e.bandMb(0, 0)
-	for res := 1; res < numRes; res++ {
-		for band := 0; band < 3; band++ {
-			if v := e.bandMb(res, band); v > m {
-				m = v
+	bound := 0
+	for res := 0; res < numRes; res++ {
+		bands, level := 3, numRes-res
+		if res == 0 {
+			bands, level = 1, numRes-1
+		}
+		for band := 0; band < bands; band++ {
+			b := e.bandMb(res, band)
+			if !e.options.Lossless {
+				b -= level - 1
 			}
+			bound = max(bound, b)
 		}
 	}
-	return m
+	return bound
 }
 
 // wideDecode holds the state a decoder needs to reconstruct a codestream whose

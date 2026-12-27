@@ -1,0 +1,31 @@
+{
+  "id": "ccap15-bound-ignores-the-level",
+  "codec": "HT",
+  "description": "The magnitude bound in Ccap15 of a lossy HT file is worked out as if it were lossless",
+  "spec": "ISO/IEC 15444-15 8.7.3 bounds the magnitudes of an irreversible subband by 2^(B+nb-1), nb being its decomposition level.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\t\t\t\tb -= level - 1\n",
+      "new": "\t\t\t\tb -= 0 * level\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFloatDeclaresMagnitudeBudgetInCAP"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCAPSaysWhatAnHTFileHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
