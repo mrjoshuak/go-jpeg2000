@@ -82,14 +82,18 @@ type decoder struct {
 
 	// tolerant says the decode goes past a deviation from the standard
 	// rather than refusing it, and report, when the caller gave one, is
-	// where it lists them; see tolerate. cuts holds what indexTileParts found
+	// where it lists them; see tolerate. malformed holds the tile-parts that
+	// indexTileParts found with a header or a length that is wrong, and
+	// misstated the tiles of those with a wrong length; cuts holds what it found
 	// cut short, and openTile the tile whose last tile-part runs to an EOC
 	// marker the codestream does not have, -1 for none: a packet the walk of
 	// that tile finds cut is the codestream cut short.
-	tolerant bool
-	report   *Report
-	cuts     []error
-	openTile int
+	tolerant  bool
+	report    *Report
+	malformed []error
+	misstated map[int]bool
+	cuts      []error
+	openTile  int
 	// partsDeclared is the number of tile-parts each tile says it has, for
 	// those that say (TNsot, A.4.2), and ended says that an EOC marker follows
 	// the last tile-part. indexTileParts finds both. short is the tiles without
@@ -1138,204 +1142,71 @@ func (d *decoder) findTileData(tileIdx int) []byte {
 // several — OpenJPH's "-tileparts R", one per resolution — then decoded from
 // its lowest resolution alone: the right dimensions, holding a blurred image.
 //
-// The scan starts where the main header ends and, once it has a tile-part,
-// resumes after it instead of inside it. Both matter, because a marker segment
-// may hold any bytes at all: a COM segment whose text reads as an SOT segment
-// is a legal file, and scanning through the header that holds it found a
-// tile-part that is not there. A tile-part header is therefore never searched,
-// and neither is tile data whose length the codestream itself vouches for.
-//
-// The tile-parts recorded never overlap, so a tile's data cannot add up to more
-// than the codestream holds. The first version of this scan tested where an
-// SOT began, not what its Psot claimed, and 256 nested headers each claiming
-// the rest of the file made a 4 MB input allocate 1 GB.
+// Where each begins and ends is tilePartsOf's to say. The tile-parts recorded
+// never overlap, so a tile's data cannot add up to more than the codestream
+// holds: 256 nested headers each claiming the rest of the file once made a 4 MB
+// input allocate 1 GB.
 //
 // A tile's tile-parts must arrive in TPsot order (A.4.2). One that does not is
 // an error, reported when its tile is decoded, rather than a tile silently
 // built from whichever parts happened to be in sequence.
 func (d *decoder) indexTileParts() map[int][][2]int {
-	cs := d.codestream
 	out := map[int][][2]int{}
-	// last is the most recent tile-part recorded, so that its range can be cut
-	// short if the next one turns out to start inside it.
-	lastTile, lastEnd := -1, 0
-	// leadsTo holds, for each marker segment a rejected walk stepped on,
-	// where the chain of segments from it reaches SOD, or -1 where it does
-	// not. The chain from a position is fixed by the bytes, and Psot only
-	// says how far along it a walk may go, so a later walk that steps on one
-	// of these knows its answer there. Without it each SOT candidate inside a
-	// long run of segments walked the rest of the run again: the scan was
-	// quadratic in the run, 0.2 s for 192 KB and 16 times that for each
-	// fourfold length.
-	var leadsTo map[int]int
-	var walked []int
-	end := lastTilePartEnd(cs)
-	// expect is where a tile-part has to begin, by the lengths of what came
-	// before it: the first SOT segment, and then the end of each tile-part
-	// whose length checks out. An SOT segment there that the codestream ends
-	// inside, or that claims more than the codestream holds, is the
-	// codestream cut short. -1 is nowhere: the scan is a search.
-	d.cuts, d.openTile, d.partsDeclared, d.ended = nil, -1, nil, false
-	expect := d.header.Length
-	for i := expect; i+14 <= len(cs); i++ {
-		// Look for SOT marker (0xFF90)
-		if cs[i] != 0xFF || cs[i+1] != 0x90 {
-			continue
-		}
-		// Verify Lsot = 10
-		if lsot := binary.BigEndian.Uint16(cs[i+2 : i+4]); lsot != 10 {
-			continue
-		}
-		isot := int(binary.BigEndian.Uint16(cs[i+4 : i+6]))
-		// Read tile-part length. Psot = 0 means the tile-part runs to the end
-		// of the codestream.
-		//
-		// A Psot that runs past the end of the codestream means the same: the
-		// file ends early, and the tile-part is what there is of it. The sum
-		// is formed in 64 bits. Psot is 32 bits of the file's choosing, and in
-		// a 32-bit int the sum wrapped once Psot was near 2^31: the end came
-		// out before the beginning, no SOD was found, and the tile-part was
-		// passed over as a false SOT, so the tile decoded to nothing with no
-		// error.
-		psot := binary.BigEndian.Uint32(cs[i+6 : i+10])
-		tpEnd := end
-		if psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {
-			tpEnd = i + int(psot)
-		}
-		if i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {
-			d.cuts = append(d.cuts, tilePartCutError(cs, i))
-		}
-		// Walk the tile-part header's marker segments to SOD.
-		//
-		// This used to require SOD at exactly i+12, which is true only when
-		// the tile-part header is empty. A PLT marker sits between SOT and
-		// SOD, so a codestream carrying packet lengths — everything
-		// Options.WritePacketLengths writes — had every SOT rejected here,
-		// every tile indexed as absent, and decoded to DC-shifted nothing:
-		// 99.6% of samples wrong on a grey ramp, while OpenJPEG read the same
-		// bytes correctly. Scanning for the SOD bytes instead would be no
-		// better: a PLT body is seven-bit groups with a continuation bit and
-		// can legitimately contain 0xFF93.
-		//
-		// The chain is followed to where it ends whatever Psot says, and the
-		// tile-part is one when it ends on an SOD that Psot reaches past:
-		// every segment before that SOD then lies inside Psot too.
-		sod := -1
-		walked = walked[:0]
-		for p := i + 12; p+1 < end; {
-			if to, ok := leadsTo[p]; ok {
-				sod = to
-				break
-			}
-			walked = append(walked, p)
-			m := binary.BigEndian.Uint16(cs[p : p+2])
-			if m == uint16(codestream.SOD) {
-				sod = p
-				break
-			}
-			// A reserved marker has no segment to step over (A.1).
-			if codestream.Marker(m).IsReserved() {
-				p += 2
-				continue
-			}
-			if m>>8 != 0xFF || p+4 > end {
-				break
-			}
-			segLen := int(binary.BigEndian.Uint16(cs[p+2 : p+4]))
-			if segLen < 2 || p+2+segLen > end {
-				break
-			}
-			p += 2 + segLen
-		}
-		if sod < 0 || sod+1 >= tpEnd {
-			// A tile-part header that runs to the end of the codestream
-			// without its SOD, where a tile-part has to begin, is one the
-			// codestream ends inside. A Psot past the end is reported above.
-			if i == expect && psot == 0 && sod < 0 && end == len(cs) {
-				d.cuts = append(d.cuts, tilePartCutError(cs, i))
-			}
-			// Not a tile-part header after all; this SOT was a false positive
-			// in compressed data, which is what the old SOD check screened
-			// for.
-			if leadsTo == nil {
-				leadsTo = map[int]int{}
-			}
-			for _, p := range walked {
-				leadsTo[p] = sod
+	d.malformed, d.cuts, d.openTile, d.partsDeclared, d.ended = nil, nil, -1, nil, false
+	tiles := int(min(uint64(d.header.NumTilesX)*uint64(d.header.NumTilesY), codestream.MaxTiles))
+	var parts []tilePart
+	parts, d.ended = tilePartsOf(d.codestream, d.header.Length, tiles)
+	for i := range parts {
+		tp := &parts[i]
+		if tp.err != nil {
+			if tp.cut {
+				d.cuts = append(d.cuts, tp.err)
+			} else {
+				d.malformed = append(d.malformed, tp.err)
 			}
 			continue
 		}
-		dataStart := sod + 2
-		dataEnd := tpEnd
-		if dataEnd < dataStart {
-			dataEnd = dataStart // present but empty
+		if tp.short {
+			d.cuts = append(d.cuts, tilePartCutError(d.codestream, tp.pos))
 		}
-
-		// This is a tile-part: an SOT segment followed by marker segments
-		// that end in SOD. If the one before it claimed bytes past this
-		// point, its Psot was wrong, and its data ends here.
-		if lastTile >= 0 && lastEnd > i {
-			parts := out[lastTile]
-			r := &parts[len(parts)-1]
-			r[1] = max(r[0], i)
+		if tp.misstated {
+			// A strict decode returns the first, and has no use for the rest.
+			if d.tolerant || len(d.malformed) == 0 {
+				d.malformed = append(d.malformed, tp.psotError())
+			}
+			if d.misstated == nil {
+				d.misstated = map[int]bool{}
+			}
+			d.misstated[tp.tile] = true
 		}
-
-		if tpsot := int(cs[i+10]); tpsot != len(out[isot]) {
+		if tp.index != len(out[tp.tile]) {
 			if d.tilePartErr == nil {
 				d.tilePartErr = map[int]error{}
 			}
-			if d.tilePartErr[isot] == nil {
-				d.tilePartErr[isot] = tilePartOrderError(isot, tpsot, len(out[isot]))
+			if d.tilePartErr[tp.tile] == nil {
+				d.tilePartErr[tp.tile] = tilePartOrderError(tp.tile, tp.index, len(out[tp.tile]))
 			}
-			lastTile = -1
-		} else {
-			out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
-			lastTile, lastEnd = isot, dataEnd
-			if n := int(cs[i+11]); n > 0 {
-				if d.partsDeclared == nil {
-					d.partsDeclared = map[int]int{}
-				}
-				d.partsDeclared[isot] = n
-			}
-			// A tile-part that runs to an EOC marker the codestream does not
-			// have may have lost its end, and only its packets can say.
-			if psot == 0 && dataEnd == len(cs) {
-				d.openTile = isot
-			}
-			// The marker segments between the SOT segment and SOD, where
-			// there are any. They are read by checkSupported, not here: this
-			// scan only finds where things are.
-			if hdrEnd := dataStart - 2; hdrEnd > i+12 {
-				if d.tilePartHeaders == nil {
-					d.tilePartHeaders = map[int][][2]int{}
-				}
-				d.tilePartHeaders[isot] = append(d.tilePartHeaders[isot], [2]int{i + 12, hdrEnd})
-			}
+			continue
 		}
-
-		// Resume after the tile-part when its length checks out: it ends at
-		// the end of the codestream, or on the SOT or EOC that should follow
-		// it. Otherwise Psot cannot be trusted, and the scan goes on from the
-		// start of the data so that a later tile is still found — never from
-		// inside the header, whose segments hold arbitrary bytes.
-		next := dataStart
-		expect = -1
-		if dataEnd >= len(cs) || (dataEnd+2 <= len(cs) && cs[dataEnd] == 0xFF &&
-			(cs[dataEnd+1] == 0x90 || cs[dataEnd+1] == 0xD9)) {
-			next = dataEnd
-			expect = dataEnd
-		} else if dataEnd+2 > len(cs) && dataEnd < len(cs) && cs[dataEnd] == 0xFF {
-			expect = dataEnd // one byte of a marker, and then nothing
+		out[tp.tile] = append(out[tp.tile], [2]int{tp.sod + 2, tp.end})
+		if tp.declared > 0 {
+			if d.partsDeclared == nil {
+				d.partsDeclared = map[int]int{}
+			}
+			d.partsDeclared[tp.tile] = tp.declared
 		}
-		i = next - 1
+		if tp.open {
+			d.openTile = tp.tile
+		}
+		// The marker segments between the SOT segment and SOD, where there
+		// are any, are read by checkSupported: this only finds where they are.
+		if tp.sod > tp.pos+12 {
+			if d.tilePartHeaders == nil {
+				d.tilePartHeaders = map[int][][2]int{}
+			}
+			d.tilePartHeaders[tp.tile] = append(d.tilePartHeaders[tp.tile], [2]int{tp.pos + 12, tp.sod})
+		}
 	}
-	// Where a tile-part has to begin there is less than the smallest
-	// tile-part header, an SOT segment and SOD: the codestream ends inside it.
-	if expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&
-		cs[expect] == 0xFF && (expect+1 == len(cs) || cs[expect+1] == 0x90) {
-		d.cuts = append(d.cuts, tilePartCutError(cs, expect))
-	}
-	d.ended = lastEnd > 0 && lastEnd+2 <= len(cs) && cs[lastEnd] == 0xFF && cs[lastEnd+1] == 0xD9
 	return out
 }
 
@@ -1463,11 +1334,11 @@ func (d *decoder) checkSupported() error {
 	return nil
 }
 
-// checkCut refuses a codestream that the tile-part index found cut short, or,
-// for a tolerant decode, reports it. It follows checkSupported, which builds
+// checkCut refuses a codestream that the tile-part index found malformed or cut
+// short, or, for a tolerant decode, reports it. It follows checkSupported, which builds
 // the index.
 func (d *decoder) checkCut() error {
-	for _, err := range d.cuts {
+	for _, err := range append(d.malformed, d.cuts...) {
 		if err := d.tolerate(err); err != nil {
 			return err
 		}

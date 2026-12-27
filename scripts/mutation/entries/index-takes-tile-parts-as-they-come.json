@@ -8,8 +8,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\t\tif tpsot := int(cs[pos+10]); tpsot != w.parts {\n",
-      "new": "\t\tif tpsot := int(cs[pos+10]); tpsot != w.parts && tpsot < 0 {\n"
+      "old": "\t\tif tp.index != w.parts {\n",
+      "new": "\t\tif tp.index != w.parts && tp.index < 0 {\n"
     }
   ],
   "existing_tests": [

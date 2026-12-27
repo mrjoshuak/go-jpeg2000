@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\t\tif to, ok := leadsTo[p]; ok {",
-      "new": "\t\t\tif to, ok := leadsTo[p]; ok && p < 0 {"
+      "old": "\t\tif f, ok := s.ends[p]; ok {",
+      "new": "\t\tif f, ok := s.ends[p]; ok && p < 0 {"
     }
   ],
   "existing_tests": [

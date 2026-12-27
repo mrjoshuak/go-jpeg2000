@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "tile_parts.go",
       "count": 1,
-      "old": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 > len(cs) &&",
-      "new": "\tif expect >= 0 && expect < lastTilePartEnd(cs) && expect+14 < 0 &&"
+      "old": "\t\ttp.err, tp.cut = tilePartCutError(cs, pos), true\n\t\treturn tp\n",
+      "new": "\t\ttp.end = len(cs)\n\t\ttp.tile = -1\n\t\treturn tp\n"
     }
   ],
   "existing_tests": [

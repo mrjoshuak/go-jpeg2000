@@ -1,0 +1,31 @@
+{
+  "id": "sop-number-taken-for-a-marker",
+  "codec": "decode",
+  "description": "The search for the next marker does not step over SOP segments",
+  "spec": "A.8.1: Nsop is any 16 bits, 0xFF90 among them. B.10.1 and D.4 keep a byte above 0x8F from following 0xFF everywhere else in a tile-part's data.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\t\tp += sopSegmentLen // its number may read as a marker\n",
+      "new": "\t\t\tp += 2\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnSOPNumberIsNotTakenForAMarker"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

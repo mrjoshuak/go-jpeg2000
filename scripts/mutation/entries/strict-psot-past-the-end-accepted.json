@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tif i == expect && uint64(i)+uint64(psot) > uint64(len(cs)) {",
-      "new": "\t\tif i < 0 && uint64(i)+uint64(psot) > uint64(len(cs)) {"
+      "old": "\t\tif tp.short {\n",
+      "new": "\t\tif tp.short && tp.pos < 0 {\n"
     }
   ],
   "existing_tests": [

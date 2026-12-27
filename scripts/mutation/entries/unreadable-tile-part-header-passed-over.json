@@ -1,0 +1,31 @@
+{
+  "id": "unreadable-tile-part-header-passed-over",
+  "codec": "decode",
+  "description": "A tile-part whose header cannot be read is passed over with no error",
+  "spec": "A.4.2 and A.4.3: a tile-part header is an SOT segment of 10 bytes, marker segments, and SOD. Where the tile does not say how many tile-parts it has, nothing else says that one is missing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\t\td.malformed = append(d.malformed, tp.err)\n",
+      "new": "\t\t\t\t_ = tp.err\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

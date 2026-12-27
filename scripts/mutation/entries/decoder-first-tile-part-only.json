@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tif tpsot := int(cs[i+10]); tpsot != len(out[isot]) {",
-      "new": "\t\tif len(out[isot]) > 0 {\n\t\t\tlastTile = -1\n\t\t} else if tpsot := int(cs[i+10]); tpsot != len(out[isot]) {"
+      "old": "\t\tif tp.index != len(out[tp.tile]) {\n",
+      "new": "\t\tif len(out[tp.tile]) > 0 {\n\t\t\tcontinue\n\t\t}\n\t\tif tp.index != len(out[tp.tile]) {\n"
     }
   ],
   "existing_tests": [

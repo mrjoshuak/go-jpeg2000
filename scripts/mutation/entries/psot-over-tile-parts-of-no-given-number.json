@@ -1,0 +1,31 @@
+{
+  "id": "psot-over-tile-parts-of-no-given-number",
+  "codec": "decode",
+  "description": "Tile-parts covered by a Psot are not looked for where the tile does not say how many it has",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". TNsot is 0 where the number is not defined, so nothing says that one is not there.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif n == 0 || held[t] < n {",
+      "new": "\t\tif held[t] < n {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

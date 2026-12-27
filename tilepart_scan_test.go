@@ -342,7 +342,8 @@ func TestPacketIndexRefusesTilePartsOutOfOrder(t *testing.T) {
 
 // TestDecodeSurvivesAnOverstatedPsot checks that a tile-part claiming more
 // bytes than it has does not hide the tile-part after it, and does not take
-// that tile-part's bytes as its own data.
+// that tile-part's bytes as its own data. It is refused by default, and is what
+// a tolerant decode reads; see TestEveryReaderTakesATilePartToEndInOnePlace.
 func TestDecodeSurvivesAnOverstatedPsot(t *testing.T) {
 	src := tpImage(128, 64)
 	o := DefaultOptions()
@@ -357,6 +358,11 @@ func TestDecodeSurvivesAnOverstatedPsot(t *testing.T) {
 	psot := binary.BigEndian.Uint32(cs[p+6:])
 	// Reach 40 bytes into the second tile's tile-part.
 	binary.BigEndian.PutUint32(cs[p+6:], psot+40)
+	if _, err := Decode(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) {
+		t.Errorf("by default: %v, want ErrTruncated", err)
+	}
+	SetDefaultTolerance(Tolerant)
+	defer SetDefaultTolerance(Strict)
 	if bad, err := tpWrong(t, cs, src); err != nil || bad != 0 {
 		t.Errorf("%d of %d samples wrong, err %v", bad, len(src.Pix), err)
 	}

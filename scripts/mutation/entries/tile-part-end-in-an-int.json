@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tif psot > 0 && uint64(i)+uint64(psot) < uint64(tpEnd) {",
-      "new": "\t\tif psot > 0 && i+int(psot) < tpEnd {"
+      "old": "\tclaimed := uint64(pos) + uint64(tp.psot)\n",
+      "new": "\tclaimed := uint64(int64(pos + int(tp.psot)))\n"
     }
   ],
   "existing_tests": [

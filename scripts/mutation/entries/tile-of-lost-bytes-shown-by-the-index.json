@@ -1,0 +1,31 @@
+{
+  "id": "tile-of-lost-bytes-shown-by-the-index",
+  "codec": "decode",
+  "description": "A tolerant index hands out the packets of a tile whose packets do not end where its misstated tile-part does",
+  "spec": "B.10 and B.11: packets have no marker between them, so once bytes are gone every packet after them is read from the wrong place. Only their ending where the data does shows that they were not.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif w.misstated && w.adrift {",
+      "new": "\t\tif w.misstated && w.adrift && w.parts < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileWhoseBytesAreLostIsNotShown"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

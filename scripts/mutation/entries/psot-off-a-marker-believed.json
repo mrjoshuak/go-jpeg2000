@@ -1,0 +1,31 @@
+{
+  "id": "psot-off-a-marker-believed",
+  "codec": "decode",
+  "description": "A tile-part ends where Psot says, whatever is there",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". 20 bytes short, a decode read what there was and returned 1,005 of 1,024 samples wrong with no error (defect 170); opj_decompress refuses the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\tif tp.end >= sod+2 && s.boundary(tp.end) {",
+      "new": "\tif tp.end >= sod+2 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

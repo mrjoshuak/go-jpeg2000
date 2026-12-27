@@ -1,0 +1,31 @@
+{
+  "id": "psot-of-zero-before-the-last",
+  "codec": "decode",
+  "description": "A Psot of 0 runs to the end of the codestream whatever tile-parts follow",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". The later tile-parts were read as packets of this one, with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\ttp.misstated = tp.end >= 0\n",
+      "new": "\t\ttp.misstated = tp.end >= 0 && tp.psot != 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPsotOfZeroIsLegalInTheLastTilePart"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

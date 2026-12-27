@@ -203,6 +203,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // changed is not known. A tile that no sample of any component falls in has no
 // packets, there or not.
 //
+// It refuses a tile-part whose length (Psot) is not where it ends, as a decode
+// does. A tolerant index ends it at the next SOT or EOC marker, and has no
+// packet of its tile unless the tile's packets end there too.
+//
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
@@ -267,99 +271,29 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// folds counts the tile-part headers applied, which tileHeaderRefusal
 	// bounds: each is applied over every component.
 	folds := 0
-	pos := mainHeader.Length
-	for pos < len(cs) {
-		// Less than the smallest tile-part header, an SOT segment and SOD,
-		// where a tile-part has to begin.
-		if pos+14 > len(cs) && cs[pos] == 0xFF && (pos+1 == len(cs) || cs[pos+1] == 0x90) {
-			if strict {
-				return nil, tilePartCutError(cs, pos)
-			}
-			break
+	tileParts, _ := tilePartsOf(cs, mainHeader.Length, int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles)))
+	for i := range tileParts {
+		tp := &tileParts[i]
+		if tp.cut && !strict {
+			break // the codestream ends inside this header
 		}
-		if pos+2 > len(cs) {
-			break
+		if tp.err != nil {
+			return nil, tp.err
 		}
-		marker := binary.BigEndian.Uint16(cs[pos : pos+2])
+		pos, tpEnd := tp.pos, tp.end
+		tileIndex := uint16(tp.tile)
+		short, open := tp.short, tp.open
+		tpHeaderPos, sodPos := pos+12, tp.sod+2 // the data starts after SOD
 
-		if marker == uint16(codestream.EOC) {
-			break
-		}
-
-		if marker != uint16(codestream.SOT) {
-			return nil, fmt.Errorf("expected SOT marker at offset %d, got 0x%04X", pos, marker)
-		}
-
-		// Parse SOT
-		sotLen := binary.BigEndian.Uint16(cs[pos+2 : pos+4])
-		if sotLen != 10 {
-			return nil, fmt.Errorf("unexpected SOT length %d", sotLen)
-		}
-		tileIndex := binary.BigEndian.Uint16(cs[pos+4 : pos+6])
-		tilePartLength := binary.BigEndian.Uint32(cs[pos+6 : pos+10])
-
-		// Psot is the tile-part length including the SOT segment. Zero means
-		// "to the end of the codestream" (ISO/IEC 15444-1 A.4.2); taking it
-		// literally would leave pos unchanged and loop forever.
-		tpStart := pos
-		// To the EOC marker and not through it: see lastTilePartEnd.
-		tpEnd := lastTilePartEnd(cs)
-		if tilePartLength > 0 {
-			if uint64(tpStart)+uint64(tilePartLength) < uint64(tpEnd) {
-				tpEnd = tpStart + int(tilePartLength)
-			}
-			if tpEnd <= tpStart {
-				return nil, fmt.Errorf("tile-part at offset %d declares length %d, which does not advance",
-					pos, tilePartLength)
-			}
-		}
-
-		// short says the tile-part declares more than the codestream holds,
-		// and open that it runs to an EOC marker the codestream does not
-		// have, so that only its header and its packets can say whether it
-		// lost its end. The decoder judges a cut by the same two.
-		short := uint64(tpStart)+uint64(tilePartLength) > uint64(len(cs))
-		open := tilePartLength == 0 && tpEnd == len(cs)
-
-		// Skip SOT header to find SOD
-		tpHeaderPos := pos + 12 // after SOT marker segment
-
-		// Scan for SOD marker in tile-part header. The scan bound is clamped
-		// to the real end of the buffer: Psot is file-supplied and routinely
-		// larger than the bytes actually present in a truncated file.
-		// Walk the marker segments rather than scanning for the SOD bytes.
-		// A PLT body is a list of seven-bit groups with a continuation bit, so
-		// it can legitimately contain the two bytes 0xFF93, and a scan would
-		// stop inside it and take the rest of the header for pixel data.
-		sodPos := -1
 		var pltSegs pltList
-		for p := tpHeaderPos; p+1 < tpEnd; {
-			m := binary.BigEndian.Uint16(cs[p : p+2])
-			if m == uint16(codestream.SOD) {
-				sodPos = p + 2 // data starts after SOD marker
-				break
-			}
+		for p := tpHeaderPos; p < tp.sod; {
+			m := binary.BigEndian.Uint16(cs[p:])
 			// A reserved marker has no segment to step over (A.1).
 			if codestream.Marker(m).IsReserved() {
 				p += 2
 				continue
 			}
-			if m>>8 != 0xFF {
-				return nil, fmt.Errorf("expected a marker in the tile-part header at offset %d, got 0x%04X", p, m)
-			}
-			if p+4 > tpEnd {
-				if short || open {
-					break
-				}
-				return nil, fmt.Errorf("truncated marker segment at offset %d", p)
-			}
-			segLen := int(binary.BigEndian.Uint16(cs[p+2 : p+4]))
-			if segLen < 2 || p+2+segLen > tpEnd {
-				if segLen >= 2 && (short || open) {
-					break
-				}
-				return nil, fmt.Errorf("marker segment at offset %d declares %d bytes", p, segLen)
-			}
+			segLen := int(binary.BigEndian.Uint16(cs[p+2:]))
 			if m == uint16(codestream.PLT) {
 				zplt, lens, err := parsePLT(cs[p+4 : p+2+segLen])
 				if err != nil {
@@ -372,18 +306,9 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			p += 2 + segLen
 		}
 		pltLens := pltSegs.lengths()
-		if sodPos < 0 && (short || open) {
-			if strict {
-				return nil, tilePartCutError(cs, pos)
-			}
-			break // the codestream ends inside this header
-		}
-		if sodPos < 0 || sodPos > tpEnd {
-			return nil, fmt.Errorf("no SOD marker found in tile-part at offset %d", pos)
-		}
 		// Everything before SOD had to be read to find the packets; with PLT
 		// that is all that has to be read.
-		idx.readBytes += sodPos - tpStart
+		idx.readBytes += sodPos - pos
 
 		// Tile data extends from SOD to end of tile-part
 		tileDataEnd := tpEnd
@@ -404,8 +329,8 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// place had its packets numbered on from the ones before it, and a
 		// file could repeat one tile-part without end, each making the walk
 		// step over every packet already found.
-		if tpsot := int(cs[pos+10]); tpsot != w.parts {
-			return nil, tilePartOrderError(int(tileIndex), tpsot, w.parts)
+		if tp.index != w.parts {
+			return nil, tilePartOrderError(tp.tile, tp.index, w.parts)
 		}
 		w.parts++
 		// What this tile-part's header declares is added to what the tile's
@@ -431,6 +356,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		if short && strict {
 			return nil, tilePartCutError(cs, pos)
 		}
+		if tp.misstated && strict {
+			return nil, tp.psotError()
+		}
+		w.misstated = w.misstated || tp.misstated
 		// After the header of the tile's part, so that a codestream that uses
 		// what is not implemented is refused for that.
 		if err := componentAddressRefusal(header); err != nil {
@@ -439,8 +368,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		if idx.layers == nil {
 			idx.layers = layersDescribed(header, header.CodingStyle.NumResolutions(), int(header.NumComponents))
 		}
-		tpIdx, tpCount := int(cs[pos+10]), int(cs[pos+11])
-		w.finished = tpCount != 0 && tpIdx == tpCount-1
+		w.finished = tp.declared != 0 && tp.index == tp.declared-1
 		// The lengths PLT lists have to add up to where the packets are, and
 		// in files of four releases of this library they do not: see
 		// pltOnTheData.
@@ -479,7 +407,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			w.eph = ephPresumed
 		}
 		if short {
-			size := int64(tilePartLength) - int64(sodPos-tpStart)
+			size := int64(tp.psot) - int64(sodPos-pos)
 			pltLens = pltOfCutTilePart(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP, size)
 		} else {
 			pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
@@ -493,9 +421,6 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		if open && w.cut && strict {
 			return nil, errPacketCut
 		}
-
-		// Advance to next tile-part
-		pos = tpEnd
 	}
 
 	// A tile whose last tile-part was never seen — TNsot was zero, or the
@@ -510,8 +435,19 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 	}
 
+	adrift := map[uint16]bool{}
 	for t, w := range walks {
 		idx.headers[t] = w.tailBy
+		if w.misstated && w.adrift {
+			adrift[t] = true
+		}
+	}
+	// Nothing shows where the packets of these tiles are; see
+	// packetsAdriftError.
+	for i := range idx.entries {
+		if e := &idx.entries[i]; len(adrift) > 0 && adrift[e.addr.Tile] {
+			e.data, e.offset = nil, 0
+		}
 	}
 	idx.pos = nil
 	idx.listOwn()
@@ -544,6 +480,10 @@ type tileWalk struct {
 	// missing says the last tile-part's data ended between packets, before
 	// the last one its PLT lists.
 	missing bool
+	// misstated says a tile-part's Psot was wrong, and adrift that the packets
+	// of one did not end where its data did, with no SOP segment to say which
+	// they are.
+	misstated, adrift bool
 	// unsure are the entries of the packets read since the walk last knew its
 	// place by an SOP segment, any of which was misread if it finds the place
 	// lost; seen says some packet's own segment has been found, and lost is
@@ -1345,6 +1285,10 @@ func (idx *PacketIndex) indexTilePackets(
 	if useSOP && walk.seen && !reader.overrun && walk.done >= sops.total && len(left) > 0 && !bytes.Equal(left, []byte{0xFF}) {
 		lose()
 	}
+	if len(pltLens) > 0 {
+		left = tileData[pltPos:]
+	}
+	walk.adrift = walk.adrift || !(useSOP && walk.seen) && (reader.overrun || len(left) > 0)
 	if walk.lost != nil {
 		walk.finished = true // the tile ends where the damage is
 	}

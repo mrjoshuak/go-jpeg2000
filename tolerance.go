@@ -8,10 +8,11 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// Two kinds of deviation are tolerated today: bytes that are not there or not
-// what they were, as far as the codestream shows it (ErrTruncated), and an HT
+// Three kinds of deviation are tolerated today: bytes that are not there or not
+// what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
-// (ErrUnsupportedFeature).
+// (ErrUnsupportedFeature), and a tile-part whose header cannot be read or whose
+// length is wrong.
 
 import (
 	"errors"
@@ -37,7 +38,9 @@ const (
 	// goes on at the next SOP segment where the file has them, without that
 	// packet and the later packets of the precincts that lost one. An HT
 	// code-block whose coefficients need more bit-planes than this decoder
-	// has, or whose bytes are not those of a code-block, is left at zero. Nothing else this decoder does not implement is
+	// has, or whose bytes are not those of a code-block, is left at zero. A tile-part whose length (Psot) is wrong ends at the
+	// next SOT or EOC marker, and its tile is left out unless its packets end
+	// there too. Nothing else this decoder does not implement is
 	// tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -63,7 +66,8 @@ func SetDefaultTolerance(t Tolerance) {
 
 // ErrTruncated is wrapped by the error a decode, BuildPacketIndex or
 // ExtractPackets returns for a codestream that ends before its own markers say
-// it does: a tile-part shorter than its Psot declares, a tile-part header or
+// it does: a tile-part shorter than its Psot declares, whether the codestream
+// ends there or another tile-part begins, a tile-part header or
 // marker segment the data stops inside, a packet the data stops inside where
 // the tile-part runs to an EOC marker that is not there or the tile has another
 // tile-part after it, packets missing before a tile-part by the count of its
@@ -115,6 +119,10 @@ type Report struct {
 	//     does not decode, one entry for each. The block is zero, so the
 	//     samples it reaches are wrong and the others are as they should be.
 	//     Damage inside a block can look like this too.
+	//   - neither: a tile-part has a header that cannot be read, and what it
+	//     held is missing; or a length (Psot) that is less than it has, or 0
+	//     where it is not the last. After a wrong length with no other entry for
+	//     its tile, the tile's packets ended where its data does.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most

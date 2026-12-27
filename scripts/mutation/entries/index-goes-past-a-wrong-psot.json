@@ -1,0 +1,31 @@
+{
+  "id": "index-goes-past-a-wrong-psot",
+  "codec": "decode",
+  "description": "The packet index goes on past a wrong Psot in a strict reading",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". The decode refuses the file and the index is to refuse it with the same error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif tp.misstated && strict {",
+      "new": "\t\tif tp.misstated && strict && tp.pos < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\t\tif d.tilePartErr[isot] == nil {",
+      "old": "\t\t\tif d.tilePartErr[tp.tile] == nil {",
       "new": "\t\t\tif false {"
     }
   ],

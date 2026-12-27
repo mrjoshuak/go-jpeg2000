@@ -1,0 +1,31 @@
+{
+  "id": "progressive-goes-past-a-wrong-psot",
+  "codec": "decode",
+  "description": "A progressive decoder is made from a codestream with a wrong Psot",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". It takes the tile-part headers from the same scan, and is to refuse what the other readers do.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\tif len(d.malformed) > 0 && !tolerant(nil) {",
+      "new": "\tif len(d.malformed) > 1<<20 && !tolerant(nil) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

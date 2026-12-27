@@ -1,15 +1,15 @@
 {
   "id": "plt-sod-at-fixed-offset",
   "codec": "T2",
-  "description": "indexTileParts requires SOD immediately after SOT, as it did until v1.5.5",
+  "description": "The walk of a tile-part header requires SOD where a PLT segment is, as the decoder did until v1.5.5",
   "spec": "ISO/IEC 15444-1 A.4.2: a tile-part header may carry marker segments (PLT among them) between SOT and SOD, so SOD sits at a fixed offset only when that header is empty. Requiring it there rejects every SOT of a codestream carrying packet lengths, indexes every tile as absent, and decodes to DC-shifted nothing — measured at 99.6% of samples wrong on a grey ramp while OpenJPEG read the same bytes correctly. The gate's PLT rows could not see it either: they validated the encoder against OpenJPEG, and the encoder was right the whole time.",
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tfor p := i + 12; p+1 < end; {",
-      "new": "\t\tfor p := i + 12; p+1 < end && p == i+12; {"
+      "old": "\t\t// A reserved marker has no segment to step over (A.1).\n",
+      "new": "\t\tif m == uint16(codestream.PLT) {\n\t\t\tfault = &headerFault{fmt.Errorf(\"no SOD at offset %d\", p), false}\n\t\t\tbreak\n\t\t}\n\t\t// A reserved marker has no segment to step over (A.1).\n"
     }
   ],
   "existing_tests": [

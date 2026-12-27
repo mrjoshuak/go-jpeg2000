@@ -1,0 +1,31 @@
+{
+  "id": "psot-over-other-tile-parts-believed",
+  "codec": "decode",
+  "description": "A Psot that covers whole tile-parts after its own is believed, since it leads to a marker",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and \"Only the last tile-part in the codestream may contain a 0 for Psot\". The tile-parts it covers are read as packets of this one: 3,746 of 4,096 samples wrong with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\ts.look = true\n",
+      "new": "\ts.look = false\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
