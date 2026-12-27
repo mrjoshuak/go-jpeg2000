@@ -447,9 +447,11 @@ basis: library
 covers: Options.PrecinctSize
 read: -
 write-probe: go gray8@128x128 Lossless=true NumResolutions=3 *PrecinctSize=32,32
-write: option does nothing
-write-note: 14601 bytes, identical with and without PrecinctSize
+write: not offered
+write-note: refused: jpeg2000: Options.PrecinctSize is not implemented (set PrecinctSizes, in base-2
+    exponents)
 defect: 20
+evidence: TestEncodeRefusesOptionsNotImplemented
 
 id: component.levels
 what: Components with different numbers of decomposition levels (COC)

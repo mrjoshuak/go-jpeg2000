@@ -60,9 +60,10 @@ read-probe: opj gray8 -d 7,5 ; expect siz.x0=7 siz.y0=5
 read: exact
 read-note: 2623 samples
 write-probe: go gray8 Lossless=true *ImageOffset=7,5
-write: option does nothing
-write-note: 2524 bytes, identical with and without ImageOffset
+write: not offered
+write-note: refused: jpeg2000: Options.ImageOffset is not implemented (the image starts at 0,0)
 defect: 20
+evidence: TestEncodeRefusesOptionsNotImplemented
 
 id: image.offset.irreversible
 what: Image offset with the irreversible wavelet
@@ -193,9 +194,10 @@ read-probe: opj gray8 -d 7,5 -T 5,3 -t 32,32 -n 3 ; expect siz.tx0=5 siz.ty0=3 t
 read: exact
 read-note: 2623 samples
 write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *TileOffset=5,3
-write: option does nothing
-write-note: 2638 bytes, identical with and without TileOffset
+write: not offered
+write-note: refused: jpeg2000: Options.TileOffset is not implemented (the tile grid starts at 0,0)
 defect: 20
+evidence: TestEncodeRefusesOptionsNotImplemented
 
 id: tiles.offset.ht
 what: Tile grid offset in an HT codestream

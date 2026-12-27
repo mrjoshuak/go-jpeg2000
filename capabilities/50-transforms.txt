@@ -385,6 +385,16 @@ remark: Quality is the largest difference allowed between a decoded sample and t
     gate through both references, and the gate the size at equal PSNR against both. OpenJPEG's -q is
     a PSNR and OpenJPH's -qfactor a visual quality; neither is this.
 
+id: mct.unequal-grids
+what: No color transform over components on grids that differ, where their planes are of one size
+source: T.800 G.2 and G.3 ("shall have the same separation on the reference grid")
+basis: source
+read: -
+write-probe: go rgba8@1x8 Lossless=true ComponentSubsampling=1,1/2,1/2,1/1,1 ; expect cod.mct=0
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestColorTransformNeedsOneGrid, TestOpenJPEGReadsComponentsOnUnequalGrids
+
 id: write.ratio
 what: A target compression ratio (Options.CompressionRatio)
 source: jpeg2000.go Options.CompressionRatio; opj_compress -r; opj_cparameters_t.tcp_rates
@@ -393,9 +403,10 @@ covers: Options.CompressionRatio, opj_compress -r, opj_cparameters_t.tcp_rates,
     opj_cparameters_t.cp_disto_alloc
 read: -
 write-probe: go gray8@128x128 *CompressionRatio=20 ; baseline CompressionRatio=0
-write: option does nothing
-write-note: 12330 bytes, identical with and without CompressionRatio
+write: not offered
+write-note: refused: jpeg2000: Options.CompressionRatio is not implemented (set Quality)
 defect: 20
+evidence: TestEncodeRefusesOptionsNotImplemented
 remark: opj_compress -r sets a rate for each layer by rate-distortion optimization. Nothing here
     does: the only lossy control is the step size.
 

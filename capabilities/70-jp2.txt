@@ -373,9 +373,10 @@ read: exact
 read-note: DecodeMetadata reports ICCProfileLen=476, ColorSpace=-1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ICCProfile=00000170674a324b ; expect
     colr.meth=2
-write: option does nothing
-write-note: 9979 bytes, identical with and without ICCProfile
+write: not offered
+write-note: refused: jpeg2000: Options.ICCProfile is not implemented (set ColorSpace)
 defect: 20, 93
+evidence: TestEncodeRefusesOptionsNotImplemented
 remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves the samples alone,
     which is what OpenJPEG's library does, and reports ColorSpaceUnknown, as OpenJPEG reports
     OPJ_CLRSPC_UNKNOWN; until defect 93 was fixed it reported ColorSpaceBilevel. opj_decompress goes
@@ -554,7 +555,8 @@ read: exact
 read-note: 10492 samples
 write-probe: go gray8 Lossless=true Format=FormatJPX
 write: not offered
-write-note: refused: unsupported format: JPX
+write-note: refused: jpeg2000: writing Options.Format 2 (JPX) is not supported (FormatJ2K and
+    FormatJP2 are)
 remark: Options.Format accepts FormatJPX and Encode then returns an error.
 
 id: jp2.jpx

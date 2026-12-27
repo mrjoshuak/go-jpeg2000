@@ -2023,6 +2023,25 @@ PYEOF
 		fail "read our own PLT: $(printf '%s\n' "$out" | grep -E '^\s+plt_roundtrip_test' | head -1 | cut -c1-110)"
 	fi
 
+	# The ends of every option's range. The last valid value of each is in the
+	# file as it was asked for, and OpenJPEG returns the samples; the value past
+	# it is an error that names the field, with nothing written.
+	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then
+		gap "option limits: OpenJPEG is not installed"
+	elif named_tests TestOpenJPEGReadsTheLastValidValueOfEachOption TestOpenJPEGReadsComponentsOnUnequalGrids; then
+		pass "option limits: OpenJPEG returns the samples of a file at the last valid value of each option, and of components on unequal grids"
+	else
+		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_options_test' | head -1 | cut -c1-160)"
+	fi
+	if named_tests TestEncodeWritesTheLastValidValueOfEachOption TestEncodeRefusesOptionsPastTheirFields \
+		TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace TestEncodeRefusesOptionsNotImplemented \
+		TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples TestEncodeRefusesSubsamplingSIZCannotHold \
+		TestEncodeRefusesAnImageNoFileHolds TestColorTransformNeedsOneGrid; then
+		pass "option limits: a value past a field's range, and a field that is not implemented, is an error that names it, with nothing written"
+	else
+		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_options_test' | head -1 | cut -c1-160)"
+	fi
+
 	# Component subsampling (XRsiz, YRsiz above 1).
 	#
 	# The components of a subsampled image sit on different grids, and one

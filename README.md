@@ -504,14 +504,14 @@ the format.
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 4       |            | 1                  | 1                    |               | 13          |
 | Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 5                  | 7                    |               | 10          |
-| Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 22                   |               | 11          |
+| Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 23                   |               | 11          |
 | Region of interest                                                     | 1                              | 1       |            | 1                  |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |
 | The JP2 file format                                                    | 26                             | 4       |            | 10                 | 9                    |               | 24          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                | 1       |            | 11                 |                      |               | 12          |
 | Decoder controls                                                       | 30                             | 4       |            | 6                  |                      |               |             |
-| Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
+| Encoder controls and input                                             |                                |         |            |                    | 11                   |               | 2           |
 | This package's decode entry points                                     | 16                             | 6       |            | 1                  |                      |               |             |
 <!-- /capabilities:status -->
 

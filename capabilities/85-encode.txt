@@ -155,3 +155,43 @@ basis: tool
 covers: opj_compress -TargetBitDepth
 read: -
 write: equivalent: Options.Precision
+
+id: encode.option-limits
+what: The last valid value of each option, written as asked
+source: T.800 A.5.1 Table A.9, A.6.1 Tables A.14 to A.18 and A.21, A.9.2 Table A.43
+basis: source
+read: -
+write-probe: go gray8 Lossless=true *NumResolutions=33 *CodeBlockSize=2,10 *PrecinctSizes=0,0/1,1 ;
+    expect cod.levels=32 cod.cbw=4 cod.cbh=1024
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestEncodeWritesTheLastValidValueOfEachOption,
+    TestOpenJPEGReadsTheLastValidValueOfEachOption
+remark: The probe has three of the limits; the tests have every field's.
+
+id: encode.option-past-limit
+what: An option value the file has no room for, or the encoder no code for
+source: T.800 A.5.1 Table A.9, A.6.1 Tables A.14 to A.18 and A.21, A.9.2 Table A.43
+basis: source
+read: -
+write-probe: go gray8 Lossless=true *NumLayers=65537
+write: not offered
+write-note: refused: jpeg2000: Options.NumLayers is 65537, want 1 to 65535, or 0 for 1 (ISO/IEC
+    15444-1 Table A.14)
+evidence: TestEncodeRefusesOptionsPastTheirFields,
+    TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace, TestEncodeRefusesSubsamplingSIZCannotHold,
+    TestEncodeRefusesAnImageNoFileHolds
+remark: Each is refused with an error that names the field, before anything is written.
+
+id: encode.float.subsampled
+what: Component subsampling and a chosen depth for float and half samples
+source: jpeg2000.go EncodeFloat, EncodeHalf
+basis: library
+read: -
+write-probe: go float3 *ComponentSubsampling=1,1/2,2/2,2
+write: not offered
+write-note: refused: extracting float data: jpeg2000: Options.ComponentSubsampling asks for 2x2 for
+    component 1, and EncodeFloat does not subsample
+evidence: TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples
+remark: Both entry points store the samples as they are, and refuse Options.ComponentSubsampling and
+    Options.Precision by name.
