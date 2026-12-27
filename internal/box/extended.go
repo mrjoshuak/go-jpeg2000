@@ -77,6 +77,16 @@ func (b *FileTypeBox) ColorMethods() []uint8 {
 	return []uint8{MethodAnyICC, MethodParameterized}
 }
 
+// SharesColors reports whether several channels of a file of this type may be
+// of one color, as those of a Bayer pattern are: in a JPH file (ISO/IEC
+// 15444-15 D.6.2), and in a JPX file that a JP2 reader is not said to read
+// (ISO/IEC 15444-2 M.11.7.5). In a JP2 file there "shall not be more than one
+// channel" of a color (ISO/IEC 15444-1 I.5.3.6).
+func (b *FileTypeBox) SharesColors() bool {
+	format := b.Format()
+	return format == BrandJPH || format == BrandJPX && !b.Lists(BrandJP2)
+}
+
 // Lists reports whether the file type box says that a reader of the given
 // brand can read the file: by its own brand, or in its compatibility list,
 // where it "indicates that a JP2 reader can interpret the file in the manner

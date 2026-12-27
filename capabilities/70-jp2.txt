@@ -505,9 +505,14 @@ read-probe: opj rgb8 ; derive jp2 cdef=0:0:3,1:0:2,2:0:1 ; decode api=image ; ou
 read: exact
 read-note: 10492 samples
 write: not offered
+defect: 156
+evidence: TestSeveralChannelsOfOneColorAreRefusedByFormat
 remark: Decode returns each channel as the color the box associates it with, as OpenJPEG's
     opj_jp2_apply_cdef does; until defect 49 was fixed it returned them in stored order. A box that
-    leaves a channel out, or that no image type holds, is refused by name.
+    leaves a channel out, or that no image type holds, is refused by name. Several channels of one
+    color, which T.814 D.6.2 allows in a JPH file for a Bayer pattern and T.801 M.11.7.5 in a JPX
+    file that does not list jp2, are among those, and DecodeFloat returns the components. Until
+    defect 156 that error called the box wrong, as it is in a JP2 file.
 
 id: jp2.res
 what: Resolution box: capture and default display resolution

@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"io"
 	"reflect"
@@ -173,4 +174,75 @@ func TestBoxesBehindTheCodestreamAreSteppedOver(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// TestSeveralChannelsOfOneColorAreRefusedByFormat holds defect 156. A channel
+// definition box that gives color 2 to two channels, the greens of a Bayer
+// pattern, is one a JPH file may have (T.814 D.6.2), and a JPX file that does
+// not list jp2 (T.801 M.11.7.5). No image.Image holds them, and the error said
+// the box was at fault and did not wrap ErrUnsupportedFeature. In a file for a
+// JP2 reader the box is at fault (T.800 I.5.3.6). DecodeFloat returns the four
+// components of each, and DecodeMetadata describes it.
+func TestSeveralChannelsOfOneColorAreRefusedByFormat(t *testing.T) {
+	src := transformImage(12, 10)
+	var b bytes.Buffer
+	if err := Encode(&b, src, &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, NumResolutions: 2}); err != nil {
+		t.Fatal(err)
+	}
+	cs := b.Bytes()
+	cdef := jp2Child{"cdef", cdefBody([3]uint16{0, 0, 1}, [3]uint16{1, 0, 2}, [3]uint16{2, 0, 2}, [3]uint16{3, 0, 3})}
+	for _, c := range []struct {
+		name    string
+		ftyp    jp2Child
+		allowed bool
+	}{
+		{"jph", ftypBox("jph ", "jph "), true},
+		{"jpx", ftypBox("jpx ", "jpx "), true},
+		{"jpx that lists jp2", ftypBox("jpx ", "jpx ", "jp2 "), false},
+		{"jp2", ftypBox("jp2 ", "jp2 "), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			hdr := jp2hBox(t, cs, cdef)
+			hdr.body = joinJP2(replacedBox("colr", enumColr(16))(splitJP2(t, hdr.body)))
+			file := jp2File(c.ftyp, hdr, jp2Child{"jp2c", cs})
+			for _, e := range fileDecodes {
+				if !strings.HasPrefix(e.name, "Decode") || strings.HasPrefix(e.name, "DecodeFloat") || e.name == "DecodeMetadata" {
+					continue
+				}
+				if e.name == "DecodeInt16" || e.name == "DecodeHalf" {
+					continue // the samples are neither
+				}
+				checkSharedColor(t, e.name, e.run(file), c.allowed)
+			}
+			_, _, err := image.DecodeConfig(bytes.NewReader(file))
+			checkSharedColor(t, "image.DecodeConfig", err, c.allowed)
+
+			f, err := DecodeFloat(bytes.NewReader(file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, v := range src.Pix {
+				if got := f.Components[i%4][i/4]; got != float32(v) {
+					t.Fatalf("DecodeFloat: sample %d of component %d is %v, coded %d", i/4, i%4, got, v)
+				}
+			}
+			if m, err := DecodeMetadata(bytes.NewReader(file)); err != nil || m.NumComponents != 4 {
+				t.Errorf("DecodeMetadata: %+v, %v", m, err)
+			}
+		})
+	}
+}
+
+// checkSharedColor holds an error to a refusal that says which decode reads
+// the file where the format allows it, and to the box's fault elsewhere.
+func checkSharedColor(t *testing.T, how string, err error, allowed bool) {
+	t.Helper()
+	if allowed {
+		checkRefusal(t, how, err, "several channels of one color, such as those of a Bayer pattern")
+		checkRefusal(t, how, err, "gives color 2 to channels 1 and 2; DecodeFloat returns the components as stored")
+		return
+	}
+	if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "(cdef) gives color 2 to channels 1 and 2") {
+		t.Errorf("%s: %v, want an error of the box's that does not wrap ErrUnsupportedFeature", how, err)
+	}
 }

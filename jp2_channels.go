@@ -247,6 +247,11 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 					"channel %d with %d, which is no color of %d channels", ch, a, n)
 			}
 			if byColor[a] >= 0 {
+				if d.ftyp.SharesColors() {
+					return nil, 0, 0, unsupportedf("several channels of one color, such as those of a Bayer "+
+						"pattern, as an image.Image (the channel definition box gives color %d to channels %d and "+
+						"%d; DecodeFloat returns the components as stored)", a, byColor[a], ch)
+				}
 				return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) gives color %d to "+
 					"channels %d and %d", a, byColor[a], ch)
 			}

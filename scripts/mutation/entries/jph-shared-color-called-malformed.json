@@ -1,0 +1,31 @@
+{
+  "id": "jph-shared-color-called-malformed",
+  "codec": "JP2",
+  "description": "A JPH or JPX file with several channels of one color is refused as malformed, without ErrUnsupportedFeature, as before defect 156 was fixed",
+  "spec": "ITU-T T.814 (06/2019) D.6.2: 'In contrast to the JP2 file format, multiple channels can be associated with the same colour.' ITU-T T.801 (06/2021) M.11.7.5 says it of a JPX file that is not readable by a JP2 reader. ErrUnsupportedFeature means the file is not at fault.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "return format == BrandJPH || format == BrandJPX && !b.Lists(BrandJP2)",
+      "new": "return format == BrandJP2 && format == BrandJPX"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSeveralChannelsOfOneColorAreRefusedByFormat"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
