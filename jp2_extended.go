@@ -199,7 +199,5 @@ var lackingFeatures = map[uint16]string{
 	79: "JPEG XR",
 	80: "fixed-point samples",
 	82: "shared-exponent samples",
-	83: "scRGB",
 	84: "block coder extensions",
-	85: "scRGB",
 }

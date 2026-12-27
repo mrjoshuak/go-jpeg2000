@@ -369,6 +369,8 @@ const (
 	CSYPbPr1125 = 22 // YPbPr for 1125/60 systems (ITU-R BT.709-3)
 	CSYPbPr1250 = 23 // YPbPr for 1250/50 systems (ITU-R BT.709-3)
 	CSeSYCC     = 24 // e-sYCC (PIMA 7667:2001 Annex B)
+	CSscRGB     = 25 // scRGB (IEC 61966-2-2)
+	CSscRGBGray = 26 // scRGB gray scale (IEC 61966-2-2)
 )
 
 // Parse parses the color specification box.

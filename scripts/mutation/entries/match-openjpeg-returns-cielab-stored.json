@@ -8,8 +8,8 @@
     {
       "file": "colorspace.go",
       "count": 1,
-      "old": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n",
-      "new": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY, box.CSCIELab,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:\n"
+      "old": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250, box.CSscRGB, box.CSscRGBGray:\n",
+      "new": "\tcase box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY, box.CSCIELab,\n\t\tbox.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250, box.CSscRGB, box.CSscRGBGray:\n"
     }
   ],
   "existing_tests": [

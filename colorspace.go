@@ -1,6 +1,6 @@
 // Color space conversion functions for JPEG 2000
 //
-// This file implements color space conversions from the 19 enumerated
+// This file implements color space conversions from the 21 enumerated
 // colorspaces of ISO/IEC 15444-1 Table I.10 and ISO/IEC 15444-2 Table M.25 to
 // sRGB for display. The conversions are applied automatically during decoding
 // when a JP2 file specifies a non-sRGB colorspace in its Color Specification
@@ -25,7 +25,8 @@
 // CMYK (12) is not converted: Decode returns it as an image.CMYK
 // (jp2_channels.go). YCCK (13), which ISO/IEC 15444-2 Table M.25 defines by
 // the transformation of YCbCr(2), is refused there. YCbCr(1) (1), PhotoYCC
-// (9), CIELab (14), CIEJab (19) and ROMM-RGB (21) are refused by colorSpaceRefusal, which says why.
+// (9), CIELab (14), CIEJab (19), ROMM-RGB (21) and scRGB in color and in gray
+// (25, 26) are refused by colorSpaceRefusal, which says why.
 //
 // # Color Conversion Pipeline
 //
@@ -236,7 +237,7 @@ func convertCodePoints(componentData [][]int32, precision int, kr, kb float64, f
 func openjpegStores(enumcs uint32) bool {
 	switch enumcs {
 	case box.CSBilevel1, box.CSYCbCr1, box.CSYCbCr2, box.CSYCbCr3, box.CSPhotoYCC, box.CSCMY,
-		box.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250:
+		box.CSCIEJab, box.CSeSRGB, box.CSROMMRGB, box.CSYPbPr1125, box.CSYPbPr1250, box.CSscRGB, box.CSscRGBGray:
 		return true
 	}
 	return false
@@ -415,7 +416,8 @@ func esrgbDepth(precision int) bool {
 // missing. Decode refuses such a file, and Encode refuses to write one.
 //
 // Some definitions were not to be had: Kodak's Photo CD documents for
-// PhotoYCC, CIE Publication 131 for CIEJab, ISO 22028-2 for ROMM-RGB. CIELab
+// PhotoYCC, CIE Publication 131 for CIEJab, ISO 22028-2 for ROMM-RGB,
+// IEC 61966-2-2 for scRGB. CIELab
 // needs the colr box's EP field, which is not read, and an adaptation from
 // its white point to sRGB's that ISO/IEC 15444-2 leaves open. YCbCr(1) is
 // "based on" BT.709-4 with BT.601-5's matrix, and the text does not settle
@@ -449,6 +451,10 @@ func colorSpaceRefusal(enumcs uint32, numComp, precision int) (what, why string)
 		return "ROMM-RGB (EnumCS 21)",
 			"ISO 22028-2, which defines it, is not to be had, and it needs an adaptation from its D50 " +
 				"white to sRGB's D65"
+	case box.CSscRGB:
+		return "scRGB (EnumCS 25)", scRGBUndefined
+	case box.CSscRGBGray:
+		return "scRGB gray scale (EnumCS 26)", scRGBUndefined
 	case box.CSYCbCr3:
 		return videoRefusal("YCbCr(3) (EnumCS 4)", numComp, precision, 10,
 			"ITU-R BT.601-5 defines its video range at 8 and 10 bits")
@@ -466,6 +472,11 @@ func colorSpaceRefusal(enumcs uint32, numComp, precision int) (what, why string)
 	}
 	return "", ""
 }
+
+// scRGBUndefined is why neither scRGB colorspace is converted. Its codes are
+// not sRGB's: they are said to be of linear light, over a range wider than
+// from black to white, so as sRGB they are dark and flat.
+const scRGBUndefined = "IEC 61966-2-2, which defines its range and transfer curve, was not obtained"
 
 // videoRefusal is colorSpaceRefusal for a video-range encoding defined at 8
 // bits and, where most is 10, at 10.

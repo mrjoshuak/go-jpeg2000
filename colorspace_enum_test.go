@@ -257,18 +257,21 @@ var refusedColorspaces = []struct {
 	{14, ColorSpaceCIELab, "CIELab (EnumCS 14)", false},
 	{19, ColorSpaceCIEJab, "CIEJab (EnumCS 19)", true},
 	{21, ColorSpaceROMMRGB, "ROMM-RGB (EnumCS 21)", true},
+	{25, ColorSpaceUnknown, "scRGB (EnumCS 25)", true},
+	{26, ColorSpaceUnknown, "scRGB gray scale (EnumCS 26)", true},
 }
 
 // TestColorspacesWithoutAReadableDefinitionAreRefusedByName holds defects 97
-// and 99 to 102. YCbCr(1)'s luma is not settled by ISO/IEC 15444-2; PhotoYCC,
-// CIEJab and ROMM-RGB are defined by documents that were not to be had; and
+// 99 to 102, and 168. YCbCr(1)'s luma is not settled by ISO/IEC 15444-2; PhotoYCC,
+// CIEJab, ROMM-RGB and scRGB are defined by documents that were not to be had; and
 // CIELab needs the EP field and a white-point adaptation the standard leaves
 // open. Every decode that returns an image.Image refuses each by name, and
 // says DecodeFloat returns the stored samples, which it does, and for all but
 // CIELab that Config.MatchOpenJPEG does too, which it does. CIELab is refused
 // with the option as well: OpenJPEG as usually built converts it, which this
 // package does not reproduce. DecodeMetadata reports each by its own
-// constant: 1 is ColorSpaceYCbCr1, where it was ColorSpaceSYCC.
+// constant: 1 is ColorSpaceYCbCr1, where it was ColorSpaceSYCC. scRGB has none,
+// and is ColorSpaceUnknown.
 func TestColorspacesWithoutAReadableDefinitionAreRefusedByName(t *testing.T) {
 	src := encodeJP2(t, yccImage([][3]uint8{{10, 20, 30}, {200, 100, 50}, {128, 128, 128}}), 0)
 	entries := map[string]func([]byte) (image.Image, error){
@@ -499,7 +502,7 @@ func TestMatchOpenJPEGListIsExact(t *testing.T) {
 		}
 	}
 	files := map[uint32][]byte{0: encodeJP2(t, g, 1), 20: encodeJP2(t, rgb16, 0)}
-	for _, cs := range []uint32{1, 3, 4, 9, 11, 19, 21, 22, 23} {
+	for _, cs := range []uint32{1, 3, 4, 9, 11, 19, 21, 22, 23, 25, 26} {
 		files[cs] = rgb8
 	}
 	for cs, src := range files {
@@ -548,5 +551,73 @@ func TestMatchOpenJPEGListIsExact(t *testing.T) {
 				t.Error("the option changes the samples")
 			}
 		})
+	}
+}
+
+// TestScRGBIsRefusedInEachFormOfAFile holds defect 168 at the shapes scRGB has,
+// 16 bits in three components and in one: Decode returned the stored samples as
+// sRGB or gray. A reader requirements box that names scRGB (T.801 Table M.14,
+// 83 and 85) says no more than the color specification, so DecodeFloat reads a
+// file with one.
+func TestScRGBIsRefusedInEachFormOfAFile(t *testing.T) {
+	rgb, gray := image.NewRGBA64(image.Rect(0, 0, 8, 1)), image.NewGray16(image.Rect(0, 0, 8, 1))
+	for x := 0; x < 8; x++ {
+		v := uint16(4096 + 1170*x)
+		rgb.SetRGBA64(x, 0, color.RGBA64{R: v, G: v + 1, B: v + 2, A: 0xFFFF})
+		gray.SetGray16(x, 0, color.Gray16{Y: v})
+	}
+	for _, c := range []struct {
+		enumcs  uint32
+		feature byte
+		src     image.Image
+		says    string
+	}{{25, 83, rgb, "converting scRGB (EnumCS 25) to sRGB"}, {26, 85, gray, "converting scRGB gray scale (EnumCS 26) to sRGB"}} {
+		var hdr, code jp2Child
+		for _, b := range splitJP2(t, relabelColr(t, encodeJP2(t, c.src, 0), c.enumcs)) {
+			switch b.typ {
+			case "jp2h":
+				hdr = b
+			case "jp2c":
+				code = b
+			}
+		}
+		// ML 1, FUAM, DCM, one feature of Table M.14 with its mask, and no vendor's.
+		rreq := jp2Child{"rreq", []byte{1, 0x80, 0x80, 0, 1, 0, c.feature, 0x80, 0, 0}}
+		for name, file := range map[string][]byte{
+			"jp2":                    jp2File(ftypBox("jp2 ", "jp2 "), hdr, code),
+			"jpx":                    jp2File(ftypBox("jpx ", "jpx "), hdr, code),
+			"jpx that requires it":   jp2File(ftypBox("jpx ", "jpx "), rreq, hdr, code),
+			"jpx for a JP2 reader":   jp2File(ftypBox("jpx ", "jpx ", "jp2 "), rreq, hdr, code),
+			"jph":                    jp2File(ftypBox("jph ", "jph "), hdr, code),
+			"jpx, header box behind": jp2File(ftypBox("jpx ", "jpx "), code, hdr),
+		} {
+			t.Run(fmt.Sprint(c.enumcs, " ", name), func(t *testing.T) {
+				_, err := Decode(bytes.NewReader(file))
+				checkRefusal(t, "Decode", err, c.says)
+				_, _, err = image.DecodeConfig(bytes.NewReader(file))
+				checkRefusal(t, "image.DecodeConfig", err, c.says)
+				if m, err := DecodeMetadata(bytes.NewReader(file)); err != nil || m.ColorSpace != ColorSpaceUnknown {
+					t.Errorf("DecodeMetadata: %+v, %v", m, err)
+				}
+				stored, err := DecodeFloat(bytes.NewReader(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				img, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for x := 0; x < 8; x++ {
+					if img.At(x, 0) != c.src.At(x, 0) {
+						t.Errorf("with MatchOpenJPEG pixel %d is %v, stored %v", x, img.At(x, 0), c.src.At(x, 0))
+					}
+					for k := range stored.Components[:min(3, len(stored.Components))] { // the fourth is an opacity
+						if want := float32(4096 + 1170*x + k); stored.Components[k][x] != want {
+							t.Errorf("DecodeFloat: component %d sample %d is %v, coded %v", k, x, stored.Components[k][x], want)
+						}
+					}
+				}
+			})
+		}
 	}
 }

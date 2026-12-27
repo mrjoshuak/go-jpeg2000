@@ -137,7 +137,7 @@ type ColorSpace int
 const (
 	// ColorSpaceUnknown indicates the colorspace is not supported.
 	// This is returned when the JP2 file specifies an unrecognized enumcs value,
-	// and when it gives its colorspace by an ICC profile (Metadata.ICCProfile)
+	// for scRGB (25, 26), which Decode refuses by name and has no constant, and when it gives its colorspace by an ICC profile (Metadata.ICCProfile)
 	// rather than by a number, as OpenJPEG does for both. It is returned too
 	// for a file of brand jph or jpx that gives it by code points of ITU-T H.273
 	// (Metadata.CodePoints), whether or not Decode converts it.
@@ -316,8 +316,8 @@ type Config struct {
 	//   - Bi-level (0), YCbCr(2) (3), YCbCr(3) (4), CMY (11), e-sRGB (20),
 	//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are returned as stored,
 	//     not converted, and e-sRGB at any depth.
-	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19) and ROMM-RGB (21) are
-	//     returned as stored, not refused.
+	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19), ROMM-RGB (21) and scRGB in
+	//     color and in gray (25, 26) are returned as stored, not refused.
 	//
 	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
 	// as OpenJPEG ignores it, where Decode uses it. The next box is used, or

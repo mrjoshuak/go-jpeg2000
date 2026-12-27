@@ -336,6 +336,35 @@ evidence: TestColorspacesWithoutAReadableDefinitionAreRefusedByName
 remark: Refused by name on decode and on encode. Until defect 102 Decode applied no adaptation from
     ROMM's D50 white to sRGB's D65, and white came back as (255, 252, 221).
 
+id: jp2.colr.scrgb
+what: Color specification: enumerated scRGB (25)
+source: T.801 Table M.25 (IEC 61966-2-2, not obtained); colorspace.go colorSpaceRefusal
+basis: source
+read-probe: opj rgb16 -mct 0 ; derive jp2 enumcs=25 ; decode api=image ; names scRGB
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting scRGB (EnumCS 25) to sRGB (IEC 61966-2-2, which
+    defines its range and transfer curve, was not obtained; DecodeFloat returns the stored samples,
+    and so does DecodeConfig with Config.MatchOpenJPEG) is not supported
+write: not offered
+evidence: TestScRGBIsRefusedInEachFormOfAFile
+    TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: Refused by name, and it has no constant: DecodeMetadata reports ColorSpaceUnknown. Until
+    defect 168 Decode returned the stored samples as sRGB.
+
+id: jp2.colr.scrgb.gray
+what: Color specification: enumerated scRGB gray scale (26)
+source: T.801 Table M.25 (IEC 61966-2-2, not obtained); colorspace.go colorSpaceRefusal
+basis: source
+read-probe: opj gray16 ; derive jp2 enumcs=26 ; decode api=image ; names scRGB
+read: refused by name
+read-note: decoding tiles: jpeg2000: converting scRGB gray scale (EnumCS 26) to sRGB (IEC 61966-2-2,
+    which defines its range and transfer curve, was not obtained; DecodeFloat returns the stored
+    samples, and so does DecodeConfig with Config.MatchOpenJPEG) is not supported
+write: not offered
+evidence: TestScRGBIsRefusedInEachFormOfAFile
+    TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+remark: As scRGB (25). Until defect 168 Decode returned the stored samples as gray.
+
 id: jp2.colr.stored.openjpeg
 what: A colorspace OpenJPEG does not convert, returned as stored with Config.MatchOpenJPEG
 source: jpeg2000.go Config.MatchOpenJPEG; colorspace.go openjpegStores
@@ -347,7 +376,7 @@ write: -
 evidence: TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes
     TestColorspacesWithoutAReadableDefinitionAreRefusedByName TestMatchOpenJPEGListIsExact
 remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), PhotoYCC, CMY, CIEJab,
-    e-sRGB, ROMM-RGB or either YPbPr is returned as stored, as opj_decompress 2.5.4 returns it,
+    e-sRGB, ROMM-RGB, scRGB or either YPbPr is returned as stored, as opj_decompress 2.5.4 returns it,
     where Decode otherwise converts or refuses it. CIELab is refused with the option too: OpenJPEG
     as usually built converts it through lcms2. Measured on PhotoYCC; the tests hold every case.
 

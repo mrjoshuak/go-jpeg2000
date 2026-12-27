@@ -1,0 +1,31 @@
+{
+  "id": "jp2-scrgb-returned-as-srgb",
+  "codec": "JP2",
+  "description": "scRGB in color and in gray is returned as stored, as if sRGB and gray",
+  "spec": "ISO/IEC 15444-2 Table M.25: 25 is 'scRGB as defined by IEC 61966-2-2' and 26 its gray scale. Neither has sRGB's range or transfer curve.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase box.CSscRGB:\n\t\treturn \"scRGB (EnumCS 25)\", scRGBUndefined\n\tcase box.CSscRGBGray:\n\t\treturn \"scRGB gray scale (EnumCS 26)\", scRGBUndefined\n",
+      "new": "\tcase box.CSscRGB, box.CSscRGBGray:\n\t\t_ = scRGBUndefined\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGListIsExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestScRGBIsRefusedInEachFormOfAFile"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
