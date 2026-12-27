@@ -2164,6 +2164,13 @@ func (d *decoder) decodeTilesFloat(cfg *Config) (*FloatImage, error) {
 	if err := checkFloat32Depth(h, true); err != nil {
 		return nil, err
 	}
+	// A point transform over any other width makes signed integers of its words,
+	// not floats, and nothing here returns those.
+	for c := 0; c < numComp; c++ {
+		if p, ok := h.NLTPrecision(c); ok && p != 16 && p != 32 {
+			return nil, unsupportedf("NLT type 3 over %d bits (component %d; 16 and 32, the widths of floating-point samples, are decoded)", p, c)
+		}
+	}
 
 	componentData, width, height, err := d.decodePlanes(cfg)
 	if err != nil {
@@ -2188,8 +2195,6 @@ func (d *decoder) decodeTilesFloat(cfg *Config) (*FloatImage, error) {
 				for i, v := range componentData[c] {
 					components[c][i] = halfToFloat32(uint16(v))
 				}
-			case isNLT:
-				return nil, fmt.Errorf("NLT component %d has unsupported float width %d", c, nltPrecision)
 			default:
 				for i, v := range componentData[c] {
 					components[c][i] = float32(v)

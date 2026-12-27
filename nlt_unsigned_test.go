@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"testing"
@@ -59,6 +60,78 @@ func TestNLTOverAnUnsignedComponentChangesNothing(t *testing.T) {
 					continue
 				}
 				requireAreaPlanes(t, name, got, want)
+			}
+		}
+	}
+}
+
+// TestNLTOverEachSignAndDepth declares an NLT segment of type 3 over a component
+// of each sign and of every depth a SIZ segment holds (1 to 38, ISO/IEC 15444-1
+// Table A.11), and with a BDnlt that is not its Ssiz, which K.2.3 does not allow.
+//
+// Unsigned, the segment changes nothing. Signed, it maps words to samples at any
+// width: those of 16 and 32 bits are taken for floats, and any other is refused
+// by name by the one decode that would return it.
+func TestNLTOverEachSignAndDepth(t *testing.T) {
+	entries := []areaEntry{areaImage, areaFloat, areaInt16, areaHalf}
+	for bits := 1; bits <= 38; bits++ {
+		for _, signed := range []bool{false, true} {
+			band := make([]int32, 16)
+			for i := range band {
+				// Half the range, so that the most of 32 bits fits 31 bit-planes.
+				band[i] = int32(i-8) << uint(max(min(bits, 32)-5, 0))
+			}
+			s := rangeSpec{prec: bits, signed: signed, guard: 2, bands: [][][]int32{{band}}}
+			cs := s.codestream(nil)
+			ssiz := byte(bits - 1)
+			if signed {
+				ssiz |= 0x80
+			}
+			with := func(bdnlt byte) []byte {
+				return inMainHeader(t, cs, segment(codestream.NLT, 0xFF, 0xFF, bdnlt, 3))
+			}
+			for _, e := range entries {
+				name := fmt.Sprintf("%d bits, signed %v, %s", bits, signed, e.name)
+				got, err := e.decode(with(ssiz), nil)
+				switch {
+				case !signed:
+					want, werr := e.decode(cs, nil)
+					if fmt.Sprint(err) != fmt.Sprint(werr) {
+						t.Errorf("%s: %v with the segment and %v without", name, err, werr)
+					} else {
+						requireAreaPlanes(t, name, got, want)
+					}
+				case e.name == areaHalf.name && bits == 16:
+					for i, v := range s.want()[0] {
+						if w := wordHalf(v); err != nil || got.planes[0][i] != float64(w) {
+							t.Errorf("%s: %v; sample %d is not %04x", name, err, i, w)
+							break
+						}
+					}
+				case e.name == areaFloat.name && (bits == 16 || bits == 32):
+					for i, v := range s.want()[0] {
+						w := wordFloat(v)
+						if bits == 16 {
+							w = halfToFloat32(wordHalf(v))
+						}
+						same := err == nil && (got.planes[0][i] == float64(w) || got.planes[0][i] != got.planes[0][i] && w != w)
+						if !same {
+							t.Errorf("%s: %v; sample %d is not %v", name, err, i, w)
+							break
+						}
+					}
+				case e.name == areaFloat.name:
+					if !errors.Is(err, ErrUnsupportedFeature) {
+						t.Errorf("%s: %v, want ErrUnsupportedFeature", name, err)
+					}
+				case err == nil:
+					t.Errorf("%s: decoded; it returns no such samples", name)
+				}
+				for _, other := range []byte{ssiz ^ 0x80, ssiz ^ 1} {
+					if _, err := e.decode(with(other), nil); !errors.Is(err, ErrUnsupportedFeature) {
+						t.Errorf("%s, BDnlt %02x: %v, want ErrUnsupportedFeature", name, other, err)
+					}
+				}
 			}
 		}
 	}
