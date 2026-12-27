@@ -408,8 +408,16 @@ id: depth.38
 what: 32- to 38-bit integer samples
 source: T.800 A.5.1 (Ssiz allows depths to 38); j2k.c opj_j2k_read_siz refuses above 31
 basis: source
-read: untested: OpenJPEG refuses these depths and OpenJPH writes 32 bits only as floats
+read-probe: opj gray8 -n 1 ; derive deep 24 ; expect siz.depth=32 ; decode api=image ; names deeper
+    than 31 bits
+read: refused by name
+read-note: decoding tiles: jpeg2000: decoding integer samples deeper than 31 bits (component 0 has
+    32 bits) is not supported
 write: not offered
+evidence: TestSamplesTooDeepAreRefused
+remark: Decode builds its image from 32-bit integers, which hold unsigned samples of up to 31 bits.
+    A deeper file came back wrong: 234 of 1,024 samples at 33 bits. DecodeFloat returns integers of
+    up to 24 bits (depth.31) and DecodeInt16 of up to 16. Nothing here returns deeper integers.
 
 id: signed.8
 what: Signed 8-bit samples

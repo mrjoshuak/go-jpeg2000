@@ -69,9 +69,9 @@ basis: source
 read: untested: no installed tool writes an HT block of more than one pass
 write: not offered
 defect: 39
-remark: Read from the source and not measured: the decoder now refuses such a block by name where
-    its pass count is read (defect 39). No installed tool writes one, so nothing reaches the
-    refusal; a fixture needs Kakadu, or an encoder that writes the passes.
+remark: The decoder refuses such a block by name where its pass count is read (defect 39). Kakadu
+    writes them: the 32 files of OpenJPH's test set (aous72/jp2k_test_codestreams) that have
+    refinement passes are all refused so.
 
 id: ht.placement
 what: An HT code-block coded down to a bit-plane above the lowest, its low bit-planes left out
@@ -179,6 +179,8 @@ source: T.814 A.4 (the one Part 1 style bit allowed beside HT)
 basis: memory
 read: untested: no installed tool writes one
 write: not offered
+remark: byte_causal.jhc of openjpeg-data (input/nonregression/htj2k) has the bit, and decodes as
+    both reference decoders read it. Nothing installed writes one.
 
 id: ht.float
 what: 32-bit float samples in HT: more magnitude bit-planes than 32-bit arithmetic holds

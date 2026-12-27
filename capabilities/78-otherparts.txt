@@ -1,50 +1,88 @@
 #area: Other parts of the standard
 #about: JPEG 2000 has more parts than the two this library aims at. These rows are here so that a
-#about: reader looking for one finds it and its answer. None is implemented, most have no installed
-#about: tool that writes them, and most are cited from memory: the text of these parts was not
-#about: consulted and OpenJPEG's source does not implement them.
+#about: reader looking for one finds it and its answer. None is implemented, and a file that uses one
+#about: is refused by name. Most have no installed tool that writes them: their probes rewrite a file
+#about: of OpenJPEG's as the text of the part has it. Parts 6 and 16 are cited from memory.
 
 id: part2.dc-offset
 what: Variable DC offset (DCO)
-source: T.801 Annex B
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.3.1, Annex B
+basis: source
+read-probe: opj gray8 ; derive other rsiz=0x8001 seg=ff70:010064 ; names a variable DC offset
+read: refused by name
+read-note: jpeg2000: a variable DC offset (DCO, ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: No installed tool writes one, so the probe's file is OpenJPEG's with the segments and fields
+    the text gives.
 
 id: part2.decomposition
 what: Arbitrary decomposition styles and wavelet packets (DFS, ADS)
-source: T.801 Annex F
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.3.3, A.3.4, Annex F
+basis: source
+read-probe: opj gray8 ; derive other rsiz=0x8020 cod=5:0x81 seg=ff72:000103b4 ; names an arbitrary
+    decomposition style
+read: refused by name
+read-note: parsing codestream: jpeg2000: an arbitrary decomposition style (COD decomposition 0x81,
+    ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: Kakadu writes them: simple_dec_irv53_bhvhb_low_latency.jph of OpenJPH's test set
+    (aous72/jp2k_test_codestreams) has DFS and ATK, and is refused in the same words. The probe's
+    file is built from the text.
 
 id: part2.kernels
 what: Arbitrary wavelet transform kernels (ATK)
-source: T.801 Annexes G and H
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.3.5, Annexes G and H
+basis: source
+read-probe: opj gray8 -I ; lossy ; derive other rsiz=0x8040 cod=9:2
+    seg=ff79:4a023f80000002013e80000001bf000000 ; names an arbitrary wavelet kernel
+read: refused by name
+read-note: jpeg2000: an arbitrary wavelet kernel (ATK, ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: The kernel is the irreversible 5/3 of a Kakadu file in OpenJPH's test set. ojph_expand reads
+    such a file; this library used to run the 9/7 over it, with 3,901 of 4,096 samples wrong.
 
 id: part2.tcq
 what: Trellis coded quantization
-source: T.801 Annex D
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.2.4 (Table A.12), Annex D
+basis: source
+read-probe: opj gray8 -I ; lossy ; derive other rsiz=0x8004 qcd=0:0x4a ; names trellis coded
+    quantization
+read: refused by name
+read-note: parsing codestream: jpeg2000: trellis coded quantization (QCD: quantization style 10,
+    ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: No installed tool writes one, so the probe's file is OpenJPEG's with the segments and fields
+    the text gives.
 
 id: part2.visual-masking
 what: Visual masking (VMS)
-source: T.801 Annex E
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.3.2, Annex E
+basis: source
+read-probe: opj gray8 -I ; lossy ; derive other rsiz=0x8008 seg=ff71:ffff0106095a1a ; names visual
+    masking
+read: refused by name
+read-note: jpeg2000: visual masking (VMS, ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: Table A.2 calls the capability useful and not required, so an image could be had without it.
+    It would not be the image that was coded, so the file is refused. No installed tool writes one,
+    so the probe's file is OpenJPEG's with the segments and fields the text gives.
 
 id: part2.overlap
 what: Single sample overlap transforms
-source: T.801 Annex I
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.2.3 (Tables A.7 and A.11), Annex I
+basis: source
+read-probe: opj gray8 ; derive other rsiz=0x8010 codtail=9044 ; names single sample overlap
+read: refused by name
+read-note: jpeg2000: single sample overlap (Rsiz 0x8010, ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: No installed tool writes one, so the probe's file is OpenJPEG's with the segments and fields
+    the text gives.
 
 id: part2.nlt-other
 what: Non-linear point transforms other than type 3: gamma and lookup table
@@ -65,33 +103,55 @@ remark: Type 3, the sign-magnitude transform floats need, is read and written (m
 
 id: part2.component-collections
 what: Multiple component transforms by dependency or wavelet, over component collections
-source: T.801 Annex J
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.2.3 (Table A.8), A.3.8, Annex J
+basis: source
+read-probe: opj rgb8 -mct 1 ; derive other rsiz=0x8100 cod=4:4 ; names a multiple component
+    transform, wavelet-based
+read: refused by name
+read-note: jpeg2000: a multiple component transform, wavelet-based (SGcod 4, ISO/IEC 15444-2) is not
+    supported
 write: not offered
-remark: The array-based kind, which OpenJPEG implements, is its own row (marker.mct-mcc-mco).
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: The array-based kind is its own row (marker.mct-mcc-mco). No installed tool writes one, so
+    the probe's file is OpenJPEG's with the segments and fields the text gives.
 
 id: part3.mj2
 what: Motion JPEG 2000 files
-source: T.802
-basis: memory
-read: untested: no installed tool writes one
+source: T.802 (01/2005)
+basis: source
+read-probe: opj gray8 ; derive family mj2 ; decode api=image ; names a Motion JPEG 2000 file
+read: refused by name
+read-note: reading format: jpeg2000: a Motion JPEG 2000 file (ISO/IEC 15444-3) is not supported
 write: not offered
+evidence: TestFilesOfMoreThanOneImageAreRefusedByName
 remark: Each frame is an ordinary codestream, which a caller who can find the frames can decode.
+    OpenJPEG 2.3.1 builds an encoder; its file is refused in the same words.
 
 id: part6.jpm
 what: JPM compound image files
 source: ISO/IEC 15444-6
 basis: memory
-read: untested: no installed tool writes one
+read-probe: opj gray8 ; derive family jpm ; decode api=image ; names a JPM compound image file
+read: refused by name
+read-note: reading format: jpeg2000: a JPM compound image file (ISO/IEC 15444-6) is not supported
 write: not offered
+evidence: TestFilesOfMoreThanOneImageAreRefusedByName
+remark: The first codestream used to be returned as the page. A JPM file is refused by its brand,
+    unless it lists jp2 or jph as compatible (jp2.jpx). ISO/IEC 15444-6 is not free and was not
+    read.
 
 id: part10.jp3d
 what: JP3D volumetric coding
-source: T.809
-basis: memory
-read: untested: no installed tool writes one
+source: T.809 (05/2011) A.2.1
+basis: source
+read-probe: opj gray8 ; derive other sizseg=ff54:030000000800000000000000080000000001 ; names a
+    volume
+read: refused by name
+read-note: jpeg2000: a volume (NSI, ISO/IEC 15444-10) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: OpenJPEG 2.3.1 builds a JP3D encoder, and testdata/oracle/volume.jp3d is a file of its own,
+    which the test reads. It used to be refused as a codestream cut short.
 
 id: part16.heif
 what: JPEG 2000 codestreams carried in HEIF and ISO base media files
@@ -99,3 +159,5 @@ source: ISO/IEC 15444-16
 basis: memory
 read: untested: no installed tool writes one
 write: not offered
+evidence: TestFilesOfMoreThanOneImageAreRefusedByName
+remark: Refused by name, by the file type box where the signature box of a JP2 file would be.

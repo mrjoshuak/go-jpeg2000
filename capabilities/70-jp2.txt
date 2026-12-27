@@ -561,18 +561,32 @@ remark: Options.Format accepts FormatJPX and Encode then returns an error.
 
 id: jp2.jpx
 what: JPX (Part 2) files: several codestreams, compositing, extended color
-source: T.801 Annex M; openjpeg.h OPJ_CODEC_JPX ("to be coded")
+source: T.801 (06/2021) Annex M; openjpeg.h OPJ_CODEC_JPX ("to be coded")
 basis: source
 covers: FormatJPX, OPJ_CODEC_JPX, ProfilePart2, OPJ_PROFILE_PART2, OPJ_IS_PART2
-read: untested: OpenJPEG does not read or write JPX
+read-probe: opj gray8 ; derive family two ; decode api=image ; names more than one codestream
+read: refused by name
+read-note: reading format: jpeg2000: a JPX file with more than one codestream is not supported
 write: not offered
+evidence: TestFilesOfMoreThanOneImageAreRefusedByName TestFilesOfOneImageAreRead
+remark: The first codestream used to be returned with no error. A file that lists jp2 or jph in its
+    file type box says that a reader of that format reads it as its creator meant (T.800 I.5.2), and
+    is read as one: the first codestream (I.5.4). Any other is read only if its boxes describe one
+    image: no second codestream, fragment table, composition or layer, no header of its own for one
+    of them, and no reader requirement this library lacks. No installed tool writes or reads one.
 
 id: jp2.jph
 what: JPH files: the JP2 container with the jph brand, for HT codestreams
-source: T.814 Annex D
-basis: memory
-read: untested: neither tool writes one
+source: T.814 (06/2019) Annex D
+basis: source
+read-probe: ojph gray8 -reversible true ; derive family jph ; expect ftyp.brand=jph
+read: exact
+read-note: 2623 samples
 write: not offered
+evidence: TestFilesOfOneImageAreRead
+remark: Kakadu's JPH files in OpenJPH's test set (aous72/jp2k_test_codestreams) and byte.jph of
+    openjpeg-data decode exactly or are refused by name. A color specification by METH 3 or 5 is
+    ignored, as OpenJPEG ignores it.
 
 id: jp2.jpip-index
 what: JPIP codestream index boxes (cidx and its children)

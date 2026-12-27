@@ -45,7 +45,14 @@ write: not offered
 
 id: roi.part2
 what: Arbitrary-shape and rectangular regions of interest by scaling (Part 2)
-source: T.801 Annex L
-basis: memory
-read: untested: no installed tool writes one
+source: T.801 (06/2021) A.2.5 (Tables A.16 to A.18), Annex L
+basis: source
+read-probe: opj gray8 ; derive other rsiz=0x8400 seg=ff5e:0000010400000000000000000000000000000000 ;
+    names a region of interest of arbitrary shape
+read: refused by name
+read-note: parsing codestream: jpeg2000: a region of interest of arbitrary shape (RGN, ISO/IEC
+    15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: No installed tool writes one, so the probe's file is OpenJPEG's with the segments and fields
+    the text gives.

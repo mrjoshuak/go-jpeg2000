@@ -609,26 +609,48 @@ remark: OpenJPH refuses the same file. This library ran the transform at BDnlt's
 
 id: marker.mct-mcc-mco
 what: MCT, MCC, MCO and CBD: an array-based multiple component transform (Part 2)
-source: T.801 A.3.7 to A.3.9; j2k.c opj_j2k_read_mct, opj_j2k_read_mcc, opj_j2k_read_mco,
-    opj_j2k_read_cbd; opj_compress -m
+source: T.801 (06/2021) A.3.6 to A.3.9, Annex J; j2k.c opj_j2k_read_mct, opj_j2k_read_mcc,
+    opj_j2k_read_mco, opj_j2k_read_cbd; opj_compress -m
 basis: source
 covers: opj_compress -m, opj_cparameters_t.mct_data, opj_set_MCT(), OPJ_EXTENSION_MCT,
     OPJ_EXTENSION_NONE, OPJ_MCT, OPJ_J2K_MCC_DEFAULT_NB_RECORDS, OPJ_J2K_MCT_DEFAULT_NB_RECORDS
-read-probe: opj rgb8 -m @mct3 ; expect n.MCT>=1
-read: untested: the installed opj_compress takes -m for -mct and writes no array-based transform
+read-probe: opj rgb8 -mct 1 ; derive other rsiz=0x8100 cod=4:2 seg=ff78:800307 seg=ff74:0000 ; names
+    a multiple component transform
+read: refused by name
+read-note: jpeg2000: a multiple component transform (MCT, ISO/IEC 15444-2) is not supported
 write: not offered
+evidence: TestPart2CodestreamsAreRefusedByName
+remark: The installed opj_compress takes -m for -mct and writes no array-based transform, but
+    opj_set_MCT of the same library does: testdata/oracle/mct-array.j2k is a file of its own, which
+    the test reads. It used to decode as Part 1, with 12,171 of 12,288 samples wrong. DecodeMetadata
+    refuses these files too, since CBD and not SIZ describes the image's components.
 
 id: marker.jpwl
 what: EPC, EPB, ESD and RED: error protection for wireless (Part 11)
-source: T.810; j2k.h J2K_MS_EPC, J2K_MS_EPB, J2K_MS_ESD, J2K_MS_RED (compiled out: USE_JPWL)
+source: T.810 (05/2006) Annex A; j2k.h J2K_MS_EPC, J2K_MS_EPB, J2K_MS_ESD, J2K_MS_RED (compiled out: USE_JPWL)
 basis: source
 covers: opj_cparameters_t.jpwl_*, opj_dparameters_t.jpwl_*, JPWL_*
-read: untested: OpenJPEG's own support is compiled out and its header says the fields are not used
+read-probe: opj gray8 ; derive unknown 0xFF66 ; expect main.0xFF66=1
+read: exact
+read-note: 2623 samples
 write: not offered
+evidence: TestSegmentsThatChangeNothingArePassedOver TestProtectedCodestreamsAreRefusedByName
+remark: EPB holds parity and ESD a measure of sensitivity, and both are passed over: the data beside
+    them is as Part 1 has it. So is a RED that declares no error, and an EPC that names no technique
+    but EPB. A RED that says errors are left in the data is refused, and so is an EPC that names a
+    registered technique, such as the arithmetic coder of Annex H. The probe holds an EPB. OpenJPEG
+    2.3.1 still builds the JPWL encoder that later releases dropped, and a file it wrote decodes
+    exactly here.
 
 id: marker.jpsec
 what: SEC and INSEC: security markers (Part 8)
-source: T.807; j2k.h J2K_MS_SEC, J2K_MS_INSEC (compiled out: USE_JPSEC)
+source: T.807 (05/2006) 5.5 and 5.13; j2k.h J2K_MS_SEC, J2K_MS_INSEC (compiled out: USE_JPSEC)
 basis: source
-read: untested: OpenJPEG's own support is compiled out
+read-probe: opj gray8 ; derive other sizseg=ff65:0080000000 ; names JPSEC protection
+read: refused by name
+read-note: jpeg2000: JPSEC protection (SEC, ISO/IEC 15444-8) is not supported
 write: not offered
+evidence: TestProtectedCodestreamsAreRefusedByName
+remark: Every codestream with a SEC segment is refused, one that is only authenticated among them.
+    INSEC stands in the packet data and only in a codestream that has SEC. No installed tool writes
+    one, so the probe's file is OpenJPEG's with the segments and fields the text gives.

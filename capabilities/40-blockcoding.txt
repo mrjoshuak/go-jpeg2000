@@ -136,9 +136,15 @@ id: mq.deep
 what: Blocks of more than 30 magnitude bit-planes
 source: T.800 E.1 (Mb can reach 37 with guard bits); t1.c works in 32-bit integers
 basis: source
-read: untested: only float samples reach that many bit-planes, and those are HT (see the HT section)
+read-probe: opj gray8 -n 1 ; derive other qcd=0:0xe0 qcd=1:0xf8 ; names magnitude bit-planes
+read: refused by name
+read-note: decoding tile 0: decoding tile data: jpeg2000: a code-block of 36 magnitude bit-planes
+    (the Part 1 block decoder holds 31) is not supported
 write: not offered
-remark: OpenJPEG's Part 1 coder cannot go this deep either.
+evidence: TestPart1BlocksPastTheCoefficientWordAreRefused
+remark: A block of up to 31 bit-planes is decoded whatever M_b is; one of more does not fit the
+    coefficients and is refused where its packet header is read. OpenJPEG's Part 1 coder cannot go
+    this deep either.
 
 id: mq.no-bit-plane
 what: A code-block whose packet header leaves it no bit-plane: as many missing as its subband has,

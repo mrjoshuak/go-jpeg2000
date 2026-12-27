@@ -162,15 +162,17 @@ what: Decode half-float samples to their 16-bit patterns (DecodeHalf)
 source: decoder.go decodeHalf
 basis: library
 covers: DecodeHalf, DecodeHalfConfig, HalfImage.Cost
-read: untested: no installed tool writes binary16 samples
+read: untested: no installed oracle writes binary16 samples
 write: -
 remark: OpenJPH writes sixteen-bit float files of another kind: ojph_compress -bit_depth 16 keeps
-    the high sixteen bits of each binary32 pattern, and ojph_expand gives them back as binary32
-    with the low half zero. DecodeHalf returns those sixteen bits exactly, 384 of 384 on a 24x16
-    file (TestNLTTypesOtherThanThreeAreRefused holds it). DecodeFloat takes a sixteen-bit NLT
-    component for IEEE binary16 and widens each value, so on the same file 380 of its 384
-    samples differ from ojph_expand's. Nothing in the codestream says which was meant; someone
-    coming from OpenJPH's tools will see other numbers from DecodeFloat.
+    the high sixteen bits of each binary32 pattern, and ojph_expand gives them back as binary32 with
+    the low half zero. DecodeHalf returns those sixteen bits exactly, 384 of 384 on a 24x16 file
+    (TestNLTTypesOtherThanThreeAreRefused holds it). DecodeFloat takes a sixteen-bit NLT component
+    for IEEE binary16 and widens each value, so on the same file 380 of its 384 samples differ from
+    ojph_expand's. Nothing in the codestream says which was meant; someone coming from OpenJPH's
+    tools will see other numbers from DecodeFloat. OpenEXR's HTJ2K codec (3.5.5) writes IEEE
+    binary16, and two files of its own came back bit for bit. OpenEXR's HTJ2K codec (3.5.5) writes
+    IEEE binary16, and two files of its own came back bit for bit.
 
 id: api.decode.float
 what: Decode 32-bit float samples, bit for bit, three components
@@ -303,8 +305,8 @@ basis: library
 covers: ErrSampleNotRepresentable
 read: equivalent: ErrSampleNotRepresentable
 write: -
-remark: For integers of more than 32 bits, which decoded samples do not hold. A floating-point sample
-    is returned as the nearest finite value instead.
+remark: No decode that returns an image gives it: integers past the depth a decode holds are refused
+    before it (depth.38), and a floating-point sample is returned as the nearest finite value.
 
 id: api.progressive.header
 what: Build a progressive decoder from an already parsed header

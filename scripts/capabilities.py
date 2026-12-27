@@ -624,7 +624,7 @@ MARKERS = {0xFF4F: "SOC", 0xFF90: "SOT", 0xFF93: "SOD", 0xFFD9: "EOC", 0xFF50: "
            0xFF5C: "QCD", 0xFF5D: "QCC", 0xFF5E: "RGN", 0xFF5F: "POC", 0xFF60: "PPM", 0xFF61: "PPT",
            0xFF63: "CRG", 0xFF64: "COM", 0xFF74: "MCT", 0xFF75: "MCC", 0xFF76: "NLT", 0xFF77: "MCO",
            0xFF78: "CBD", 0xFF79: "ATK", 0xFF72: "DFS", 0xFF73: "ADS", 0xFF70: "DCO", 0xFF71: "VMS",
-           0xFF7A: "CDT", 0xFF7B: "MRC", 0xFF7C: "MIC", 0xFF7D: "QPD", 0xFF7E: "QPC",
+           0xFF7A: "CDT", 0xFF7B: "MRC", 0xFF7C: "MIC", 0xFF5A: "QPD", 0xFF5B: "QPC",
            0xFF91: "SOP", 0xFF92: "EPH"}
 SUPERBOXES = {b"jp2h", b"res ", b"uinf", b"jpch", b"jplh", b"cgrp", b"ftbl", b"asoc"}
 
@@ -1771,6 +1771,11 @@ def oracle_file(tools, probe, stem):
         with open(path, "wb") as fh:
             fh.write(data)
         facts = facts_of(data)
+        if ctx.get("judge") == "text":
+            # Nothing installed reads the feature (see derive_other), so there
+            # is no reference, and a decode is graded wrong as one of a file
+            # its oracle refuses is.
+            return path, facts, raster, None, kind
         if ctx.get("judge") == "ojph":
             # An edit to a marker segment OpenJPEG does not read tells OpenJPEG
             # nothing, so OpenJPH, which wrote the file, is the judge of what
@@ -1855,7 +1860,7 @@ def measure_read(tools, probe, stem):
         return refusal(res, probe)
     if ref is None:
         # A derived file its own writer refuses (see oracle_file), or a request.
-        return "wrong", "decoded, with no error, what the oracle refuses"
+        return "wrong", "decoded, with no error, what the oracle refuses or no oracle reads as it is meant"
     tol = probe["tol"]
     if tol is None:
         tol = 1 if probe["lossy"] and facts.get("cod.xform") == 0 else 0
@@ -2877,7 +2882,95 @@ def derive_pocmain(data, args, ctx=None):
     return parts.build()
 
 
-DERIVE = {"signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
+def derive_other(data, args, ctx=None):
+    """A codestream that uses a part of the standard no installed tool writes, built from its text.
+
+    The arguments are the edits, in order: rsiz=N; seg=CODE:HEX, a marker
+    segment behind the QCD, and sizseg=CODE:HEX, one behind the SIZ, HEX being
+    what follows its length; cod=I:V and qcd=I:V, byte I of what follows the
+    length set to V; codtail=HEX, bytes added to the COD.
+
+    No decoder here reads these features, and one that decodes the file has
+    read it as if they were not there, so the text is the only judge: the file
+    is to be refused, by name."""
+    if ctx is not None:
+        ctx["judge"] = "text"
+    parts = Parts(data)
+
+    def patch(name, code, f):
+        i = parts.main_index(name)
+        body = bytearray(parts.main[i][4:])
+        f(body)
+        parts.main[i] = marker_segment(code, bytes(body))
+    for arg in args:
+        key, _, value = arg.partition("=")
+        first, _, rest = value.partition(":")
+        if key == "rsiz":
+            patch("SIZ", 0xFF51, lambda b: b.__setitem__(slice(0, 2), struct.pack(">H", int(value, 0))))
+        elif key in ("seg", "sizseg"):
+            code = int(first, 16)
+            parts.insert_main("QCD" if key == "seg" else "SIZ", MARKERS.get(code, "0x%04X" % code),
+                              marker_segment(code, bytes.fromhex(rest)))
+        elif key in ("cod", "qcd"):
+            patch(key.upper(), 0xFF52 if key == "cod" else 0xFF5C, lambda b: b.__setitem__(int(first), int(rest, 0)))
+        elif key == "codtail":
+            patch("COD", 0xFF52, lambda b: b.extend(bytes.fromhex(value)))
+        else:
+            raise Broken(f"derive other: {arg!r} is not an edit it makes")
+    return parts.build()
+
+
+def derive_deep(data, args, ctx=None):
+    """The image times 2^k: M_b and the depth of an 8-bit file with one subband both raised by k.
+
+    The argument is k. Every coefficient stands k bit-planes higher and no
+    coded byte changes (T.800 E.1). At depths opj_decompress reads it agrees;
+    past those no tool here is a judge, and the file is to be refused."""
+    if ctx is not None:
+        ctx["judge"] = "text"
+    k = int(args[0])
+    parts = Parts(data)
+    i, q = parts.main_index("SIZ"), parts.main_index("QCD")
+    siz, qcd = bytearray(parts.main[i][4:]), parts.main[q][4:]
+    if len(qcd) != 2 or qcd[0] & 0x1F:
+        raise Broken("derive deep needs a reversible codestream with no decomposition levels (-n 1)")
+    mb = (qcd[0] >> 5) + (qcd[1] >> 3) - 1 + k
+    guard = max(2, mb - 30)
+    siz[36] += k
+    parts.main[i] = marker_segment(0xFF51, bytes(siz))
+    parts.main[q] = marker_segment(0xFF5C, bytes([guard << 5, (mb + 1 - guard) << 3]))
+    return parts.build()
+
+
+def derive_family(data, args, ctx=None):
+    """A codestream in a file of the JP2 family other than JP2, laid out from its text.
+
+    two: a JPX file of two codestreams (T.801 Annex M); comp: a JPX file with
+    a composition; jpm: a JPM page (15444-6); mj2: a Motion JPEG 2000 file
+    (T.802). None lists jp2 as compatible, so none says a JP2 reader reads it
+    rightly, and each is to be refused. jph is a JPH file (T.814 Annex D),
+    which is one image and is judged as any other derived file is."""
+    what = args[0]
+    if ctx is not None and what != "jph":
+        ctx["judge"] = "text"
+    wrapped = derive_jp2(data, ["brand=" + {"mj2": "mjp2", "jpm": "jpm", "jph": "jph"}.get(what, "jpx")])
+    # derive_jp2 keeps jp2 in the list; take it out.
+    end = 12 + struct.unpack(">I", wrapped[12:16])[0]
+    ftyp = box("ftyp", wrapped[20:end].replace(b"jp2 ", b""))
+    head, tail = wrapped[:12] + ftyp, wrapped[end:]
+    if what == "two":
+        return head + tail + box("jp2c", data)
+    if what == "comp":
+        return head + box("comp", b"") + tail
+    if what == "mj2":
+        return head + box("mdat", box("jp2c", data) * 2)
+    if what in ("jpm", "jph"):
+        return head + tail
+    raise Broken(f"derive family: no file called {what!r}")
+
+
+DERIVE = {"other": derive_other, "deep": derive_deep, "family": derive_family,
+          "signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
           "tporder": derive_tporder, "pltswap": derive_pltswap, "sopsome": derive_sopsome,
