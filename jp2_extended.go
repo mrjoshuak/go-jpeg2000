@@ -203,23 +203,3 @@ var lackingFeatures = map[uint16]string{
 	84: "block coder extensions",
 	85: "scRGB",
 }
-
-// checkRest judges the boxes behind the first codestream. A file that ends
-// inside one ends there, and so does one with bytes behind its last box that
-// are not a box: the codestream is whole, and what is left names nothing.
-func (f *extendedFile) checkRest(r *box.Reader) error {
-	if f == nil {
-		return nil
-	}
-	for {
-		b, err := r.ReadBoxIf(f.wants)
-		if b != nil && (err == nil || !f.wants(b.Type)) {
-			if err := f.check(b); err != nil {
-				return err
-			}
-		}
-		if err != nil {
-			return nil
-		}
-	}
-}

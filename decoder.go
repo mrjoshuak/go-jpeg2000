@@ -310,6 +310,11 @@ func (d *decoder) readJP2() error {
 		if err == io.EOF {
 			break
 		}
+		// A JPX file may have its header box behind the codestream, or none
+		// (T.801 M.11.5). A file for a JP2 or JPH reader may not.
+		if b != nil && b.Type == box.TypeContCodestream && ext == nil && d.jp2Header == nil {
+			return fmt.Errorf("jpeg2000: no JP2 header box (jp2h) comes before the codestream; T.800 I.5.3 requires one there")
+		}
 		if d.opened != nil {
 			return nil
 		}
@@ -353,21 +358,14 @@ func (d *decoder) readJP2() error {
 			d.ftyp = ftyp
 
 		case box.TypeJP2Header:
-			// Parse JP2 header
-			var methods []uint8
-			if !d.jp2Colors {
-				methods = d.ftyp.ColorMethods()
-			}
-			var err error
-			d.jp2Header, err = box.ParseJP2Header(b.Contents, methods...)
-			if err != nil {
+			if err := d.readHeaderBox(b); err != nil {
 				return err
 			}
 
 		case box.TypeContCodestream:
 			// Store codestream for later parsing
 			d.codestream = b.Contents
-			return ext.checkRest(boxReader)
+			return d.readRest(boxReader, ext)
 		}
 	}
 
@@ -375,6 +373,59 @@ func (d *decoder) readJP2() error {
 		return fmt.Errorf("no codestream found in JP2 file")
 	}
 	return nil
+}
+
+// readHeaderBox reads the JP2 header box. There shall be "one and only one"
+// (T.800 I.5.3), which T.801 M.11.5 leaves so in a JPX file, and nothing says
+// which of two to believe.
+func (d *decoder) readHeaderBox(b *box.Box) error {
+	if d.jp2Header != nil {
+		return fmt.Errorf("jpeg2000: the file holds more than one JP2 header box (jp2h); T.800 I.5.3 allows one")
+	}
+	var methods []uint8
+	if !d.jp2Colors {
+		methods = d.ftyp.ColorMethods()
+	}
+	h, err := box.ParseJP2Header(b.Contents, methods...)
+	if err != nil {
+		return err
+	}
+	d.jp2Header = h
+	return nil
+}
+
+// readRest reads the boxes behind the first codestream of a file that ext
+// judges: they may say that the file is more than one image, and the JP2
+// header box may be among them. It reads nothing where ext is nil. A file that
+// ends inside a box ends there, and so does one with bytes behind its last box
+// that are not a box: the codestream is whole, and what is left names nothing.
+// The header box is the exception, since without the whole of it the color of
+// the image is not known.
+func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
+	if ext == nil {
+		return nil
+	}
+	for {
+		b, err := r.ReadBoxIf(ext.wants)
+		if b != nil && b.Type == box.TypeJP2Header && err != nil {
+			return d.tolerate(fmt.Errorf("jpeg2000: the file ends inside its JP2 header box (jp2h), behind the "+
+				"codestream: %w", ErrTruncated))
+		}
+		if b != nil && (err == nil || !ext.wants(b.Type)) {
+			if err := ext.check(b); err != nil {
+				return err
+			}
+		}
+		if err != nil {
+			return nil
+		}
+		if b.Type != box.TypeJP2Header {
+			continue
+		}
+		if err := d.readHeaderBox(b); err != nil {
+			return err
+		}
+	}
 }
 
 // readJ2K reads a raw J2K codestream.

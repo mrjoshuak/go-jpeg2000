@@ -1,0 +1,35 @@
+{
+  "id": "jp2-header-box-not-required",
+  "codec": "JP2",
+  "description": "A JP2 file with no header box in front of its codestream is decoded with its color not known",
+  "spec": "ITU-T T.800 I.5.3: the box is 'after the File Type box but before the Contiguous Codestream box'. OpenJPEG 2.5.4 refuses the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "ext == nil && d.jp2Header == nil {",
+      "new": "ext == nil && d.jp2Header == nil && d.r == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

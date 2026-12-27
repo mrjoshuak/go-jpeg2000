@@ -476,3 +476,106 @@ func TestChannelDefinitionsAreFaultsOrUnsupported(t *testing.T) {
 		}
 	}
 }
+
+// TestAFileHasOneHeaderBoxInFrontOfItsCodestream holds defect 167. A second
+// JP2 header box replaced the first, and a file with none in front of its
+// codestream was decoded with its color not known, so an sYCC file came back
+// unconverted with no error. T.800 I.5.3 has "one and only one", "before the
+// Contiguous Codestream box", so a file for a JP2 or JPH reader that has not
+// is malformed, for every read and in every mode. T.801 M.11.5 lets a JPX file
+// have it anywhere, where it is read, or not have it.
+func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
+	var hdr, code jp2Child
+	for _, c := range splitJP2(t, readOracle(t, "sycc.jp2")) {
+		switch c.typ {
+		case "jp2h":
+			hdr = c
+		case "jp2c":
+			code = c
+		}
+	}
+	srgb := jp2Child{"jp2h", joinJP2(replacedBox("colr", enumColr(16))(splitJP2(t, hdr.body)))}
+	xml := jp2Child{"xml ", []byte("<a/>")}
+	const second, none = "more than one JP2 header box (jp2h); T.800 I.5.3", "no JP2 header box (jp2h) comes before the codestream; T.800 I.5.3"
+	reads := append(append([]entryPoint(nil), fileDecodes...),
+		entryPoint{"DecodeConfig, Tolerant", func(f []byte) error {
+			_, err := DecodeConfig(bytes.NewReader(f), &Config{Tolerance: Tolerant, Report: &Report{}})
+			return err
+		}},
+		entryPoint{"DecodeConfig, MatchOpenJPEG", func(f []byte) error {
+			_, err := DecodeConfig(bytes.NewReader(f), &Config{MatchOpenJPEG: true})
+			return err
+		}})
+
+	want, err := Decode(bytes.NewReader(jp2File(ftypBox("jpx ", "jpx "), hdr, code)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := Decode(bytes.NewReader(code.body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reflect.DeepEqual(want, stored) {
+		t.Fatal("the conversion changes nothing, so the files below cannot show that it is made")
+	}
+	for _, brands := range [][]string{{"jp2 ", "jp2 "}, {"jph ", "jph "}, {"jpx ", "jpx ", "jp2 "}, {"jpx ", "jpx ", "jph "}, {"jpx ", "jpx "}} {
+		one := len(brands) > 2 || brands[0] != "jpx " // a JP2 or JPH reader reads it
+		for _, c := range []struct {
+			name     string
+			boxes    []jp2Child
+			one, jpx string      // the fault, or "" for a file that is read
+			img      image.Image // what a file that is read holds
+		}{
+			{"in its place", []jp2Child{hdr, code}, "", "", want},
+			{"two", []jp2Child{hdr, srgb, code}, second, second, nil},
+			{"two alike", []jp2Child{hdr, hdr, code}, second, second, nil},
+			{"behind the codestream", []jp2Child{code, hdr}, none, "", want},
+			{"behind the codestream and another box", []jp2Child{code, xml, hdr, xml}, none, "", want},
+			{"two behind the codestream", []jp2Child{code, hdr, srgb}, none, second, nil},
+			{"none", []jp2Child{code}, none, "", stored},
+			// A JP2 file is read as far as its first codestream, which is what
+			// lets its metadata be had from its start (defect 123).
+			{"a second behind the codestream", []jp2Child{hdr, code, srgb}, "", second, want},
+		} {
+			fault := c.jpx
+			if one {
+				fault = c.one
+			}
+			t.Run(fmt.Sprint(brands, " ", c.name), func(t *testing.T) {
+				file := jp2File(append([]jp2Child{ftypBox(brands...)}, c.boxes...)...)
+				if fault == "" {
+					img, err := Decode(bytes.NewReader(file))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(img, c.img) {
+						t.Error("the image is not the one its header box describes")
+					}
+					if _, err := DecodeMetadata(bytes.NewReader(file)); err != nil {
+						t.Error(err)
+					}
+					return
+				}
+				for _, e := range reads {
+					err := e.run(file)
+					if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), fault) {
+						t.Errorf("%s: %v; want a fault of the file, %q", e.name, err, fault)
+					}
+				}
+			})
+		}
+	}
+
+	// A header box behind the codestream that the file ends inside.
+	file := jp2File(ftypBox("jpx ", "jpx "), code, hdr)
+	file = file[:len(file)-3]
+	for _, e := range fileDecodes {
+		if err := e.run(file); !errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "inside its JP2 header box") {
+			t.Errorf("%s of a header box cut short: %v, want ErrTruncated", e.name, err)
+		}
+	}
+	report := &Report{}
+	if _, err := DecodeConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: report}); err != nil || len(report.Tolerated) != 1 {
+		t.Errorf("Tolerant of a header box cut short: %v, tolerated %v", err, report.Tolerated)
+	}
+}

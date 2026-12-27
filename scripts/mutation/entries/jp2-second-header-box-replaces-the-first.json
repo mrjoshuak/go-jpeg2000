@@ -1,0 +1,35 @@
+{
+  "id": "jp2-second-header-box-replaces-the-first",
+  "codec": "JP2",
+  "description": "The last of several JP2 header boxes is used",
+  "spec": "ITU-T T.800 I.5.3: 'there shall be one and only one JP2 Header box.' OpenJPEG 2.5.4 uses the first.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif d.jp2Header != nil {\n\t\treturn fmt.Errorf(\"jpeg2000: the file holds more",
+      "new": "\tif d.jp2Header != nil && d.r == nil {\n\t\treturn fmt.Errorf(\"jpeg2000: the file holds more"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

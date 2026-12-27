@@ -30,6 +30,12 @@ write-probe: go gray16 Lossless=true Format=FormatJP2 ; expect ihdr.nc=1 ihdr.bp
     ihdr.h=43
 write: verified
 write-note: OpenJPEG decodes it exactly
+evidence: TestAFileHasOneHeaderBoxInFrontOfItsCodestream
+remark: The JP2 header box that holds it has to be there once and in front of the codestream (T.800
+    I.5.3), and a JP2 or JPH file where it is not is refused as malformed by every read. A JPX file
+    that lists neither may have it anywhere at its top level or not at all (T.801 M.11.5), and it is
+    read where it is. Until defect 167 the last of two was used, and one behind the codestream was
+    not read, so the color of the file was not converted.
 
 id: jp2.ihdr.signed
 what: Image header box for signed samples (BPC bit 7)

@@ -1,0 +1,35 @@
+{
+  "id": "jpx-header-box-behind-the-codestream-ignored",
+  "codec": "JP2",
+  "description": "The header box of a JPX file is not read behind the codestream",
+  "spec": "ITU-T T.801 M.11.5: 'the JPX file format allows the JP2 Header box to be located anywhere at the top-level of the file'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tif b.Type != box.TypeJP2Header {\n\t\t\tcontinue",
+      "new": "\t\tif b.Type != box.TypeCodestreamH {\n\t\t\tcontinue"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
