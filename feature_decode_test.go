@@ -351,6 +351,11 @@ func TestSupportedNeighborsDecodeAsBefore(t *testing.T) {
 			// Decode, the reduced and region decodes, the packet index and
 			// the progressive decoder all accept it too.
 			for _, e := range append(append([]entryPoint{}, sampleEntryPoints...), layoutEntryPoints...) {
+				// One of them reduces by a level, which a file with none
+				// refuses for that and not for its features.
+				if codSPcod(t, edited)[0] == 0 && e.name == "DecodeConfig at reduced resolution" {
+					continue
+				}
 				if err := e.run(edited); err != nil {
 					t.Errorf("%s: %v", e.name, err)
 				}

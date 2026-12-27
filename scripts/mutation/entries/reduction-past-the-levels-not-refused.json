@@ -1,0 +1,31 @@
+{
+  "id": "reduction-past-the-levels-not-refused",
+  "codec": "decoder",
+  "description": "Config.ReduceResolution past the file's decomposition levels sizes the image by what was asked and returns it flat, with no error",
+  "spec": "ISO/IEC 15444-1 B.5: a tile-component of N_L decomposition levels has the resolutions 0 to N_L, so nothing is left once more than N_L are left out. opj_decompress -r and ojph_expand -skip_res refuse the request. A file of three resolutions came back as an 8x8, 2x2 or 1x1 image of mid-gray at 3, 5 and 9.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif cfg.ReduceResolution > levels {",
+      "new": "\tif false && cfg.ReduceResolution > levels {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeConfig_ReduceResolutionMax"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionPastTheLevelsIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

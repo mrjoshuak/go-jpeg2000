@@ -463,6 +463,31 @@ func (d *decoder) sampleLimit() int {
 	return maxDecodedSamples
 }
 
+// reduction returns how many resolution levels a decode leaves out, or refuses
+// a request for more than the file has.
+//
+// A tile-component of N_L decomposition levels has the resolutions 0 to N_L
+// (ISO/IEC 15444-1 B.5), so N_L is the most that can be left out. Past it there
+// is no image to return: this decoder used to size one by the reduction asked
+// for, find no coefficients for it and return a flat field with no error.
+// opj_decompress and ojph_expand refuse it too.
+//
+// One number does for the whole file. Components or tiles with different
+// numbers of levels are refused before this is asked, by foldComponents and
+// tileHeader. A decoder that reads them would have to take the least of them:
+// a component without that many levels has no such resolution.
+func (d *decoder) reduction(cfg *Config) (int, error) {
+	if cfg == nil || cfg.ReduceResolution <= 0 {
+		return 0, nil
+	}
+	levels := int(d.header.CodingStyle.NumDecompositions)
+	if cfg.ReduceResolution > levels {
+		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the number of decomposition levels in the file is %d",
+			cfg.ReduceResolution, levels)
+	}
+	return cfg.ReduceResolution, nil
+}
+
 // planeDimensions returns the output width and height at the requested
 // resolution reduction, after checking that the header's declared image area
 // is something this input could plausibly describe. It is the single place
@@ -645,9 +670,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 		return nil, err
 	}
 
-	reduce := 0
-	if cfg != nil && cfg.ReduceResolution > 0 {
-		reduce = cfg.ReduceResolution
+	reduce, err := d.reduction(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	// Calculate output dimensions at reduced resolution, refusing anything the
@@ -1837,9 +1862,9 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 	h := d.header
 
-	reduce := 0
-	if cfg != nil && cfg.ReduceResolution > 0 {
-		reduce = cfg.ReduceResolution
+	reduce, err := d.reduction(cfg)
+	if err != nil {
+		return nil, 0, 0, err
 	}
 
 	var numComp int

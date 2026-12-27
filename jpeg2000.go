@@ -261,7 +261,11 @@ type Config struct {
 	DecodeArea *image.Rectangle
 
 	// ReduceResolution specifies the number of resolution levels to skip.
-	// 0 means full resolution, 1 means half resolution, etc.
+	// 0 means full resolution, 1 means half resolution, etc. A file has as many
+	// to skip as it has decomposition levels, one less than its resolutions,
+	// and a decode that asks for more is refused with an error that gives the
+	// number. An encode with HighThroughput writes fewer resolutions than
+	// Options.NumResolutions for an image or tile too small to carry them.
 	ReduceResolution int
 
 	// QualityLayers specifies the number of quality layers to decode.

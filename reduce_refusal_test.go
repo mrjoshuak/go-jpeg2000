@@ -1,0 +1,91 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"strings"
+	"testing"
+)
+
+// TestReductionPastTheLevelsIsRefused holds every decode that takes
+// Config.ReduceResolution to refusing more levels than the file has, with an
+// error that says how many those are.
+//
+// The files are OpenJPEG's and OpenJPH's, and testdata/README has the commands.
+// The levels are what each command asked for, which is one less than the
+// numresolutions opj_dump prints. For blocks16.j2k and blocks16-ht.j2c, at two
+// levels, opj_decompress -r 2 and ojph_expand -skip_res 2 return an image, and
+// at 3 and 5 both refuse ("skipped_resolution for data 3 must be smaller than
+// the number of decomposition levels 2").
+func TestReductionPastTheLevelsIsRefused(t *testing.T) {
+	image1 := func(cs []byte, cfg *Config) error {
+		_, err := DecodeConfig(bytes.NewReader(cs), cfg)
+		return err
+	}
+	cost := func(cs []byte, cfg *Config) error {
+		_, _, err := DecodeConfigCost(bytes.NewReader(cs), cfg)
+		return err
+	}
+	float := func(cs []byte, cfg *Config) error {
+		_, err := DecodeFloatConfig(bytes.NewReader(cs), cfg)
+		return err
+	}
+	half := func(cs []byte, cfg *Config) error {
+		_, err := DecodeHalfConfig(bytes.NewReader(cs), cfg)
+		return err
+	}
+	int16s := func(cs []byte, cfg *Config) error {
+		_, err := DecodeInt16Config(bytes.NewReader(cs), cfg)
+		return err
+	}
+	type entry struct {
+		name string
+		run  func([]byte, *Config) error
+	}
+	images := []entry{{"DecodeConfig", image1}, {"DecodeConfigCost", cost}, {"DecodeFloatConfig", float}}
+	for _, f := range []struct {
+		file    string
+		levels  int
+		entries []entry
+	}{
+		{"oracle/blocks16.j2k", 2, images},
+		{"oracle/blocks16-ht.j2c", 2, images},
+		{"oracle/reduce-empty-tile.j2k", 2, images},
+		{"oracle/tpl-plt-sop-tiles.j2k", 2, images},
+		{"oracle/depth5-rgb.j2k", 1, images},
+		{"oracle/edge-top-nl0-PCRL.j2c", 0, images},
+		{"oracle/alpha-straight.jp2", 2, images},
+		{"oracle/float24x16.j2c", 5, []entry{{"DecodeFloatConfig", float}}},
+		{"oracle/float24x16-depth16.j2c", 5, []entry{{"DecodeHalfConfig", half}, {"DecodeFloatConfig", float}}},
+		{"int16/opj_s12.j2k", 2, []entry{{"DecodeInt16Config", int16s}, {"DecodeFloatConfig", float}}},
+		{"int16/ojph_s16.j2c", 2, []entry{{"DecodeInt16Config", int16s}, {"DecodeFloatConfig", float}}},
+	} {
+		dir, name, _ := strings.Cut(f.file, "/")
+		cs := readFixture(t, dir, name)
+		area := image.Rect(0, 0, 8, 8)
+		for _, e := range f.entries {
+			if err := e.run(cs, &Config{ReduceResolution: f.levels}); err != nil {
+				t.Errorf("%s, %s at its %d levels: %v", f.file, e.name, f.levels, err)
+			}
+			for _, reduce := range []int{f.levels + 1, f.levels + 3, 9, 1000} {
+				want := fmt.Sprintf("ReduceResolution is %d, and the number of decomposition levels in the file is %d",
+					reduce, f.levels)
+				for _, cfg := range []*Config{
+					{ReduceResolution: reduce},
+					{ReduceResolution: reduce, DecodeArea: &area},
+					{ReduceResolution: reduce, QualityLayers: 1, Tolerance: Tolerant},
+				} {
+					err := e.run(cs, cfg)
+					if err == nil {
+						t.Errorf("%s, %s at %d of %d levels: no error", f.file, e.name, reduce, f.levels)
+						continue
+					}
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("%s, %s at %d of %d levels: %q does not say %q", f.file, e.name, reduce, f.levels, err, want)
+					}
+				}
+			}
+		}
+	}
+}

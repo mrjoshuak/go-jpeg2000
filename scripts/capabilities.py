@@ -1842,15 +1842,20 @@ def measure_read(tools, probe, stem):
         ref = full if full is None or not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
             else oracle_decode(tools, kind, path, stem + ".ref", facts, opts)
     except Refused as e:
-        raise Gap(f"the oracle would not make the reference decode: {e}")
+        # A probe that names a refusal asks for something the file does not
+        # have, and the oracle refusing it too is the reference: a decode is
+        # then wrong whatever its samples.
+        if not probe["names"]:
+            raise Gap(f"the oracle would not make the reference decode: {e}")
+        ref = None
     if raster.isfloat:
         opts["bits"] = "1"
     res, ours = our_decode(tools, path, stem + ".ours", opts)
     if not res.get("ok"):
         return refusal(res, probe)
     if ref is None:
-        # A derived file its own writer refuses (see oracle_file).
-        return "wrong", "decoded, with no error, a file the oracle refuses"
+        # A derived file its own writer refuses (see oracle_file), or a request.
+        return "wrong", "decoded, with no error, what the oracle refuses"
     tol = probe["tol"]
     if tol is None:
         tol = 1 if probe["lossy"] and facts.get("cod.xform") == 0 else 0

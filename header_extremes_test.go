@@ -546,6 +546,8 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			if reduce > 0 && e.reduce != 0 {
 				reduce = e.reduce
 			}
+			// More than the header has levels is refused before any of the work.
+			reduce = min(reduce, spec.levels)
 			samples, precincts := spec.declares(max(reduce, 0))
 			if reduce < 0 {
 				samples = 0

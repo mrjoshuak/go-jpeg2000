@@ -178,10 +178,25 @@ remark: Exact on this fixture. A reduced decode of float samples is a low-pass o
 
 id: decode.reduce.all
 what: Asking for more reduction than the file has levels
-source: opj_decompress -r ("limited by the smallest total number of decomposition levels among tiles")
+source: opj_decompress -r ("limited by the smallest total number of decomposition levels among
+    tiles")
 basis: source
-read-probe: opj gray8 -n 3 ; decode reduce=5
-read: untested: opj_decompress refuses the request too, so there is no reference to hold the answer to
+read-probe: opj gray8 -n 3 ; decode reduce=5 ; names number of decomposition levels in the file is 2
+read: refused by name
+read-note: jpeg2000: Config.ReduceResolution is 5, and the number of decomposition levels in the
+    file is 2
+write: -
+remark: opj_decompress and ojph_expand refuse the request too, which is what it is held to.
+
+id: decode.reduce.all.ht
+what: Asking for more reduction than an HT file has levels
+source: ojph_expand -skip_res ("must be smaller than the number of decomposition levels")
+basis: tool
+read-probe: ojph gray8 -reversible true -num_decomps 2 ; decode reduce=3 ; names number of
+    decomposition levels in the file is 2
+read: refused by name
+read-note: jpeg2000: Config.ReduceResolution is 3, and the number of decomposition levels in the
+    file is 2
 write: -
 
 id: decode.reduce.split

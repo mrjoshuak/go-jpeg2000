@@ -510,7 +510,7 @@ the format.
 | The JP2 file format                                                    | 26                             | 4       |            | 10                 | 9                    |               | 24          |
 | Profiles                                                               | 6                              |         |            | 1                  | 1                    |               | 1           |
 | Other parts of the standard                                            |                                | 1       |            | 11                 |                      |               | 12          |
-| Decoder controls                                                       | 29                             |         |            | 7                  |                      |               |             |
+| Decoder controls                                                       | 29                             | 2       |            | 6                  |                      |               |             |
 | Encoder controls and input                                             |                                |         |            |                    | 10                   |               |             |
 | This package's decode entry points                                     | 16                             | 6       |            | 1                  |                      |               |             |
 <!-- /capabilities:status -->
