@@ -219,6 +219,9 @@ func (e *encoder) encode() error {
 	if err := checkGrid(e.width, e.height, 1, e.options); err != nil {
 		return err
 	}
+	if err := checkBuffers(e.img); err != nil {
+		return err
+	}
 
 	// Extract image data
 	if err := e.extractImageData(); err != nil {

@@ -543,15 +543,223 @@ func TestAnEncodeRefusesASizeItCannotHold(t *testing.T) {
 	}
 }
 
+// bufferedImage is an image of package image with what a caller can set wrong
+// in it: its rectangle, and each buffer with its stride. row is the bytes the
+// samples of a row take in the buffer.
+type bufferedImage struct {
+	image.Image
+	rect   *image.Rectangle
+	planes []imagePlane
+}
+
+type imagePlane struct {
+	name       string
+	pix        *[]uint8
+	strideName string
+	stride     *int
+	row        int
+}
+
+// bufferedImages makes one of every type of package image that has a buffer,
+// and a YCbCr of every ratio, each full of values that differ.
+func bufferedImages(r image.Rectangle) []bufferedImage {
+	gray, gray16, alpha, alpha16 := image.NewGray(r), image.NewGray16(r), image.NewAlpha(r), image.NewAlpha16(r)
+	rgba, rgba64, nrgba, nrgba64 := image.NewRGBA(r), image.NewRGBA64(r), image.NewNRGBA(r), image.NewNRGBA64(r)
+	cmyk, nycbcra := image.NewCMYK(r), image.NewNYCbCrA(r, image.YCbCrSubsampleRatio420)
+	palette := make(color.Palette, 256)
+	for i := range palette {
+		palette[i] = color.RGBA{R: uint8(i), G: uint8(i * 7), B: uint8(i * 31), A: 255}
+	}
+	paletted := image.NewPaletted(r, palette)
+	pix := func(p *[]uint8, stride *int) []imagePlane { return []imagePlane{{"Pix", p, "Stride", stride, *stride}} }
+	ycbcr := func(m *image.YCbCr) []imagePlane {
+		return []imagePlane{{"Y", &m.Y, "YStride", &m.YStride, m.YStride},
+			{"Cb", &m.Cb, "CStride", &m.CStride, m.CStride}, {"Cr", &m.Cr, "CStride", &m.CStride, m.CStride}}
+	}
+	all := []bufferedImage{
+		{gray, &gray.Rect, pix(&gray.Pix, &gray.Stride)},
+		{gray16, &gray16.Rect, pix(&gray16.Pix, &gray16.Stride)},
+		{alpha, &alpha.Rect, pix(&alpha.Pix, &alpha.Stride)},
+		{alpha16, &alpha16.Rect, pix(&alpha16.Pix, &alpha16.Stride)},
+		{rgba, &rgba.Rect, pix(&rgba.Pix, &rgba.Stride)},
+		{rgba64, &rgba64.Rect, pix(&rgba64.Pix, &rgba64.Stride)},
+		{nrgba, &nrgba.Rect, pix(&nrgba.Pix, &nrgba.Stride)},
+		{nrgba64, &nrgba64.Rect, pix(&nrgba64.Pix, &nrgba64.Stride)},
+		{cmyk, &cmyk.Rect, pix(&cmyk.Pix, &cmyk.Stride)},
+		{paletted, &paletted.Rect, pix(&paletted.Pix, &paletted.Stride)},
+		{nycbcra, &nycbcra.Rect, append(ycbcr(&nycbcra.YCbCr), imagePlane{"A", &nycbcra.A, "AStride", &nycbcra.AStride, nycbcra.AStride})},
+	}
+	for _, ratio := range []image.YCbCrSubsampleRatio{image.YCbCrSubsampleRatio444, image.YCbCrSubsampleRatio422,
+		image.YCbCrSubsampleRatio420, image.YCbCrSubsampleRatio440, image.YCbCrSubsampleRatio411, image.YCbCrSubsampleRatio410} {
+		m := image.NewYCbCr(r, ratio)
+		all = append(all, bufferedImage{m, &m.Rect, ycbcr(m)})
+	}
+	for _, m := range all {
+		for c, p := range m.planes {
+			for i := range *p.pix {
+				(*p.pix)[i] = uint8(stirred(i, 0, c) >> 8)
+			}
+		}
+	}
+	return all
+}
+
+// storedColor is what a lossless file gives back for a color: itself, with
+// the RGB of a YCbCr, and the premultiplied values of a type that has them.
+func storedColor(c color.Color) color.Color {
+	switch c := c.(type) {
+	case color.YCbCr:
+		r, g, b := color.YCbCrToRGB(c.Y, c.Cb, c.Cr)
+		return storedColor(color.RGBA{R: r, G: g, B: b, A: 255})
+	case color.NYCbCrA:
+		r, g, b := color.YCbCrToRGB(c.Y, c.Cb, c.Cr)
+		return color.NRGBA{R: r, G: g, B: b, A: c.A}
+	case color.NRGBA, color.NRGBA64, color.CMYK:
+		return c
+	}
+	return color.RGBA64Model.Convert(c)
+}
+
+// TestEncodeHoldsAnImagesBufferToItsRectangle gives Encode, of every type of
+// package image that has a buffer, images whose buffer or stride does not
+// hold the rectangle, and the three planar encoders a component short of
+// theirs. Each is refused by name, with nothing written, and before the
+// planes are allocated: at 8192x8192 they are 256 MiB a component, and Encode
+// used to ask for them and then panic on the first pixel the buffer did not
+// have (defect 139). A buffer one byte short of the last pixel is refused and
+// one that ends with it is not, wherever in a larger image it begins: each
+// SubImage encodes to its own pixels.
+func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
+	const small, large = 1 << 20, 8192
+	refused := func(t *testing.T, what string, encode func(b *bytes.Buffer) error, says ...string) {
+		t.Helper()
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("%s: panics: %v", what, r)
+			}
+		}()
+		var buf bytes.Buffer
+		alloc, err := costOf(t.Name()+", "+what, 64<<20, func() error { return encode(&buf) })
+		for _, s := range says {
+			if err == nil || !strings.Contains(err.Error(), s) {
+				t.Errorf("%s: error %v, want one that says %q", what, err, s)
+			}
+		}
+		if alloc > small {
+			t.Errorf("%s: %d bytes allocated for a refusal", what, alloc)
+		}
+		if buf.Len() != 0 {
+			t.Errorf("%s: %d bytes written with the refusal", what, buf.Len())
+		}
+	}
+
+	rect := image.Rect(3, 5, 14, 12)
+	parents := bufferedImages(image.Rect(-3, -5, 21, 19))
+	for i, m := range bufferedImages(rect) {
+		m, parent := m, parents[i]
+		name := fmt.Sprintf("%T", m.Image)
+		sub := name
+		if y, ok := m.Image.(*image.YCbCr); ok {
+			sub += " " + y.SubsampleRatio.String()
+		}
+		t.Run(sub, func(t *testing.T) {
+			encode := func(b *bytes.Buffer) error { return Encode(b, m.Image, &Options{Lossless: true}) }
+			for _, p := range m.planes {
+				pix, stride := *p.pix, *p.stride
+				*p.pix = pix[:len(pix)-1]
+				refused(t, p.name+" a byte short", encode, name+" is 11x7", fmt.Sprintf("its %s of %d bytes", p.name, len(pix)-1))
+				*p.pix = nil
+				refused(t, "no "+p.name, encode, name+" is 11x7", "its "+p.name+" of 0 bytes")
+				*p.pix = pix
+				for _, bad := range []int{p.row - 1, 0, -stride} {
+					*p.stride = bad
+					refused(t, fmt.Sprintf("%s %d", p.strideName, bad), encode, name+" is 11x7",
+						fmt.Sprintf("its %s of %d does not hold a row of %d bytes", p.strideName, bad, p.row))
+				}
+				// The largest stride: times the rows it wraps.
+				*p.stride = int(^uint(0) >> 1)
+				refused(t, "the largest "+p.strideName, encode, name+" is 11x7", " bytes does not hold ")
+				*p.stride = stride
+			}
+
+			// A rectangle that promises far more than the buffers have.
+			*m.rect = image.Rect(0, 0, large, large)
+			refused(t, "a large rectangle", encode, name+" is 8192x8192", "does not hold a row of")
+			for _, p := range m.planes {
+				*p.stride = 8 * large
+			}
+			refused(t, "a large rectangle and stride", encode, name+" is 8192x8192", " bytes does not hold 8192 rows of")
+
+			for _, r := range []image.Rectangle{
+				image.Rect(3, 5, 14, 12), image.Rect(-3, -5, 4, 2), image.Rect(-2, -3, 3, 1),
+				image.Rect(10, 8, 21, 19), // to the last byte of the buffer
+				image.Rect(5, 18, 21, 19), // its last row
+			} {
+				m := parent.Image.(interface {
+					SubImage(image.Rectangle) image.Image
+				}).SubImage(r)
+				var buf bytes.Buffer
+				if err := Encode(&buf, m, &Options{Format: FormatJP2, Lossless: true}); err != nil {
+					t.Errorf("the SubImage %v is refused: %v", r, err)
+					continue
+				}
+				got := decodeBytes(t, buf.Bytes())
+				if got.Bounds() != image.Rect(0, 0, r.Dx(), r.Dy()) {
+					t.Fatalf("the SubImage %v decodes with bounds %v", r, got.Bounds())
+				}
+				for y := 0; y < r.Dy(); y++ {
+					for x := 0; x < r.Dx(); x++ {
+						want := storedColor(parent.At(r.Min.X+x, r.Min.Y+y))
+						if c := storedColor(got.At(x, y)); c != want {
+							t.Fatalf("pixel (%d,%d) of the SubImage %v decodes as %#v, want %#v", x, y, r, c, want)
+						}
+					}
+				}
+			}
+		})
+	}
+
+	// An image of one row never uses its stride.
+	row := &image.Gray{Pix: []uint8{1, 2, 3}, Rect: image.Rect(0, 0, 3, 1)}
+	if err := Encode(&bytes.Buffer{}, row, nil); err != nil {
+		t.Errorf("an image of one row with no stride is refused: %v", err)
+	}
+
+	for _, n := range []int{0, 15} {
+		what := fmt.Sprintf("a second component of %d samples", n)
+		says := fmt.Sprintf("component 1 has %d samples, want 16", n)
+		refused(t, "EncodeFloat, "+what, func(b *bytes.Buffer) error {
+			return EncodeFloat(b, &FloatImage{Width: 4, Height: 4, Components: [][]float32{make([]float32, 16), make([]float32, n)}}, nil)
+		}, "float "+says)
+		refused(t, "EncodeHalf, "+what, func(b *bytes.Buffer) error {
+			return EncodeHalf(b, &HalfImage{Width: 4, Height: 4, Components: [][]uint16{make([]uint16, 16), make([]uint16, n)}}, nil)
+		}, "half "+says)
+		refused(t, "EncodeInt16, "+what, func(b *bytes.Buffer) error {
+			return EncodeInt16(b, &Int16Image{Width: 4, Height: 4, Components: [][]int16{make([]int16, 16), make([]int16, n)}}, nil)
+		}, "int16 "+says)
+	}
+	const says = "component 0 has 16 samples, want 67108864"
+	refused(t, "EncodeFloat of 8192x8192", func(b *bytes.Buffer) error {
+		return EncodeFloat(b, &FloatImage{Width: large, Height: large, Components: [][]float32{make([]float32, 16)}}, nil)
+	}, "float "+says)
+	refused(t, "EncodeHalf of 8192x8192", func(b *bytes.Buffer) error {
+		return EncodeHalf(b, &HalfImage{Width: large, Height: large, Components: [][]uint16{make([]uint16, 16)}}, nil)
+	}, "half "+says)
+	refused(t, "EncodeInt16 of 8192x8192", func(b *bytes.Buffer) error {
+		return EncodeInt16(b, &Int16Image{Width: large, Height: large, Components: [][]int16{make([]int16, 16)}}, nil)
+	}, "int16 "+says)
+}
+
 // TestTheFirstRefusalThatAppliesIsReported gives Encode calls that two
 // refusals apply to. What needs less looked at comes first: the options by
-// themselves, then whether there is an image, its size, its colors, and last
-// the label, which needs the channels and the depth the colors are stored in.
+// themselves, then whether there is an image, its size, whether its buffer
+// holds that, its colors, and last the label, which needs the channels and the depth the colors are stored in.
 // The order of packets does not change it.
 func TestTheFirstRefusalThatAppliesIsReported(t *testing.T) {
 	rect := image.Rect(0, 0, 8, 8)
 	gray, inks := image.NewGray(rect), image.NewCMYK(rect)
 	noColors := image.NewPaletted(rect, nil)
+	short := &image.Gray{Stride: 8, Rect: rect}
 	for _, c := range []struct {
 		name string
 		m    image.Image
@@ -564,6 +772,10 @@ func TestTheFirstRefusalThatAppliesIsReported(t *testing.T) {
 		{"an option and inks as a raw codestream", inks, Options{NumResolutions: 34}, "Options.NumResolutions"},
 		{"a size and an empty palette", image.NewPaletted(image.Rectangle{}, nil), Options{}, "the image is 0x0"},
 		{"a size and a label", image.NewUniform(color.White), Options{Format: FormatJP2, ColorSpace: ColorSpaceGray}, "more samples than"},
+		{"an option and a short buffer", short, Options{NumLayers: 65537}, "Options.NumLayers"},
+		{"a count of tiles and a short buffer", &image.Gray{Rect: image.Rect(0, 0, 300, 300)}, Options{TileSize: image.Pt(1, 1)}, "Options.TileSize"},
+		{"a short buffer and an empty palette", &image.Paletted{Stride: 8, Rect: rect}, Options{}, "its Pix of 0 bytes"},
+		{"a short buffer and a label", short, Options{Format: FormatJP2, ColorSpace: ColorSpaceSRGB}, "its Pix of 0 bytes"},
 		{"an empty palette and a label", noColors, Options{Format: FormatJP2, ColorSpace: ColorSpaceGray}, "has an empty palette"},
 		{"a label and a profile", gray, Options{Format: FormatJP2, ColorSpace: ColorSpaceSRGB, Profile: ProfileBroadcastSingle}, "writing sRGB"},
 	} {

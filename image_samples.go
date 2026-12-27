@@ -35,6 +35,85 @@ func checkImage(m image.Image) error {
 	return nil
 }
 
+// checkBuffers refuses an image of package image whose buffer does not hold its
+// rectangle, on which At panics. It is asked before the planes, which the
+// rectangle sizes, are allocated (defect 139). A type of a caller's own has only
+// At, and cannot be asked. The rectangle is one checkGrid has passed.
+//
+// The offsets are those of the types' PixOffset, YOffset, COffset and AOffset.
+// Each is 0 at Rect.Min wherever that is, so a SubImage, which cuts the front
+// off its buffer and keeps the stride, is held to its own pixels only.
+func checkBuffers(m image.Image) error {
+	switch p := m.(type) {
+	case *image.Gray:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 1, p.Rect.Dy())
+	case *image.Gray16:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 2, p.Rect.Dy())
+	case *image.Alpha:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 1, p.Rect.Dy())
+	case *image.Alpha16:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 2, p.Rect.Dy())
+	case *image.RGBA:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+	case *image.RGBA64:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
+	case *image.NRGBA:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+	case *image.NRGBA64:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
+	case *image.CMYK:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+	case *image.Paletted:
+		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 1, p.Rect.Dy())
+	case *image.YCbCr:
+		return checkYCbCrPlanes(m, p)
+	case *image.NYCbCrA:
+		if err := checkYCbCrPlanes(m, &p.YCbCr); err != nil {
+			return err
+		}
+		return checkPlane(m, "A", p.A, "AStride", p.AStride, p.Rect.Dx(), 1, p.Rect.Dy())
+	}
+	return nil
+}
+
+// checkYCbCrPlanes holds each plane of p to its own stride. COffset says how
+// many chroma samples a row and a column have: with a stride of 0 it is the
+// column of a sample alone, and at the first column with a stride of 1 its
+// row.
+func checkYCbCrPlanes(m image.Image, p *image.YCbCr) error {
+	r := p.Rect
+	if err := checkPlane(m, "Y", p.Y, "YStride", p.YStride, r.Dx(), 1, r.Dy()); err != nil {
+		return err
+	}
+	grid := image.YCbCr{SubsampleRatio: p.SubsampleRatio, Rect: r}
+	width := grid.COffset(r.Max.X-1, r.Min.Y) + 1
+	grid.CStride = 1
+	height := grid.COffset(r.Min.X, r.Max.Y-1) + 1
+	if err := checkPlane(m, "Cb", p.Cb, "CStride", p.CStride, width, 1, height); err != nil {
+		return err
+	}
+	return checkPlane(m, "Cr", p.Cr, "CStride", p.CStride, width, 1, height)
+}
+
+// checkPlane holds one buffer to rows of width samples of size bytes, each a
+// stride after the last. The last row needs no more than its samples, and an
+// image of one row never uses its stride. The rows are counted by a division:
+// a stride may be anything, and its product with them may wrap.
+func checkPlane(m image.Image, name string, pix []uint8, strideName string, stride, width, size, height int) error {
+	b := m.Bounds()
+	row := int64(width) * int64(size)
+	if height > 1 && int64(stride) < row {
+		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d does not hold a row of %d bytes",
+			m, b.Dx(), b.Dy(), strideName, stride, row)
+	}
+	n := int64(len(pix))
+	if n < row || height > 1 && (n-row)/int64(stride) < int64(height-1) {
+		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d bytes does not hold %d rows of %d bytes with a %s of %d",
+			m, b.Dx(), b.Dy(), name, n, height, row, strideName, stride)
+	}
+	return nil
+}
+
 // checkPaletted refuses an indexed image with a pixel its palette has no
 // color for, on which At panics or returns nil.
 func checkPaletted(p *image.Paletted) error {

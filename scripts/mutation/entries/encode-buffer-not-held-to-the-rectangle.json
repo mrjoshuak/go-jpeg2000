@@ -1,0 +1,31 @@
+{
+  "id": "encode-buffer-not-held-to-the-rectangle",
+  "codec": "encode",
+  "description": "Encode does not hold an image's buffer and strides to its rectangle, so an 8192x8192 image with an empty Pix has its planes allocated and then panics",
+  "spec": "An encode returns an error for an image it cannot read, before it allocates by the size. The bound is package image's own: PixOffset, YOffset, COffset and AOffset at the last pixel.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif err := checkBuffers(e.img); err != nil {",
+      "new": "\tif err := checkBuffers(e.img); err != nil && e.options == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageWithoutSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeHoldsAnImagesBufferToItsRectangle"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
