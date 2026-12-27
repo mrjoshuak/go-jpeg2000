@@ -684,6 +684,10 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 
 // Encode writes the image m to w in JPEG 2000 format with the given options.
 //
+// A nil or an empty image is refused, and so are one too large to hold, as
+// an *image.Uniform is, and an *image.Paletted with a pixel that has no entry
+// in its palette.
+//
 // A JP2 file of an image with alpha carries a channel definition box that
 // says which the alpha is: straight for an *image.NRGBA or *image.NRGBA64,
 // and premultiplied for any other image, whose colors come premultiplied.
@@ -704,6 +708,9 @@ func Encode(w io.Writer, m image.Image, o *Options) error {
 		o = DefaultOptions()
 	}
 	if err := checkOptions(o, o.HighThroughput); err != nil {
+		return err
+	}
+	if err := checkImage(m); err != nil {
 		return err
 	}
 	e := newEncoder(w, m, o)

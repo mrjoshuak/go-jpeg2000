@@ -1,0 +1,31 @@
+{
+  "id": "encode-image-without-samples-not-refused",
+  "codec": "encode",
+  "description": "Encode does not look at the image before it allocates and reads: an image.Uniform, an empty palette and a nil image panic, and an empty image is written as a file no decoder reads",
+  "spec": "T.800 Table A.9: Xsiz and Ysiz are 1 to 2^32-1, so an image without samples has no codestream. image.Uniform has bounds of 2e9 on a side.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jpeg2000.go",
+      "count": 1,
+      "old": "\tif err := checkImage(m); err != nil {",
+      "new": "\tif err := checkImage(m); err != nil && o == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncode_GenericImage"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageWithoutSamples"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
