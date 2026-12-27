@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
-	"image/color"
 	"io"
 	"math"
 	"runtime"
@@ -359,36 +358,8 @@ func (e *encoder) extractImageData() error {
 		}
 
 	default:
-		// Generic fallback - check if color model supports alpha by testing
-		// whether it can represent a fully transparent pixel.
-		_, _, _, testA := e.img.ColorModel().Convert(color.Transparent).RGBA()
-		hasAlpha := testA == 0
-
-		if hasAlpha {
-			e.numComponents = 4
-			e.opacity = box.ChannelPremultiplied
-			e.componentPrecision = []int{8, 8, 8, 8}
-			e.componentSigned = []bool{false, false, false, false}
-		} else {
-			e.numComponents = 3
-			e.componentPrecision = []int{8, 8, 8}
-			e.componentSigned = []bool{false, false, false}
-		}
-		e.componentData = make([][]int32, e.numComponents)
-		for c := 0; c < e.numComponents; c++ {
-			e.componentData[c] = make([]int32, e.width*e.height)
-		}
-		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-			for x := bounds.Min.X; x < bounds.Max.X; x++ {
-				idx := (y-bounds.Min.Y)*e.width + (x - bounds.Min.X)
-				r, g, b, a := e.img.At(x, y).RGBA()
-				e.componentData[0][idx] = int32(r >> 8)
-				e.componentData[1][idx] = int32(g >> 8)
-				e.componentData[2][idx] = int32(b >> 8)
-				if hasAlpha {
-					e.componentData[3][idx] = int32(a >> 8)
-				}
-			}
+		if err := e.extractColors(); err != nil {
+			return err
 		}
 	}
 

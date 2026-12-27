@@ -1,9 +1,25 @@
 package jpeg2000
 
+// How Encode takes samples from an image.Image that is not one of the six
+// types extractImageData reads directly.
+//
+// All Go says of such an image is its color model, the colors At returns, and
+// what a color's RGBA method makes of it: 16-bit values, premultiplied. A
+// layout is one way of storing pixels, and says of each color whether it
+// holds it exactly. The layouts an image might have are tried in order, and
+// the first that holds every pixel is the image's. So the model proposes and
+// the pixels decide: an image whose colors are deeper than its model says, or
+// have an alpha it does not have, is stored as its colors are.
+//
+// Every image used to be cut to 8 bits here, with a nil error (defect 127).
+
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"reflect"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 )
 
 // maxEncodePixels bounds the image Encode allocates planes for: a plane of
@@ -50,4 +66,292 @@ func checkPaletted(p *image.Paletted) error {
 		}
 	}
 	return nil
+}
+
+// sampleLayout is one way of storing an image's pixels.
+type sampleLayout struct {
+	components int
+	precision  int
+	opacity    uint16 // encoder.opacity
+	// read returns the samples of a color, and false where they would not
+	// be the color exactly.
+	read func(c color.Color) ([4]int32, bool)
+}
+
+// rgbaOf is what a color's RGBA method returns, and false for values that are
+// not the 16 bits color.Color says they are.
+func rgbaOf(c color.Color) ([4]uint32, bool) {
+	r, g, b, a := c.RGBA()
+	return [4]uint32{r, g, b, a}, (r|g|b|a)>>16 == 0
+}
+
+// toPrecision takes 16-bit values to samples of 16 bits, which they are, or
+// of 8, and returns false for a value that is not an 8-bit one widened.
+func toPrecision(v [4]uint32, precision int) (s [4]int32, ok bool) {
+	for i := range v {
+		if precision == 16 {
+			s[i] = int32(v[i])
+			continue
+		}
+		if v[i]%0x101 != 0 {
+			return s, false
+		}
+		s[i] = int32(v[i] / 0x101)
+	}
+	return s, true
+}
+
+// straightOf returns, at 16 bits, the values of a color that stores its alpha
+// straight. RGBA does not give them back: it multiplies by the alpha.
+func straightOf(c color.Color) ([4]uint32, bool) {
+	switch c := c.(type) {
+	case color.NRGBA:
+		return [4]uint32{uint32(c.R) * 0x101, uint32(c.G) * 0x101, uint32(c.B) * 0x101, uint32(c.A) * 0x101}, true
+	case color.NRGBA64:
+		return [4]uint32{uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)}, true
+	}
+	return [4]uint32{}, false
+}
+
+// divideAlpha is the straight color the standard library makes of a
+// premultiplied one.
+func divideAlpha(v [4]uint32) [4]uint32 {
+	c := color.NRGBA64Model.Convert(color.RGBA64{R: uint16(v[0]), G: uint16(v[1]), B: uint16(v[2]), A: uint16(v[3])})
+	s, _ := straightOf(c)
+	return s
+}
+
+func grayLayout(precision int) sampleLayout {
+	return sampleLayout{components: 1, precision: precision, read: func(c color.Color) (s [4]int32, ok bool) {
+		v, ok := rgbaOf(c)
+		if !ok || v[3] != 0xFFFF || v[0] != v[1] || v[1] != v[2] {
+			return s, false
+		}
+		return toPrecision(v, precision)
+	}}
+}
+
+func rgbLayout(precision int) sampleLayout {
+	return sampleLayout{components: 3, precision: precision, read: func(c color.Color) (s [4]int32, ok bool) {
+		v, ok := rgbaOf(c)
+		if !ok || v[3] != 0xFFFF {
+			return s, false
+		}
+		return toPrecision(v, precision)
+	}}
+}
+
+// premultipliedLayout holds what RGBA returns. A color that stores its alpha
+// straight fits where dividing by the alpha gives it back.
+func premultipliedLayout(precision int) sampleLayout {
+	l := sampleLayout{components: 4, precision: precision, opacity: box.ChannelPremultiplied}
+	l.read = func(c color.Color) (s [4]int32, ok bool) {
+		v, ok := rgbaOf(c)
+		if !ok {
+			return s, false
+		}
+		if straight, ok := straightOf(c); ok && straight != divideAlpha(v) {
+			return s, false
+		}
+		return toPrecision(v, precision)
+	}
+	return l
+}
+
+// straightLayout holds the values of a color that stores its alpha straight,
+// and those of any other where multiplying by the alpha gives RGBA back.
+func straightLayout(precision int) sampleLayout {
+	l := sampleLayout{components: 4, precision: precision, opacity: box.ChannelOpacity}
+	l.read = func(c color.Color) (s [4]int32, ok bool) {
+		if straight, ok := straightOf(c); ok {
+			return toPrecision(straight, precision)
+		}
+		v, ok := rgbaOf(c)
+		if !ok {
+			return s, false
+		}
+		n := divideAlpha(v)
+		r, g, b, a := color.NRGBA64{R: uint16(n[0]), G: uint16(n[1]), B: uint16(n[2]), A: uint16(n[3])}.RGBA()
+		if [4]uint32{r, g, b, a} != v {
+			return s, false
+		}
+		return toPrecision(n, precision)
+	}
+	return l
+}
+
+// roundedLayout is what a lossy encode stores where no layout is exact: RGBA
+// at 16 bits, which is all color.Color says of a color.
+func roundedLayout() sampleLayout {
+	l := premultipliedLayout(16)
+	l.read = func(c color.Color) (s [4]int32, ok bool) {
+		v, ok := rgbaOf(c)
+		if !ok {
+			return s, false
+		}
+		return toPrecision(v, 16)
+	}
+	return l
+}
+
+// ycbcrLayout holds the 8-bit RGB of a color.YCbCr, as color.YCbCrToRGB
+// defines it.
+func ycbcrLayout() sampleLayout {
+	return sampleLayout{components: 3, precision: 8, read: func(c color.Color) (s [4]int32, ok bool) {
+		y, ok := c.(color.YCbCr)
+		r, g, b := color.YCbCrToRGB(y.Y, y.Cb, y.Cr)
+		return [4]int32{int32(r), int32(g), int32(b)}, ok
+	}}
+}
+
+// nycbcraLayout is ycbcrLayout with the alpha of a color.NYCbCrA, which is
+// straight.
+func nycbcraLayout() sampleLayout {
+	l := sampleLayout{components: 4, precision: 8, opacity: box.ChannelOpacity}
+	l.read = func(c color.Color) (s [4]int32, ok bool) {
+		y, ok := c.(color.NYCbCrA)
+		r, g, b := color.YCbCrToRGB(y.Y, y.Cb, y.Cr)
+		return [4]int32{int32(r), int32(g), int32(b), int32(y.A)}, ok
+	}
+	return l
+}
+
+// sampleLayouts returns the layouts an image of this color model might have,
+// in the order they are tried: the model's own first.
+func sampleLayouts(model color.Model) []sampleLayout {
+	if _, ok := model.(color.Palette); ok {
+		return colorLayouts(false, false, false)
+	}
+	others := modelLayouts(model)
+	switch model {
+	case color.GrayModel:
+		return append([]sampleLayout{grayLayout(8)}, others...)
+	case color.Gray16Model:
+		return append([]sampleLayout{grayLayout(16)}, others...)
+	case color.RGBAModel, color.AlphaModel:
+		return append([]sampleLayout{premultipliedLayout(8)}, others...)
+	case color.RGBA64Model, color.Alpha16Model:
+		return append([]sampleLayout{premultipliedLayout(16)}, others...)
+	case color.NRGBAModel:
+		return append([]sampleLayout{straightLayout(8)}, others...)
+	case color.NRGBA64Model:
+		return append([]sampleLayout{straightLayout(16)}, others...)
+	case color.YCbCrModel:
+		return append([]sampleLayout{ycbcrLayout()}, others...)
+	case color.NYCbCrAModel:
+		return append([]sampleLayout{nycbcraLayout()}, others...)
+	}
+	return others
+}
+
+// modelLayouts asks a model this package does not know what it keeps, by
+// converting colors with it: a transparent one, a 16-bit one, and the three
+// primaries, which a model of grays makes gray.
+func modelLayouts(model color.Model) []sampleLayout {
+	convert := func(c color.Color) ([4]uint32, bool) {
+		if model == nil {
+			return [4]uint32{}, false
+		}
+		got := model.Convert(c)
+		if got == nil {
+			return [4]uint32{}, false
+		}
+		return rgbaOf(got)
+	}
+	transparent, ok := convert(color.Transparent)
+	alpha := ok && transparent[3] == 0
+	fine, ok := convert(color.Gray16{Y: 0x1234})
+	_, coarse := toPrecision(fine, 8)
+	deep := ok && !coarse
+	gray := true
+	for _, c := range []color.RGBA{{R: 255, A: 255}, {G: 255, A: 255}, {B: 255, A: 255}} {
+		v, ok := convert(c)
+		gray = gray && ok && v[0] == v[1] && v[1] == v[2]
+	}
+	return colorLayouts(gray, alpha, deep)
+}
+
+// colorLayouts lists the layouts for colors of which nothing is known but
+// what is given: gray where a model has only grays, alpha where it has a
+// transparent color, deep where it has more than 8 bits. 8 bits come before
+// 16 and premultiplied before straight, which is what was written for an
+// image either of the two holds.
+func colorLayouts(gray, alpha, deep bool) []sampleLayout {
+	var out []sampleLayout
+	add := func(layout func(precision int) sampleLayout) {
+		if !deep {
+			out = append(out, layout(8))
+		}
+		out = append(out, layout(16))
+	}
+	if gray && !alpha {
+		add(grayLayout)
+	}
+	if !alpha {
+		add(rgbLayout)
+	}
+	if !deep {
+		out = append(out, premultipliedLayout(8), straightLayout(8))
+	}
+	return append(out, premultipliedLayout(16), straightLayout(16))
+}
+
+// extractColors reads an image through At, in the first layout that holds
+// every pixel exactly. Where none does a lossless encode is refused, and a
+// lossy one stores what RGBA returns.
+func (e *encoder) extractColors() error {
+	layouts := sampleLayouts(e.img.ColorModel())
+	if !e.options.Lossless {
+		layouts = append(layouts, roundedLayout())
+	}
+	var planes [4][]int32
+	for _, l := range layouts {
+		ok, err := e.readColors(l, &planes)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		e.numComponents = l.components
+		e.opacity = l.opacity
+		e.componentPrecision = make([]int, l.components)
+		e.componentSigned = make([]bool, l.components)
+		for c := range e.componentPrecision {
+			e.componentPrecision[c] = l.precision
+		}
+		e.componentData = planes[:l.components:l.components]
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: the colors of the %T have no exact form: neither gray, RGB, premultiplied nor "+
+		"straight RGBA of 8 or 16 bits holds them all", e.img)
+}
+
+// readColors fills planes with the image's pixels in one layout, and stops
+// with false at the first the layout does not hold.
+func (e *encoder) readColors(l sampleLayout, planes *[4][]int32) (bool, error) {
+	b := e.img.Bounds()
+	for c := 0; c < l.components; c++ {
+		if planes[c] == nil {
+			planes[c] = make([]int32, e.width*e.height)
+		}
+	}
+	i := 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			px := e.img.At(x, y)
+			if px == nil {
+				return false, fmt.Errorf("jpeg2000: the %T has no color at (%d,%d)", e.img, x, y)
+			}
+			s, ok := l.read(px)
+			if !ok {
+				return false, nil
+			}
+			for c := 0; c < l.components; c++ {
+				planes[c][i] = s[c]
+			}
+			i++
+		}
+	}
+	return true, nil
 }

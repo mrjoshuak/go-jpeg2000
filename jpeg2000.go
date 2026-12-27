@@ -684,18 +684,33 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 
 // Encode writes the image m to w in JPEG 2000 format with the given options.
 //
+// The samples are taken at the depth and with the channels the image has, by
+// its color model:
+//
+//   - gray of 8 or 16 bits is one component of that depth;
+//   - RGBA, NRGBA and Alpha of 8 or 16 bits are four, an Alpha being white
+//     premultiplied by it;
+//   - YCbCr is converted to three components of 8-bit RGB, and NYCbCrA to
+//     those and its straight alpha, by color.YCbCrToRGB. This is the one
+//     conversion made, and Lossless does not undo it;
+//   - a palette is expanded to RGB, with an alpha if any of its entries is
+//     not opaque.
+//
+// It is the color model that counts and not the Go type. An image of any other
+// model, or with a color its model does not hold, is stored as what the RGBA
+// method of its colors returns: in 8 bits if that holds every pixel exactly
+// and the model keeps no more, and otherwise in 16; as one component if the
+// model has only grays; and with an alpha if the model has a transparent
+// color or a pixel is not opaque. The alpha is premultiplied, or straight
+// where only that gives back the values of an NRGBA or NRGBA64 color. With
+// Lossless, an image none of these holds exactly is refused.
+//
 // A nil or an empty image is refused, and so are one too large to hold, as
 // an *image.Uniform is, and an *image.Paletted with a pixel that has no entry
 // in its palette.
 //
 // A JP2 file of an image with alpha carries a channel definition box that
-// says which the alpha is: straight for an *image.NRGBA or *image.NRGBA64,
-// and premultiplied for any other image, whose colors come premultiplied.
-//
-// The samples of an *image.Gray, *image.Gray16, *image.RGBA, *image.RGBA64,
-// *image.NRGBA or *image.NRGBA64 are coded as they are. Any other image is
-// read through its At method as RGB or RGBA of 8 bits, so Lossless brings back
-// those and not, for instance, the Y, Cb and Cr of an *image.YCbCr.
+// says which the alpha is, straight or premultiplied.
 //
 // A nil o means DefaultOptions. An option out of its range, an image with no
 // samples, and one of more tiles than a file can number are refused before

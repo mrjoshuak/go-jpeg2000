@@ -1,0 +1,35 @@
+{
+  "id": "encode-other-types-cut-to-8-bits",
+  "codec": "encode",
+  "description": "An image of any type but six is stored as 8-bit RGB, whatever its depth, and grays as three components",
+  "spec": "Encode with Lossless returns the samples it was given or an error. A color.Color holds 16 bits, and an image of color.Gray16Model has one channel of them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "image_samples.go",
+      "count": 1,
+      "old": "layouts := sampleLayouts(e.img.ColorModel())",
+      "new": "layouts := append([]sampleLayout{{components: 3, precision: 8, read: func(c color.Color) ([4]int32, bool) {\n\t\tr, g, b, a := c.RGBA()\n\t\treturn [4]int32{int32(r >> 8), int32(g >> 8), int32(b >> 8)}, a == 0xFFFF\n\t}}}, sampleLayouts(e.img.ColorModel())...)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncode_GenericImage"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly/a_type_of_16-bit_grays/whole"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly/Paletted_of_16-bit_colors/whole"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
