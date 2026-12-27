@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "encode_options.go",
+      "file": "encode_profile.go",
       "count": 1,
-      "old": "v == ProfilePart2 || profileDefined(v) {",
-      "new": "v == ProfilePart2 || profileDefined(v) || true {"
+      "old": "\tcase !profileDefined(v):\n",
+      "new": "\tcase false && !profileDefined(v):\n"
     }
   ],
   "existing_tests": [
@@ -21,7 +21,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestEncodeRefusesOptionsPastTheirFields"
+      "run": "TestEncodeRefusesAProfileTheFileDoesNotMeet"
     }
   ],
   "expect": {

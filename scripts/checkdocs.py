@@ -155,7 +155,7 @@ UNREAD_KNOWN = {
 }
 OPTION_CHECKS = "encode_options.go"
 production = "\n".join(read(p) for p in gofiles
-                       if "/" not in p and not p.endswith("_test.go") and p != OPTION_CHECKS)
+                       if "/" not in p and not p.endswith("_test.go") and p not in (OPTION_CHECKS, "encode_profile.go"))
 unread = set()
 for typ in ("Options", "Config"):
     m = re.search(rf"^type {typ} struct \{{\n(.*?)^\}}", production, re.M | re.S)

@@ -1,0 +1,31 @@
+{
+  "id": "profile-claimed-and-not-met",
+  "codec": "encode",
+  "description": "A file is labeled with a profile whose requirements it does not meet",
+  "spec": "ISO/IEC 15444-1 A.10 makes a profile a set of limits on the file. No decoder here checks one, so every decode of a mislabeled file is right.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_profile.go",
+      "count": 1,
+      "old": "\t\tif !r.met {\n",
+      "new": "\t\tif false && !r.met {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeLabelsAFileThatMeetsItsProfile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAProfileTheFileDoesNotMeet"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

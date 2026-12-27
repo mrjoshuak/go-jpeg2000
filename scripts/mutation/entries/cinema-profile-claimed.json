@@ -1,0 +1,31 @@
+{
+  "id": "cinema-profile-claimed",
+  "codec": "encode",
+  "description": "A cinema profile that no file of this encoder can meet is written into Rsiz",
+  "spec": "ISO/IEC 15444-1 Table A.46 requires three components, each in tile-parts of its own.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_profile.go",
+      "count": 1,
+      "old": "\tcase v >= ProfileCinema2K && v <= ProfileCinemaS4K:\n\t\treturn refuse(",
+      "new": "\tcase false:\n\t\treturn refuse("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeLabelsAFileThatMeetsItsProfile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCinemaProfilesAreRefusedForWhatTheyRequire"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

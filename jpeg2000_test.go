@@ -2276,9 +2276,11 @@ func TestDecode_RGBA16Path(t *testing.T) {
 func TestEncode_WithProfile(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 8, 8))
 
+	// An 8x8 gray image keeps to Profile-0 and Profile-1 with the defaults.
 	profiles := []Profile{
 		ProfileNone,
-		ProfileCinema2K,
+		1,
+		2,
 	}
 
 	for _, p := range profiles {

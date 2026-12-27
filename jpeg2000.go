@@ -333,14 +333,21 @@ type Options struct {
 	// written.
 	Format Format
 
-	// Profile is the number written in Rsiz, which says what limits the file
-	// keeps to. It changes nothing else: the encoder does not check the image
-	// or the other options against the profile's limits.
+	// Profile is the profile the file is labeled with (Rsiz), which promises a
+	// reader that it keeps to the limits of ISO/IEC 15444-1 A.10. It sets no
+	// other option: a file that would not meet the profile is refused, with an
+	// error that names the first requirement it misses. The limits on bit
+	// rate, sampling rate and frame rate are not checked, since they depend on
+	// a frame rate.
 	//
-	// It is one of the Profile constants, with the level in the low bits for a
-	// broadcast or IMF profile, or another number ISO/IEC 15444-1 Table A.10
-	// defines. The bit that announces a CAP marker segment, 0x4000, is set for
-	// an HT file and refused for any other.
+	// It is a number of Table A.10, with the level in the low bits for a
+	// broadcast or IMF profile. ProfileCinemaSLTE, the broadcast and the IMF
+	// profiles can be met by an image of one component only, because they
+	// want a tile-part for each component and tile-parts are not divided so;
+	// for the same reason no file can meet the other cinema profiles, and they
+	// are refused. So are ProfilePart2 and, with HighThroughput or in
+	// EncodeFloat, every profile. 1 and 2 are Profile-0 and Profile-1, which
+	// have no constant.
 	Profile Profile
 
 	// Lossless specifies whether to use lossless compression.

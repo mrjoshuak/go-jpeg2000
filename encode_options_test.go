@@ -146,6 +146,7 @@ func TestEncodeRefusesOptionsPastTheirFields(t *testing.T) {
 		{"broadcast level 12", "Profile", func(o *Options) { o.Profile = ProfileBroadcastSingle | 12 }},
 		{"IMF sublevel past its level's", "Profile", func(o *Options) { o.Profile = ProfileIMF4K | 0x56 }},
 		{"profile named in PRF", "Profile", func(o *Options) { o.Profile = 0x0FFF }},
+		{"Part 2", "Profile", func(o *Options) { o.Profile = ProfilePart2 }},
 		{"a Part 2 capability", "Profile", func(o *Options) { o.Profile = ProfilePart2 | 1 }},
 	}
 	if strconv.IntSize == 64 {
@@ -335,8 +336,7 @@ func optionLimits() []optionLimit {
 		{"precision 1", gray(Options{Precision: 1}), siz, 36, []byte{0}, [][]int32{oneBit}},
 		{"precision 16", gray(Options{Precision: 16}), siz, 36, []byte{15}, [][]int32{sixteen}},
 		{"subsampling 255", gray(Options{ComponentSubsampling: []image.Point{{X: 255, Y: 255}}}), siz, 37, []byte{255, 255}, [][]int32{eight[0][:1]}},
-		{"IMF 8K, level 11, sublevel 9", gray(Options{Profile: ProfileIMF8K | 0x9B}), siz, 0, []byte{0x06, 0x9B}, eight},
-		{"Part 2", gray(Options{Profile: ProfilePart2}), siz, 0, []byte{0x80, 0x00}, eight},
+		{"IMF 8K, level 11, sublevel 9", gray(studioOptions(ProfileIMF8K|0x9B, false)), siz, 0, []byte{0x06, 0x9B}, eight},
 		{"the profile an HT file reports", gray(Options{Profile: 0x4000, HighThroughput: true}), siz, 0, []byte{0x40, 0x00}, eight},
 		{"16384 components", func(w *bytes.Buffer) error {
 			return EncodeInt16(w, many, &Options{})
@@ -504,5 +504,22 @@ func TestOpenJPEGReadsComponentsOnUnequalGrids(t *testing.T) {
 				t.Errorf("opj_decompress returns %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestOptionsAreCheckedInEveryOrder asks for a value past its range with
+// each progression order. 257 resolutions once reached the packet walk of
+// RPCL and divided by zero there.
+func TestOptionsAreCheckedInEveryOrder(t *testing.T) {
+	for order := LRCP; order <= CPRL; order++ {
+		var cases []optionRefusal
+		for _, n := range []int{-1, 34, 65, 257, 1 << 20} {
+			n := n
+			cases = append(cases, optionRefusal{fmt.Sprintf("%s/%d resolutions", order, n), "NumResolutions",
+				func(o *Options) { o.ProgressionOrder, o.NumResolutions = order, n }})
+		}
+		cases = append(cases, optionRefusal{order.String() + "/65537 layers", "NumLayers",
+			func(o *Options) { o.ProgressionOrder, o.NumLayers = order, 65537 }})
+		requireOptionRefusals(t, cases)
 	}
 }

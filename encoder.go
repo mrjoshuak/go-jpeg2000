@@ -710,6 +710,9 @@ func (e *encoder) preprocess() error {
 	if err := e.checkColorSpaceLabel(); err != nil {
 		return err
 	}
+	if err := e.checkProfileMet(); err != nil {
+		return err
+	}
 
 	// For float data, apply NLT Type 3 before anything else
 	if e.isFloat {

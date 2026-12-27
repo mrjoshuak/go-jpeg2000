@@ -98,44 +98,6 @@ func checkUnimplementedOptions(o *Options) error {
 	return nil
 }
 
-// profileCAP is bit 14 of Rsiz: a CAP marker segment is present. The encoder
-// sets it itself for HT, so the Profile DecodeMetadata reports for an HT file
-// carries it.
-const profileCAP Profile = 0x4000
-
-// checkProfile refuses a number that ISO/IEC 15444-1 Table A.10 does not
-// define, and one that announces a marker segment the file does not have.
-func checkProfile(p Profile, ht bool) error {
-	if p&profileCAP != 0 && !ht {
-		return fmt.Errorf("jpeg2000: Options.Profile 0x%04X announces a CAP marker segment, which only an HT file has", uint16(p))
-	}
-	if v := p &^ profileCAP; v == ProfilePart2 || profileDefined(v) {
-		return nil
-	}
-	return fmt.Errorf("jpeg2000: Options.Profile 0x%04X is not a profile that can be written "+
-		"(ISO/IEC 15444-1 Table A.10)", uint16(p))
-}
-
-// profileDefined reports whether Table A.10 defines the number. 0x0FFF, a
-// profile named in a PRF marker segment, is left out, since none is written.
-func profileDefined(p Profile) bool {
-	mainLevel, subLevel := int(p&0xF), int(p>>4&0xF)
-	switch family := p >> 8; family {
-	case 0:
-		return p <= ProfileCinemaSLTE
-	case 1, 2: // broadcast; Table A.49
-		return subLevel == 0 && mainLevel <= 11
-	case 3: // broadcast, reversible; Table A.50
-		return subLevel == 0 && (mainLevel == 6 || mainLevel == 7)
-	case 4, 5, 6, 7, 8, 9: // IMF; Table A.53
-		if mainLevel == 0 {
-			return subLevel <= 9
-		}
-		return mainLevel <= 11 && subLevel <= max(1, mainLevel-2)
-	}
-	return false
-}
-
 // checkTileSize holds the tile size to what this package reads. XTsiz and
 // YTsiz go to 2^32-1 (ISO/IEC 15444-1 Table A.9); Decode stops at 2^31-1.
 func checkTileSize(size image.Point) error {
