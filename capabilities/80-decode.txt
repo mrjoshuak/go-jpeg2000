@@ -249,6 +249,9 @@ read-probe: opj rgb8@128x128 -t 64,64 -n 3 ; decode area=30,40,100,120 ; expect 
 read: exact
 read-note: 16800 samples
 write: -
+defect: 155
+evidence: TestAnAreaInTilesIsThatPartOfTheFullDecode, TestAnAreaOfAnImagePastTheLimitIsDecoded
+remark: The tiles the rectangle does not reach are read and not built, so the limit of 2^28 samples is on the tiles it reaches, each counted whole, and not on the image.
 
 id: decode.area.irreversible
 what: Decode a rectangle of an irreversible file

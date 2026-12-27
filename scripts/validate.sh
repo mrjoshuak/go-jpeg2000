@@ -2055,6 +2055,16 @@ PYEOF
 		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_[a-z]+_test' | head -1 | cut -c1-160)"
 	fi
 
+	# A decode area over a grid of tiles with offsets: only the tiles it
+	# reaches are built, and the samples are OpenJPEG's.
+	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then
+		gap "area over tiles: OpenJPEG is not installed"
+	elif named_tests TestOpenJPEGDecodesTheSameAreaInTiles; then
+		pass "area over tiles: OpenJPEG returns the same samples of an area at every reduction, with offsets, subsampling, both wavelets and HT"
+	else
+		fail "area over tiles: $(printf '%s\n' "$out" | grep -E '^\s+area_tiles_test' | head -1 | cut -c1-160)"
+	fi
+
 	# What an HT file says of itself in Rsiz, CAP and COD (ISO/IEC 15444-15
 	# Annex A). No reference looks at Ccap15, so the value is worked out from
 	# the QCD beside it, and OpenJPH is asked to read the same files.

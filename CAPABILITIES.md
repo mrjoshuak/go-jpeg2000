@@ -735,6 +735,7 @@ What a caller can ask a decoder for besides the whole image: fewer resolutions, 
 - `decode.layers`: See TestTruncatedPassesMatchOpenJPEG.
 - `decode.layers.irreversible`: reading, within 1: 1 of 2623 samples differ from the oracle's decode, none by more than 1. Probe: `opj gray8 -I -r 20,10,5 ; decode layers=1 ; lossy ; expect cod.layers=3`.
 - `decode.area`: See TestRegionDecodeReadsASubset.
+- `decode.area.tiles`: reading, exact: 16800 samples. Probe: `opj rgb8@128x128 -t 64,64 -n 3 ; decode area=30,40,100,120 ; expect tiles=4`. The tiles the rectangle does not reach are read and not built, so the limit of 2^28 samples is on the tiles it reaches, each counted whole, and not on the image. See TestAnAreaInTilesIsThatPartOfTheFullDecode, TestAnAreaOfAnImagePastTheLimitIsDecoded.
 - `decode.area.irreversible`: reading, within 1: 3 of 6400 samples differ from the oracle's decode, none by more than 1. Probe: `opj gray8@128x128 -I -n 3 ; decode area=10,20,90,100 ; lossy`.
 - `decode.area.reduce`: reading, exact: 4800 samples. Probe: `opj rgb8@128x128 -n 3 ; decode area=16,32,96,112 reduce=1`. Only the code-blocks the rectangle reaches are decoded, at a reduced resolution as at the full one. See TestAnAreaAtAReducedResolutionCostsWhatItReaches.
 - `decode.area.reduce.none`: reading, refused by name: "jpeg2000: no sample of the 61x43 image is in Config.DecodeArea (1,1)-(2,2) with Config.ReduceResolution 1". Probe: `opj gray8 -n 3 ; decode area=1,1,2,2 reduce=1 ; names no sample of the`.
