@@ -127,7 +127,7 @@ func TestImageDecodeConfigRefusesWhatDecodeRefuses(t *testing.T) {
 	}{
 		{"signed", "signed samples as an image.Image", signed},
 		{"mixed precision", "components of different precisions", mixed},
-		{"two components", "unsupported number of components: 2", two.codestream()},
+		{"two components", "2 channels as an image.Image", two.codestream()},
 		{"8-bit e-sRGB", "e-sRGB of 8 bits", encodeESRGB(t, false, 200)},
 		{"YCCK", "YCCK (EnumCS 13)", editJP2(t, readOracle(t, "cmyk.jp2"), replacedBox("colr", enumColr(13)))},
 		{"16-bit CMYK", "CMYK of 16 bits", cmyk16},

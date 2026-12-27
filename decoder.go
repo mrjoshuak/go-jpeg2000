@@ -1704,7 +1704,8 @@ func imageComponentCount(numComp int) error {
 	case 1, 3, 4:
 		return nil
 	}
-	return fmt.Errorf("unsupported number of components: %d", numComp)
+	return unsupportedf("%d channels as an image.Image, which holds one, three or four "+
+		"(DecodeFloat, DecodeInt16 and DecodeHalf return any number of components)", numComp)
 }
 
 // scaleTo16 maps a sample in [0, maxVal] onto [0, 65535].

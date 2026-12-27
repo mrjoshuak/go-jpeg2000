@@ -1,0 +1,31 @@
+{
+  "id": "component-count-refused-as-a-fault",
+  "codec": "decoder",
+  "description": "a count of components no image.Image holds is refused without ErrUnsupportedFeature",
+  "spec": "Not a rule of the standard, which allows 16,384. The file is sound and DecodeFloat reads it, and ErrUnsupportedFeature is documented as how a caller learns that.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\treturn unsupportedf(\"%d channels as an image.Image, which holds",
+      "new": "\treturn fmt.Errorf(\"%d channels as an image.Image, which holds"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIntegerPath"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

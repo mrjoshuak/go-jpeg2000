@@ -106,7 +106,7 @@ id: api.decode.two-components
 what: Decode a file of two components, or of five or more, through Decode
 source: decoder.go createImage
 basis: library
-read-probe: opj ya8 ; decode api=image ; names number of components
+read-probe: opj ya8 ; decode api=image ; names channels as an image.Image
 read: refused by name
 read-note: decoding tiles: unsupported number of components: 2
 write: -

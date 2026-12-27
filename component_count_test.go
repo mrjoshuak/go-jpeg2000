@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"strings"
@@ -54,7 +55,7 @@ func TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork(t *testing.T) {
 				if err == nil {
 					t.Fatalf("%d components were returned as an image.Image", comps)
 				}
-				if want := fmt.Sprintf("unsupported number of components: %d", comps); !strings.Contains(err.Error(), want) {
+				if want := fmt.Sprintf("%d channels as an image.Image", comps); !strings.Contains(err.Error(), want) || !errors.Is(err, ErrUnsupportedFeature) {
 					t.Errorf("the refusal does not say %q: %v", want, err)
 				}
 				if grew > ceiling {
