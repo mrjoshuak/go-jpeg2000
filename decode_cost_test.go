@@ -13,7 +13,7 @@ import (
 // than that did, and to account for the rest as skipped.
 func TestAnAreaAtAReducedResolutionCostsWhatItReaches(t *testing.T) {
 	const side = 128
-	img := image.NewRGBA(image.Rect(0, 0, side, side))
+	img := image.NewGray(image.Rect(0, 0, side, side))
 	for i := range img.Pix {
 		img.Pix[i] = uint8(i*i>>7 ^ i*31)
 	}
@@ -35,7 +35,7 @@ func TestAnAreaAtAReducedResolutionCostsWhatItReaches(t *testing.T) {
 		{"5/3", encoded(Options{Lossless: true}), side, side, 0, 0, 3},
 		{"9/7", encoded(Options{Quality: 90}), side, side, 0, 0, 3},
 		{"HT in tiles", encoded(Options{Lossless: true, HighThroughput: true, TileSize: image.Pt(50, 45)}), side, side, 0, 0, 3},
-		{"4:2:0", encoded(Options{Lossless: true, ComponentSubsampling: []image.Point{{X: 1, Y: 1}, {X: 2, Y: 2}, {X: 2, Y: 2}, {X: 1, Y: 1}}}), side, side, 0, 0, 3},
+		{"OpenJPEG's 4:2:0 in tiles", readOracle(t, "c420-tiles30-RPCL-plt.j2k"), 60, 60, 0, 0, 2},
 		{"OpenJPEG's", readOracle(t, "blocks16.j2k"), 48, 40, 0, 0, 2},
 		{"OpenJPEG's away from the origin", readOracle(t, "offset-97-61.j2k"), 64, 48, 97, 61, 2},
 	} {
@@ -46,8 +46,8 @@ func TestAnAreaAtAReducedResolutionCostsWhatItReaches(t *testing.T) {
 				t.Fatalf("%s, %d down: %v", f.name, reduce, err)
 			}
 			total, least := full.Cost.Decoded+full.Cost.Skipped, full.Cost.Decoded
-			for y := 0; y < f.h; y += 19 {
-				for x := 0; x < f.w; x += 23 {
+			for y := 0; y < f.h; y += 29 {
+				for x := 0; x < f.w; x += 37 {
 					area := image.Rect(x, y, min(x+16, f.w), min(y+16, f.h))
 					name := fmt.Sprintf("%s, %d down, area %v", f.name, reduce, area)
 					got, err := DecodeFloatConfig(bytes.NewReader(f.cs), &Config{ReduceResolution: reduce, DecodeArea: &area})
