@@ -153,6 +153,7 @@ read-note: 2116 of 10492 samples differ from the oracle's decode, none by more t
 write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect colr.enumcs=12
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
+defect: 131
 remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb. Decode returns an
     image.CMYK holding the four samples as stored, and the RGB of its color model is graded against
     OpenJPEG's, which truncates where the standard library rounds. CMYK of other than 8 bits, or
@@ -173,7 +174,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ;
     colr.enumcs=11
 write: offered, unverified
 write-note: 9979 bytes written; no oracle here reads it
-defect: 95
+defect: 95, 131, 143
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
     the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
@@ -193,7 +194,7 @@ write-probe: go gray8 Lossless=true Format=FormatJP2 Precision=1 *ColorSpace=Col
     expect colr.enumcs=15 siz.depth=1
 write: verified
 write-note: OpenJPEG decodes it exactly
-defect: 96
+defect: 96, 143
 evidence: TestBilevelZeroIsDecodedWithTheStandardsPolarity
 remark: Reading: EnumCS 0 is "0 = white, 1 = black" and 15 "1 = white, 0 = black". Decode returns
     white as white for both; a file with 0 of any shape but one component of one bit is refused by

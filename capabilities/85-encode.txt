@@ -81,6 +81,7 @@ read: -
 write-probe: go ycbcr420 Lossless=true ; expect siz.ncomp=3 siz.sub=1x1,1x1,1x1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 148
 remark: Converted to full-resolution 8-bit RGB before coding: the chroma is upsampled and the result is
     stored as three RGB components, so no decode returns the Y, Cb and Cr. To keep 4:2:0, set Options.ComponentSubsampling.
 
@@ -103,6 +104,7 @@ write-probe: go palettedalpha Lossless=true Format=FormatJP2 ; expect siz.ncomp=
     cdef=0:0:1,1:0:2,2:0:3,3:1:0
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 128
 evidence: TestEncodeTakesAlphaFromAPalettesEntries
 remark: The alpha is decided by the entries, used or not. It is stored straight where an entry is a
     color.NRGBA that multiplying by it would round, as image/png returns, and premultiplied
@@ -116,6 +118,7 @@ read: -
 write-probe: go paletted16 Lossless=true ; expect siz.ncomp=3 siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 127
 
 id: encode.alpha
 what: Encode an alpha mask (image.Alpha, image.Alpha16)
@@ -125,6 +128,7 @@ read: -
 write-probe: go alpha16 Lossless=true ; expect siz.ncomp=4 siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 127
 evidence: TestEncodeStoresEveryImageTypeExactly
 remark: Four equal components, which is what the type is in Go: white premultiplied by the alpha.
 
@@ -137,6 +141,7 @@ write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect siz
     colr.enumcs=12
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
+defect: 131
 evidence: TestEncodeWritesAnImageCMYKAsItsInks
 remark: The four inks as they are. A JP2 file is labeled CMYK where Options.ColorSpace names no
     colorspace, and Decode returns the same image.CMYK (jp2.colr.cmyk); a label other than CMYK is
@@ -152,6 +157,7 @@ write-probe: go owngray16 Lossless=true HighThroughput=true ; via both ; expect 
     siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+defect: 127
 evidence: TestEncodeStoresEveryImageTypeExactly
 
 id: encode.other
@@ -163,6 +169,7 @@ write-probe: go ownrgb16 Lossless=true HighThroughput=true ; via both ; expect s
     siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+defect: 127
 evidence: TestEncodeStoresEveryImageTypeExactly
 remark: Read through At, and stored in 8 or 16 bits, as gray, RGB or RGBA, whichever holds every
     pixel exactly; Lossless refuses an image none of them holds. An image.NYCbCrA is stored as the
