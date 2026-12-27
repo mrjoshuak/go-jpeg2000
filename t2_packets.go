@@ -1980,7 +1980,7 @@ func (d *decoder) skipForResolution(res, numRes int) bool {
 // (where the resolution count the region was expressed against is not this
 // one), or a band whose geometry is degenerate.
 func (d *decoder) skipForRegion(res, numRes int, bg *bandGeometry, cbx, cby int, tc *tcd.TileComponent) bool {
-	if d.region == nil || bg == nil || tc == nil {
+	if d.region == nil || d.reduceRes > 0 || bg == nil || tc == nil {
 		return false
 	}
 	// Band coordinates scale to output coordinates by 2^(numRes-1-res) for the

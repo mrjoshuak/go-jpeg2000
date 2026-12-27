@@ -718,11 +718,8 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 	// A region decode allocates the region, not the image. That is most of the
 	// point: a 256-row band of a 32768-row image should cost a 256-row buffer.
-	if r := decodeRegion(cfg, h, reduce); r != nil {
-		width, height = r.Dx(), r.Dy()
-		if reduce == 0 {
-			d.region = r
-		}
+	if width, height, err = d.takeArea(cfg, reduce, width, height); err != nil {
+		return nil, err
 	}
 	if err := plan.checkBudget(numComp, width, height, d.sampleLimit()); err != nil {
 		return nil, err
@@ -850,7 +847,7 @@ func (d *decoder) decodeTile(
 	// destination plane covers the region rather than the image, so a sample
 	// outside it falls off the same bounds check that already guards the edges.
 	// Nothing else in this loop has to know about it.
-	if r := decodeRegion(cfg, h, reduce); r != nil {
+	if r := d.region; r != nil {
 		imgXOff += r.Min.X
 		imgYOff += r.Min.Y
 	}
@@ -1901,11 +1898,8 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 		return nil, 0, 0, err
 	}
 	// A region decode allocates the region, as on the integer path.
-	if r := decodeRegion(cfg, h, reduce); r != nil {
-		width, height = r.Dx(), r.Dy()
-		if reduce == 0 {
-			d.region = r
-		}
+	if width, height, err = d.takeArea(cfg, reduce, width, height); err != nil {
+		return nil, 0, 0, err
 	}
 	d.reduceRes = reduce
 	precision := h.ComponentInfo[0].Precision()
@@ -2220,8 +2214,36 @@ func (d *decoder) createFloatImage(
 	}, nil
 }
 
+// takeArea returns the size of the output, which is the image's, width by
+// height, or that of the decode area where the caller gave one, and keeps the
+// area in region. It is where an area is refused, once for every decode and
+// before a plane is sized by it: one that holds no sample of the image at the
+// resolution asked for. That is an area outside the image, one that is empty,
+// or one with no multiple of 2^reduce of the reference grid between its sides,
+// where a resolution has its samples (ISO/IEC 15444-1 Equation B-14).
+// opj_decompress refuses each.
+//
+// Until this the first two returned the whole image. The last sized the planes
+// at nothing: the image decodes divided by that size and panicked, for 192 of
+// the 256 one-sample areas of a 16x16 image one level down, and the others
+// returned an image of no samples (defect 116).
+func (d *decoder) takeArea(cfg *Config, reduce, width, height int) (int, int, error) {
+	r := decodeRegion(cfg, d.header, reduce)
+	if r == nil {
+		return width, height, nil
+	}
+	if r.Empty() {
+		h, a := d.header, cfg.DecodeArea
+		return 0, 0, fmt.Errorf("jpeg2000: no sample of the %dx%d image is in Config.DecodeArea (%d,%d)-(%d,%d) with Config.ReduceResolution %d",
+			h.ImageWidth-h.ImageXOffset, h.ImageHeight-h.ImageYOffset, a.Min.X, a.Min.Y, a.Max.X, a.Max.Y, reduce)
+	}
+	d.region = r
+	return r.Dx(), r.Dy(), nil
+}
+
 // decodeRegion returns the requested decode area in the coordinates of the
-// reduced-resolution output, clipped to the image, or nil for a full decode.
+// reduced-resolution output, clipped to the image, or nil for a full decode. It
+// is empty where the area holds no sample there; see takeArea.
 //
 // The area a caller gives is in full-resolution image coordinates, which is the
 // only system they can express it in without knowing what reduction was
@@ -2244,10 +2266,7 @@ func decodeRegion(cfg *Config, h *codestream.Header, reduce int) *image.Rectangl
 	full := image.Rect(0, 0,
 		int(h.ImageWidth)-int(h.ImageXOffset), int(h.ImageHeight)-int(h.ImageYOffset))
 	want := cfg.DecodeArea.Intersect(full)
-	if want.Empty() {
-		return nil
-	}
-	if reduce > 0 {
+	if reduce > 0 && !want.Empty() {
 		ox, oy := int(h.ImageXOffset), int(h.ImageYOffset)
 		want = image.Rect(
 			reducedExtent(ox, ox+want.Min.X, reduce), reducedExtent(oy, oy+want.Min.Y, reduce),

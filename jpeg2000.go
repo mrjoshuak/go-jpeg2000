@@ -244,7 +244,11 @@ const (
 // Config holds the decoding configuration.
 type Config struct {
 	// DecodeArea limits the decode to a region, in full-resolution image
-	// coordinates, and is clipped to the image. Nil decodes all of it.
+	// coordinates. Nil decodes all of the image. An area partly outside the
+	// image is clipped to it. One that holds no sample is refused with an
+	// error: an area outside the image, an empty one, or, with
+	// ReduceResolution, one so small that it falls between the samples of the
+	// resolution asked for.
 	//
 	// The coordinates are counted from the image's own top left sample, in
 	// samples of the reference grid: (0, 0) is the first sample of the image

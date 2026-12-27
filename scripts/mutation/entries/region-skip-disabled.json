@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\tif d.region == nil || bg == nil || tc == nil {",
-      "new": "\tif true || d.region == nil || bg == nil || tc == nil {"
+      "old": "\tif d.region == nil || d.reduceRes > 0 || bg == nil || tc == nil {",
+      "new": "\tif true || d.region == nil || d.reduceRes > 0 || bg == nil || tc == nil {"
     }
   ],
   "existing_tests": [

@@ -7,9 +7,9 @@
   "edits": [
     {
       "file": "decoder.go",
-      "count": 3,
-      "old": "\tif r := decodeRegion(cfg, h, reduce); r != nil {",
-      "new": "\tif r := decodeRegion(cfg, h, reduce); false && r != nil {"
+      "count": 1,
+      "old": "\tif r == nil {\n\t\treturn width, height, nil",
+      "new": "\tif true || r == nil {\n\t\treturn width, height, nil"
     }
   ],
   "existing_tests": [

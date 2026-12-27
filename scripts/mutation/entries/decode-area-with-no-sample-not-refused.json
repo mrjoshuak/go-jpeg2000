@@ -1,0 +1,35 @@
+{
+  "id": "decode-area-with-no-sample-not-refused",
+  "codec": "decoder",
+  "description": "an area that holds no sample at the resolution asked for is not refused, so the planes are sized at nothing and the image decodes divide by that",
+  "spec": "ISO/IEC 15444-1 Equation B-14: r levels down the samples are at the multiples of 2^r of the reference grid, so an area with none between its sides holds nothing. opj_decompress -r 1 -d 1,1,2,2 fails. DecodeConfig panicked with an integer divide by zero, in v1.6.0-beta.3 and beta.4, and the planar decodes returned an image of no samples.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif r.Empty() {\n",
+      "new": "\tif false && r.Empty() {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryOneSampleAreaIsDecodedOrRefused"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOutsideTheImageIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -280,10 +280,10 @@ func TestDecodeAreaIsHonouredNotIgnored(t *testing.T) {
 		t.Errorf("integer path produced %dx%d for region %v", b.Dx(), b.Dy(), region)
 	}
 
-	// A region outside the image is clipped to nothing, which decodes the
-	// whole image rather than failing: an empty request is not an error.
+	// A region outside the image is refused: the whole image, which it used to
+	// return, is not what was asked for either.
 	outside := image.Rect(1000, 1000, 1100, 1100)
-	if _, err := DecodeConfig(bytes.NewReader(gcs), &Config{DecodeArea: &outside}); err != nil {
-		t.Errorf("a region outside the image was refused: %v", err)
+	if _, err := DecodeConfig(bytes.NewReader(gcs), &Config{DecodeArea: &outside}); err == nil {
+		t.Error("a region outside the image was decoded")
 	}
 }

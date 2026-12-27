@@ -268,6 +268,36 @@ read: exact
 read-note: 4800 samples
 write: -
 
+id: decode.area.reduce.none
+what: Decode a rectangle that holds no sample of the resolution asked for
+source: opj_decompress -d with -r ("Failed to decode component 0")
+basis: tool
+read-probe: opj gray8 -n 3 ; decode area=1,1,2,2 reduce=1 ; names no sample of the
+read: refused by name
+read-note: jpeg2000: no sample of the 61x43 image is in Config.DecodeArea (1,1)-(2,2) with
+    Config.ReduceResolution 1
+write: -
+
+id: decode.area.outside
+what: Decode a rectangle that is outside the image
+source: opj_decompress -d ("Left position of the decoded area is outside the image area")
+basis: tool
+read-probe: opj gray8 -n 3 ; decode area=1000,1000,1100,1100 ; names no sample of the
+read: refused by name
+read-note: jpeg2000: no sample of the 61x43 image is in Config.DecodeArea (1000,1000)-(1100,1100)
+    with Config.ReduceResolution 0
+write: -
+
+id: decode.area.clipped
+what: Decode a rectangle that is partly outside the image
+source: opj_decompress -d ("Right position of the decoded area is outside the image area", a
+    warning)
+basis: tool
+read-probe: opj gray8@48x40 -n 3 ; decode area=40,30,60,60
+read: exact
+read-note: 80 samples
+write: -
+
 id: decode.area.subsampled
 what: Decode a rectangle of an image with subsampled components
 source: opj_decompress -d; T.800 A.5.1 (a component's sample covers XRsiz by YRsiz of the grid)
