@@ -91,6 +91,11 @@ type PacketIndex struct {
 
 	// layers is layersDescribed of header.
 	layers []int
+
+	// pos is where the precincts of the tile being read start. One is made for
+	// all the tiles, whose headers cannot change what it is made from, and is
+	// let go when they have been read.
+	pos *posInfo
 }
 
 // absentTail is the rest of one tile's packets from the point where the
@@ -213,9 +218,9 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // address: see AllAddresses, and ExtractPackets, which refuses.
 //
 // One count is still held to a budget. A tile is set up when it is opened,
-// up to a hundred bytes for each resolution of each of its components (59
-// MiB for 33 tiles of 16,384 components in one), and a codestream
-// with fewer bytes than its headers describe packets, which cannot be
+// up to a hundred bytes for each resolution of each of its components that
+// holds samples (40 MiB for 2,048 tiles of 256 components in one resolution)
+// and nothing for the others, and a codestream with fewer bytes than its headers describe packets, which cannot be
 // complete, is refused when the tiles it opens have more than 2^19
 // resolutions of components between them. A missing tile is not set up, and its
 // packets are counted by arithmetic, so the budget does not count it.
@@ -505,6 +510,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	for t, w := range walks {
 		idx.headers[t] = w.tailBy
 	}
+	idx.pos = nil
 	if err := idx.countMissing(); err != nil {
 		return nil, err
 	}
@@ -942,8 +948,10 @@ func (idx *PacketIndex) packetsOf(walk *tileWalk, h *codestream.Header, numRes, 
 		return walk.counted
 	}
 	total := uint64(0)
-	for i, n := range idx.layers {
-		total = addSat(total, mulSat(uint64(walk.grid.count(i%numRes, i/numRes)), uint64(n)))
+	for _, c := range walk.grid.comps {
+		for r := c.lowest; r < numRes; r++ {
+			total = addSat(total, mulSat(uint64(walk.grid.count(r, c.comp)), uint64(idx.layers[c.comp*numRes+r])))
+		}
 	}
 	walk.counted = int(min(total, uint64(math.MaxInt)))
 	return walk.counted
@@ -1077,9 +1085,9 @@ func (idx *PacketIndex) indexTilePackets(
 				ceilDivInt(tx1, int(comp.SubsamplingX)), ceilDivInt(ty1, int(comp.SubsamplingY))
 		}
 
-		// What is set up when a tile is opened is its partitions and its
-		// positions, up to a hundred bytes for each resolution of each
-		// component. A header may declare
+		// What is set up when a tile is opened is its partitions, up to a
+		// hundred bytes for each resolution of each component that holds
+		// samples, which are the ones counted here. A header may declare
 		// 16,384 components and 33 resolutions and a codestream open a tile
 		// with every 14 bytes, so the count is taken from the header, over
 		// all the tiles opened so far, and a codestream that cannot be
@@ -1128,7 +1136,10 @@ func (idx *PacketIndex) indexTilePackets(
 
 	// Generate packet addresses in progression order and record each packet's
 	// own bytes.
-	pos := headerPosInfo(header, tx0, ty0, tx1, ty1, numComp, numRes)
+	if idx.pos == nil {
+		idx.pos = headerPosInfo(header, 0, 0, 0, 0, numComp, numRes)
+	}
+	idx.pos.moveTo(tx0, ty0, tx1, ty1)
 
 	// The SOP segments of the data say where packets begin, as they do for a
 	// decode (sopWalk). Where one is not where the packets read so far end, one
@@ -1248,7 +1259,7 @@ func (idx *PacketIndex) indexTilePackets(
 		}
 		return reader.overrun || reader.pos >= len(tileData)
 	}
-	err := forEachTilePacket(header, numRes, numComp, numPrec, pos, pocBudget(walk.dataBytes), func(l, r, c, p int) bool {
+	err := forEachTilePacket(header, numRes, numComp, numPrec, idx.pos, pocBudget(walk.dataBytes), func(l, r, c, p int) bool {
 		if seq < walk.done {
 			seq++
 			return true
@@ -1304,6 +1315,9 @@ func componentAddressRefusal(h *codestream.Header) error {
 
 func precinctAddressRefusal(h *codestream.Header, tile, tx0, ty0, tx1, ty1 int) error {
 	for c := 0; c < int(h.NumComponents); c++ {
+		if precinctCount(h, tx0, ty0, tx1, ty1, c, h.CodingStyle.NumResolutions()-1) == 0 {
+			continue // no sample at the highest resolution, and none below
+		}
 		for r := 0; r < h.CodingStyle.NumResolutions(); r++ {
 			if n := precinctCount(h, tx0, ty0, tx1, ty1, c, r); n > math.MaxUint16+1 {
 				return unsupportedf("addressing more than 65,536 precincts of one resolution (tile %d, component %d, "+

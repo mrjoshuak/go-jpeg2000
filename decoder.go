@@ -469,7 +469,7 @@ const maxDecodedSamples = 1 << 28
 // components and 33 resolutions (A.5.1, A.6.1), which is 540,672 of them
 // and 38 MiB for a tile of one sample a component, and a codestream may open
 // a tile with every 15 bytes: 33 tiles of 16,384 components in one
-// resolution are as many, in a codestream of 50 KB, and cost DecodeFloat 166
+// resolution are as many, in a codestream of 50 KB, and cost DecodeFloat 175
 // MiB. So they have a budget.
 //
 // It applies only to a codestream that cannot be complete. A resolution that

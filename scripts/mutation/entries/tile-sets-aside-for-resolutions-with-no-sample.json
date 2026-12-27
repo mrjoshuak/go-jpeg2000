@@ -1,0 +1,35 @@
+{
+  "id": "tile-sets-aside-for-resolutions-with-no-sample",
+  "codec": "index",
+  "description": "A tile's grid has a place for every resolution of every component, whether it holds a sample or not",
+  "spec": "ISO/IEC 15444-1 B.5 (equation B-14): a resolution of a tile-component may hold no sample, and then has no packet. A header may declare 256 components in 33 resolutions over 65,535 tiles, each opened by 14 bytes. The places are empty either way and every packet is found, so no test of what is indexed can see it: the test holds what the index allocates to the resolutions its budget counts (defect 158).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\tif lowest == numRes {\n\t\t\t\tcontinue // the component has no sample in the tile\n\t\t\t}\n",
+      "new": "\t\t\tlowest = 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnIndexListsThePacketsOfAMissingTile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatATileSetsAsideIsCounted"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

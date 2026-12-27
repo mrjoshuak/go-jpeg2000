@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/entropy"
@@ -513,19 +514,30 @@ func precinctsOf(npx, npy int) int {
 // precinctGrid is a tile's precincts: for each resolution of each component
 // how many there are, which is all a packet walk needs to know of a
 // resolution it has no packet for, and the partition itself for the
-// resolutions that have had a precinct built. A tile has a resolution for
-// every component times every decomposition level its header declares,
-// 16,384 times 33 at the most, so what is kept for each before then is two
-// words.
+// resolutions that have had a precinct built.
+//
+// Only the resolutions that hold samples have a place in it, two words each,
+// and only the components that have one. Those are what tileResolutions counts
+// and resolutionRefusal bounds. A header may have 256 components in 33
+// resolutions and a tile a sample of one of them in one: with a place for all
+// 8,448, a tile-part of 14 bytes had the index keep 160 KB (defect 158).
 type precinctGrid struct {
 	numRes int
+	comps  []gridComponent // in order of component
 	counts []int
 	sets   []*precinctSet
-	// What a set is made from: each component's rectangle, the precinct
+	// What a set is made from, with each component's rectangle: the precinct
 	// exponents of each resolution, and the code-block's size.
-	rects             [][4]int
 	exps              func(res int) (int, int)
 	cbWidth, cbHeight int
+}
+
+// gridComponent is one component of a tile's grid: its number, its lowest
+// resolution that holds a sample, where that one is in counts and sets, with
+// the rest up to the highest after it, and the component's rectangle.
+type gridComponent struct {
+	comp, lowest, at int
+	rect             [4]int
 }
 
 // newPrecinctGrid works out the counts and builds nothing. rect gives the
@@ -533,48 +545,87 @@ type precinctGrid struct {
 // for a component the tile does not have.
 func newPrecinctGrid(numComp, numRes, cbWidth, cbHeight int,
 	rect func(comp int) (x0, y0, x1, y1 int, ok bool), exps func(res int) (int, int)) *precinctGrid {
-	g := &precinctGrid{
-		numRes: numRes, exps: exps, cbWidth: cbWidth, cbHeight: cbHeight,
-		counts: make([]int, numComp*numRes),
-		sets:   make([]*precinctSet, numComp*numRes),
-		rects:  make([][4]int, numComp),
-	}
-	for c := 0; c < numComp; c++ {
-		x0, y0, x1, y1, ok := rect(c)
-		if !ok {
-			continue
+	g := &precinctGrid{numRes: numRes, exps: exps, cbWidth: cbWidth, cbHeight: cbHeight}
+	comps, places := 0, 0
+	each := func(visit func(c gridComponent)) {
+		at := 0
+		for c := 0; c < numComp; c++ {
+			x0, y0, x1, y1, ok := rect(c)
+			if !ok {
+				continue
+			}
+			// A resolution with no samples has none below it (B-14).
+			lowest := numRes
+			for lowest > 0 {
+				if w, h := tileResDims(x0, y0, x1, y1, numRes, lowest-1); w <= 0 || h <= 0 {
+					break
+				}
+				lowest--
+			}
+			if lowest == numRes {
+				continue // the component has no sample in the tile
+			}
+			visit(gridComponent{comp: c, lowest: lowest, at: at, rect: [4]int{x0, y0, x1, y1}})
+			at += numRes - lowest
 		}
-		g.rects[c] = [4]int{x0, y0, x1, y1}
-		for r := 0; r < numRes; r++ {
+	}
+	each(func(c gridComponent) { comps, places = comps+1, c.at+numRes-c.lowest })
+	g.comps = make([]gridComponent, 0, comps)
+	g.counts, g.sets = make([]int, places), make([]*precinctSet, places)
+	each(func(c gridComponent) {
+		g.comps = append(g.comps, c)
+		for r := c.lowest; r < numRes; r++ {
 			ppx, ppy := exps(r)
-			g.counts[c*numRes+r] = precinctsOf(precinctGridDims(x0, y0, x1, y1, numRes, r, ppx, ppy))
+			g.counts[c.at+r-c.lowest] = precinctsOf(precinctGridDims(c.rect[0], c.rect[1], c.rect[2], c.rect[3], numRes, r, ppx, ppy))
+		}
+	})
+	return g
+}
+
+// place returns where a resolution of a component is in counts and sets, and
+// the component, or false where it holds no samples.
+func (g *precinctGrid) place(comp, res int) (int, *gridComponent, bool) {
+	i := comp
+	if i >= len(g.comps) || g.comps[i].comp != comp {
+		i = sort.Search(len(g.comps), func(i int) bool { return g.comps[i].comp >= comp })
+		if i == len(g.comps) || g.comps[i].comp != comp {
+			return 0, nil, false
 		}
 	}
-	return g
+	c := &g.comps[i]
+	return c.at + res - c.lowest, c, res >= c.lowest
 }
 
 // buildAll builds every precinct of the tile; see eagerPrecincts.
 func (g *precinctGrid) buildAll() {
-	for i, n := range g.counts {
-		if n > 0 {
-			g.set(i/g.numRes, i%g.numRes).buildAll()
+	for _, c := range g.comps {
+		for r := c.lowest; r < g.numRes; r++ {
+			if g.count(r, c.comp) > 0 {
+				g.set(c.comp, r).buildAll()
+			}
 		}
 	}
 }
 
 // count is the number of precincts of one resolution of one component.
 func (g *precinctGrid) count(res, comp int) int {
-	return g.counts[comp*g.numRes+res]
+	i, _, ok := g.place(comp, res)
+	if !ok {
+		return 0
+	}
+	return g.counts[i]
 }
 
 // set returns the partition of one resolution of one component, working it
 // out the first time. It is nil where the resolution has no precincts.
 func (g *precinctGrid) set(comp, res int) *precinctSet {
-	i := comp*g.numRes + res
+	i, c, ok := g.place(comp, res)
+	if !ok {
+		return nil
+	}
 	if g.sets[i] == nil && g.counts[i] > 0 {
-		rc := g.rects[comp]
 		ppx, ppy := g.exps(res)
-		g.sets[i] = newPrecinctSet(rc[0], rc[1], rc[2], rc[3], g.numRes, res, g.cbWidth, g.cbHeight, ppx, ppy)
+		g.sets[i] = newPrecinctSet(c.rect[0], c.rect[1], c.rect[2], c.rect[3], g.numRes, res, g.cbWidth, g.cbHeight, ppx, ppy)
 	}
 	return g.sets[i]
 }
@@ -582,7 +633,11 @@ func (g *precinctGrid) set(comp, res int) *precinctSet {
 // reached returns the precincts of one resolution of one component that have
 // been built; see precinctSet.reached.
 func (g *precinctGrid) reached(comp, res int) [][]*bandGeometry {
-	return g.sets[comp*g.numRes+res].reached()
+	i, _, ok := g.place(comp, res)
+	if !ok {
+		return nil
+	}
+	return g.sets[i].reached()
 }
 
 // at returns precinct p of the set, building it the first time.
@@ -745,6 +800,24 @@ func headerPosInfo(h *codestream.Header, tx0, ty0, tx1, ty1, numComp, numRes int
 			return int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)
 		},
 		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+}
+
+// moveTo makes pi that of another tile of the same header, in the room it has.
+func (pi *posInfo) moveTo(tx0, ty0, tx1, ty1 int) {
+	pi.tx0, pi.ty0, pi.tx1, pi.ty1 = tx0, ty0, tx1, ty1
+	clear(pi.gridW)
+	numRes := len(pi.ppx)
+	for c, dx := range pi.dx {
+		dy := pi.dy[c]
+		x0, y0, x1, y1 := ceilDiv(tx0, dx), ceilDiv(ty0, dy), ceilDiv(tx1, dx), ceilDiv(ty1, dy)
+		for r := numRes - 1; r >= 0; r-- {
+			w, _ := precinctGridDims(x0, y0, x1, y1, numRes, r, pi.ppx[r], pi.ppy[r])
+			if w <= 0 {
+				break // nor has any below it a sample (B-14)
+			}
+			pi.gridW[c*numRes+r] = w
+		}
+	}
 }
 
 // pw returns how many precincts across one resolution of one component is, and
