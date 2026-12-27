@@ -1,0 +1,9 @@
+id: 156
+title: A JPH file with several channels of one color is refused as malformed
+kind: refusal
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.814 D.6.2 allows it for a Bayer pattern, and T.801 M.11.7.5 in a JPX file that is not for a JP2
+    reader. Decode blames the channel definition box and does not wrap ErrUnsupportedFeature.
+    DecodeFloat returns every component exactly.

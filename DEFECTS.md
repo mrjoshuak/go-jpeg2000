@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**146 defects: 14 open, 107 fixed, 24 refused, 1 held. 132 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**147 defects: 15 open, 107 fixed, 24 refused, 1 held. 132 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -29,6 +29,7 @@ security defect found from now on is listed without its details until the releas
 | [157](defects/157.txt) | security   | Listing the packets of a small file can take a very long time (details follow with the fix)                    | 2026-12-27  | v1.6.0      |
 | [158](defects/158.txt) | security   | A small file can make BuildPacketIndex use far more memory than the stated bound (details follow with the fix) | 2026-12-27  | v1.6.0      |
 | [155](defects/155.txt) | refusal    | A decode area of an image of more than 2^28 samples is refused, however small the area                         | 2026-12-27  | v1.6.0      |
+| [156](defects/156.txt) | refusal    | A JPH file with several channels of one color is refused as malformed                                          | 2026-12-27  | v1.6.0      |
 | [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                            | 2026-12-19  | unscheduled |
 | [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                                          | 2026-12-26  | unscheduled |
 | [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                                         | 2026-12-27  | v1.6.0      |
