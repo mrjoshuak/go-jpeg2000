@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -86,6 +87,38 @@ func TestAMissingTileIsAnError(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestATileWithNoSampleIsNotMissing decodes a made file of four tiles a column
+// wide, of one component subsampled by two across. Its samples are in columns 0
+// and 2 (ISO/IEC 15444-1 Equation B-12), so the tiles at 1 and 3 hold none, and
+// it leaves them out. Without the one at 2 it is cut short.
+func TestATileWithNoSampleIsNotMissing(t *testing.T) {
+	s := baseHeader(4, 4)
+	s.levels, s.data = 0, []byte{0} // one empty packet (B.10.3)
+	cs := s.codestream()
+	siz, _ := mainSegment(t, cs, codestream.SIZ)
+	binary.BigEndian.PutUint32(cs[siz+4+18:], 1) // XTsiz
+	binary.BigEndian.PutUint32(cs[siz+4+22:], 4) // YTsiz
+	cs[siz+4+37] = 2                             // XRsiz
+	parts, _ := walkCodestream(t, cs)
+	part := cs[parts[0].start : parts[0].start+parts[0].length]
+	file := func(tiles ...byte) []byte {
+		out := append([]byte(nil), cs[:parts[0].start]...)
+		for _, tile := range tiles {
+			at := len(out)
+			out = append(out, part...)
+			out[at+5] = tile // the low byte of Isot
+		}
+		return append(out, 0xFF, 0xD9)
+	}
+	var r Report
+	if _, err := DecodeFloatConfig(bytes.NewReader(file(0, 2)), &Config{Report: &r}); err != nil || len(r.Tolerated) != 0 {
+		t.Errorf("with every tile that holds a sample: %v, and a report of %v", err, r.Tolerated)
+	}
+	if _, err := DecodeFloat(bytes.NewReader(file(0))); !errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "(tile 2)") {
+		t.Errorf("without the tile at 2: %v, want ErrTruncated for tile 2 alone", err)
 	}
 }
 

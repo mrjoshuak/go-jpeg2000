@@ -65,8 +65,8 @@ func SetDefaultTolerance(t Tolerance) {
 // SOP segment or the PLT of the one before, or a JP2 codestream box shorter
 // than its length. A decode also returns it for a tile whose SOP segments are
 // not where its packets end, which is what damage to a packet header or to a
-// segment looks like, and for a codestream with no tile-part of one of its
-// tiles. A codestream that ends with an EOC marker is also cut short where a
+// segment looks like, and for a codestream with no tile-part of a tile
+// that holds samples. A codestream that ends with an EOC marker is also cut short where a
 // tile has fewer tile-parts than it declares and the decode needs a packet from
 // one that is not there. Where it needs none, as at a ReduceResolution whose
 // resolutions are all there, every sample is right and there is no error.

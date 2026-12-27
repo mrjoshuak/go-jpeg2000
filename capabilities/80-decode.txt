@@ -267,6 +267,9 @@ read-probe: opj rgb8@128x128 -n 3 ; decode area=16,32,96,112 reduce=1
 read: exact
 read-note: 4800 samples
 write: -
+defect: 126
+evidence: TestAnAreaAtAReducedResolutionCostsWhatItReaches
+remark: Only the code-blocks the rectangle reaches are decoded, at a reduced resolution as at the full one.
 
 id: decode.area.reduce.none
 what: Decode a rectangle that holds no sample of the resolution asked for
@@ -277,6 +280,7 @@ read: refused by name
 read-note: jpeg2000: no sample of the 61x43 image is in Config.DecodeArea (1,1)-(2,2) with
     Config.ReduceResolution 1
 write: -
+defect: 116
 
 id: decode.area.outside
 what: Decode a rectangle that is outside the image
@@ -287,6 +291,7 @@ read: refused by name
 read-note: jpeg2000: no sample of the 61x43 image is in Config.DecodeArea (1000,1000)-(1100,1100)
     with Config.ReduceResolution 0
 write: -
+defect: 119
 
 id: decode.area.clipped
 what: Decode a rectangle that is partly outside the image
@@ -486,6 +491,9 @@ read-note: DecodeMetadata reports Width=64, Height=48, NumComponents=3, BitsPerC
     Signed=[false,false,false], NumResolutions=3, NumQualityLayers=3, TileWidth=32, TileHeight=32,
     NumTilesX=2, NumTilesY=2, Format=J2K
 write: -
+defect: 123
+evidence: TestHeadersAreReadFromTheStartOfAFile, TestReadingHeadersDoesNotReadTheFile
+remark: The start of a file with its headers whole is enough, of a JP2 file as of a raw codestream.
 
 id: decode.metadata.offset
 what: The reported size of an image with an offset

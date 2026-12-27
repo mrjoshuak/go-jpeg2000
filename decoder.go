@@ -1380,17 +1380,22 @@ func (d *decoder) checkCut() error {
 }
 
 // checkMissing does the same for a codestream with no tile-part of a tile of its
-// grid. Every tile has one (A.3), so the tile is lost whatever else the file says.
-// It used to decode to the middle of the range, a flat gray, with no error
-// (defect 120).
+// grid that holds samples. Such a tile has packets, so it is lost whatever else
+// the file says. It used to decode to the middle of the range, a flat gray, with
+// no error (defect 120).
+//
+// A tile that no sample of any component falls in, which subsampling can leave,
+// has nothing to lose. The conformance codestream b2_mono.j2c, of one component
+// subsampled 5x3, leaves out nine of its 25 tiles that way.
 func (d *decoder) checkMissing() error {
 	tiles, err := d.numTiles()
 	if err != nil {
 		return nil // the grid is refused for itself, where the tiles are decoded
 	}
 	var gone listed
+	looked := 0
 	for t := 0; t < tiles; t++ {
-		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil {
+		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil && tileHasSamples(d.header, t, &looked) {
 			gone.add("%d", t)
 		}
 	}
@@ -1398,7 +1403,24 @@ func (d *decoder) checkMissing() error {
 		return nil
 	}
 	return d.tolerate(fmt.Errorf("jpeg2000: %d of the %d tiles are not in the codestream (tile %s): %w",
-		gone.n, tiles, gone, ErrTruncated))
+		gone.n, tiles, gone.String(), ErrTruncated))
+}
+
+// tileHasSamples reports whether a sample of any component is in a tile. looked
+// counts the components looked at over all the tiles. Past
+// maxDecodedResolutions of them it is taken that there is one: a header may
+// have 16,384 components with none in any of 65,535 tiles.
+func tileHasSamples(h *codestream.Header, tile int, looked *int) bool {
+	nx := int(h.NumTilesX)
+	x0, y0, x1, y1 := h.TileBounds(tile%nx, tile/nx)
+	for _, c := range h.ComponentInfo {
+		dx, dy := int(c.SubsamplingX), int(c.SubsamplingY)
+		if *looked++; *looked > maxDecodedResolutions ||
+			ceilDivInt(x0, dx) < ceilDivInt(x1, dx) && ceilDivInt(y0, dy) < ceilDivInt(y1, dy) {
+			return true
+		}
+	}
+	return false
 }
 
 // packetAt is a place in the packets of a tile, by its layer and resolution.
@@ -1456,7 +1478,7 @@ func mayNeed(h *codestream.Header, next packetAt, reduce, layers int) bool {
 func (d *decoder) listShort() {
 	if d.short.n > 0 {
 		d.list(fmt.Errorf("jpeg2000: the codestream does not have all the tile-parts its tiles declare (it has %s): %w",
-			d.short, ErrTruncated))
+			d.short.String(), ErrTruncated))
 	}
 }
 
@@ -1585,7 +1607,7 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 		return err
 	}
 	if len(tileData) == 0 {
-		d.leftOut = true
+		d.leftOut = d.leftOut || tileHasSamples(h, tileIdx, new(int))
 		return d.checkParts(h, tileIdx, qualityLimit, &packetAt{}) // No tile data
 	}
 	return d.decodeStandardTileData(h, tile, tileIdx, tileData, qualityLimit)

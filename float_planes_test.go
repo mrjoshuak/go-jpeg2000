@@ -55,8 +55,8 @@ func TestFloatFileOfFewBitPlanesIsExact(t *testing.T) {
 
 // TestFloatFilesOfRelease1512AreExact decodes two 32-bit float files that release
 // v1.5.12 wrote, of samples at both ends of the range. Their headers allow 31
-// bit-planes, with no wavelet, and 35, which are the least and the most that any
-// release from v1.4.0 on allowed. testdata/README has the source.
+// bit-planes, with no wavelet, and 35, which are the least and the most that a
+// release from v1.4.0 on was seen to allow. testdata/README has the source.
 func TestFloatFilesOfRelease1512AreExact(t *testing.T) {
 	const n = 16
 	for name, planesAllowed := range map[string]int{

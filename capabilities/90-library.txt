@@ -108,8 +108,11 @@ source: decoder.go createImage
 basis: library
 read-probe: opj ya8 ; decode api=image ; names channels as an image.Image
 read: refused by name
-read-note: decoding tiles: unsupported number of components: 2
+read-note: decoding tiles: jpeg2000: 2 channels as an image.Image, which holds one, three or four
+    (DecodeFloat, DecodeInt16 and DecodeHalf return any number of components) is not supported
 write: -
+defect: 124
+evidence: TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork
 remark: The planar decodes return any number of components.
 
 id: api.decode.registered

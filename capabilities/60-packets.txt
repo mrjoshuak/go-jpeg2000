@@ -15,7 +15,9 @@ write-probe: go gray8 Lossless=true NumResolutions=3 ProgressionOrder=RPCL
     *TilePartsPerResolution=true ; expect tileparts=3
 write: verified
 write-note: OpenJPEG decodes it exactly
-evidence: TestTilePartsPrefixIsLowResolution
+defect: 120
+evidence: TestTilePartsPrefixIsLowResolution, TestMissingTilePartsAreAnErrorWhereTheyAreNeeded, TestAMissingTileIsAnError
+remark: A file without some of the tile-parts it declares decodes where what is asked for needs none of them, and lists them in the Report; where it needs one and the EOC marker is there, and where a tile has none at all, the decode is refused with ErrTruncated. opj_decompress and ojph_expand return an image.
 
 id: tileparts.layer
 what: A tile divided into tile-parts, one per quality layer

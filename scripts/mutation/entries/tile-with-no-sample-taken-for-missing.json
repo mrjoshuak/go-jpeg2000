@@ -1,0 +1,31 @@
+{
+  "id": "tile-with-no-sample-taken-for-missing",
+  "codec": "decoder",
+  "description": "a tile that no sample of any component falls in is an error when the codestream leaves it out",
+  "spec": "ISO/IEC 15444-1 Equation B-12: a tile-component runs from ceil(tx0/XRsiz) to ceil(tx1/XRsiz), which can be nothing. The conformance codestream b2_mono.j2c leaves nine such tiles out.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "&& tileHasSamples(d.header, t, &looked) {",
+      "new": "&& (tileHasSamples(d.header, t, &looked) || true) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileWithNoSampleIsNotMissing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
