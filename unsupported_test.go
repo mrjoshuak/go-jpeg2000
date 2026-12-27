@@ -130,6 +130,21 @@ func splice(cs []byte, pos, n int, ins []byte) []byte {
 	return append(out, cs[pos+n:]...)
 }
 
+// firstSOT returns the offset of the first SOT marker, found from the lengths of
+// the segments before it and nothing they hold, or 0 where that finds none.
+func firstSOT(cs []byte) int {
+	for p := 2; p+4 <= len(cs) && cs[p] == 0xFF; p += 2 {
+		m := codestream.Marker(binary.BigEndian.Uint16(cs[p:]))
+		if m == codestream.SOT {
+			return p
+		}
+		if m.HasLength() {
+			p += int(binary.BigEndian.Uint16(cs[p+2:]))
+		}
+	}
+	return 0
+}
+
 // inMainHeader puts a marker segment at the end of the main header, in front
 // of the first SOT.
 func inMainHeader(t *testing.T, cs, seg []byte) []byte {
@@ -315,7 +330,7 @@ var layoutEntryPoints = []entryPoint{
 // mainHeaderOnly is NewProgressiveDecoder, which is handed the main header and
 // nothing else.
 func mainHeaderOnly(cs []byte) error {
-	h, _, err := parseMainHeader(cs)
+	h, err := parseMainHeader(cs)
 	if err != nil {
 		return err
 	}

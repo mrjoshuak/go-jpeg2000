@@ -1587,6 +1587,16 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	if perr != nil {
 		return perr
 	}
+	left := tileData[min(r.pos, len(tileData)):]
+	// One byte of the EOC marker a cut left is no more of the tile.
+	if tileIdx == d.openTile && len(left) == 1 && left[0] == 0xFF {
+		left = nil
+	}
+	if !stopped && lost == nil && len(left) > 0 {
+		if err := checkProgressions(h, tileIdx, numRes, len(tile.Components), numPrec, len(left)); err != nil {
+			return err
+		}
+	}
 	// It stopped at a packet still to come. Packets given up or stepped over
 	// after a loss were noted when that was tolerated.
 	d.leftOut = d.leftOut || stopped
@@ -1595,11 +1605,6 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	}
 	// All the tile's packets have been read and there is more: in a file with
 	// SOP segments, that is a last packet read for less than it is.
-	// One byte of the EOC marker a cut left is not.
-	left := tileData[min(r.pos, len(tileData)):]
-	if tileIdx == d.openTile && len(left) == 1 && left[0] == 0xFF {
-		left = nil
-	}
 	if !stopped && sops.seen && len(left) > 0 && !lose(placeLostError(tileIdx, sops.seq-1)) {
 		return perr
 	}
@@ -1788,6 +1793,35 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		}
 	}
 	return nil
+}
+
+// checkProgressions refuses a tile of h whose data goes on, for the given number
+// of bytes, after the last packet its POC entries reach, where they leave packets
+// of it unreached. Those bytes are packets of no progression: "In the case where
+// a POC marker segment is used, the progression of every packet in the codestream
+// (or for that tile of the codestream) shall be defined in one or more POC marker
+// segments" (ISO/IEC 15444-1 A.6.6). They were left out, and where an entry named
+// nothing the tile was, with no error.
+//
+// Neither half is a fault by itself. A tile whose data ends where its entries end
+// holds what they define, as one cut to fewer layers does (B.11). And bytes after
+// the last packet a tile has are ignored, with a POC and without one.
+//
+// A POC that names packets in another order than they lie in has them misread,
+// and a packet misread as longer than the rest of the tile leaves no bytes after
+// it. That is not told from a tile cut inside its last packet, which B.11 allows.
+func checkProgressions(h *codestream.Header, tile, numRes, numComp int, numPrec func(res, comp int) int, after int) error {
+	if len(h.ProgressionOrderChanges) == 0 {
+		return nil
+	}
+	whole := *h
+	whole.ProgressionOrderChanges = nil
+	reached, all := packetsDescribed(h, numRes, numComp, numPrec), packetsDescribed(&whole, numRes, numComp, numPrec)
+	if reached == all {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: tile %d: its POC marker segments define the progression of %d of its %d packets, and it holds "+
+		"%d bytes more, whose progression ISO/IEC 15444-1 A.6.6 has them define too", tile, reached, all, after)
 }
 
 // errPacketCut is the error for a packet the codestream ends inside where no

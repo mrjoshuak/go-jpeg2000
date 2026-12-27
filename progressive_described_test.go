@@ -154,7 +154,7 @@ func TestWhatAHeaderDescribesIsWhatItsWalksVisit(t *testing.T) {
 		for r := 0; r <= s.levels; r++ {
 			s.precincts = append(s.precincts, byte(1+rnd.Intn(4))|byte(1+rnd.Intn(4))<<4)
 		}
-		h, _, err := parseMainHeader(s.codestream())
+		h, err := parseMainHeader(s.codestream())
 		if err != nil {
 			t.Fatal(err)
 		}

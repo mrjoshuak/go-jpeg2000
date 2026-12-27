@@ -12,8 +12,11 @@ import (
 // Parser reads JPEG 2000 codestreams.
 type Parser struct {
 	r      io.Reader
-	buf    []byte
 	header *Header
+	read   int // how many bytes have been read
+	// hasCOD and hasQCD say that the header has had these segments, which a
+	// main header has to have.
+	hasCOD, hasQCD bool
 	// tlm holds the entries of each TLM segment read so far under its Ztlm,
 	// for joining in that order (see readTLM). A segment that is there is
 	// not nil, whatever it holds.
@@ -23,8 +26,7 @@ type Parser struct {
 // NewParser creates a new codestream parser.
 func NewParser(r io.Reader) *Parser {
 	return &Parser{
-		r:   r,
-		buf: make([]byte, 4096),
+		r: r,
 		header: &Header{
 			ComponentCodingStyles: make(map[uint16]CodingStyleComponent),
 			ComponentQuantization: make(map[uint16]QuantizationComponent),
@@ -72,60 +74,59 @@ func (p *Parser) readHeader() (*Header, error) {
 
 		switch marker {
 		case COD:
-			if err := p.readCOD(); err != nil {
-				return nil, fmt.Errorf("failed to read COD marker: %w", err)
-			}
+			p.hasCOD = true
+			p.header.CodingStyle, err = p.readCOD()
 		case COC:
-			if err := p.readCOC(); err != nil {
-				return nil, fmt.Errorf("failed to read COC marker: %w", err)
-			}
+			err = p.readCOC(p.header.ComponentCodingStyles)
 		case QCD:
-			if err := p.readQCD(); err != nil {
-				return nil, fmt.Errorf("failed to read QCD marker: %w", err)
-			}
+			p.hasQCD = true
+			p.header.Quantization, err = p.readQCD()
 		case QCC:
-			if err := p.readQCC(); err != nil {
-				return nil, fmt.Errorf("failed to read QCC marker: %w", err)
-			}
+			err = p.readQCC(p.header.ComponentQuantization)
 		case POC:
-			if err := p.readPOC(); err != nil {
-				return nil, fmt.Errorf("failed to read POC marker: %w", err)
-			}
+			var pocs []ProgressionOrderChange
+			pocs, err = p.readPOC()
+			p.header.ProgressionOrderChanges = append(p.header.ProgressionOrderChanges, pocs...)
 		case TLM:
-			if err := p.readTLM(); err != nil {
-				return nil, fmt.Errorf("failed to read TLM marker: %w", err)
-			}
+			err = p.readTLM()
 		case PLM:
-			if err := p.readPLM(); err != nil {
-				return nil, fmt.Errorf("failed to read PLM marker: %w", err)
-			}
+			err = p.readPLM()
 		case PPM:
-			if err := p.readPPM(); err != nil {
-				return nil, fmt.Errorf("failed to read PPM marker: %w", err)
-			}
+			var data []byte
+			data, err = p.readPackedHeaders("PPM")
+			p.header.HasPackedPacketHeaders = true
+			p.header.PackedPacketHeaders = append(p.header.PackedPacketHeaders, data...)
 		case RGN:
-			if err := p.readRGN(); err != nil {
-				return nil, fmt.Errorf("failed to read RGN marker: %w", err)
+			var comp uint16
+			var shift uint8
+			if comp, shift, err = p.readRGN(); err == nil {
+				if p.header.ROIShift == nil {
+					p.header.ROIShift = make([]uint8, p.header.NumComponents)
+				}
+				p.header.ROIShift[comp] = shift
 			}
 		case CRG:
-			if err := p.readCRG(); err != nil {
-				return nil, fmt.Errorf("failed to read CRG marker: %w", err)
-			}
+			_, err = p.readSegment("CRG") // nothing here uses it
 		case COM:
-			if err := p.readCOM(); err != nil {
-				return nil, fmt.Errorf("failed to read COM marker: %w", err)
-			}
+			err = p.readCOM()
 		case CAP:
-			if err := p.readCAP(); err != nil {
-				return nil, fmt.Errorf("failed to read CAP marker: %w", err)
-			}
+			err = p.readCAP()
 		case NLT:
-			if err := p.readNLT(); err != nil {
-				return nil, fmt.Errorf("failed to read NLT marker: %w", err)
-			}
+			err = p.readNLT()
+		case SOC, SOD, EOC, EPH:
+			// Two bytes with no segment. Read as one they are misread, unlike
+			// a segment that has no place here, which is stepped over.
+			return nil, delimiterError(marker, "the main header")
 		case SOT:
 			// Start of tile-part header - main header is complete
+			if !p.hasCOD {
+				return nil, errors.New("no COD marker segment in the main header, which has to have one (ISO/IEC 15444-1 A.6.1)")
+			}
+			if !p.hasQCD {
+				return nil, errors.New("no QCD marker segment in the main header, which has to have one (ISO/IEC 15444-1 A.6.4)")
+			}
 			p.joinTLM()
+			p.header.Length = p.read - 2
 			p.header.CalculateDerivedValues()
 			if err := p.header.Validate(); err != nil {
 				return nil, fmt.Errorf("invalid header: %w", err)
@@ -144,6 +145,9 @@ func (p *Parser) readHeader() (*Header, error) {
 				return nil, fmt.Errorf("failed to skip marker 0x%04X: %w", uint16(marker), err)
 			}
 		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s marker: %w", marker, err)
+		}
 	}
 }
 
@@ -159,74 +163,103 @@ func (p *Parser) expectMarker(expected Marker) error {
 	return nil
 }
 
-// readMarker reads the next marker.
+// delimiterError refuses a marker that has no segment and no place in a header.
+// The two bytes behind it are not a length, and a reader that takes them for one
+// steps over whatever number of bytes they spell.
+func delimiterError(marker Marker, header string) error {
+	return fmt.Errorf("%s marker in %s, where ISO/IEC 15444-1 Table A.2 does not allow it", marker, header)
+}
+
+// readMarker reads the next marker, and refuses two bytes that are none.
 func (p *Parser) readMarker() (Marker, error) {
-	if _, err := io.ReadFull(p.r, p.buf[:2]); err != nil {
+	var b [2]byte
+	if _, err := io.ReadFull(p.r, b[:]); err != nil {
 		return 0, err
 	}
-	return Marker(binary.BigEndian.Uint16(p.buf[:2])), nil
+	p.read += len(b)
+	m := Marker(binary.BigEndian.Uint16(b[:]))
+	if m>>8 != 0xFF {
+		return 0, fmt.Errorf("expected a marker, found 0x%04X", uint16(m))
+	}
+	return m, nil
 }
 
-// readUint16 reads a big-endian uint16.
-func (p *Parser) readUint16() (uint16, error) {
-	if _, err := io.ReadFull(p.r, p.buf[:2]); err != nil {
-		return 0, err
-	}
-	return binary.BigEndian.Uint16(p.buf[:2]), nil
+// segment is the marker segment a reader takes its fields from: what is left of
+// the bytes its length gives it, and no others.
+//
+// Every reader takes its segment from readSegment, so where the next marker is
+// does not depend on which fields a reader knows. Readers used to take them from
+// the stream, and one that knew fewer than the segment had left the rest to be
+// read as a marker, while one that knew more took them from the segment behind.
+type segment struct {
+	name string
+	size int // the length the segment gives, which counts its own two bytes
+	b    []byte
+	// wide says a component index takes two bytes, which it does from 257
+	// components up.
+	wide bool
+	// short says a field was asked for that the segment does not have. It read
+	// as zero.
+	short bool
 }
 
-// readUint32 reads a big-endian uint32.
-func (p *Parser) readUint32() (uint32, error) {
-	if _, err := io.ReadFull(p.r, p.buf[:4]); err != nil {
-		return 0, err
-	}
-	return binary.BigEndian.Uint32(p.buf[:4]), nil
-}
-
-// readByte reads a single byte.
-func (p *Parser) readByte() (byte, error) {
-	if _, err := io.ReadFull(p.r, p.buf[:1]); err != nil {
-		return 0, err
-	}
-	return p.buf[0], nil
-}
-
-// readBytes reads n bytes. A negative count is a caller that subtracted a
-// fixed header size from a file-supplied segment length without checking it
-// first; make would panic on it, so it is reported as a malformed segment.
-func (p *Parser) readBytes(n int) ([]byte, error) {
-	if n < 0 {
-		return nil, fmt.Errorf("marker segment length underflow: %d bytes", n)
-	}
-	data := make([]byte, n)
-	if _, err := io.ReadFull(p.r, data); err != nil {
+// readSegment reads the segment behind a marker.
+func (p *Parser) readSegment(name string) (*segment, error) {
+	var b [2]byte
+	if _, err := io.ReadFull(p.r, b[:]); err != nil {
 		return nil, err
 	}
-	return data, nil
+	s := &segment{name: name, size: int(binary.BigEndian.Uint16(b[:])), wide: p.header.NumComponents >= 257}
+	if s.size < 2 {
+		return nil, fmt.Errorf("%s marker segment length %d is too short (minimum 2)", name, s.size)
+	}
+	s.b = make([]byte, s.size-2)
+	if _, err := io.ReadFull(p.r, s.b); err != nil {
+		return nil, err
+	}
+	p.read += s.size
+	return s, nil
 }
 
-// checkSegmentLen verifies that a marker segment is long enough to hold the
-// fixed fields the reader is about to consume. length includes its own two
-// bytes, as the codestream encodes it.
-func checkSegmentLen(what string, length uint16, min int) error {
-	if int(length) < min {
-		return fmt.Errorf("%s marker segment length %d is too short (minimum %d)",
-			what, length, min)
+// uint takes the next field of n bytes.
+func (s *segment) uint(n int) uint32 {
+	if len(s.b) < n {
+		s.b, s.short = nil, true
+		return 0
+	}
+	v := uint32(0)
+	for _, b := range s.b[:n] {
+		v = v<<8 | uint32(b)
+	}
+	s.b = s.b[n:]
+	return v
+}
+
+func (s *segment) u8() uint8   { return uint8(s.uint(1)) }
+func (s *segment) u16() uint16 { return uint16(s.uint(2)) }
+
+// component takes a component index.
+func (s *segment) component() uint16 {
+	if s.wide {
+		return s.u16()
+	}
+	return uint16(s.u8())
+}
+
+// atLeast is the error of a segment without the fields it was asked for, or nil.
+func (s *segment) atLeast() error {
+	if s.short {
+		return fmt.Errorf("%s marker segment length %d is too short for its fields", s.name, s.size)
 	}
 	return nil
 }
 
-// skipMarkerSegment skips the current marker segment.
-func (p *Parser) skipMarkerSegment() error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
+// exactly is atLeast, and the error of a segment with more than its fields.
+func (s *segment) exactly() error {
+	if len(s.b) > 0 {
+		return fmt.Errorf("%s marker segment length %d is %d more than its fields take", s.name, s.size, len(s.b))
 	}
-	if length < 2 {
-		return fmt.Errorf("invalid marker segment length: %d", length)
-	}
-	_, err = io.CopyN(io.Discard, p.r, int64(length-2))
-	return err
+	return s.atLeast()
 }
 
 // readSIZ reads the SIZ (image and tile size) marker segment.
@@ -234,328 +267,169 @@ func (p *Parser) readSIZ() error {
 	if err := p.expectMarker(SIZ); err != nil {
 		return err
 	}
-
-	length, err := p.readUint16()
+	s, err := p.readSegment("SIZ")
 	if err != nil {
 		return err
 	}
-
-	// Read capability (Rsiz)
-	rsiz, err := p.readUint16()
-	if err != nil {
-		return err
+	h := p.header
+	h.Profile = s.u16() // Rsiz
+	h.ImageWidth, h.ImageHeight = s.uint(4), s.uint(4)
+	h.ImageXOffset, h.ImageYOffset = s.uint(4), s.uint(4)
+	h.TileWidth, h.TileHeight = s.uint(4), s.uint(4)
+	h.TileXOffset, h.TileYOffset = s.uint(4), s.uint(4)
+	h.NumComponents = s.u16()
+	if want := 38 + 3*int(h.NumComponents); s.size != want {
+		return fmt.Errorf("SIZ length mismatch: expected %d, got %d", want, s.size)
 	}
-	p.header.Profile = rsiz
-
-	// Read image size
-	p.header.ImageWidth, err = p.readUint32()
-	if err != nil {
-		return err
+	h.ComponentInfo = make([]ComponentInfo, h.NumComponents)
+	for i := range h.ComponentInfo {
+		h.ComponentInfo[i] = ComponentInfo{BitDepth: s.u8(), SubsamplingX: s.u8(), SubsamplingY: s.u8()}
 	}
-	p.header.ImageHeight, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-
-	// Read image offset
-	p.header.ImageXOffset, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-	p.header.ImageYOffset, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-
-	// Read tile size
-	p.header.TileWidth, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-	p.header.TileHeight, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-
-	// Read tile offset
-	p.header.TileXOffset, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-	p.header.TileYOffset, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-
-	// Read number of components
-	p.header.NumComponents, err = p.readUint16()
-	if err != nil {
-		return err
-	}
-
-	// Validate length
-	expectedLen := 38 + 3*int(p.header.NumComponents)
-	if int(length) != expectedLen {
-		return fmt.Errorf("SIZ length mismatch: expected %d, got %d", expectedLen, length)
-	}
-
-	// Read component info
-	p.header.ComponentInfo = make([]ComponentInfo, p.header.NumComponents)
-	for i := range p.header.ComponentInfo {
-		ssiz, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		xrsiz, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		yrsiz, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		p.header.ComponentInfo[i] = ComponentInfo{
-			BitDepth:     ssiz,
-			SubsamplingX: xrsiz,
-			SubsamplingY: yrsiz,
-		}
-	}
-
-	return nil
+	return s.exactly()
 }
 
 // readCOD reads the COD (coding style default) marker segment.
-func (p *Parser) readCOD() error {
-	return p.readCODInto(&p.header.CodingStyle)
+func (p *Parser) readCOD() (CodingStyleDefault, error) {
+	s, err := p.readSegment("COD")
+	if err != nil {
+		return CodingStyleDefault{}, err
+	}
+	cod := CodingStyleDefault{
+		CodingStyle:         s.u8(),
+		ProgressionOrder:    s.u8(),
+		NumLayers:           s.u16(),
+		MultipleComponentXf: s.u8(),
+		NumDecompositions:   s.u8(),
+		CodeBlockWidthExp:   s.u8(),
+		CodeBlockHeightExp:  s.u8(),
+		CodeBlockStyle:      s.u8(),
+		WaveletTransform:    s.u8(),
+	}
+	cod.PrecinctSizes, err = p.precinctSizes(s, cod.CodingStyle, cod.NumDecompositions)
+	return cod, err
 }
 
-// readCOC reads the COC (coding style component) marker segment.
-func (p *Parser) readCOC() error {
-	return p.readCOCInto(p.header.ComponentCodingStyles)
+// readCOC reads a COC (coding style component) marker segment into m.
+func (p *Parser) readCOC(m map[uint16]CodingStyleComponent) error {
+	s, err := p.readSegment("COC")
+	if err != nil {
+		return err
+	}
+	coc := CodingStyleComponent{
+		ComponentIndex:     s.component(),
+		CodingStyle:        s.u8(),
+		NumDecompositions:  s.u8(),
+		CodeBlockWidthExp:  s.u8(),
+		CodeBlockHeightExp: s.u8(),
+		CodeBlockStyle:     s.u8(),
+		WaveletTransform:   s.u8(),
+	}
+	coc.PrecinctSizes, err = p.precinctSizes(s, coc.CodingStyle, coc.NumDecompositions)
+	m[coc.ComponentIndex] = coc
+	return err
+}
+
+// precinctSizes takes the precinct sizes that end a COD or COC: one for each
+// resolution where the coding style says there are any, and nothing after them
+// (Equations A-2 and A-3).
+//
+// Part 2 puts something of its own before or after them, the overlap (T.801
+// Table A.7) or SXcod (A.2.3), and Part 10 has a longer COD. The length of the
+// segment is not judged where the header declares another part of the standard,
+// or a number of levels that only one of them has: the codestream is refused by
+// name once its header is read.
+func (p *Parser) precinctSizes(s *segment, style, levels uint8) ([]PrecinctSize, error) {
+	if err := s.atLeast(); err != nil {
+		return nil, err
+	}
+	n := int(levels) + 1
+	extended := style&scodBlockExt != 0 || levels > MaxDecompositionLevels || p.header.declaredExtension() != ""
+	if extended {
+		n = len(s.b)
+	}
+	if style&CodingStylePrecincts == 0 || style&scodBlockExt != 0 || p.header.part2(rsizOverlap) {
+		n = 0
+	}
+	var sizes []PrecinctSize
+	for ; n > 0; n-- {
+		pp := s.u8()
+		sizes = append(sizes, PrecinctSize{WidthExp: pp & 0x0F, HeightExp: pp >> 4})
+	}
+	if extended {
+		return sizes, nil
+	}
+	return sizes, s.exactly()
 }
 
 // readQCD reads the QCD (quantization default) marker segment.
-func (p *Parser) readQCD() error {
-	length, err := p.readUint16()
+func (p *Parser) readQCD() (QuantizationDefault, error) {
+	s, err := p.readSegment("QCD")
 	if err != nil {
-		return err
+		return QuantizationDefault{}, err
 	}
-
-	sqcd, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	if err := checkQuantizationStyle("QCD", sqcd&0x1F); err != nil {
-		return err
-	}
-	p.header.Quantization.QuantizationStyle = sqcd & 0x1F
-	p.header.Quantization.NumGuardBits = sqcd
-
-	// Read step sizes based on quantization style
-	remaining := int(length) - 3
-	if remaining < 0 {
-		return fmt.Errorf("marker segment length %d is too short", length)
-	}
-	style := sqcd & 0x1F
-
-	switch style {
-	case QuantizationNone:
-		// No quantization: one exponent byte per subband
-		numBands := remaining
-		p.header.Quantization.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			exp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			p.header.Quantization.StepSizes[i] = StepSize{
-				Exponent: exp >> 3,
-			}
-		}
-
-	case QuantizationScalarDerived:
-		// Scalar derived: one base step size
-		val, err := p.readUint16()
-		if err != nil {
-			return err
-		}
-		p.header.Quantization.StepSizes = []StepSize{{
-			Mantissa: val & 0x07FF,
-			Exponent: uint8(val >> 11),
-		}}
-
-	case QuantizationScalarExpounded:
-		// Scalar expounded: step size per subband
-		numBands := remaining / 2
-		p.header.Quantization.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			val, err := p.readUint16()
-			if err != nil {
-				return err
-			}
-			p.header.Quantization.StepSizes[i] = StepSize{
-				Mantissa: val & 0x07FF,
-				Exponent: uint8(val >> 11),
-			}
-		}
-	}
-
-	return nil
+	return s.quantization()
 }
 
-// readQCC reads the QCC (quantization component) marker segment.
-func (p *Parser) readQCC() error {
-	length, err := p.readUint16()
+// readQCC reads a QCC (quantization component) marker segment into m.
+func (p *Parser) readQCC(m map[uint16]QuantizationComponent) error {
+	s, err := p.readSegment("QCC")
 	if err != nil {
 		return err
 	}
+	comp := s.component()
+	s.name = fmt.Sprintf("QCC component %d", comp)
+	q, err := s.quantization()
+	m[comp] = QuantizationComponent{ComponentIndex: comp, QuantizationStyle: q.QuantizationStyle,
+		NumGuardBits: q.NumGuardBits, StepSizes: q.StepSizes}
+	return err
+}
 
-	var compIndex uint16
-	var headerBytes int
-	if p.header.NumComponents < 257 {
-		b, err := p.readByte()
-		if err != nil {
-			return err
+// quantization takes what QCD and QCC have in common: the style, and as many
+// step sizes as the segment has. Whether they are enough depends on the
+// decomposition levels of the components they are for, which the segment does
+// not say; see validateQuantization.
+func (s *segment) quantization() (QuantizationDefault, error) {
+	sq := s.u8()
+	q := QuantizationDefault{QuantizationStyle: sq & 0x1F, NumGuardBits: sq}
+	if err := checkQuantizationStyle(s.name, q.QuantizationStyle); err != nil {
+		return q, err
+	}
+	// Without quantization a step is an exponent alone, in one byte.
+	width := 2
+	if q.QuantizationStyle == QuantizationNone {
+		width = 1
+	}
+	for {
+		v := s.uint(width)
+		if width == 1 {
+			v <<= 8
 		}
-		compIndex = uint16(b)
-		headerBytes = 3
-	} else {
-		compIndex, err = p.readUint16()
-		if err != nil {
-			return err
-		}
-		headerBytes = 4
-	}
-
-	sqcc, err := p.readByte()
-	if err != nil {
-		return err
-	}
-
-	if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", compIndex), sqcc&0x1F); err != nil {
-		return err
-	}
-	qcc := QuantizationComponent{
-		ComponentIndex:    compIndex,
-		QuantizationStyle: sqcc & 0x1F,
-		NumGuardBits:      sqcc,
-	}
-
-	remaining := int(length) - headerBytes - 1
-	if remaining < 0 {
-		return fmt.Errorf("QCC marker segment length %d is too short", length)
-	}
-	style := sqcc & 0x1F
-
-	switch style {
-	case QuantizationNone:
-		numBands := remaining
-		qcc.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			exp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			qcc.StepSizes[i] = StepSize{
-				Exponent: exp >> 3,
-			}
-		}
-
-	case QuantizationScalarDerived:
-		val, err := p.readUint16()
-		if err != nil {
-			return err
-		}
-		qcc.StepSizes = []StepSize{{
-			Mantissa: val & 0x07FF,
-			Exponent: uint8(val >> 11),
-		}}
-
-	case QuantizationScalarExpounded:
-		numBands := remaining / 2
-		qcc.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			val, err := p.readUint16()
-			if err != nil {
-				return err
-			}
-			qcc.StepSizes[i] = StepSize{
-				Mantissa: val & 0x07FF,
-				Exponent: uint8(val >> 11),
-			}
+		q.StepSizes = append(q.StepSizes, StepSize{Mantissa: uint16(v & 0x07FF), Exponent: uint8(v >> 11)})
+		if len(s.b) == 0 || q.QuantizationStyle == QuantizationScalarDerived {
+			break
 		}
 	}
-
-	p.header.ComponentQuantization[compIndex] = qcc
-	return nil
+	return q, s.exactly()
 }
 
 // readPOC reads the POC (progression order change) marker segment.
-func (p *Parser) readPOC() error {
-	length, err := p.readUint16()
+func (p *Parser) readPOC() ([]ProgressionOrderChange, error) {
+	s, err := p.readSegment("POC")
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	entrySize := 7
-	if p.header.NumComponents >= 257 {
-		entrySize = 9
+	var pocs []ProgressionOrderChange
+	for len(s.b) > 0 {
+		pocs = append(pocs, ProgressionOrderChange{
+			ResolutionStart:  s.u8(),
+			ComponentStart:   s.component(),
+			LayerEnd:         s.u16(),
+			ResolutionEnd:    s.u8(),
+			ComponentEnd:     s.component(),
+			ProgressionOrder: s.u8(),
+		})
 	}
-
-	numEntries := (int(length) - 2) / entrySize
-	for i := 0; i < numEntries; i++ {
-		poc := ProgressionOrderChange{}
-
-		poc.ResolutionStart, err = p.readByte()
-		if err != nil {
-			return err
-		}
-
-		if p.header.NumComponents < 257 {
-			b, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			poc.ComponentStart = uint16(b)
-		} else {
-			poc.ComponentStart, err = p.readUint16()
-			if err != nil {
-				return err
-			}
-		}
-
-		poc.LayerEnd, err = p.readUint16()
-		if err != nil {
-			return err
-		}
-
-		poc.ResolutionEnd, err = p.readByte()
-		if err != nil {
-			return err
-		}
-
-		if p.header.NumComponents < 257 {
-			b, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			poc.ComponentEnd = uint16(b)
-		} else {
-			poc.ComponentEnd, err = p.readUint16()
-			if err != nil {
-				return err
-			}
-		}
-
-		poc.ProgressionOrder, err = p.readByte()
-		if err != nil {
-			return err
-		}
-
-		p.header.ProgressionOrderChanges = append(p.header.ProgressionOrderChanges, poc)
-	}
-
-	return nil
+	return pocs, s.exactly()
 }
 
 // readTLM reads the TLM (tile-part lengths) marker segment.
@@ -572,19 +446,15 @@ func (p *Parser) readPOC() error {
 // segments as they come and fails on a file with Ztlm 1 written before Ztlm
 // 0 ("Did not get expected SOT marker"). Two segments with one index say
 // nothing about which comes first, and are an error.
+//
+// The tile index of an entry that gives none is its place in its own segment.
 func (p *Parser) readTLM() error {
-	length, err := p.readUint16()
+	s, err := p.readSegment("TLM")
 	if err != nil {
 		return err
 	}
-	// Ltlm counts itself, Ztlm and Stlm. Less than that left the entry count
-	// negative, and make panicked on it.
-	if err := checkSegmentLen("TLM", length, 4); err != nil {
-		return err
-	}
-
-	ztlm, err := p.readByte()
-	if err != nil {
+	ztlm, stlm := s.u8(), s.u8()
+	if err := s.atLeast(); err != nil {
 		return err
 	}
 	for len(p.tlm) <= int(ztlm) {
@@ -593,72 +463,18 @@ func (p *Parser) readTLM() error {
 	if p.tlm[ztlm] != nil {
 		return fmt.Errorf("two TLM segments with Ztlm %d in the main header", ztlm)
 	}
-
-	stlm, err := p.readByte()
-	if err != nil {
-		return err
+	indexSize := int(stlm >> 4 & 3) // ST: the bytes of a tile index, 0 to 2
+	if indexSize == 3 {
+		return fmt.Errorf("invalid ST value in TLM: %d", indexSize)
 	}
-
-	// Determine sizes
-	st := (stlm >> 4) & 0x03
-	sp := (stlm >> 6) & 0x01
-
-	var tileIndexSize int
-	switch st {
-	case 0:
-		tileIndexSize = 0
-	case 1:
-		tileIndexSize = 1
-	case 2:
-		tileIndexSize = 2
-	default:
-		return fmt.Errorf("invalid ST value in TLM: %d", st)
-	}
-
-	lengthSize := 2
-	if sp == 1 {
-		lengthSize = 4
-	}
-
-	entrySize := tileIndexSize + lengthSize
-	numEntries := (int(length) - 4) / entrySize
-
-	entries := make([]TileLength, 0, numEntries)
-	for i := 0; i < numEntries; i++ {
-		tl := TileLength{}
-
-		switch tileIndexSize {
-		case 0:
-			// Implicit tile index
-			tl.TileIndex = uint16(i)
-		case 1:
-			b, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			tl.TileIndex = uint16(b)
-		case 2:
-			tl.TileIndex, err = p.readUint16()
-			if err != nil {
-				return err
-			}
+	lengthSize := 2 + int(stlm>>6&1)*2 // SP
+	entries := make([]TileLength, len(s.b)/(indexSize+lengthSize))
+	for i := range entries {
+		entries[i].TileIndex = uint16(i)
+		if indexSize > 0 {
+			entries[i].TileIndex = uint16(s.uint(indexSize))
 		}
-
-		switch lengthSize {
-		case 2:
-			val, err := p.readUint16()
-			if err != nil {
-				return err
-			}
-			tl.Length = uint32(val)
-		case 4:
-			tl.Length, err = p.readUint32()
-			if err != nil {
-				return err
-			}
-		}
-
-		entries = append(entries, tl)
+		entries[i].Length = s.uint(lengthSize)
 	}
 	p.tlm[ztlm] = entries
 	return nil
@@ -678,79 +494,46 @@ func (p *Parser) joinTLM() {
 
 // readPLM reads the PLM (packet lengths, main header) marker segment.
 func (p *Parser) readPLM() error {
-	length, err := p.readUint16()
+	s, err := p.readSegment("PLM")
 	if err != nil {
 		return err
 	}
-
-	// Skip Zplm (index)
-	if _, err := p.readByte(); err != nil {
-		return err
-	}
-
-	// Read packet lengths (variable length encoded)
-	remaining := int(length) - 3
-	if remaining < 0 {
-		return fmt.Errorf("marker segment length %d is too short", length)
-	}
-	for remaining > 0 {
-		val, n, err := p.readVariableLength()
-		if err != nil {
-			return err
+	s.u8() // Zplm
+	for len(s.b) > 0 {
+		if n := s.packetLength(); !s.short {
+			p.header.PacketLengths = append(p.header.PacketLengths, n)
+			continue
 		}
-		p.header.PacketLengths = append(p.header.PacketLengths, val)
-		remaining -= n
+		return nil // it goes on in the next segment
 	}
-
-	return nil
+	return s.atLeast()
 }
 
-// readVariableLength reads a variable-length encoded value.
-func (p *Parser) readVariableLength() (uint32, int, error) {
-	var value uint32
-	n := 0
+// packetLength takes a length of the variable-length code of A.7.2.
+func (s *segment) packetLength() uint32 {
+	v := uint32(0)
 	for {
-		b, err := p.readByte()
-		if err != nil {
-			return 0, n, err
-		}
-		n++
-		value = (value << 7) | uint32(b&0x7F)
+		b := s.u8()
+		v = v<<7 | uint32(b&0x7F)
 		if b&0x80 == 0 {
-			break
+			return v
 		}
 	}
-	return value, n, nil
 }
 
-// readPPM reads the PPM (packed packet headers, main header) marker segment.
-func (p *Parser) readPPM() error {
-	length, err := p.readUint16()
+// readPackedHeaders reads a PPM or a PPT marker segment, which hold packet
+// headers behind an index (A.7.4, A.7.5).
+func (p *Parser) readPackedHeaders(name string) ([]byte, error) {
+	s, err := p.readSegment(name)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	// Skip Zppm (index)
-	if _, err := p.readByte(); err != nil {
-		return err
-	}
-
-	// Read packed data
-	if int(length) < 3 {
-		return fmt.Errorf("marker segment length %d is too short", length)
-	}
-	data, err := p.readBytes(int(length) - 3)
-	if err != nil {
-		return err
-	}
-	p.header.HasPackedPacketHeaders = true
-	p.header.PackedPacketHeaders = append(p.header.PackedPacketHeaders, data...)
-
-	return nil
+	s.u8() // Zppm or Zppt
+	return s.b, s.atLeast()
 }
 
-// readCRG reads the CRG (component registration) marker segment.
-// readRGN reads the RGN (region of interest) marker segment.
+// readRGN reads one RGN (region of interest) marker segment, from the main
+// header or a tile-part header, and returns the component it names and its shift.
 //
 // Lrgn(2) Crgn(1 or 2) Srgn(1) SPrgn(1). Crgn is two bytes when the image has
 // 257 components or more, which is the same width rule COC and QCC use. Srgn
@@ -763,112 +546,55 @@ func (p *Parser) readPPM() error {
 // that look plausible, which is the failure this marker causes when it is
 // skipped entirely: on a lossy stream, 94% of samples wrong with nothing
 // reported.
-func (p *Parser) readRGN() error {
-	comp, sprgn, err := p.readRGNSegment()
-	if err != nil {
-		return err
-	}
-	if len(p.header.ROIShift) < int(p.header.NumComponents) {
-		grown := make([]uint8, p.header.NumComponents)
-		copy(grown, p.header.ROIShift)
-		p.header.ROIShift = grown
-	}
-	p.header.ROIShift[comp] = sprgn
-	return nil
-}
-
-// readRGNSegment reads one RGN marker segment, from the main header or a
-// tile-part header, and returns the component it names and its shift.
-func (p *Parser) readRGNSegment() (comp uint16, sprgn uint8, err error) {
-	length, err := p.readUint16()
+func (p *Parser) readRGN() (comp uint16, sprgn uint8, err error) {
+	s, err := p.readSegment("RGN")
 	if err != nil {
 		return 0, 0, err
 	}
-	if p.header == nil {
-		return 0, 0, fmt.Errorf("RGN: no SIZ marker seen before it")
+	want := 5
+	if s.wide {
+		want = 6
 	}
-	crgnWidth := 1
-	if p.header.NumComponents >= 257 {
-		crgnWidth = 2
-	}
-	want := 2 + crgnWidth + 2
 	// A rectangle or an ellipse has four 32-bit coordinates after the shift
 	// (T.801 Table A.18), and Table A.17 gives Crgn two bytes always.
-	if n := int(length) - 16; n == want || n == 6 {
+	if n := s.size - 16; n == want || n == 6 {
 		return 0, 0, &UnsupportedError{"a region of interest of arbitrary shape (RGN, " + part + "2)"}
 	}
-	if int(length) != want {
+	if s.size != want {
 		return 0, 0, fmt.Errorf("RGN: segment is %d bytes, expected %d for %d components",
-			length, want, p.header.NumComponents)
+			s.size, want, p.header.NumComponents)
 	}
-
-	if crgnWidth == 1 {
-		b, err := p.readByte()
-		if err != nil {
-			return 0, 0, err
-		}
-		comp = uint16(b)
-	} else {
-		v, err := p.readUint16()
-		if err != nil {
-			return 0, 0, err
-		}
-		comp = v
-	}
-	srgn, err := p.readByte()
-	if err != nil {
-		return 0, 0, err
-	}
-	sprgn, err = p.readByte()
-	if err != nil {
-		return 0, 0, err
-	}
-	if srgn != 0 {
+	comp = s.component()
+	if srgn := s.u8(); srgn != 0 {
 		return 0, 0, fmt.Errorf("RGN: ROI style %d is not defined; only 0, the "+
 			"max-shift method, exists in ISO/IEC 15444-1", srgn)
 	}
-	if int(comp) >= int(p.header.NumComponents) {
+	if comp >= p.header.NumComponents {
 		return 0, 0, fmt.Errorf("RGN: names component %d of %d", comp, p.header.NumComponents)
 	}
-	return comp, sprgn, nil
-}
-
-func (p *Parser) readCRG() error {
-	// We don't currently use CRG data, just skip it
-	return p.skipMarkerSegment()
+	return comp, s.u8(), nil
 }
 
 // readCOM reads the COM (comment) marker segment.
 func (p *Parser) readCOM() error {
-	length, err := p.readUint16()
+	s, err := p.readSegment("COM")
 	if err != nil {
 		return err
 	}
-
-	if err := checkSegmentLen("COM", length, 4); err != nil {
-		return err
-	}
-
-	rcom, err := p.readUint16()
-	if err != nil {
+	rcom := s.u16()
+	if err := s.atLeast(); err != nil {
 		return err
 	}
 	p.header.CommentType = rcom
 
-	data, err := p.readBytes(int(length) - 4)
-	if err != nil {
-		return err
-	}
-
 	// Binary data is a comment only if it reads as text, and gives way to a
 	// segment that is labeled as text.
-	switch {
+	switch data := s.b; {
 	case rcom == CommentLatin9:
 		p.header.Comment = DecodeLatin9(data)
 	case rcom == CommentBinary && p.header.Comment == "" && utf8.Valid(data):
 		p.header.Comment = string(data)
 	}
-
 	return nil
 }
 
@@ -876,91 +602,36 @@ func (p *Parser) readCOM() error {
 // The CAP marker is defined in ISO/IEC 15444-2 (Part 2) and is required
 // for HTJ2K (Part 15) to indicate High-Throughput mode.
 func (p *Parser) readCAP() error {
-	length, err := p.readUint16()
+	s, err := p.readSegment("CAP")
 	if err != nil {
 		return err
 	}
-
-	// Minimum length is 6 bytes: 2 for length + 4 for Pcap
-	if length < 6 {
-		return fmt.Errorf("CAP marker too short: %d bytes", length)
+	caps := &CapabilitiesMarker{Pcap: s.uint(4)}
+	for len(s.b) >= 2 {
+		caps.CCAPi = append(caps.CCAPi, s.u16())
 	}
-
-	cap := &CapabilitiesMarker{}
-
-	// Read Pcap (32-bit capabilities flags)
-	cap.Pcap, err = p.readUint32()
-	if err != nil {
-		return err
-	}
-
-	// Read CCAPi entries if present (remaining bytes after length and Pcap)
-	// Each CCAPi is 2 bytes
-	remaining := int(length) - 6
-	if remaining > 0 {
-		numCCAPi := remaining / 2
-		cap.CCAPi = make([]uint16, numCCAPi)
-		for i := 0; i < numCCAPi; i++ {
-			cap.CCAPi[i], err = p.readUint16()
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	p.header.Capabilities = cap
-	return nil
+	p.header.Capabilities = caps
+	return s.atLeast()
 }
 
-// readNLT reads the NLT (Non-Linearity point Transform) marker segment.
+// readNLT reads the NLT (Non-Linearity point Transform) marker segment, whose
+// component index is two bytes always (ISO/IEC 15444-2 A.3.10).
 func (p *Parser) readNLT() error {
-	length, err := p.readUint16()
+	s, err := p.readSegment("NLT")
 	if err != nil {
 		return err
 	}
-	// ISO/IEC 15444-2 A.3.10: Lnlt(2) + Cnlt(2) + BDnlt(1) + Tnlt(1) = 6,
-	// with Lnlt counting itself. Cnlt is a 16-bit component index.
-	if length < 6 {
-		return fmt.Errorf("NLT marker too short: %d bytes", length)
-	}
-
-	nlt := NLTMarker{}
-
-	// Read Cnlt (component index, 16 bits)
-	cnlt, err := p.readUint16()
-	if err != nil {
+	nlt := NLTMarker{ComponentIndex: s.u16(), BitDepth: s.u8(), TransformType: s.u8()}
+	if err := s.atLeast(); err != nil {
 		return err
 	}
-	nlt.ComponentIndex = cnlt
-
-	// Read BDnlt (bit depth)
-	bdnlt, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	nlt.BitDepth = bdnlt
-
-	// Read Tnlt (transform type)
-	tnlt, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	nlt.TransformType = tnlt
-
 	// Types 0 and 3 take no parameters, so their segment ends here; OpenJPH
-	// refuses one of another length. The other types carry parameters after
-	// Tnlt, and Lnlt counts them. Those are read past, so that the header is
-	// parsed to its end and the decoder can refuse the type by name: stopping
-	// at Tnlt left the parameters to be taken for the next marker.
-	if rest := int(length) - 6; rest > 0 {
-		if tnlt == NLTTypeNone || tnlt == NLTTypeBinaryComplement {
-			return fmt.Errorf("NLT marker segment of type %d is %d bytes long, want 6", tnlt, length)
-		}
-		if _, err := io.CopyN(io.Discard, p.r, int64(rest)); err != nil {
-			return err
-		}
+	// refuses one of another length. The parameters of the other types are
+	// left where they are, so that the header is parsed to its end and the
+	// decoder can refuse the type by name.
+	if t := nlt.TransformType; len(s.b) > 0 && (t == NLTTypeNone || t == NLTTypeBinaryComplement) {
+		return fmt.Errorf("NLT marker segment of type %d is %d bytes long, want 6", t, s.size)
 	}
-
 	p.header.NLTMarkers = append(p.header.NLTMarkers, nlt)
 	return nil
 }
@@ -972,24 +643,22 @@ func (p *Parser) readNLT() error {
 // silent wrong decode waiting for the file that carries it.
 func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 	switch marker {
+	case SOC, SOD, EOC, EPH:
+		return delimiterError(marker, "a tile-part header")
 	case COD:
-		cod := &CodingStyleDefault{}
-		if err := p.readCODInto(cod); err != nil {
-			return err
-		}
-		tph.CodingStyle = cod
+		cod, err := p.readCOD()
+		tph.CodingStyle = &cod
+		return err
 	case COC:
-		return p.readCOCInto(tph.ComponentCodingStyles)
+		return p.readCOC(tph.ComponentCodingStyles)
 	case QCD:
-		qcd := &QuantizationDefault{}
-		if err := p.readQCDInto(qcd); err != nil {
-			return err
-		}
-		tph.Quantization = qcd
+		qcd, err := p.readQCD()
+		tph.Quantization = &qcd
+		return err
 	case QCC:
-		return p.readQCCInto(tph.ComponentQuantization)
+		return p.readQCC(tph.ComponentQuantization)
 	case RGN:
-		comp, shift, err := p.readRGNSegment()
+		comp, shift, err := p.readRGN()
 		if err != nil {
 			return err
 		}
@@ -998,20 +667,16 @@ func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 		}
 		tph.ROIShift[comp] = shift
 	case POC:
-		poc, err := p.readPOCEntries()
-		if err != nil {
-			return err
-		}
 		// One POC is allowed in each tile-part header, and together they list
 		// the tile's progressions in order (A.6.6).
-		tph.ProgressionOrderChanges = append(tph.ProgressionOrderChanges, poc...)
+		pocs, err := p.readPOC()
+		tph.ProgressionOrderChanges = append(tph.ProgressionOrderChanges, pocs...)
+		return err
 	case PPT:
-		data, err := p.readPPT()
-		if err != nil {
-			return err
-		}
+		data, err := p.readPackedHeaders("PPT")
 		tph.HasPackedPacketHeaders = true
 		tph.PackedPacketHeaders = append(tph.PackedPacketHeaders, data...)
+		return err
 	default:
 		// A reserved marker is two bytes with no segment behind it (A.1).
 		if marker.IsReserved() {
@@ -1028,7 +693,8 @@ func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 // bytes between its SOT marker segment and its SOD marker — and adds what they
 // declare to tph, so that a tile split across tile-parts accumulates one
 // record. main supplies the component count, which fixes how wide a component
-// index is in COC, QCC, RGN and POC.
+// index is in COC, QCC, RGN and POC. What they declare is judged once it is
+// applied to the tile: see ForTile and Validate.
 func ParseTilePartHeader(main *Header, segments []byte, tph *TilePartHeader) error {
 	if tph.ComponentCodingStyles == nil {
 		tph.ComponentCodingStyles = make(map[uint16]CodingStyleComponent)
@@ -1036,7 +702,7 @@ func ParseTilePartHeader(main *Header, segments []byte, tph *TilePartHeader) err
 	if tph.ComponentQuantization == nil {
 		tph.ComponentQuantization = make(map[uint16]QuantizationComponent)
 	}
-	p := &Parser{r: bytes.NewReader(segments), buf: make([]byte, 8), header: main}
+	p := &Parser{r: bytes.NewReader(segments), header: main}
 	for {
 		marker, err := p.readMarker()
 		if err == io.EOF {
@@ -1045,427 +711,8 @@ func ParseTilePartHeader(main *Header, segments []byte, tph *TilePartHeader) err
 		if err != nil {
 			return err
 		}
-		if marker>>8 != 0xFF {
-			return fmt.Errorf("expected a marker, found 0x%04X", uint16(marker))
-		}
 		if err := p.readTilePartSegment(tph, marker); err != nil {
 			return fmt.Errorf("%s marker segment: %w", marker, err)
 		}
 	}
-}
-
-// readCODInto reads COD marker data into the provided struct.
-func (p *Parser) readCODInto(cod *CodingStyleDefault) error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-	if err := checkSegmentLen("COD", length, 12); err != nil {
-		return err
-	}
-
-	scod, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	cod.CodingStyle = scod
-
-	cod.ProgressionOrder, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.NumLayers, err = p.readUint16()
-	if err != nil {
-		return err
-	}
-
-	cod.MultipleComponentXf, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.NumDecompositions, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.CodeBlockWidthExp, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.CodeBlockHeightExp, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.CodeBlockStyle, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	cod.WaveletTransform, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	// What is left is the precinct sizes, unless Part 2 puts something of its
-	// own before or after them: the overlap (T.801 Table A.7) or SXcod
-	// (A.2.3). Those are not read, and the codestream is refused by name once
-	// its header is. Bytes with no meaning here still belong to the segment.
-	// They used to be left for the next marker, and a whole volume of Part 10,
-	// whose COD is longer, was called a codestream cut short.
-	rest := int(length) - 12
-	extended := p.header.part2(rsizOverlap) || scod&scodBlockExt != 0
-	if scod&CodingStylePrecincts != 0 && rest > 0 && !extended {
-		cod.PrecinctSizes = make([]PrecinctSize, rest)
-		for i := 0; i < rest; i++ {
-			pp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			cod.PrecinctSizes[i] = PrecinctSize{
-				WidthExp:  pp & 0x0F,
-				HeightExp: (pp >> 4) & 0x0F,
-			}
-		}
-		rest = 0
-	}
-	_, err = io.CopyN(io.Discard, p.r, int64(rest))
-	return err
-}
-
-// readCOCInto reads a COC marker into the provided map.
-func (p *Parser) readCOCInto(m map[uint16]CodingStyleComponent) error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-	minLen := 9
-	if p.header.NumComponents >= 257 {
-		minLen = 10
-	}
-	if err := checkSegmentLen("COC", length, minLen); err != nil {
-		return err
-	}
-
-	var compIndex uint16
-	if p.header.NumComponents < 257 {
-		b, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		compIndex = uint16(b)
-	} else {
-		compIndex, err = p.readUint16()
-		if err != nil {
-			return err
-		}
-	}
-
-	coc := CodingStyleComponent{ComponentIndex: compIndex}
-
-	coc.CodingStyle, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	coc.NumDecompositions, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	coc.CodeBlockWidthExp, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	coc.CodeBlockHeightExp, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	coc.CodeBlockStyle, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	coc.WaveletTransform, err = p.readByte()
-	if err != nil {
-		return err
-	}
-
-	// What is left of the segment is the precinct sizes, one byte for each
-	// resolution: Lcoc counts itself (2), Ccoc (1 or 2), Scoc (1) and the five
-	// fixed SPcoc bytes, which is minLen (Table A.22). This used to subtract
-	// two less than that, so a COC carrying precinct sizes read two bytes of
-	// the marker segment after it as two more of them and lost its place in
-	// the header.
-	rest := int(length) - minLen
-	if coc.CodingStyle&CodingStylePrecincts != 0 && rest > 0 && !p.header.part2(rsizOverlap) {
-		coc.PrecinctSizes = make([]PrecinctSize, rest)
-		for i := 0; i < rest; i++ {
-			pp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			coc.PrecinctSizes[i] = PrecinctSize{
-				WidthExp:  pp & 0x0F,
-				HeightExp: (pp >> 4) & 0x0F,
-			}
-		}
-		rest = 0
-	}
-	// Bytes the segment declares and the coding style gives no meaning to
-	// still belong to it.
-	if rest > 0 {
-		if _, err := io.CopyN(io.Discard, p.r, int64(rest)); err != nil {
-			return err
-		}
-	}
-
-	m[compIndex] = coc
-	return nil
-}
-
-// readQCDInto reads QCD marker data into the provided struct.
-func (p *Parser) readQCDInto(qcd *QuantizationDefault) error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-
-	sqcd, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	if err := checkQuantizationStyle("QCD", sqcd&0x1F); err != nil {
-		return err
-	}
-	qcd.QuantizationStyle = sqcd & 0x1F
-	qcd.NumGuardBits = sqcd
-
-	remaining := int(length) - 3
-	if remaining < 0 {
-		return fmt.Errorf("marker segment length %d is too short", length)
-	}
-	style := sqcd & 0x1F
-
-	switch style {
-	case QuantizationNone:
-		numBands := remaining
-		qcd.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			exp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			qcd.StepSizes[i] = StepSize{Exponent: exp >> 3}
-		}
-
-	case QuantizationScalarDerived:
-		val, err := p.readUint16()
-		if err != nil {
-			return err
-		}
-		qcd.StepSizes = []StepSize{{
-			Mantissa: val & 0x07FF,
-			Exponent: uint8(val >> 11),
-		}}
-
-	case QuantizationScalarExpounded:
-		numBands := remaining / 2
-		qcd.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			val, err := p.readUint16()
-			if err != nil {
-				return err
-			}
-			qcd.StepSizes[i] = StepSize{
-				Mantissa: val & 0x07FF,
-				Exponent: uint8(val >> 11),
-			}
-		}
-	}
-
-	return nil
-}
-
-// readQCCInto reads a QCC marker into the provided map.
-func (p *Parser) readQCCInto(m map[uint16]QuantizationComponent) error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-
-	var compIndex uint16
-	var headerBytes int
-	if p.header.NumComponents < 257 {
-		b, err := p.readByte()
-		if err != nil {
-			return err
-		}
-		compIndex = uint16(b)
-		headerBytes = 3
-	} else {
-		compIndex, err = p.readUint16()
-		if err != nil {
-			return err
-		}
-		headerBytes = 4
-	}
-
-	sqcc, err := p.readByte()
-	if err != nil {
-		return err
-	}
-
-	if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", compIndex), sqcc&0x1F); err != nil {
-		return err
-	}
-	qcc := QuantizationComponent{
-		ComponentIndex:    compIndex,
-		QuantizationStyle: sqcc & 0x1F,
-		NumGuardBits:      sqcc,
-	}
-
-	remaining := int(length) - headerBytes - 1
-	if remaining < 0 {
-		return fmt.Errorf("QCC marker segment length %d is too short", length)
-	}
-	style := sqcc & 0x1F
-
-	switch style {
-	case QuantizationNone:
-		numBands := remaining
-		qcc.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			exp, err := p.readByte()
-			if err != nil {
-				return err
-			}
-			qcc.StepSizes[i] = StepSize{Exponent: exp >> 3}
-		}
-
-	case QuantizationScalarDerived:
-		val, err := p.readUint16()
-		if err != nil {
-			return err
-		}
-		qcc.StepSizes = []StepSize{{
-			Mantissa: val & 0x07FF,
-			Exponent: uint8(val >> 11),
-		}}
-
-	case QuantizationScalarExpounded:
-		numBands := remaining / 2
-		qcc.StepSizes = make([]StepSize, numBands)
-		for i := 0; i < numBands; i++ {
-			val, err := p.readUint16()
-			if err != nil {
-				return err
-			}
-			qcc.StepSizes[i] = StepSize{
-				Mantissa: val & 0x07FF,
-				Exponent: uint8(val >> 11),
-			}
-		}
-	}
-
-	m[compIndex] = qcc
-	return nil
-}
-
-// readPOCEntries reads POC marker entries.
-func (p *Parser) readPOCEntries() ([]ProgressionOrderChange, error) {
-	length, err := p.readUint16()
-	if err != nil {
-		return nil, err
-	}
-
-	entrySize := 7
-	if p.header.NumComponents >= 257 {
-		entrySize = 9
-	}
-
-	// Lpoc counts itself; anything less leaves a negative entry count, which
-	// make would panic on.
-	if err := checkSegmentLen("POC", length, 2); err != nil {
-		return nil, err
-	}
-	numEntries := (int(length) - 2) / entrySize
-	entries := make([]ProgressionOrderChange, 0, numEntries)
-
-	for i := 0; i < numEntries; i++ {
-		poc := ProgressionOrderChange{}
-
-		poc.ResolutionStart, err = p.readByte()
-		if err != nil {
-			return nil, err
-		}
-
-		if p.header.NumComponents < 257 {
-			b, err := p.readByte()
-			if err != nil {
-				return nil, err
-			}
-			poc.ComponentStart = uint16(b)
-		} else {
-			poc.ComponentStart, err = p.readUint16()
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		poc.LayerEnd, err = p.readUint16()
-		if err != nil {
-			return nil, err
-		}
-
-		poc.ResolutionEnd, err = p.readByte()
-		if err != nil {
-			return nil, err
-		}
-
-		if p.header.NumComponents < 257 {
-			b, err := p.readByte()
-			if err != nil {
-				return nil, err
-			}
-			poc.ComponentEnd = uint16(b)
-		} else {
-			poc.ComponentEnd, err = p.readUint16()
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		poc.ProgressionOrder, err = p.readByte()
-		if err != nil {
-			return nil, err
-		}
-
-		entries = append(entries, poc)
-	}
-
-	return entries, nil
-}
-
-// readPPT reads the PPT (packed packet headers, tile-part) marker segment.
-func (p *Parser) readPPT() ([]byte, error) {
-	length, err := p.readUint16()
-	if err != nil {
-		return nil, err
-	}
-
-	// Skip Zppt (index)
-	if _, err := p.readByte(); err != nil {
-		return nil, err
-	}
-
-	if int(length) < 3 {
-		return nil, fmt.Errorf("marker segment length %d is too short", length)
-	}
-	return p.readBytes(int(length) - 3)
 }

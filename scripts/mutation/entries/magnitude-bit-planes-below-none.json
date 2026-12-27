@@ -1,0 +1,31 @@
+{
+  "id": "magnitude-bit-planes-below-none",
+  "codec": "codestream",
+  "description": "A QCD whose guard bits and exponent give a subband fewer than no magnitude bit-planes is accepted",
+  "spec": "ISO/IEC 15444-1 Equation E-2: M_b = G + exponent - 1. Defect 160: with G 0 and an exponent of 0 it is -1, which was read as 1, and 3,028 of 3,072 samples came back wrong with no error. ojph_expand 0.33.0 refuses such an HT file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "mb := q.bitPlanes(i); mb < 0 {",
+      "new": "mb := q.bitPlanes(i); mb < -8 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -55,6 +55,11 @@ func createTestHeader() *codestream.Header {
 			CodeBlockHeightExp: 2,
 			WaveletTransform:   1, // 5-3 reversible
 		},
+		// An exponent equal to each band's range, 8 bits and its gain, is a
+		// step of 1 (Equation E-3).
+		Quantization: codestream.QuantizationDefault{NumGuardBits: 0x40, StepSizes: []codestream.StepSize{
+			{Exponent: 8}, {Exponent: 9}, {Exponent: 9}, {Exponent: 10}, {Exponent: 9}, {Exponent: 9}, {Exponent: 10},
+		}},
 	}
 }
 

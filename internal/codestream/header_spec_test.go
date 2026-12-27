@@ -148,9 +148,6 @@ func TestBandMb_EquationE2(t *testing.T) {
 //	res 2 (n_b 2) eps 12, M_b 13
 //	res 3 (n_b 1) eps 11, M_b 12
 func TestBandMb_ScalarDerived(t *testing.T) {
-	knownDefect(t, "Header.BandMb ignores Equation E-5 for scalar derived quantization "+
-		"(Sqcd style 1): it gives every subband the LL exponent, so M_b is too large by "+
-		"NL - n_b for every resolution above 1 (here 14 for all bands, want 14, 14, 13, 12)")
 	h := specReadHeader(t, specStream(hexSIZ1,
 		"ff52 000c 00 00 0001 00 03 04 04 00 00", // COD: NL = 3, 9/7
 		"ff5c 0005 41 6a00"))                     // QCD: Lqcd = 5, derived
@@ -423,10 +420,20 @@ func specValidHeader() *Header {
 			WaveletTransform:   1,
 			PrecinctSizes:      []PrecinctSize{{6, 7}, {8, 9}, {10, 11}},
 		},
-		Quantization:          QuantizationDefault{NumGuardBits: 0x40},
+		Quantization:          QuantizationDefault{NumGuardBits: 0x40, StepSizes: steps(2)},
 		ComponentCodingStyles: map[uint16]CodingStyleComponent{},
 		ComponentQuantization: map[uint16]QuantizationComponent{},
 	}
+}
+
+// steps returns the step sizes of a component of the given decomposition levels:
+// one for each of its subbands, with an exponent of 8.
+func steps(levels int) []StepSize {
+	s := make([]StepSize, 3*levels+1)
+	for i := range s {
+		s[i].Exponent = 8
+	}
+	return s
 }
 
 // oneComponent reduces the valid header to a single full-resolution component,
@@ -545,7 +552,10 @@ func TestValidate_FieldRanges(t *testing.T) {
 			"component 2: subsampling 2 leaves an empty sample grid in Y"},
 
 		// COD, A.6.1.
-		{"NL 32", func(h *Header) { h.CodingStyle.NumDecompositions = 32 }, ""},
+		{"NL 32", func(h *Header) {
+			h.CodingStyle.NumDecompositions = 32
+			h.Quantization.StepSizes = steps(32)
+		}, ""},
 		{"NL 33", func(h *Header) { h.CodingStyle.NumDecompositions = 33 },
 			"COD: 33 decomposition levels exceeds the 32 limit"},
 		// Table A.18: xcb and ycb from 2 to 10, and xcb + ycb <= 12. The
@@ -610,7 +620,7 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD style 6", func(h *Header) { h.Quantization.QuantizationStyle = 6 },
 			"QCD: quantization style 6 is not defined (max 2)"},
 		{"QCC for the last component", func(h *Header) {
-			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2}
+			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2, StepSizes: steps(2)}
 		}, ""},
 		{"QCC past the last component", func(h *Header) {
 			h.ComponentQuantization[3] = QuantizationComponent{ComponentIndex: 3}

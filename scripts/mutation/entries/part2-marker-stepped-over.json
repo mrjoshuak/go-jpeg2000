@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/extensions.go",
       "count": 1,
-      "old": "\t\t\tlist = addExtension(list, marker, feature)\n",
-      "new": "\t\t\t_ = feature\n"
+      "old": "\treturn addExtension(list, marker, feature), nil\n",
+      "new": "\treturn list, nil\n"
     }
   ],
   "existing_tests": [

@@ -85,24 +85,14 @@ func addExtension(list []Extension, marker Marker, feature string) []Extension {
 // implement, and adds it to list if passing it over could change what is
 // decoded.
 func (p *Parser) readExtension(list []Extension, marker Marker) ([]Extension, error) {
-	if marker != EPC && marker != RED {
-		if err := p.skipMarkerSegment(); err != nil {
-			return list, err
-		}
-		if feature, ok := extensionMarkers[marker]; ok {
-			list = addExtension(list, marker, feature)
-		}
-		return list, nil
-	}
-	length, err := p.readUint16()
+	s, err := p.readSegment(marker.String())
 	if err != nil {
 		return list, err
 	}
-	body, err := p.readBytes(int(length) - 2)
-	if err != nil {
-		return list, err
+	feature := extensionMarkers[marker]
+	if marker == EPC || marker == RED {
+		feature = jpwlFeature(marker, s.b)
 	}
-	feature := jpwlFeature(marker, body)
 	if feature == "" {
 		return list, nil
 	}

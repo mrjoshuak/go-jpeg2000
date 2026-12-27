@@ -235,7 +235,6 @@ func TestSegmentsThatChangeNothingArePassedOver(t *testing.T) {
 		{"ESD", extGray, addMain(esd, 0, 0, 0)},
 		{"EPC with no technique but EPB", extGray, addMain(codestream.EPC, 0, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 1, 9)},
 		{"RED of an error-free codestream", extGray, addMain(codestream.RED, 0x40)},
-		{"bytes behind the coding style", extGray, longerCOD(0, 0)},
 		{"PRF", extGray, afterSIZ(prf, 0, 1)},
 		{"CPF", extHT, addMain(cpf, 0, 5)},
 		{"an HT file that declares nothing but HT", extHT, csEdits()},

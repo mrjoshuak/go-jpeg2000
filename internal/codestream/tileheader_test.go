@@ -41,7 +41,7 @@ func TestReservedMarkersHaveNoSegment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a main header holding reserved markers: %v", err)
 	}
-	if h.CodingStyle.NumDecompositions != 5 || h.Quantization.GuardBits() != 2 || len(h.Quantization.StepSizes) != 2 {
+	if h.CodingStyle.NumDecompositions != 0 || h.Quantization.GuardBits() != 2 || len(h.Quantization.StepSizes) != 2 {
 		t.Errorf("the segments around the reserved markers were misread: %d decomposition levels, %d guard bits, %d step sizes",
 			h.CodingStyle.NumDecompositions, h.Quantization.GuardBits(), len(h.Quantization.StepSizes))
 	}
@@ -68,7 +68,8 @@ func TestCOCPrecinctSizesEndWithTheSegment(t *testing.T) {
 		buf := createBaseCodestream(c.components)
 		addCOD(buf, false)
 		buf.Write(c.coc)
-		addQCD(buf, QuantizationScalarExpounded)
+		// Seven steps, for the seven subbands of two levels.
+		buf.Write(seg(QCD, 0x42, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7))
 		binary.Write(buf, binary.BigEndian, uint16(SOT))
 
 		h, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
@@ -83,26 +84,23 @@ func TestCOCPrecinctSizesEndWithTheSegment(t *testing.T) {
 			t.Errorf("%d components: precinct sizes read as %v, want three ending in 2^3 x 2^3", c.components, coc.PrecinctSizes)
 		}
 		// The QCD after it is the one that was written.
-		if q := h.Quantization; q.Style() != QuantizationScalarExpounded || q.GuardBits() != 2 || len(q.StepSizes) != 2 {
+		if q := h.Quantization; q.Style() != QuantizationScalarExpounded || q.GuardBits() != 2 || len(q.StepSizes) != 7 {
 			t.Errorf("%d components: the QCD after the COC read as style %d, %d guard bits, %d step sizes",
 				c.components, q.Style(), q.GuardBits(), len(q.StepSizes))
 		}
 	}
 
-	// A COC with no precinct bit and bytes to spare still ends where its
-	// length says it does.
+	// A COC with no precinct bit and bytes to spare is not one: its length is
+	// what its fields take (Equation A-3). It is refused for that, and not for
+	// what its spare bytes would be as a marker.
 	buf := createBaseCodestream(3)
 	addCOD(buf, false)
 	buf.Write(seg(COC, 2, 0, 2, 4, 4, 0, 1, 0xAA, 0xBB))
 	addQCD(buf, QuantizationNone)
 	binary.Write(buf, binary.BigEndian, uint16(SOT))
-	h, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
-	if err != nil {
-		t.Fatalf("a COC longer than its coding style needs: %v", err)
-	}
-	if len(h.ComponentCodingStyles[2].PrecinctSizes) != 0 || h.Quantization.GuardBits() != 2 {
-		t.Errorf("the COC's spare bytes were not stepped over: %+v, %d guard bits",
-			h.ComponentCodingStyles[2], h.Quantization.GuardBits())
+	_, err := NewParser(bytes.NewReader(buf.Bytes())).ReadHeader()
+	if want := "COC marker segment length 11 is 2 more than its fields take"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("a COC longer than its coding style needs: %v, want %q", err, want)
 	}
 }
 

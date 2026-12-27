@@ -68,6 +68,10 @@ type Header struct {
 	// Extensions lists what the marker segments of the main header show of
 	// other parts of the standard; see UnsupportedExtension.
 	Extensions []Extension
+
+	// Length is where the main header ends: the offset of the first SOT marker
+	// from the SOC marker. It is 0 in a header no parser read.
+	Length int
 }
 
 // ComponentInfo holds per-component size information from the SIZ marker.
@@ -660,21 +664,83 @@ func validateCodingParams(what string, style, numDecomp, cbwExp, cbhExp uint8, p
 	return nil
 }
 
-// validateQuantization checks the QCD marker and every QCC override.
+// validateQuantization checks the QCD and every QCC against the components each
+// is in force for, whose decomposition levels say how many subbands there are.
+//
+// Nothing is asked of a header that uses another part of the standard: Part 2
+// has decompositions with other subbands, and the codestream is not decoded.
 func (h *Header) validateQuantization() error {
-	if err := checkQuantizationStyle("QCD", h.Quantization.Style()); err != nil {
-		return err
-	}
-	for idx, qcc := range h.ComponentQuantization {
-		if int(idx) >= int(h.NumComponents) {
+	for idx := range h.ComponentQuantization {
+		if idx >= h.NumComponents {
 			return fmt.Errorf("QCC: component index %d is out of range (%d components)",
 				idx, h.NumComponents)
 		}
-		if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", idx), qcc.QuantizationStyle&0x1F); err != nil {
+	}
+	if h.UnsupportedExtension() != "" {
+		return nil
+	}
+	most := -1 // the most levels of a component without a QCC
+	for c := 0; c < int(h.NumComponents); c++ {
+		levels := int(h.CodingStyleFor(c).NumDecompositions)
+		if _, ok := h.ComponentQuantization[uint16(c)]; !ok {
+			most = max(most, levels)
+			continue
+		}
+		if err := h.QuantizationFor(c).validate(fmt.Sprintf("QCC component %d", c), levels); err != nil {
 			return err
 		}
 	}
+	if most < 0 {
+		return nil
+	}
+	return h.Quantization.validate("QCD", most)
+}
+
+// validate checks a quantization for components of the given decomposition
+// levels, which have one subband and three more for each level.
+//
+// There has to be a step size for each (Equations A-4 and A-5). There may be
+// more: the note under A-4 says that subbands "can be truncated with no
+// requirement to correct this marker segment". A step size that was not there
+// used to be made up, an exponent in one place and a step of 1.0 in another.
+//
+// And a subband has G + exponent - 1 magnitude bit-planes (Equation E-2), which
+// cannot be fewer than none. That was read as one, and an image came back.
+func (q QuantizationDefault) validate(what string, levels int) error {
+	if err := checkQuantizationStyle(what, q.Style()); err != nil {
+		return err
+	}
+	bands, need := 3*levels+1, 3*levels+1
+	if q.Style() == QuantizationScalarDerived {
+		need = 1
+	}
+	if len(q.StepSizes) < need {
+		return fmt.Errorf("%s: %d step sizes for the %d subbands of %d decomposition levels (ISO/IEC 15444-1 A.6.4)",
+			what, len(q.StepSizes), bands, levels)
+	}
+	for i := 0; i < bands; i++ {
+		if mb := q.bitPlanes(i); mb < 0 {
+			return fmt.Errorf("%s: %d guard bits and an exponent of %d give subband %d %d magnitude bit-planes (ISO/IEC 15444-1 Equation E-2)",
+				what, q.GuardBits(), q.exponent(i), i, mb)
+		}
+	}
 	return nil
+}
+
+// exponent returns the exponent of a subband, numbered in the order of QCD: LL,
+// and then HL, LH and HH of each resolution. Scalar derived quantization has
+// that of LL alone, and one less for each resolution above the first (Equation
+// E-5).
+func (q QuantizationDefault) exponent(subband int) int {
+	if q.Style() == QuantizationScalarDerived {
+		return int(q.StepSizes[0].Exponent) - (subband-1)/3
+	}
+	return int(q.StepSizes[subband].Exponent)
+}
+
+// bitPlanes returns M_b for a subband, numbered as for exponent.
+func (q QuantizationDefault) bitPlanes(subband int) int {
+	return q.GuardBits() + q.exponent(subband) - 1
 }
 
 // validateAuxMarkers checks markers that carry component indices or
@@ -774,24 +840,13 @@ func saturateTileCount(n uint64) uint32 {
 // value the packet header carries in the IMSB tag tree. The block decoder needs
 // it to place the magnitude bits, so reading it wrong yields coefficients that
 // are scaled by a power of two rather than obviously broken.
+//
+// The header is one Validate has passed, so that the subband has a step size.
 func (h *Header) BandMb(res, band int) int {
-	q := h.Quantization
-	// Subbands are ordered LL, then (HL, LH, HH) per resolution level.
-	idx := 0
-	if res > 0 {
-		idx = 1 + (res-1)*3 + band
+	if res == 0 {
+		return h.Quantization.bitPlanes(0)
 	}
-	exp := 0
-	if idx < len(q.StepSizes) {
-		exp = int(q.StepSizes[idx].Exponent)
-	} else if len(q.StepSizes) > 0 {
-		exp = int(q.StepSizes[len(q.StepSizes)-1].Exponent)
-	}
-	mb := q.GuardBits() + exp - 1
-	if mb < 1 {
-		mb = 1
-	}
-	return mb
+	return h.Quantization.bitPlanes(1 + (res-1)*3 + band)
 }
 
 // MaxBandMb returns the largest Mb any subband of this codestream declares.

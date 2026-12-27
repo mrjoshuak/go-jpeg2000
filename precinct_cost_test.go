@@ -310,7 +310,7 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 		{"ProgressiveDecoder", false, func(cs []byte) error {
 			// Fed its packets and holding no codestream: one empty packet
 			// for each tile.
-			h, _, err := parseMainHeader(cs)
+			h, err := parseMainHeader(cs)
 			if err != nil {
 				return fmt.Errorf("parseMainHeader: %w", err)
 			}

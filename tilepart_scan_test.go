@@ -451,6 +451,9 @@ func TestDecodeTilePartsNeverOverlap(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := newDecoder(bytes.NewReader(input))
 			d.codestream = input
+			if err := d.parseCodestream(); err != nil {
+				t.Fatal(err)
+			}
 			claimed := 0
 			for _, parts := range d.indexTileParts() {
 				for _, r := range parts {

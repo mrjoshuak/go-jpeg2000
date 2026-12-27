@@ -85,9 +85,11 @@ func (b *csBuilder) bytes() []byte {
 
 	// QCD
 	put16(0xFF5C)
-	put16(5)
+	put16(uint16(3 + 3*int(b.NumDecomp) + 1))
 	buf.WriteByte(b.Sqcd)
-	put16(0x4000)
+	for i := 0; i < 3*int(b.NumDecomp)+1; i++ {
+		buf.WriteByte(0x40)
+	}
 
 	// SOT / SOD / EOC with no tile data
 	put16(0xFF90)

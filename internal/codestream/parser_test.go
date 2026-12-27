@@ -235,7 +235,8 @@ func TestHeader_Validate(t *testing.T) {
 					{BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1},
 					{BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1},
 				},
-				CodingStyle: CodingStyleDefault{NumLayers: 1},
+				CodingStyle:  CodingStyleDefault{NumLayers: 1},
+				Quantization: QuantizationDefault{StepSizes: steps(0)},
 			},
 			wantErr: false,
 		},
@@ -367,7 +368,7 @@ func createMinimalCodestream() []byte {
 	buf.WriteByte(0)                                // Progression order
 	binary.Write(&buf, binary.BigEndian, uint16(1)) // Layers
 	buf.WriteByte(0)                                // MCT
-	buf.WriteByte(5)                                // Decomposition levels
+	buf.WriteByte(0)                                // Decomposition levels
 	buf.WriteByte(4)                                // Code-block width
 	buf.WriteByte(4)                                // Code-block height
 	buf.WriteByte(0)                                // Code-block style
@@ -442,11 +443,15 @@ func addCOD(buf *bytes.Buffer, withPrecincts bool) {
 	buf.WriteByte(0)                               // Progression order
 	binary.Write(buf, binary.BigEndian, uint16(1)) // Layers
 	buf.WriteByte(0)                               // MCT
-	buf.WriteByte(5)                               // Decomposition levels
-	buf.WriteByte(4)                               // Code-block width
-	buf.WriteByte(4)                               // Code-block height
-	buf.WriteByte(0)                               // Code-block style
-	buf.WriteByte(1)                               // Wavelet transform
+	if withPrecincts {
+		buf.WriteByte(1) // Decomposition levels, for two resolutions
+	} else {
+		buf.WriteByte(0) // Decomposition levels
+	}
+	buf.WriteByte(4) // Code-block width
+	buf.WriteByte(4) // Code-block height
+	buf.WriteByte(0) // Code-block style
+	buf.WriteByte(1) // Wavelet transform
 	if withPrecincts {
 		buf.WriteByte(0x55) // PPx=5, PPy=5
 		buf.WriteByte(0x66) // PPx=6, PPy=6
@@ -524,7 +529,7 @@ func TestParser_ReadCOCWithPrecincts(t *testing.T) {
 	binary.Write(buf, binary.BigEndian, uint16(11)) // Length
 	buf.WriteByte(2)                                // Component index
 	buf.WriteByte(CodingStylePrecincts)             // Scoc with precincts
-	buf.WriteByte(4)                                // NumDecompositions
+	buf.WriteByte(1)                                // NumDecompositions
 	buf.WriteByte(3)                                // CodeBlockWidthExp
 	buf.WriteByte(3)                                // CodeBlockHeightExp
 	buf.WriteByte(0)                                // CodeBlockStyle
@@ -579,7 +584,7 @@ func TestParser_ReadQCCScalarDerived(t *testing.T) {
 
 	// Add QCC marker with scalar derived
 	binary.Write(buf, binary.BigEndian, uint16(QCC))
-	binary.Write(buf, binary.BigEndian, uint16(5))  // Length
+	binary.Write(buf, binary.BigEndian, uint16(6))  // Length
 	buf.WriteByte(0)                                // Component index
 	buf.WriteByte(0x40 | QuantizationScalarDerived) // Sqcc
 	binary.Write(buf, binary.BigEndian, uint16(0x5000))
@@ -1064,7 +1069,7 @@ func TestParser_ReadTilePartHeaderWithQCC(t *testing.T) {
 
 	// Add tile-specific QCC
 	binary.Write(buf, binary.BigEndian, uint16(QCC))
-	binary.Write(buf, binary.BigEndian, uint16(5))
+	binary.Write(buf, binary.BigEndian, uint16(6))
 	buf.WriteByte(1)                                // Component index
 	buf.WriteByte(0x40 | QuantizationScalarDerived) // Sqcc
 	binary.Write(buf, binary.BigEndian, uint16(0x5000))
@@ -1370,7 +1375,7 @@ func TestParser_TileCODWithPrecincts(t *testing.T) {
 	buf.WriteByte(0)
 	binary.Write(buf, binary.BigEndian, uint16(1))
 	buf.WriteByte(0)
-	buf.WriteByte(5)
+	buf.WriteByte(1)
 	buf.WriteByte(4)
 	buf.WriteByte(4)
 	buf.WriteByte(0)
@@ -1414,7 +1419,7 @@ func TestParser_TileCOCWithPrecincts(t *testing.T) {
 	binary.Write(buf, binary.BigEndian, uint16(11)) // 9 + 2 precincts
 	buf.WriteByte(0)                                // Component index
 	buf.WriteByte(CodingStylePrecincts)             // Scoc with precincts
-	buf.WriteByte(3)                                // NumDecompositions
+	buf.WriteByte(1)                                // NumDecompositions
 	buf.WriteByte(2)                                // CodeBlockWidthExp
 	buf.WriteByte(2)                                // CodeBlockHeightExp
 	buf.WriteByte(0)                                // CodeBlockStyle
@@ -1755,7 +1760,7 @@ func TestParser_ReadQCC_ManyComponents(t *testing.T) {
 
 	// Add QCC marker for >256 components (2-byte component index)
 	binary.Write(buf, binary.BigEndian, uint16(QCC))
-	binary.Write(buf, binary.BigEndian, uint16(6))   // Length (headerBytes=4 for >=257 comp)
+	binary.Write(buf, binary.BigEndian, uint16(7))   // Length (Equation A-5)
 	binary.Write(buf, binary.BigEndian, uint16(200)) // Component index (2 bytes)
 	buf.WriteByte(0x40 | QuantizationScalarDerived)
 	binary.Write(buf, binary.BigEndian, uint16(0x5000))
@@ -1866,7 +1871,7 @@ func TestParser_TileQCC_ManyComponents(t *testing.T) {
 
 	// Tile QCC for >256 components
 	binary.Write(buf, binary.BigEndian, uint16(QCC))
-	binary.Write(buf, binary.BigEndian, uint16(6))   // Length (headerBytes=4 for >=257)
+	binary.Write(buf, binary.BigEndian, uint16(7))   // Length (Equation A-5)
 	binary.Write(buf, binary.BigEndian, uint16(250)) // Component index
 	buf.WriteByte(0x40 | QuantizationScalarDerived)
 	binary.Write(buf, binary.BigEndian, uint16(0x5000))
@@ -1941,7 +1946,7 @@ func TestParser_ReadCOC_ManyComponentsWithPrecincts(t *testing.T) {
 	binary.Write(buf, binary.BigEndian, uint16(12))  // Length
 	binary.Write(buf, binary.BigEndian, uint16(100)) // Component index (2 bytes)
 	buf.WriteByte(CodingStylePrecincts)              // Scoc with precincts
-	buf.WriteByte(4)                                 // NumDecompositions
+	buf.WriteByte(1)                                 // NumDecompositions
 	buf.WriteByte(3)                                 // CodeBlockWidthExp
 	buf.WriteByte(3)                                 // CodeBlockHeightExp
 	buf.WriteByte(0)                                 // CodeBlockStyle
@@ -2107,7 +2112,7 @@ func TestParser_TileCOC_ManyComponentsWithPrecincts(t *testing.T) {
 	binary.Write(buf, binary.BigEndian, uint16(12))
 	binary.Write(buf, binary.BigEndian, uint16(150))
 	buf.WriteByte(CodingStylePrecincts)
-	buf.WriteByte(3)
+	buf.WriteByte(1)
 	buf.WriteByte(2)
 	buf.WriteByte(2)
 	buf.WriteByte(0)

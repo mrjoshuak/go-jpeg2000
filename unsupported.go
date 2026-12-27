@@ -282,10 +282,9 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 
 	// Scalar derived quantization signals one step size, for the LL band, and
 	// derives the rest from it: the exponent of a band n_b levels down is
-	// epsilon_0 - N_L + n_b (E.1.1.1, Equation E-5). Neither the bit-plane
-	// count nor the dequantizer derives anything; both read past the one entry
-	// there is. With no decomposition levels there is only the LL band, and
-	// nothing to derive.
+	// epsilon_0 - N_L + n_b (E.1.1.1, Equation E-5). The dequantizer derives
+	// nothing, and has the one entry there is. With no decomposition levels
+	// there is only the LL band, and nothing to derive.
 	if h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 0 {
 		return unsupportedf("scalar derived quantization (Sqcd or Sqcc style 1)")
 	}
@@ -399,23 +398,11 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 	if tph.HasPackedPacketHeaders {
 		return nil, unsupportedf("PPT (packet headers packed into a tile-part header, tile %d)", tile)
 	}
-	if err := codestream.ValidateProgressions(tph.ProgressionOrderChanges); err != nil {
-		return nil, fmt.Errorf("jpeg2000: tile %d: %w", tile, err)
-	}
-	if tph.CodingStyle != nil {
-		if err := tph.CodingStyle.ValidateLayers(); err != nil {
-			return nil, fmt.Errorf("jpeg2000: tile %d: %w", tile, err)
-		}
-	}
-	for c := range tph.ComponentCodingStyles {
-		if int(c) >= int(main.NumComponents) {
-			return nil, fmt.Errorf("jpeg2000: tile %d: COC names component %d of %d", tile, c, main.NumComponents)
-		}
-	}
-	for c := range tph.ComponentQuantization {
-		if int(c) >= int(main.NumComponents) {
-			return nil, fmt.Errorf("jpeg2000: tile %d: QCC names component %d of %d", tile, c, main.NumComponents)
-		}
+	// Whether the header is well formed comes before whether this decoder does
+	// what it asks for, as it does for the main header.
+	own := main.ForTile(tph)
+	if err := own.Validate(); err != nil {
+		return nil, tilePartHeaderError(tile, err)
 	}
 
 	// What the tile's own marker segments ask for is refused in the same
@@ -427,7 +414,7 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 		}
 		return fmt.Errorf("jpeg2000: tile %d: %w", tile, err)
 	}
-	h, err := foldComponents(main.ForTile(tph), scope)
+	h, err := foldComponents(own, scope)
 	if err != nil {
 		return nil, inTile(err)
 	}

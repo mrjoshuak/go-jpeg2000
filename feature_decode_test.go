@@ -160,7 +160,7 @@ func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
 	for _, file := range []string{"style-reset-causal-pterm-segsym.j2k", "style-causal.j2k", "poc.j2k"} {
 		for _, ccap := range []uint16{0x8000, 0x0000, 0xC000} {
 			cs := withCAP(readOracle(t, file), ccap)
-			hdr, _, err := parseMainHeader(cs)
+			hdr, err := parseMainHeader(cs)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
 	// An HT codestream is unaffected: it carries both, and bit 6 is what it
 	// is decoded by.
 	ht := grayHT(t)
-	hdr, _, err := parseMainHeader(ht)
+	hdr, err := parseMainHeader(ht)
 	if err != nil {
 		t.Fatal(err)
 	}

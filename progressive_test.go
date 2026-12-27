@@ -28,7 +28,7 @@ func encodeAndExtract(t *testing.T, img image.Image, opts *Options) (*Progressiv
 		t.Fatalf("ExtractPackets: %v", err)
 	}
 
-	header, _, err := parseMainHeader(cs)
+	header, err := parseMainHeader(cs)
 	if err != nil {
 		t.Fatalf("parseMainHeader: %v", err)
 	}

@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/parser.go",
       "count": 1,
-      "old": "\tif err := checkSegmentLen(\"TLM\", length, 4); err != nil {\n\t\treturn err\n\t}\n",
-      "new": ""
+      "old": "\tztlm, stlm := s.u8(), s.u8()\n\tif err := s.atLeast(); err != nil {\n\t\treturn err\n\t}\n",
+      "new": "\tztlm, stlm := s.u8(), s.u8()\n"
     }
   ],
   "existing_tests": [

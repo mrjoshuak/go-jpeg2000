@@ -922,7 +922,7 @@ func TestAuditSharedProgressiveHeader(t *testing.T) {
 	if !c.sopAndPLT {
 		t.Fatalf("%s is not written with SOP and PLT, which is the case this test is meant to share a header over", c.name)
 	}
-	header, _, err := parseMainHeader(c.code)
+	header, err := parseMainHeader(c.code)
 	if err != nil {
 		t.Fatal(err)
 	}

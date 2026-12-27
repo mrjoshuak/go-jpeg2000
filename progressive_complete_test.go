@@ -48,7 +48,7 @@ func TestCompleteIsTrueAtTheLastPacketAndNotBefore(t *testing.T) {
 		if n := bytes.Count(cs, []byte{0xFF, 0x91, 0, 4}); f.packets != 0 && len(packets) != f.packets || n != 0 && n != len(packets) {
 			t.Fatalf("%s: %d packets and %d SOP segments; it has %d", f.name, len(packets), n, f.packets)
 		}
-		h, _, err := parseMainHeader(cs)
+		h, err := parseMainHeader(cs)
 		if err != nil {
 			t.Fatal(err)
 		}

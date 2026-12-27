@@ -69,7 +69,7 @@ func nltFixture(t *testing.T, name string, ssiz byte) (cs []byte, pos int) {
 	if bytes.Count(cs[:pos+n+64], []byte{0xff, 0x76}) != 1 {
 		t.Fatalf("%s: more than one NLT marker in the main header", name)
 	}
-	h, _, err := parseMainHeader(cs)
+	h, err := parseMainHeader(cs)
 	if err != nil {
 		t.Fatal(err)
 	}

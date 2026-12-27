@@ -1133,14 +1133,10 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	// before it: the first SOT segment, and then the end of each tile-part
 	// whose length checks out. An SOT segment there that the codestream ends
 	// inside, or that claims more than the codestream holds, is the
-	// codestream cut short. -1 is nowhere: the main header could not be
-	// walked, and the scan is a search.
+	// codestream cut short. -1 is nowhere: the scan is a search.
 	d.cuts, d.openTile, d.partsDeclared, d.ended = nil, -1, nil, false
-	expect := firstSOT(cs)
-	if expect == 0 {
-		expect = -1
-	}
-	for i := max(expect, 0); i+14 <= len(cs); i++ {
+	expect := d.header.Length
+	for i := expect; i+14 <= len(cs); i++ {
 		// Look for SOT marker (0xFF90)
 		if cs[i] != 0xFF || cs[i+1] != 0x90 {
 			continue
@@ -1361,36 +1357,6 @@ func lastTilePartEnd(cs []byte) int {
 		return n - 2
 	}
 	return len(cs)
-}
-
-// firstSOT returns the offset of the first SOT marker, found by walking the
-// main header's marker segments from SOC, each of which carries its own
-// length. It returns 0, meaning search from the start, if the header cannot be
-// walked.
-func firstSOT(cs []byte) int {
-	if len(cs) < 4 || cs[0] != 0xFF || cs[1] != 0x4F {
-		return 0
-	}
-	for pos := 2; pos+2 <= len(cs); {
-		marker := binary.BigEndian.Uint16(cs[pos : pos+2])
-		if marker == uint16(codestream.SOT) {
-			return pos
-		}
-		// A reserved marker has no segment to step over (A.1).
-		if codestream.Marker(marker).IsReserved() {
-			pos += 2
-			continue
-		}
-		if pos+4 > len(cs) {
-			return 0
-		}
-		segLen := int(binary.BigEndian.Uint16(cs[pos+2 : pos+4]))
-		if marker>>8 != 0xFF || segLen < 2 {
-			return 0
-		}
-		pos += 2 + segLen
-	}
-	return 0
 }
 
 // checkSupported is the one place a decode is refused for what the codestream

@@ -1,0 +1,35 @@
+{
+  "id": "bytes-of-no-progression-ignored",
+  "codec": "T2",
+  "description": "The data a tile holds after the last packet its POC entries reach is ignored, where they leave packets out",
+  "spec": "ISO/IEC 15444-1 A.6.6: where a POC is used \"the progression of every packet in the codestream (or for that tile of the codestream) shall be defined in one or more POC marker segments\". Defect 160: a complete file given one entry that names nothing (RSpoc 33, LYEpoc 0, REpoc 0) decoded to a blank image with no error. opj_decompress 2.5.4 decodes it to a wrong one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif reached == all {\n",
+      "new": "\tif true {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATileCutToItsProgressionsDecodes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

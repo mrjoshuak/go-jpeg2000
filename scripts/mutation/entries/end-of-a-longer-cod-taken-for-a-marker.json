@@ -1,15 +1,15 @@
 {
   "id": "end-of-a-longer-cod-taken-for-a-marker",
   "codec": "T2",
-  "description": "Bytes of a COD past the coding style are left for the next marker",
+  "description": "The length of a COD is judged by Part 1's fields in a header that declares another part",
   "spec": "ISO/IEC 15444-1 A.1: a segment is as long as its length says. A COD of ISO/IEC 15444-10, or of 15444-2 with single sample overlap, is longer than Part 1's, and the whole file was called a codestream cut short.",
   "symmetric": false,
   "edits": [
     {
       "file": "internal/codestream/parser.go",
       "count": 1,
-      "old": "\t_, err = io.CopyN(io.Discard, p.r, int64(rest))\n\treturn err\n}\n\n// readCOCInto",
-      "new": "\treturn nil\n}\n\n// readCOCInto"
+      "old": "\tif extended {\n\t\treturn sizes, nil\n",
+      "new": "\tif false {\n\t\treturn sizes, nil\n"
     }
   ],
   "existing_tests": [
@@ -21,11 +21,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestSegmentsThatChangeNothingArePassedOver/bytes_behind_the_coding_style"
-    },
-    {
-      "pkg": "./",
-      "run": "TestPart2CodestreamsAreRefusedByName/single_sample_overlap"
+      "run": "TestMetadataOfALongerPart2COD"
     }
   ],
   "expect": {

@@ -154,7 +154,7 @@ func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
 	t.Helper()
 	found := map[PacketAddress]PacketRange{}
 	parts, _ := walkCodestream(t, bad)
-	main, _, err := parseMainHeader(bad)
+	main, err := parseMainHeader(bad)
 	if err != nil {
 		t.Fatal(err)
 	}

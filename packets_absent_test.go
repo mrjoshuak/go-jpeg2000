@@ -129,7 +129,7 @@ func TestAbsentPacketsAreInTheOrderOfAnyProgressions(t *testing.T) {
 				s.precincts = append(s.precincts, byte(1+rnd.Intn(4))|byte(1+rnd.Intn(4))<<4)
 			}
 		}
-		h, _, err := parseMainHeader(s.codestream())
+		h, err := parseMainHeader(s.codestream())
 		if err != nil {
 			continue // a subsampling that leaves the image no sample
 		}

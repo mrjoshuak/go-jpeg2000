@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "if len(h.ProgressionOrderChanges) == 0 {",
-      "new": "if len(h.ProgressionOrderChanges) >= 0 {"
+      "old": "\tnumLayers := h.CodingStyle.Layers()\n\tif len(h.ProgressionOrderChanges) == 0 {",
+      "new": "\tnumLayers := h.CodingStyle.Layers()\n\tif len(h.ProgressionOrderChanges) >= 0 {"
     }
   ],
   "existing_tests": [

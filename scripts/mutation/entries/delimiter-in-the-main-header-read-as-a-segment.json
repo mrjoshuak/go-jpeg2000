@@ -1,0 +1,31 @@
+{
+  "id": "delimiter-in-the-main-header-read-as-a-segment",
+  "codec": "codestream",
+  "description": "A SOC, SOD, EOC or EPH in the main header is stepped over as if two bytes behind it were its length",
+  "spec": "ISO/IEC 15444-1 Table A.2 has none of them in the main header, and none has a segment (A.4, A.8.2). With four bytes behind it that read as a segment, every decode returned the samples of the file without it, where the packet index said there was no SOT marker.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\t\tcase SOC, SOD, EOC, EPH:\n\t\t\t// Two bytes",
+      "new": "\t\tcase 0xFF01:\n\t\t\t// Two bytes"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMarkerSegmentOutOfPlaceChangesNothing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

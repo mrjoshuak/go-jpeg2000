@@ -73,7 +73,7 @@ type ProgressiveDecoder struct {
 // something this decoder does not implement, in the main header or in any
 // tile-part header.
 func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error) {
-	header, _, err := parseMainHeader(cs)
+	header, err := parseMainHeader(cs)
 	if err != nil {
 		return nil, fmt.Errorf("parsing codestream header: %w", err)
 	}
@@ -783,11 +783,11 @@ func decodePacketsIntoTile(
 					dec := entropy.GetHTDecoder(w, hh)
 					var need int
 					coeffs, truncated, need = dec.DecodePlaced(cb.data, numbps)
+					coeffs = append([]int32(nil), coeffs...)
+					entropy.PutHTDecoder(dec)
 					if err := checkHTPlanes(need, false); err != nil {
 						return err
 					}
-					coeffs = append([]int32(nil), coeffs...)
-					entropy.PutHTDecoder(dec)
 				} else {
 					// As far as the packets that have arrived carry the
 					// block, and no further.

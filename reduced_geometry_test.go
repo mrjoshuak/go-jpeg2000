@@ -174,7 +174,7 @@ func TestProgressiveDecoderReconstructsWhereATileReducesToNothing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, _, err := parseMainHeader(cs)
+	h, err := parseMainHeader(cs)
 	if err != nil {
 		t.Fatal(err)
 	}

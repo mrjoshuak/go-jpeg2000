@@ -501,10 +501,7 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 	}
 	steps := h.Quantization.StepSizes
 	codestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {
-		delta := 1.0
-		if sb.Index < len(steps) {
-			delta = steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
-		}
+		delta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
 		for y := 0; y < sb.H; y++ {
 			row := (sb.Y0 + y) * width
 			for x := 0; x < sb.W; x++ {

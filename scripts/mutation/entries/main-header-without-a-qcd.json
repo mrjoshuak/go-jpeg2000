@@ -1,0 +1,31 @@
+{
+  "id": "main-header-without-a-qcd",
+  "codec": "codestream",
+  "description": "A main header with no QCD is not told from one with a QCD of no steps",
+  "spec": "ISO/IEC 15444-1 A.6.4: QCD \"shall be one and only one in the main header\". Defect 160: a Part 1 file without one decoded with 5,743 of 5,760 samples wrong and no error. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse it by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\t\t\tif !p.hasQCD {\n",
+      "new": "\t\t\tif false {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

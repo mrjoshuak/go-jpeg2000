@@ -1,0 +1,31 @@
+{
+  "id": "bytes-behind-the-coding-style-accepted",
+  "codec": "codestream",
+  "description": "A COD or COC longer than its fields is accepted",
+  "spec": "ISO/IEC 15444-1 Equations A-2 and A-3 give Lcod and Lcoc from the coding style and the decomposition levels. Defect 160. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse a COD or COC of another length, short or long.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\treturn sizes, s.exactly()\n",
+      "new": "\treturn sizes, s.atLeast()\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -234,7 +234,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	strict := !tolerant(nil)
 
 	// Parse main header
-	mainHeader, headerEnd, err := parseMainHeader(cs)
+	mainHeader, err := parseMainHeader(cs)
 	if err != nil {
 		return nil, fmt.Errorf("parsing main header: %w", err)
 	}
@@ -254,7 +254,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		addrMap: make(map[PacketAddress]int),
 		// The main header had to be read whatever happens; the tile-part
 		// headers are added as they are walked.
-		readBytes:  headerEnd,
+		readBytes:  mainHeader.Length,
 		totalBytes: len(cs),
 		fromPLT:    true,
 	}
@@ -267,7 +267,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// folds counts the tile-part headers applied, which tileHeaderRefusal
 	// bounds: each is applied over every component.
 	folds := 0
-	pos := headerEnd
+	pos := mainHeader.Length
 	for pos < len(cs) {
 		// Less than the smallest tile-part header, an SOT segment and SOD,
 		// where a tile-part has to begin.
@@ -1056,34 +1056,12 @@ func describedBy(main *codestream.Header, own map[int]*codestream.Header) (*Pack
 func addInt(a, b int) int { return int(min(addSat(uint64(a), uint64(b)), uint64(math.MaxInt))) }
 
 // parseMainHeader parses the main header from a raw J2K codestream byte slice.
-// Returns the parsed header and the byte offset where the first tile-part begins.
-func parseMainHeader(cs []byte) (*codestream.Header, int, error) {
-	parser := codestream.NewParser(bytes.NewReader(cs))
-	header, err := parser.ReadHeader()
+func parseMainHeader(cs []byte) (*codestream.Header, error) {
+	header, err := codestream.NewParser(bytes.NewReader(cs)).ReadHeader()
 	if err != nil {
-		return nil, 0, mainHeaderError(err)
+		return nil, mainHeaderError(err)
 	}
-
-	// Calculate main header size by scanning for first SOT
-	pos := 2 // skip SOC
-	for pos+1 < len(cs) {
-		marker := codestream.Marker(binary.BigEndian.Uint16(cs[pos : pos+2]))
-		if marker == codestream.SOT {
-			return header, pos, nil
-		}
-		// A marker with no segment behind it, which includes the reserved
-		// ones (A.1), is two bytes.
-		if !marker.HasLength() {
-			pos += 2
-			continue
-		}
-		if pos+3 >= len(cs) {
-			break
-		}
-		segLen := binary.BigEndian.Uint16(cs[pos+2 : pos+4])
-		pos += 2 + int(segLen)
-	}
-	return nil, 0, fmt.Errorf("no SOT marker found in codestream")
+	return header, nil
 }
 
 // indexTilePackets indexes all packets within a tile's data region.

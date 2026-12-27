@@ -1,15 +1,15 @@
 {
   "id": "coc-reads-two-precinct-sizes-too-many",
   "codec": "codestream",
-  "description": "a COC's precinct sizes run two bytes past the end of its segment",
+  "description": "a COC's precinct sizes are taken for two resolutions more than it has",
   "spec": "ISO/IEC 15444-1 Table A.22: Lcoc counts itself, Ccoc, Scoc and five SPcoc bytes before the precinct sizes. Subtracting two fewer read the next marker as precinct sizes; conformance file p1_07 was refused for it.",
   "symmetric": false,
   "edits": [
     {
       "file": "internal/codestream/parser.go",
       "count": 1,
-      "old": "\t\tcoc.PrecinctSizes = make([]PrecinctSize, rest)\n\t\tfor i := 0; i < rest; i++ {",
-      "new": "\t\tcoc.PrecinctSizes = make([]PrecinctSize, rest+2)\n\t\tfor i := 0; i < rest+2; i++ {"
+      "old": "\tn := int(levels) + 1\n",
+      "new": "\tn := int(levels) + 3\n"
     }
   ],
   "existing_tests": [

@@ -376,7 +376,7 @@ func TestCOC_HandAssembled(t *testing.T) {
 	coc := "ff53 0009" + // COC, Lcoc = 9
 		"01" + // Ccoc = 1
 		"00" + // Scoc: maximum precincts
-		"03" + // NL = 3
+		"01" + // NL = 1
 		"02" + // xcb - 2 = 2
 		"05" + // ycb - 2 = 5
 		"21" + // code-block style: bypass, segmentation symbols
@@ -384,7 +384,7 @@ func TestCOC_HandAssembled(t *testing.T) {
 	h := specReadHeader(t, specStream(hexSIZ3, hexCOD, hexQCD, coc))
 	want := map[uint16]CodingStyleComponent{1: {
 		ComponentIndex:     1,
-		NumDecompositions:  3,
+		NumDecompositions:  1,
 		CodeBlockWidthExp:  2,
 		CodeBlockHeightExp: 5,
 		CodeBlockStyle:     CodeBlockBypass | CodeBlockSegmentationSymbols,
@@ -399,11 +399,11 @@ func TestCOC_HandAssembled(t *testing.T) {
 	coc = "ff53 000a" + // COC, Lcoc = 10
 		"0100" + // Ccoc = 256
 		"00" + // Scoc
-		"02 03 04 08 01" // NL = 2, xcb - 2 = 3, ycb - 2 = 4, vertically causal, 5/3
+		"01 03 04 08 01" // NL = 1, xcb - 2 = 3, ycb - 2 = 4, vertically causal, 5/3
 	h = specReadHeader(t, specStream(hexSIZ257, hexCOD, hexQCD, coc))
 	want = map[uint16]CodingStyleComponent{256: {
 		ComponentIndex:     256,
-		NumDecompositions:  2,
+		NumDecompositions:  1,
 		CodeBlockWidthExp:  3,
 		CodeBlockHeightExp: 4,
 		CodeBlockStyle:     CodeBlockVerticalCausal,
@@ -590,9 +590,10 @@ func TestQCC_HandAssembled(t *testing.T) {
 		{
 			name: "scalar expounded, 257 components",
 			siz:  hexSIZ257,
-			qcc:  "ff5d 0009 0005 62 7123 6c56", // Lqcc = 5 + 2*2; Cqcc = 5; G = 3
+			qcc:  "ff5d 000d 0005 62 7123 6c56 6c57 6458", // Lqcc = 5 + 2*4; Cqcc = 5; G = 3
 			want: QuantizationComponent{ComponentIndex: 5, QuantizationStyle: 2, NumGuardBits: 0x62,
-				StepSizes: []StepSize{{Exponent: 14, Mantissa: 0x123}, {Exponent: 13, Mantissa: 0x456}}},
+				StepSizes: []StepSize{{Exponent: 14, Mantissa: 0x123}, {Exponent: 13, Mantissa: 0x456},
+					{Exponent: 13, Mantissa: 0x457}, {Exponent: 12, Mantissa: 0x458}}},
 		},
 	}
 	for _, c := range cases {
@@ -723,19 +724,20 @@ func TestPacketLengthEncoding(t *testing.T) {
 	// part of the segment readPLM does decode. 0x7f = 127; 0x81 0x00 = 128;
 	// 0xff 0x7f = 127 << 7 | 127 = 16383; 0x81 0x80 0x00 = 1 << 14 = 16384;
 	// 0x8f 0xff 0xff 0xff 0x7f = 15 << 28 | 2^28 - 1 = 4294967295.
-	p := NewParser(bytes.NewReader(specHex("7f 8100 ff7f 818000 8fffffff7f 00")))
+	s := &segment{b: specHex("7f 8100 ff7f 818000 8fffffff7f 00")}
 	want := []struct {
 		value uint32
 		bytes int
 	}{{127, 1}, {128, 2}, {16383, 2}, {16384, 3}, {4294967295, 5}, {0, 1}}
 	for i, w := range want {
-		v, n, err := p.readVariableLength()
-		if err != nil || v != w.value || n != w.bytes {
-			t.Errorf("length %d: value %d from %d bytes, err %v; want %d from %d bytes", i, v, n, err, w.value, w.bytes)
+		before := len(s.b)
+		v := s.packetLength()
+		if n := before - len(s.b); s.short || v != w.value || n != w.bytes {
+			t.Errorf("length %d: value %d from %d bytes, short %v; want %d from %d bytes", i, v, n, s.short, w.value, w.bytes)
 		}
 	}
-	if _, _, err := p.readVariableLength(); err != io.EOF {
-		t.Errorf("reading past the last length: err = %v, want io.EOF", err)
+	if s.packetLength(); !s.short {
+		t.Error("reading past the last length is not told")
 	}
 }
 
@@ -867,32 +869,32 @@ func TestMalformedSegments(t *testing.T) {
 		{"Lsiz does not match Csiz", specHex(hexSOC, "ff51 002a 0000 00000010 00000010 00000000 00000000",
 			"00000010 00000010 00000000 00000000 0001 070101 00"), "SIZ length mismatch: expected 41, got 42"},
 		{"Xsiz 0", specStream("ff51 0029 0000 00000000 00000010 00000000 00000000",
-			"00000010 00000010 00000000 00000000 0001 070101"), "invalid header: invalid image dimensions: 0x16"},
+			"00000010 00000010 00000000 00000000 0001 070101", hexCOD, hexQCD), "invalid header: invalid image dimensions: 0x16"},
 		// A fixed part cut short by the length field.
 		{"Lcod 11", specStream(hexSIZ1, "ff52 000b 00 00 0001 00 01 04 04 00"),
-			"failed to read COD marker: COD marker segment length 11 is too short (minimum 12)"},
+			"failed to read COD marker: COD marker segment length 11 is too short for its fields"},
 		{"Lcoc 8", specStream(hexSIZ3, hexCOD, hexQCD, "ff53 0008 01 00 01 04 04 00"),
-			"failed to read COC marker: COC marker segment length 8 is too short (minimum 9)"},
+			"failed to read COC marker: COC marker segment length 8 is too short for its fields"},
 		{"Lcoc 9 with 257 components", specStream(hexSIZ257, hexCOD, hexQCD, "ff53 0009 0001 00 01 04 04 00"),
-			"failed to read COC marker: COC marker segment length 9 is too short (minimum 10)"},
+			"failed to read COC marker: COC marker segment length 9 is too short for its fields"},
 		{"Lqcd 2", specStream(hexSIZ1, hexCOD, "ff5c 0002 40"),
-			"failed to read QCD marker: marker segment length 2 is too short"},
+			"failed to read QCD marker: QCD marker segment length 2 is too short for its fields"},
 		{"Lqcc 3", specStream(hexSIZ3, hexCOD, hexQCD, "ff5d 0003 01 40"),
-			"failed to read QCC marker: QCC marker segment length 3 is too short"},
+			"failed to read QCC marker: QCC component 1 marker segment length 3 is too short for its fields"},
 		{"Lqcc 4 with 257 components", specStream(hexSIZ257, hexCOD, hexQCD, "ff5d 0004 0001 40"),
-			"failed to read QCC marker: QCC marker segment length 4 is too short"},
+			"failed to read QCC marker: QCC component 1 marker segment length 4 is too short for its fields"},
 		{"Lplm 2", specStream(hexSIZ1, hexCOD, hexQCD, "ff57 0002 00"),
-			"failed to read PLM marker: marker segment length 2 is too short"},
+			"failed to read PLM marker: PLM marker segment length 2 is too short for its fields"},
 		{"Lppm 2", specStream(hexSIZ1, hexCOD, hexQCD, "ff60 0002 00"),
-			"failed to read PPM marker: marker segment length 2 is too short"},
+			"failed to read PPM marker: PPM marker segment length 2 is too short for its fields"},
 		{"Lcom 3", specStream(hexSIZ1, hexCOD, hexQCD, "ff64 0003 00"),
-			"failed to read COM marker: COM marker segment length 3 is too short (minimum 4)"},
+			"failed to read COM marker: COM marker segment length 3 is too short for its fields"},
 		{"Lcap 5", specStream(hexSIZ1, "ff50 0005 000200"),
-			"failed to read CAP marker: CAP marker too short: 5 bytes"},
+			"failed to read CAP marker: CAP marker segment length 5 is too short for its fields"},
 		{"Lnlt 5", specStream(hexSIZ1, hexCOD, hexQCD, "ff76 0005 0000 9f"),
-			"failed to read NLT marker: NLT marker too short: 5 bytes"},
+			"failed to read NLT marker: NLT marker segment length 5 is too short for its fields"},
 		{"skipped segment with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff78 0001"),
-			": invalid marker segment length: 1"},
+			"failed to skip marker 0xFF78: CBD marker segment length 1 is too short (minimum 2)"},
 		// Field values outside their tables.
 		{"Sqcd style 6", specStream(hexSIZ1, hexCOD, "ff5c 0004 46 40"),
 			"failed to read QCD marker: QCD: quantization style 6 is not defined (max 2)"},

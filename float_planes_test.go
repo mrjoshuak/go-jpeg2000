@@ -34,7 +34,7 @@ func TestFloatFileOfFewBitPlanesIsExact(t *testing.T) {
 		"float-31-planes-rct.j2c": {first, turned, halved},
 	} {
 		cs := readOracle(t, name)
-		h, _, err := parseMainHeader(cs)
+		h, err := parseMainHeader(cs)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestFloatFilesOfRelease1512AreExact(t *testing.T) {
 		"v1.5.12-float32-rgb.j2c":            35,
 	} {
 		cs := readFixture(t, "releases", name)
-		h, _, err := parseMainHeader(cs)
+		h, err := parseMainHeader(cs)
 		if err != nil {
 			t.Fatal(err)
 		}

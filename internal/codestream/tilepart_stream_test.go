@@ -12,13 +12,12 @@ import "fmt"
 // exports reads one from a stream. The tests that do are the ones that hand
 // the segment readers a stream cut short at every byte.
 func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
-	// Read SOT marker length
-	length, err := p.readUint16()
+	sot, err := p.readSegment("SOT")
 	if err != nil {
 		return nil, err
 	}
-	if length != 10 {
-		return nil, fmt.Errorf("invalid SOT length: %d", length)
+	if sot.size != 10 {
+		return nil, fmt.Errorf("invalid SOT length: %d", sot.size)
 	}
 
 	tph := &TilePartHeader{
@@ -28,17 +27,6 @@ func (p *Parser) ReadTilePartHeader() (*TilePartHeader, error) {
 
 	// Isot, Psot, TPsot and TNsot are stepped over: the decoder reads them
 	// from the bytes it holds, and a TilePartHeader has no place for them.
-	if _, err = p.readUint16(); err != nil {
-		return nil, err
-	}
-	if _, err = p.readUint32(); err != nil {
-		return nil, err
-	}
-	for i := 0; i < 2; i++ {
-		if _, err = p.readByte(); err != nil {
-			return nil, err
-		}
-	}
 
 	// Read tile-part header markers until SOD
 	for {
