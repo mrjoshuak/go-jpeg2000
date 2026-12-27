@@ -32,7 +32,8 @@ const (
 	FormatJ2K Format = iota
 	// FormatJP2 is the standard JP2 file format with metadata boxes.
 	FormatJP2
-	// FormatJPX is the extended JP2 format (Part 2).
+	// FormatJPX is the extended JP2 format (Part 2). Encode does not write it.
+	// Decode says which JPX files are read, and which part of them.
 	FormatJPX
 )
 
@@ -604,11 +605,15 @@ func DefaultOptions() *Options {
 // components, whose negative samples it has no place for: DecodeInt16 returns
 // those of up to 16 bits as they are, and DecodeFloat those of up to 24. The
 // refusal of a feature holds for every Decode function in this package. Samples
-// deeper than 31 bits are refused as well; those of 17 to 31 are scaled to 16.
+// deeper than 31 bits are refused as well, and no function here returns
+// integers that deep; those of 17 to 31 are scaled to 16.
 //
-// A file of the JP2 family that lists jp2 or jph in its file type box is read
-// as that format reads it: its image is its first codestream. A JPX file that
-// lists neither is refused unless its boxes describe a single image.
+// A JPX file may hold several images. One that lists jp2 or jph as compatible
+// in its file type box is read as that format reads it: the first codestream
+// is returned and nothing says that there are more. By listing it the file's
+// writer declares that a valid reading, and ITU-T T.800 I.5.2 requires a
+// reader to take it. A JPX file that lists neither is refused unless its boxes
+// describe a single image.
 //
 // The image of a JP2 file is what its header boxes say the components are
 // (ITU-T T.800 I.5.3): a palette is applied, the channels are put in the order
@@ -865,7 +870,8 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 
 // DecodeMetadata reads only the header information without decoding the image.
 // It refuses a file whose image is not what its first codestream's header
-// describes; see ErrUnsupportedFeature.
+// describes; see ErrUnsupportedFeature. Of a JPX file that lists jp2 or jph as
+// compatible it describes the first codestream, which is what Decode returns.
 func DecodeMetadata(r io.Reader) (*Metadata, error) {
 	d := newDecoder(r)
 	return d.readMetadata()
