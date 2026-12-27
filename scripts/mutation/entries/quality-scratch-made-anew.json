@@ -1,0 +1,31 @@
+{
+  "id": "quality-scratch-made-anew",
+  "codec": "encoder",
+  "description": "measuring the error of a block works in scratch of its own each time, and not in what the last block used",
+  "spec": "Not a rule of the standard. The search for the steps tries many sets and measures the image a block at a time, so that it needs no plane of its own. With scratch made for every block a lossy encode of 512x384 in three components allocates 81 bytes a sample where it needs 29.5. The file is the same.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\ts := m.pool.Get().(*errorScratch)",
+      "new": "\ts := new(errorScratch)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyEncodeMemory"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -429,16 +429,23 @@ func TestLosslessFilesDoNotChange(t *testing.T) {
 	}
 }
 
-// TestLossyEncodeMemory holds what a lossy encode allocates to what it did
-// before the steps were chosen by measurement: 43.2 bytes a sample for this
-// image at commit 527f4b3 (darwin/arm64, Go 1.27), and 40.9 since. The error is
-// measured a block at a time, so the search keeps no plane of its own.
+// TestLossyEncodeMemory holds what a lossy encode needs to less than it did
+// before the steps were chosen by measurement. The error is measured a block at
+// a time, in scratch that is used again, so the search keeps no plane of its
+// own: one of float64 would be 8 bytes a sample more.
+//
+// By allocatedSteadily this image takes 29.5 bytes a sample, the same number of
+// bytes on every run, and took 40.9 at commit 527f4b3 (darwin/arm64, Go 1.27).
+// The limit is between the first and what it would be with such a plane. It is
+// what one worker needs: each more has scratch of its own, and on 16 processors
+// an encode takes about 41. Counted there, and with the collector running, the
+// figure passed the limit of 44 this had in 2 runs of 200.
 func TestLossyEncodeMemory(t *testing.T) {
-	const w, h, before = 512, 384, 44
+	const w, h, limit = 512, 384, 34
 	img, planes, _ := lossyTestImage("rgb8", w, h)
 	var grew uint64
 	underHeapGuard(t.Name(), 256<<20, func() {
-		grew = allocatedBy(func() {
+		grew = allocatedSteadily(func() {
 			var buf bytes.Buffer
 			if err := Encode(&buf, img, &Options{Format: FormatJ2K, NumResolutions: 6, Quality: 75}); err != nil {
 				t.Error(err)
@@ -446,7 +453,7 @@ func TestLossyEncodeMemory(t *testing.T) {
 		})
 	})
 	samples := uint64(w * h * len(planes))
-	if grew > before*samples*allocBudgetScale {
-		t.Errorf("the encode allocated %d bytes, %.1f a sample; before it was %d", grew, float64(grew)/float64(samples), before)
+	if grew > limit*samples*allocBudgetScale {
+		t.Errorf("the encode allocated %d bytes, %.1f a sample, past %d", grew, float64(grew)/float64(samples), limit)
 	}
 }

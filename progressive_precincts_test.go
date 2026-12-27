@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"runtime"
+	"runtime/debug"
 	"testing"
 )
 
@@ -16,6 +17,24 @@ func allocatedBy(f func()) uint64 {
 	f()
 	runtime.ReadMemStats(&after)
 	return after.TotalAlloc - before.TotalAlloc
+}
+
+// allocatedSteadily returns how many bytes f allocates, as a figure that is the
+// same on every run: what the call needs, starting from empty pools.
+//
+// allocatedBy counts what the runtime handed out, and for code that keeps
+// scratch in a sync.Pool that depends on more than the code. A collection in the
+// middle empties the pools and the buffers are made again, and a pool keeps its
+// buffers for each processor, so how the goroutines were spread decides how many
+// there are. So the collector is held off and there is one processor. A runaway
+// is not collected either: run it under underHeapGuard.
+func allocatedSteadily(f func()) uint64 {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	// A pool keeps what it holds through one collection and not two.
+	runtime.GC()
+	runtime.GC()
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	return allocatedBy(f)
 }
 
 // smallestPrecinctFixture is a file an oracle wrote under the smallest
