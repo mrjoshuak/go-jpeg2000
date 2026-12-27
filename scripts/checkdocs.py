@@ -2,6 +2,7 @@
 """Check that the documents say things the repository can back.
 
     scripts/checkdocs.py [repo]
+    scripts/checkdocs.py --self-test    show that rule 6 fails on what is planted for it
 
 A document here once listed a tile-offset case as "Exact" for an option
 nothing read, and a README claimed 91 to 100% coverage for packages nobody had
@@ -16,13 +17,16 @@ can be checked, and this checks them in every Markdown file git tracks:
      codestreams") is the one the conformance test holds, and the README
      states one;
   5. every field of Options and Config is read by production code, so that a
-     documented option is one that does something or is refused.
+     documented option is one that does something or is refused;
+  6. a defect named in a section headed as limitations or known issues is one
+     whose record under defects/ is open or held. In December 2026 the
+     changelog still listed two that were fixed, and work was planned by it.
 
 A file that records a past state is exempt from 1 to 3 if its first lines
 carry `<!-- checkdocs: historical -->`: a changelog entry naming a test that
 was later renamed is still true as history, and so is from 4, since the count
 it gives was true on its day. CHANGELOG.md is treated that way without the
-marker.
+marker, except that its first entry, the release being made, is held to 6.
 
 Exit status 1 and one line per problem if anything does not hold.
 """
@@ -30,6 +34,87 @@ import os
 import re
 import subprocess
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True      # the gate expects to find the tree as it was
+import defects  # noqa: E402  the register's own reader
+
+LIMITATIONS = re.compile(r"\b(?:limitations?|known issues?)\b", re.I)
+PRESENT = {"open", "held"}
+NUMBERS = re.compile(r"\bdefects?\s+(\d+(?:(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s+or\s+|\s+to\s+)\d+)*)|\bdefects/(\d+)\.txt", re.I)
+
+
+def first_entry(text):
+    """A changelog as far as the end of its first entry."""
+    entries = [m.start() for m in re.finditer(r"^## \[", text, re.M)]
+    return text[:entries[1]] if len(entries) > 1 else text
+
+
+def limitations(doc, text, status):
+    """(how many defects the limitations sections of text name, the problems with them).
+
+    status is the status of each record by its number. A section runs to the
+    next heading of its own level or above."""
+    named, wrong = 0, []
+    # A fenced block's lines are blanked, so that a comment in one is no heading.
+    text = re.sub(r"^```.*?^```", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.M | re.S)
+    heads = [(m.start(), len(m.group(1)), m.group(2)) for m in re.finditer(r"^(#+) (.*)$", text, re.M)]
+    sections, end = [], 0
+    for k, (at, level, title) in enumerate(heads):
+        if at < end or not LIMITATIONS.search(title):
+            continue
+        end = next((a for a, other, _ in heads[k + 1:] if other <= level), len(text))
+        sections.append((at, end))
+    for at, end in sections:
+        for m in NUMBERS.finditer(text, at, end):
+            group = 1 if m.group(1) else 2
+            found = [(int(x.group(0)), m.start(group) + x.start()) for x in re.finditer(r"\d+", m.group(group))]
+            for a, b in re.findall(r"(\d+)\s+to\s+(\d+)", m.group(group)):
+                found += [(n, m.start(group)) for n in range(int(a) + 1, int(b))]
+            for number, where in found:
+                named += 1
+                if status.get(number) in PRESENT:
+                    continue
+                says = f"its record says {status[number]}" if number in status else "it has no record"
+                wrong.append(f"{doc}:{text.count(chr(10), 0, where) + 1}: presents defect {number} as a present limitation, "
+                             f"and {says} (defects/{number:03d}.txt)")
+    return named, wrong
+
+
+def self_test():
+    """Plant each kind of text rule 6 is about, and what it leaves alone."""
+    status = {1: "open", 2: "held", 3: "fixed", 4: "refused"}
+    cases = [
+        ("open and held", "## Known limitations\n- a (defect 1)\n- b, defects 1 and 2\n", []),
+        ("fixed", "## Known limitations\n\n- a (defect 3)\n", [(3, 3)]),
+        ("refused, over a line's end", "## Known Issues\na (defect\n4)\n", [(3, 4)]),
+        ("one of a list", "## Limitations\ndefects 1, 3 and 2\n", [(2, 3)]),
+        ("inside a range", "## Limitations\ndefects 2 to 4\n", [(2, 3), (2, 4)]),
+        ("a link to the record", "## Limitations\n[it](defects/003.txt)\n", [(2, 3)]),
+        ("no record", "## Limitations\ndefect 9\n", [(2, 9)]),
+        ("a section below", "## Limitations\n### Reading\ndefect 3\n", [(3, 3)]),
+        ("another section", "## Limitations\ndefect 1\n## Fixed\ndefect 3\n", []),
+        ("a comment in a fenced block", "## Limitations\n```\n# Fixed\n```\ndefect 3\n", [(5, 3)]),
+        ("an entry already released", first_entry("## [Unreleased]\n### Known limitations\ndefect 1\n"
+                                                   "## [1.0.0]\n### Known limitations\ndefect 3\n"), []),
+    ]
+    failed = 0
+    for name, text, want in cases:
+        got = sorted(tuple(map(int, re.match(r"T:(\d+): presents defect (\d+) ", w).groups()))
+                     for w in limitations("T", text, status)[1])
+        if got != want:
+            failed += 1
+            print(f"FAIL: {name}: (line, defect) {got}, want {want}")
+    if failed:
+        print(f"checkdocs: rule 6 is wrong on {failed} of {len(cases)} planted texts")
+        return 1
+    print(f"checkdocs: rule 6 reports a settled defect among the limitations, and no other, in {len(cases)} planted texts")
+    return 0
+
+
+if sys.argv[1:] == ["--self-test"]:
+    sys.exit(self_test())
 
 repo = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), ".."))
 HISTORICAL = {"CHANGELOG.md"}
@@ -181,10 +266,24 @@ for f in sorted(UNREAD_KNOWN):
     if f'{{"{name}", ' not in read(OPTION_CHECKS):
         problems.append(f"{f} does nothing, and checkUnimplementedOptions in {OPTION_CHECKS} does not refuse it")
 
+# 6. what a document calls a limitation is one still
+register = {int(rec["id"]): rec["status"] for rec in defects.load(repo)[0] if rec["id"].isdigit()}
+limits = 0
+for doc in docs:
+    text = read(doc)
+    if doc == "CHANGELOG.md":
+        text = first_entry(text)
+    elif os.path.basename(doc) in HISTORICAL or "<!-- checkdocs: historical -->" in text[:600]:
+        continue
+    named, wrong = limitations(doc, text, register)
+    limits += named
+    problems += wrong
+
 for p in problems:
     print(p)
 if problems:
     print(f"checkdocs: {len(problems)} statement(s) the repository does not back")
     sys.exit(1)
 print(f"checkdocs: {len(docs)} documents; every test, path and API member they name exists, "
-      f"the conformance count matches the test, and {len(UNREAD_KNOWN)} options are not implemented and refused")
+      f"the conformance count matches the test, {len(UNREAD_KNOWN)} options are not implemented and refused, "
+      f"and each of the {limits} defects named among the limitations is open or held")
