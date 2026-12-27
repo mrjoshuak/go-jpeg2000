@@ -113,13 +113,15 @@ func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
 }
 
 // ExtractPackets parses a J2K codestream and returns all packets with their
-// data: every packet its headers describe. One the codestream does not hold
-// whole is in the list with Data of length 0, and no packet it does hold is
-// (see GetPacket).
+// data: every packet its headers describe of the tiles it has a tile-part of.
+// One the codestream does not hold whole is in the list with Data of length 0,
+// and no packet it does hold is (see GetPacket).
 //
-// A codestream cut short is refused with an error that wraps ErrTruncated.
-// SetDefaultTolerance(Tolerant), which is for the whole program, is the way to
-// have the packets before the cut; nothing then reports that there was one.
+// It refuses a codestream cut short with an error that wraps ErrTruncated where
+// BuildPacketIndex does. SetDefaultTolerance(Tolerant), which is for the whole
+// program, is the way to have the packets before the cut; nothing then reports
+// that there was one. Nor does anything report a missing tile, whose packets are
+// not in the list, or missing tile-parts, whose packets are there without Data.
 //
 // That is a Packet for each, whatever the codestream holds, so it refuses a
 // codestream that cannot be complete and describes more than 2^22 packets. A
@@ -158,11 +160,12 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // decoded. One that uses another part of the standard than 15444-1 and
 // 15444-15 is refused whatever it uses.
 //
-// A codestream cut short is refused with an error that wraps ErrTruncated, as
-// a decode refuses it. SetDefaultTolerance(Tolerant), which is for the whole
-// program, is the way to have it indexed as far as it goes: the index then
-// holds the packets that lie wholly before the cut, and nothing reports that
-// there was one.
+// A codestream that stops inside its main header, a tile-part header or the
+// length a tile-part declares, or inside a packet of one that declares none, is
+// refused with an error that wraps ErrTruncated. But for the main header,
+// SetDefaultTolerance(Tolerant), which is for the whole program, is the way to
+// have it indexed as far as it goes: the index then holds the packets that lie
+// wholly before the cut, and nothing reports that there was one.
 //
 // So is one with a tile-part that ends inside a packet, or short of the packets
 // its PLT lists or the next SOP segment counts, where the tile has another
@@ -174,6 +177,12 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // packet that may have been misread. Where the packets are placed by PLT they
 // are not read, and damage to one is not seen; nor is damage that leaves every
 // packet as long as it was.
+//
+// One that has no tile-part of a tile, or not the last of the tile-parts a tile
+// declares, is not refused for that, whatever the tolerance and though a decode
+// may refuse it, and nothing says that it is incomplete. The packets of missing
+// tile-parts are listed, and Range returns false for them. Those of a missing
+// tile are not listed or counted, and GetPacket returns an error for one.
 //
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
@@ -601,7 +610,7 @@ func (idx *PacketIndex) GetPacket(addr PacketAddress) ([]byte, error) {
 //
 // The slice is as long as Len says, and Len is the headers' to decide. For a
 // complete codestream that is no more than its bytes. For one that was cut
-// short it is the packets of the whole image, and for a header with nothing
+// short it is every packet of each tile it has a tile-part of, and for a header with nothing
 // behind it, it is whatever the header declares: 2^31-1 square under the
 // smallest precincts describes more packets than any machine holds addresses
 // for. BuildPacketIndex does not pay for those and this does, at eight bytes
