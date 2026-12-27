@@ -40,10 +40,6 @@ type packetEntry struct {
 	// what a ranged read over the network needs; data alone only says how long
 	// it is and requires the codestream in hand to locate.
 	offset int
-	// The image-space rectangle this packet covers. With an explicit precinct
-	// partition each packet holds one region rather than the whole image, so
-	// this is what makes a viewport resolvable to byte ranges.
-	x0, y0, x1, y1 int
 }
 
 // PacketRange locates one packet's bytes inside the codestream it came from.
@@ -59,12 +55,17 @@ type PacketIndex struct {
 	entries []packetEntry
 	addrMap map[PacketAddress]int // maps address to entries index
 
-	// headerBytes counts the bytes that had to be read to build this index,
+	// header is the codestream's and headers the one in force for each tile
+	// it has a tile-part of.
+	header  *codestream.Header
+	headers map[uint16]*codestream.Header
+
+	// readBytes counts the bytes that were read to build this index,
 	// and fromPLT records whether the packet lengths came from PLT markers
 	// rather than from parsing every packet. See IndexCost.
-	headerBytes int
-	totalBytes  int
-	fromPLT     bool
+	readBytes  int
+	totalBytes int
+	fromPLT    bool
 
 	// tiles is how many tiles have been opened, resolutions how many
 	// resolutions of components their headers give them between them, and
@@ -100,13 +101,15 @@ type absentTail struct {
 // had to be read, out of how many, and whether the packet lengths came from PLT
 // markers rather than from walking the packets.
 //
-// The distinction is the point of PLT. Walking requires the whole codestream,
-// because a packet's length is only known once its header is parsed. With PLT
-// the lengths are listed in the tile-part headers, so the cost is the headers
-// alone — a small constant near the front of the file rather than a figure
-// proportional to the image.
+// The distinction is the point of PLT. Walking goes through all of the packets,
+// because a packet's length is only known once its header is parsed, so read is
+// all of the codestream but its EOC marker. With PLT the lengths are listed in
+// the tile-part headers, so read is the headers alone — a small constant near
+// the front of the file rather than a figure proportional to the image. In a
+// file with PLT in some tile-parts only, the packets of the others are walked,
+// and of any before them in the same tile.
 func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
-	return idx.headerBytes, idx.totalBytes, idx.fromPLT
+	return idx.readBytes, idx.totalBytes, idx.fromPLT
 }
 
 // ExtractPackets parses a J2K codestream and returns all packets with their
@@ -166,6 +169,12 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // after it: nothing says which packets those that follow are. A tolerant index
 // of such a tile ends at the first packet that is not there.
 //
+// So is one with SOP segments that are not where its packets end, which is what
+// a damaged packet looks like. A tolerant index of its tile ends at the first
+// packet that may have been misread. Where the packets are placed by PLT they
+// are not read, and damage to one is not seen; nor is damage that leaves every
+// packet as long as it was.
+//
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
@@ -177,8 +186,9 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // names it, so the index is built from what the codestream holds.
 //
 // So a header that describes a great deal over a codestream that holds little
-// is indexed, and cheaply, where it used to be refused past 2^19 precincts
-// or 2^22 packets. What such an index may not be asked for cheaply is every
+// is indexed, and cheaply. One with more components, or more precincts in a
+// resolution, than a PacketAddress can tell apart is refused with an error
+// wrapping ErrUnsupportedFeature. What such an index may not be asked for cheaply is every
 // address: see AllAddresses, and ExtractPackets, which refuses.
 //
 // One count is still held to a budget. A tile is set up when it is opened,
@@ -213,12 +223,14 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	}
 
 	idx := &PacketIndex{
+		header:  header,
+		headers: map[uint16]*codestream.Header{},
 		addrMap: make(map[PacketAddress]int),
 		// The main header had to be read whatever happens; the tile-part
 		// headers are added as they are walked.
-		headerBytes: headerEnd,
-		totalBytes:  len(cs),
-		fromPLT:     true,
+		readBytes:  headerEnd,
+		totalBytes: len(cs),
+		fromPLT:    true,
 	}
 
 	// Walk tile-parts. A tile's packet sequence runs on from each of its
@@ -345,7 +357,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 		// Everything before SOD had to be read to find the packets; with PLT
 		// that is all that has to be read.
-		idx.headerBytes += sodPos - tpStart
+		idx.readBytes += sodPos - tpStart
 
 		// Tile data extends from SOD to end of tile-part
 		tileDataEnd := tpEnd
@@ -413,6 +425,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			}
 			if lost != nil {
 				// The tile ends where the packets were lost.
+				if !w.cut {
+					w.endsOnABoundary()
+				}
+				idx.giveUp(w)
 				w.finished = true
 				if err := idx.indexTilePackets(w.header, tileIndex, cs, len(cs), len(cs), nil, w); err != nil {
 					return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
@@ -437,6 +453,9 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
 			return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
 		}
+		if w.lost != nil && strict {
+			return nil, w.lost
+		}
 		if open && w.cut && strict {
 			return nil, errPacketCut
 		}
@@ -449,6 +468,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// codestream ends early — still has its remaining packets recorded, as
 	// absent, so every address a header implies is in the index.
 	for _, t := range walkOrder {
+		idx.headers[t] = walks[t].header
 		if w := walks[t]; !w.finished {
 			w.finished = true
 			if err := idx.indexTilePackets(w.header, t, cs, len(cs), len(cs), nil, w); err != nil {
@@ -483,6 +503,13 @@ type tileWalk struct {
 	// missing says the last tile-part's data ended between packets, before
 	// the last one its PLT lists.
 	missing bool
+	// unsure are the entries of the packets read since the walk last knew its
+	// place by an SOP segment, any of which was misread if it finds the place
+	// lost; seen says some packet's own segment has been found, and lost is
+	// what is wrong with the tile where one was not where it should be.
+	unsure []int
+	seen   bool
+	lost   error
 	// unread are the packets placed by the lengths of a PLT since the last
 	// tile-part whose packet headers were read: what those headers say has
 	// not been told to grid. See catchUp.
@@ -492,6 +519,22 @@ type tileWalk struct {
 	// dataBytes is how much tile data the tile's tile-parts have held so far,
 	// which bounds the work its POC progressions may ask for.
 	dataBytes int
+}
+
+// endsOnABoundary is packetLog.endsOnABoundary for the packets of an index.
+func (w *tileWalk) endsOnABoundary() {
+	if len(w.unsure) == 1 {
+		w.unsure = nil
+	}
+}
+
+// giveUp makes the packets of a tile that may have been misread ones the
+// codestream does not hold.
+func (idx *PacketIndex) giveUp(walk *tileWalk) {
+	for _, i := range walk.unsure {
+		idx.entries[i].data, idx.entries[i].offset = nil, 0
+	}
+	walk.unsure = nil
 }
 
 // unreadPacket is a packet the index took from a PLT: which entry it is, and
@@ -513,6 +556,7 @@ func (idx *PacketIndex) catchUp(walk *tileWalk) error {
 		e := &idx.entries[u.entry]
 		r := newPktReader(e.data, walk.header)
 		err := readPacketInto(r, walk.grid, u.comp, int(e.addr.Resolution), u.prec, int(e.addr.Layer), true)
+		idx.readBytes += len(e.data)
 		if r.overrun || r.short || (err == nil && r.pos != len(e.data)) {
 			return fmt.Errorf("the packet at offset %d is not the %d bytes its PLT lists, "+
 				"and a later tile-part has no PLT and has to be read after it", e.offset, len(e.data))
@@ -891,6 +935,22 @@ func (idx *PacketIndex) indexTilePackets(
 	// own bytes.
 	pos := headerPosInfo(header, tx0, ty0, tx1, ty1, numComp, numRes)
 
+	// The SOP segments of the data say where packets begin, as they do for a
+	// decode (sopWalk). Where one is not where the packets read so far end, one
+	// of those was misread, and which are the packets after it is not known:
+	// the tile ends at the first that may be wrong. Packets placed by PLT are
+	// not read, and are where it says.
+	useSOP := reader.useSOP && len(pltLens) == 0
+	sops := sopWalk{r: reader, limit: -1, seq: walk.done}
+	if useSOP {
+		sops.total = packetsDescribed(header, numRes, numComp, grid.count)
+	}
+	lose := func() {
+		walk.lost = placeLostError(int(tileIndex), max(sops.seq-1, 0))
+		idx.giveUp(walk)
+		reader.overrun = true
+	}
+
 	addPacket := func(l, r, c, p int) {
 		addr := PacketAddress{
 			Tile:       tileIndex,
@@ -926,13 +986,30 @@ func (idx *PacketIndex) indexTilePackets(
 				}
 			}
 		} else if p < grid.count(r, c) && !reader.overrun && reader.pos < len(tileData) {
+			if useSOP {
+				sops.place()
+				if sops.known {
+					walk.unsure, walk.seen = nil, true
+				}
+				if sops.gone && sops.onSegment {
+					walk.endsOnABoundary()
+				}
+			}
 			from := reader.pos
-			err := readPacketInto(reader, grid, c, r, p, l, true)
+			var err error
+			if !sops.gone {
+				err = readPacketInto(reader, grid, c, r, p, l, true)
+			}
 			switch {
+			case sops.gone || useSOP && sops.misread(from, err):
+				lose()
 			case reader.overrun || reader.short || reader.unfinished:
 				// The data ends inside this packet, and what follows the cut
 				// is the rest of it and not another packet.
 				reader.overrun, walk.cut = true, true
+				if useSOP && endsInSOP(tileData[from:]) {
+					walk.endsOnABoundary()
+				}
 			case err != nil:
 				// A packet that does not parse ends the walk: the position of
 				// every packet after it is unknown. One this reader does not
@@ -944,14 +1021,14 @@ func (idx *PacketIndex) indexTilePackets(
 			default:
 				data = tileData[from:reader.pos]
 				off = dataStart + from
+				if useSOP {
+					walk.unsure = append(walk.unsure, len(idx.entries))
+				}
 			}
 		}
-		px0, py0, px1, py1 := packetImageRect(header, tx0, ty0, tx1, ty1, numRes, r, c, p,
-			pos.ppx[r], pos.ppy[r], pos.pw(r, c))
 		entryIdx := len(idx.entries)
 		idx.entries = append(idx.entries, packetEntry{
 			addr: addr, data: data, offset: off,
-			x0: px0, y0: py0, x1: px1, y1: py1,
 		})
 		idx.addrMap[addr] = entryIdx
 	}
@@ -994,6 +1071,19 @@ func (idx *PacketIndex) indexTilePackets(
 	}
 	if err != nil {
 		return err
+	}
+	if len(pltLens) == 0 {
+		idx.readBytes += min(reader.pos, len(tileData))
+	}
+	// All the tile's packets have been read and there is more: with SOP, that is
+	// a last packet read for less than it is.
+	// One byte of the EOC marker a cut left is not.
+	left := tileData[min(reader.pos, len(tileData)):]
+	if useSOP && walk.seen && !reader.overrun && walk.done >= sops.total && len(left) > 0 && !bytes.Equal(left, []byte{0xFF}) {
+		lose()
+	}
+	if walk.lost != nil {
+		walk.finished = true // the tile ends where the damage is
 	}
 	if walk.finished {
 		walk.ended = true
@@ -1056,60 +1146,6 @@ func ceilDivInt(a, b int) int {
 	return codestream.CeilDiv(a, b)
 }
 
-// packetImageRect returns the image-space rectangle one packet covers: the
-// precinct's rectangle at its own resolution, scaled back up to full
-// resolution and to the component's grid.
-//
-// A precinct at resolution r covers 2^(numRes-1-r) times its own extent in
-// image coordinates, so the same precinct index names a larger region at a
-// lower resolution. That is the property a viewport query depends on, and the
-// reason a region cannot be resolved by precinct index alone.
-func packetImageRect(header *codestream.Header, tx0, ty0, tx1, ty1, numRes, res, comp, prec, ppx, ppy, pw int) (int, int, int, int) {
-	if pw <= 0 {
-		return 0, 0, 0, 0
-	}
-	ci := header.ComponentInfo[comp]
-	sx, sy := max(int(ci.SubsamplingX), 1), max(int(ci.SubsamplingY), 1)
-	cx0, cy0 := ceilDivInt(tx0, sx), ceilDivInt(ty0, sy)
-	cx1, cy1 := ceilDivInt(tx1, sx), ceilDivInt(ty1, sy)
-
-	rx0, ry0, rx1, ry1 := tileResCoords(cx0, cy0, cx1, cy1, numRes, res)
-	if rx1 <= rx0 || ry1 <= ry0 {
-		return 0, 0, 0, 0
-	}
-	pi, pj := prec%pw, prec/pw
-
-	bx0 := ((rx0 >> uint(ppx)) + pi) << uint(ppx)
-	by0 := ((ry0 >> uint(ppy)) + pj) << uint(ppy)
-	ax0, ay0 := max(rx0, bx0), max(ry0, by0)
-	ax1, ay1 := endWithin(bx0, 1<<uint(ppx), rx1), endWithin(by0, 1<<uint(ppy), ry1)
-	if ax1 <= ax0 || ay1 <= ay0 {
-		return 0, 0, 0, 0
-	}
-
-	// Back to full resolution, then onto the image grid.
-	n := uint(numRes - 1 - res)
-	return refCoord(ax0, n, sx), refCoord(ay0, n, sy), refCoord(ax1, n, sx), refCoord(ay1, n, sy)
-}
-
-// refCoord takes coordinate a of a resolution n levels below a component's
-// own back to the reference grid: a * 2^n * s, where s is the component's
-// subsampling.
-//
-// The product is formed in 64 bits and held to the largest coordinate an
-// image can have (codestream.MaxDimension). A precinct of a low resolution
-// reaches past the tile it belongs to, by up to 2^n samples times the
-// subsampling, and with 32 levels that end is beyond what a 32-bit int holds.
-// Nothing a caller compares it with lies past the image, so the edge of the
-// reference grid stands for everything beyond it.
-func refCoord(a int, n uint, s int) int {
-	v := (int64(a) << n) * int64(s)
-	if v > codestream.MaxDimension {
-		return codestream.MaxDimension
-	}
-	return int(v)
-}
-
 // Range returns where one packet sits in the codestream, without copying it.
 // A caller planning reads over a network wants this rather than GetPacket.
 //
@@ -1128,29 +1164,133 @@ func (idx *PacketIndex) Range(addr PacketAddress) (PacketRange, bool) {
 	return PacketRange{Offset: e.offset, Length: len(e.data)}, true
 }
 
-// PacketsForRegion returns the packets that cover the image rectangle
-// [x0, x1) x [y0, y1) at resolution levels up to and including maxRes, with
-// their byte ranges, in codestream order.
+// PacketsForRegion returns the addresses of the packets the codestream holds
+// that a decode of an area of the image needs, at resolution levels up to and
+// including maxRes, in codestream order. Range has each one's bytes.
+//
+// The area is [x0, x1) x [y0, y1), the same rectangle Config.DecodeArea takes:
+// counted from the image's upper left corner wherever the codestream puts that on
+// its reference grid, and in samples of the whole image whatever maxRes
+// is. The part of it outside the image is ignored, and there are no packets for
+// one that is empty or wholly outside. maxRes below zero means every resolution;
+// maxRes n is a decode with a Config.ReduceResolution of the levels above it.
+//
+// A decode of the area from these packets alone, any others being empty, gives
+// the samples a decode of the whole codestream does. Those are the packets of
+// the precincts the area lies in and of the ones around it that the wavelet
+// filter reaches into, at every resolution below as well: two samples a level
+// for the reversible filter and four for the irreversible.
 //
 // This is what a precinct partition is for. Without one a resolution holds a
 // single packet spanning the whole image, so every query returns everything
-// and the answer is useless; with one the returned ranges are a small subset
+// and the answer is useless; with one the returned packets are a small subset
 // and a viewport can be fetched without reading the rest of the file.
-//
-// maxRes below zero means every resolution.
 func (idx *PacketIndex) PacketsForRegion(x0, y0, x1, y1, maxRes int) []PacketAddress {
+	h := idx.header
+	ox, oy := int(h.ImageXOffset), int(h.ImageYOffset)
+	x0, y0 = max(x0, 0), max(y0, 0)
+	x1, y1 = min(x1, int(h.ImageWidth)-ox), min(y1, int(h.ImageHeight)-oy)
+	if x1 <= x0 || y1 <= y0 {
+		return nil
+	}
+	area := regionArea{x0: ox + x0, y0: oy + y0, x1: ox + x1, y1: oy + y1, maxRes: maxRes}
+
+	type resolution struct {
+		tile      uint16
+		comp, res uint8
+	}
+	needed := map[resolution]precinctRect{}
 	var out []PacketAddress
 	for _, e := range idx.entries {
-		if maxRes >= 0 && int(e.addr.Resolution) > maxRes {
+		if maxRes >= 0 && int(e.addr.Resolution) > maxRes || len(e.data) == 0 {
 			continue
 		}
-		if len(e.data) == 0 || e.x1 <= e.x0 || e.y1 <= e.y0 {
-			continue
+		at := resolution{e.addr.Tile, e.addr.Component, e.addr.Resolution}
+		rect, ok := needed[at]
+		if !ok {
+			rect = area.precincts(idx.headers[at.tile], int(at.tile), int(at.comp), int(at.res))
+			needed[at] = rect
 		}
-		if e.x0 >= x1 || e.x1 <= x0 || e.y0 >= y1 || e.y1 <= y0 {
-			continue
+		if rect.has(int(e.addr.Precinct)) {
+			out = append(out, e.addr)
 		}
-		out = append(out, e.addr)
 	}
 	return out
+}
+
+// regionArea is an area on the reference grid, and the highest resolution it
+// is to be decoded at, below zero for the highest there is.
+type regionArea struct {
+	x0, y0, x1, y1, maxRes int
+}
+
+// precinctRect is a rectangle of the precincts of one resolution of a
+// tile-component, which is wide across.
+type precinctRect struct {
+	p0, q0, p1, q1, wide int
+}
+
+func (r precinctRect) has(prec int) bool {
+	return r.wide > 0 && prec%r.wide >= r.p0 && prec%r.wide < r.p1 && prec/r.wide >= r.q0 && prec/r.wide < r.q1
+}
+
+// precincts returns the precincts of resolution res of a component of a tile
+// that the samples of the area are made from.
+//
+// The samples wanted at the resolution the decode ends at are made from
+// coefficients of that resolution up to the filter's reach on either side, and
+// from samples of the resolution below at every other place among them (F.3);
+// those are what is wanted there, and so on down. A coefficient of a detail
+// subband lies in the precinct its place among the resolution's samples does
+// (B.6).
+func (a regionArea) precincts(h *codestream.Header, tile, comp, res int) precinctRect {
+	numRes := h.CodingStyle.NumResolutions()
+	top := numRes - 1
+	if a.maxRes >= 0 {
+		top = min(top, a.maxRes)
+	}
+	reach := 4
+	if h.CodingStyle.IsReversible() {
+		reach = 2
+	}
+	tx0, ty0, tx1, ty1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))
+	ci := h.ComponentInfo[comp]
+	dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
+	cx0, cy0, cx1, cy1 := ceilDivInt(tx0, dx), ceilDivInt(ty0, dy), ceilDivInt(tx1, dx), ceilDivInt(ty1, dy)
+	ppx, ppy := precinctExps(h.CodingStyle, res)
+
+	// along works one axis: the area's ends, the component's and its
+	// subsampling, and the precinct exponent.
+	along := func(a0, a1, c0, c1, d, pp int) (first, end, count int) {
+		down := numRes - 1 - top
+		// The first and last columns of the image as reduced, and the samples
+		// of the component that cover them.
+		lo, hi := ceilShift(a0, down)/d, (ceilShift(a1, down)-1)/d+1
+		for r := top; ; r-- {
+			r0, r1 := ceilShift(c0, numRes-1-r), ceilShift(c1, numRes-1-r)
+			lo, hi = max(lo, r0), min(hi, r1)
+			if hi <= lo {
+				return 0, 0, 0
+			}
+			if r > 0 {
+				lo = max(lo-reach, r0)
+				if hi > r1-reach {
+					hi = r1
+				} else {
+					hi += reach
+				}
+			}
+			if r == res {
+				base := r0 >> uint(pp)
+				return lo>>uint(pp) - base, ceilShift(hi, pp) - base, ceilShift(r1, pp) - base
+			}
+			lo, hi = ceilShift(lo, 1), ceilShift(hi, 1)
+		}
+	}
+	p0, p1, wide := along(a.x0, a.x1, cx0, cx1, dx, ppx)
+	q0, q1, high := along(a.y0, a.y1, cy0, cy1, dy, ppy)
+	if wide == 0 || high == 0 {
+		return precinctRect{}
+	}
+	return precinctRect{p0: p0, q0: q0, p1: p1, q1: q1, wide: wide}
 }

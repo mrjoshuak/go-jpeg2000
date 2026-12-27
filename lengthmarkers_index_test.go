@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/color"
 	"testing"
@@ -153,5 +154,36 @@ func TestPLTIndexCostIsBoundedByTheHeaders(t *testing.T) {
 		t.Errorf("index cost grew from %d to %d bytes across a 16x area increase; "+
 			"that is proportional to the image, which is what PLT exists to avoid",
 			small, large)
+	}
+}
+
+// TestIndexCostIsWhatWasRead: with PLT in every tile-part the headers, and
+// without it everything but the EOC marker. With PLT in some of a tile's
+// tile-parts, those without are walked and those before them are read for it.
+func TestIndexCostIsWhatWasRead(t *testing.T) {
+	cs := readOracle(t, "tpl-plt.j2k")
+	parts, _ := walkCodestream(t, cs)
+	for choice := 0; choice < 1<<len(parts); choice++ {
+		some := withoutPLT(t, cs, func(i int) bool { return choice>>i&1 == 1 })
+		idx, err := BuildPacketIndex(some)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, lastWalked := len(some)-2, -1
+		ps, _ := walkCodestream(t, some)
+		for i := range ps {
+			if choice>>i&1 == 1 {
+				lastWalked = i
+			}
+		}
+		for i, p := range ps {
+			if i > lastWalked {
+				want -= p.start + int(binary.BigEndian.Uint32(some[p.start+6:])) - partData(some, p)
+			}
+		}
+		read, total, fromPLT := idx.IndexCost()
+		if read != want || total != len(some) || fromPLT != (choice == 0) {
+			t.Errorf("no PLT in the tile-parts of %b: read %d of %d, from PLT %v; it takes %d of %d", choice, read, total, fromPLT, want, len(some))
+		}
 	}
 }

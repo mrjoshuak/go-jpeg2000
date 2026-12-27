@@ -1,0 +1,31 @@
+{
+  "id": "index-does-not-look-where-sop-segments-are",
+  "codec": "strictness",
+  "description": "The packet index reads the packets of a file with SOP segments and does not ask whether they end where the segments are",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment is in front of the packet it numbers. A damaged packet that ends elsewhere moves every one after it, and the index returned them (defect 147).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tuseSOP := reader.useSOP && len(pltLens) == 0\n",
+      "new": "\tuseSOP := reader.useSOP && len(pltLens) == 0 && dataStart < 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexOfSOPAndPLTFilesIsThePackets"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDamageInAFileWithSOPIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

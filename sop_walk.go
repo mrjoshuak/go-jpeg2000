@@ -217,6 +217,20 @@ func (w *sopWalk) after(start int) (pos, k int, ok bool) {
 	return q, w.seq + later, ok
 }
 
+// misread reports whether the packet that began at start, just read and with
+// err, is known by where it ends to be damaged. One that says less than it holds
+// is not known yet: place finds the walk short of the next segment.
+func (w *sopWalk) misread(start int, err error) bool {
+	if err != nil {
+		return w.endsElsewhere(start)
+	}
+	if w.r.overrun || w.r.short {
+		_, _, ok := w.after(start)
+		return ok
+	}
+	return w.overran()
+}
+
 // endsElsewhere reports whether the packet that began at start, whose header
 // says something this decoder does not implement, is damaged, and says so for
 // that reason: it does not end where the next packet's segment begins, or the

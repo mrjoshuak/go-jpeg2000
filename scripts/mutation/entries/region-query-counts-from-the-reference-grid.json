@@ -1,0 +1,31 @@
+{
+  "id": "region-query-counts-from-the-reference-grid",
+  "codec": "T2",
+  "description": "PacketsForRegion counts the area from the reference grid's corner and Config.DecodeArea from the image's",
+  "spec": "ISO/IEC 15444-1 A.5.1: the image begins at (XOsiz, YOsiz) of the reference grid. The two differ in a file with an image offset only (defect 118).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tarea := regionArea{x0: ox + x0, y0: oy + y0, x1: ox + x1, y1: oy + y1, maxRes: maxRes}\n",
+      "new": "\tarea := regionArea{x0: x0, y0: y0, x1: x1, y1: y1, maxRes: maxRes}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionIsASubset"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "region-reach-added-in-an-int",
+  "codec": "geometry",
+  "description": "PacketsForRegion adds the wavelet filter's reach to the end of what an area needs before it holds that to the resolution",
+  "spec": "SIZ coordinates go to 2^31-1 here (codestream.MaxDimension), so the end of a resolution can be the largest a 32-bit int holds, and the sum wraps. The area at the image's last column then needs no packets. The test that kills it is pinned to GOARCH 386; on a 64-bit host it passes with the mutation in place.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\t\tif hi > r1-reach {\n\t\t\t\t\thi = r1\n\t\t\t\t} else {\n\t\t\t\t\thi += reach\n\t\t\t\t}\n",
+      "new": "\t\t\t\thi = min(hi+reach, r1)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

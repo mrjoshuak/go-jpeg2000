@@ -528,7 +528,8 @@ read-note: 216 packets, each the length the file's PLT segments give
 write: -
 defect: 103, 106
 evidence: TestPacketRangesAreTheRealBytes
-remark: Packets only: the index has every packet's address and byte range, held here to the lengths
+remark: Packets only, and in files of no more than 256 components and 65,536 precincts to a
+    resolution, past which it refuses by name: the index has every packet's address and byte range, held here to the lengths
     in OpenJPEG's own PLT segments. It does not list marker segments or tile-part boundaries, which
     OpenJPEG's does. It refuses a tile whose tile-parts are out of order as the decoder does
     (record tileparts.order.index; defect 23), and a codestream cut short as a decode does, with

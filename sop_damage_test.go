@@ -60,9 +60,8 @@ func packetsEmptied(t *testing.T, cs []byte, whole *PacketIndex, drop func(Packe
 // lowest bit, and every bit. Nothing is said to have been changed.
 //
 // By default a decode that finds its place lost is refused with ErrTruncated.
-// Where the change moves the end of a packet, which the packet index of the
-// changed file shows, since it reads the packets and does not look at SOP,
-// that is every time but one: a last packet of a tile that says it is longer
+// Where the change moves the end of a packet, which a reading that does not look
+// at SOP shows (moved), that is every time but one: a last packet of a tile that says it is longer
 // than it is looks like a tile truncated as ISO/IEC 15444-1 B.11 allows.
 //
 // A tolerant decode goes on at the next segment, says so in Report and Resyncs,
@@ -145,23 +144,95 @@ func (s *sopDamage) without(t *testing.T, first, last int) *FloatImage {
 	return s.emptied[k]
 }
 
-// moved returns the first packet that the index of the changed file does not
-// have where the file has it, or -1. known is false where the index refuses the
-// changed file for a feature its packets seem to use.
-func (s *sopDamage) moved(bad []byte) (first int, known bool) {
-	var idx *PacketIndex
-	var err error
-	underTolerantDefault(func() { idx, err = BuildPacketIndex(bad) })
+// moved returns the first packet that a reading of the changed file's packets,
+// one after the other and with no regard to SOP, does not find where the file
+// has it, or -1. known is false where it comes to a packet that seems to use a
+// feature this package does not implement.
+func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
+	t.Helper()
+	found := map[PacketAddress]PacketRange{}
+	parts, _ := walkCodestream(t, bad)
+	main, _, err := parseMainHeader(bad)
 	if err != nil {
-		return -1, false
+		t.Fatal(err)
+	}
+	h, err := imageHeader(main, scopeLayout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	numRes, numComp := h.CodingStyle.NumResolutions(), int(h.NumComponents)
+	for tile := 0; tile < int(h.NumTilesX)*int(h.NumTilesY); tile++ {
+		g, tx0, ty0, tx1, ty1 := headerGrid(h, uint16(tile))
+		var mine []wireTilePart
+		for _, p := range parts {
+			if p.tile == tile {
+				mine = append(mine, p)
+			}
+		}
+		at := 0
+		r := newPktReader(nil, h)
+		refused := false
+		err := forEachTilePacket(h, numRes, numComp, g.count, headerPosInfo(h, tx0, ty0, tx1, ty1, numComp, numRes), 1<<30,
+			func(layer, res, comp, prec int) bool {
+				for r.pos >= len(r.data) {
+					if len(mine) == 0 {
+						return false
+					}
+					at = partData(bad, mine[0])
+					r = newPktReader(bad[at:mine[0].start+mine[0].length], h)
+					mine = mine[1:]
+				}
+				from := r.pos
+				if err := readPacketInto(r, g, comp, res, prec, layer, true); err != nil && !r.overrun && !r.short {
+					refused = true
+					return false
+				}
+				if r.overrun || r.short {
+					return false
+				}
+				found[PacketAddress{Tile: uint16(tile), Resolution: uint8(res), Layer: uint16(layer), Component: uint8(comp), Precinct: uint16(prec)}] =
+					PacketRange{Offset: at + from, Length: r.pos - from}
+				return true
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refused {
+			return -1, false
+		}
 	}
 	for i, a := range s.addrs {
-		want, _ := s.whole.Range(a)
-		if got, _ := idx.Range(a); got != want {
+		if want, _ := s.whole.Range(a); found[a] != want {
 			return i, true
 		}
 	}
 	return -1, true
+}
+
+// requireIndex holds the packet index of a changed file to what a decode finds:
+// by default it is refused where the decode is, and a tolerant one has no
+// packet where the file does not have one.
+func (s *sopDamage) requireIndex(t *testing.T, what string, bad []byte, strictErr error) {
+	t.Helper()
+	_, err := BuildPacketIndex(bad)
+	_, extractErr := ExtractPackets(bad)
+	if errors.Is(strictErr, ErrTruncated) != errors.Is(err, ErrTruncated) || (err == nil) != (extractErr == nil) {
+		t.Fatalf("%s: BuildPacketIndex returned %v, and ExtractPackets %v; a decode, %v", what, err, extractErr, strictErr)
+	}
+	var idx *PacketIndex
+	underTolerantDefault(func() { idx, err = BuildPacketIndex(bad) })
+	if err != nil {
+		if !errors.Is(err, ErrUnsupportedFeature) {
+			t.Fatalf("%s: tolerant BuildPacketIndex: %v", what, err)
+		}
+		return
+	}
+	for _, a := range idx.AllAddresses() {
+		got, ok := idx.Range(a)
+		if want, _ := s.whole.Range(a); ok && got != want {
+			t.Fatalf("%s: a tolerant index has packet %+v at %+v; the file has it at %+v", what, a, got, want)
+		}
+	}
 }
 
 // lastOfTile reports whether packet k is its tile's last.
@@ -205,7 +276,8 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 				strictImg, strictErr := DecodeFloat(bytes.NewReader(bad))
 				var report Report
 				img, err := DecodeFloatConfig(bytes.NewReader(bad), &Config{Tolerance: Tolerant, Report: &report})
-				first, known := s.moved(bad)
+				first, known := s.moved(t, bad)
+				s.requireIndex(t, what, bad, strictErr)
 
 				if strictErr == nil {
 					if err != nil || len(report.Tolerated) != 0 || !sameImage(img, strictImg) {

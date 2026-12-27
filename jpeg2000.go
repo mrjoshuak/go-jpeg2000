@@ -260,9 +260,10 @@ type Config struct {
 	//
 	// The returned image covers the region and is allocated for it, so a band
 	// of a large image costs a band-sized buffer. Precincts that fall outside
-	// the region are not entropy-decoded, and with an explicit precinct
-	// partition their packets are not read either — see
-	// PacketIndex.PacketsForRegion for the byte ranges that implies.
+	// the region are not entropy-decoded. Their packets are still read, to find
+	// the ones after them. PacketIndex.PacketsForRegion takes the same rectangle
+	// and says which packets are enough to decode it, for a caller that fetches
+	// them by their ranges.
 	DecodeArea *image.Rectangle
 
 	// ReduceResolution specifies the number of resolution levels to skip.

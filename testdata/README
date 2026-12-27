@@ -532,6 +532,19 @@ oracle/
       ojph_compress -i oracle/mixed48x40.pgm -o oracle/tpr-tiles.j2c -reversible true -num_decomps 2 -tile_size "{24,40}" -precincts "{16,16}" -tileparts R -prog_order RLCP
       ojph_expand returns the source. Read by tilepart_short_test.go.
 
+  region-offset-97.j2k                  mixed48x40.pgm at (13, 7), 9/7, in 8x8
+                                        precincts at each of four resolutions
+  region-offset-64.j2k                  the same at (64, 64), 5/3, 16x16 precincts
+                                        at each of three
+  region-offset-420-tiles.j2k           4:2:0 at (14, 6) in 44x50 tiles, 5/3,
+                                        8x8 precincts at each of three
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/region-offset-97.j2k -d 13,7 -n 4 -I -r 3 -c "[8,8]" -b 8,8
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/region-offset-64.j2k -d 64,64 -n 3 -c "[16,16]" -b 16,16
+      opj_compress -i c420t.raw -o oracle/region-offset-420-tiles.j2k -F 60,60,3,8,u@1x1:2x2:2x2 -d 14,6 -t 44,50 -n 3 -mct 0 -c "[8,8]" -b 8,8
+      c420t.raw is the file made for c420-tiles30-*-plt.j2k above. Read by
+      packets_region_test.go, which compares decodes of the file with some
+      packets empty with decodes of the file.
+
   few-packets.j2k                       one sample at (1, 1) in four
                                         components, six resolutions and 18
                                         layers

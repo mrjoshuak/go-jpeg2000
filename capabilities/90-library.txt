@@ -209,7 +209,8 @@ evidence: TestTruncatedPassesThroughProgressiveDecoder
 remark: Neither reference has an equivalent. Every packet of an OpenJPEG file, extracted and fed,
     reconstructs what OpenJPEG decodes. A packet fed short is refused by Reconstruct with
     ErrTruncated, or left out under a tolerant default
-    (TestAShortPacketGivesNoImageOrTheOneWithoutIt; defect 105).
+    (TestAShortPacketGivesNoImageOrTheOneWithoutIt; defect 105). Complete is true at the last packet
+    and not before (TestCompleteIsTrueAtTheLastPacketAndNotBefore).
 
 id: api.progressive.layers
 what: Reconstruct from the packets of the first quality layers only
@@ -325,5 +326,5 @@ basis: library
 covers: PacketIndex.PacketsForRegion, PacketIndex.IndexCost
 read: equivalent: PacketIndex.PacketsForRegion
 write: -
-evidence: TestPacketsForRegionCoversTheRegion
-remark: Neither reference exposes this as a call; it is what JPIP servers compute.
+evidence: TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds
+remark: A decode of the area from the packets it returns alone is the decode from the whole file. Neither reference exposes this as a call; it is what JPIP servers compute.

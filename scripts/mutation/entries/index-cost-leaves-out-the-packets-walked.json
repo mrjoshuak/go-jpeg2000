@@ -1,0 +1,31 @@
+{
+  "id": "index-cost-leaves-out-the-packets-walked",
+  "codec": "T2",
+  "description": "IndexCost counts the headers alone though every packet was read",
+  "spec": "Without PLT a packet's length is known only once its header is read (ISO/IEC 15444-1 B.10), so indexing reads through all of them (defect 125).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tidx.readBytes += min(reader.pos, len(tileData))\n",
+      "new": "\t\tidx.readBytes += 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexCostIsBoundedByTheHeaders"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIndexCostIsWhatWasRead"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "region-query-leaves-out-the-filters-reach",
+  "codec": "T2",
+  "description": "PacketsForRegion takes the reversible filter to reach one sample less than it does, so the packets of a precinct beside the area are left out",
+  "spec": "ISO/IEC 15444-1 F.3: the reversible 5/3 synthesis makes an odd sample from the coefficients two places either side of it (defect 118).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\treach = 2\n",
+      "new": "\t\treach = 1\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionIsASubset"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
