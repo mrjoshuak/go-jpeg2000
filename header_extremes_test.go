@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/testfuse"
 )
 
@@ -126,6 +127,20 @@ func (s headerSpec) declares(reduce int) (samples, precincts uint64) {
 		}
 	}
 	return samples, precincts
+}
+
+// wholeGrid returns the header with a tile-part for every tile it declares, or
+// as it is where its grid is not one that SIZ allows.
+func (s headerSpec) wholeGrid() headerSpec {
+	if s.xtosiz > s.xosiz || s.ytosiz > s.yosiz || s.xosiz >= s.xsiz || s.yosiz >= s.ysiz {
+		return s
+	}
+	across := (uint64(s.xsiz-s.xtosiz) + uint64(s.xtsiz) - 1) / uint64(s.xtsiz)
+	down := (uint64(s.ysiz-s.ytosiz) + uint64(s.ytsiz) - 1) / uint64(s.ytsiz)
+	if n := across * down; n <= codestream.MaxTiles {
+		s.tiles = int(n)
+	}
+	return s
 }
 
 // resolutions returns how many resolutions of tile-components a header
@@ -548,17 +563,21 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			}
 			// More than the header has levels is refused before any of the work.
 			reduce = min(reduce, spec.levels)
-			samples, precincts := spec.declares(max(reduce, 0))
+			samples, _ := spec.declares(max(reduce, 0))
 			if reduce < 0 {
 				samples = 0
 			}
 			resolutions := spec.resolutions()
 			// The packets ExtractPackets returns: a precinct's in every
-			// layer, and none where they pass what it refuses at, since
-			// the codestreams here hold a few bytes.
+			// layer, of every tile of the grid whether the codestream has
+			// it or not (defect 150), and none where they pass what it
+			// refuses at, since the codestreams here hold a few bytes.
 			packets := uint64(0)
-			if n := precincts * uint64(spec.layers); entry.name == "ExtractPackets" && n <= maxPackets {
-				packets = n
+			if entry.name == "ExtractPackets" {
+				_, precincts := spec.wholeGrid().declares(0)
+				if n := precincts * uint64(spec.layers); n <= maxPackets {
+					packets = n
+				}
 			}
 			// The race detector makes a decode allocate several times as
 			// much, so the ceiling is scaled for it as the other allocation
