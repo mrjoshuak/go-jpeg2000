@@ -308,6 +308,14 @@ type optionLimit struct {
 }
 
 func optionLimits() []optionLimit {
+	// The most tiles and the most components. Coding that many one at a time
+	// is nearly all of the time these tests take, so under the race detector
+	// there are fewer, over the same code; the gate runs the full counts.
+	tilesX, tilesY, components := 257, 255, 16384
+	if underRaceDetector {
+		tilesX, tilesY, components = 17, 15, 64
+	}
+
 	img := optionNoise(16, 16)
 	gray := func(o Options) func(w *bytes.Buffer) error {
 		if o.Quality == 0 {
@@ -318,14 +326,14 @@ func optionLimits() []optionLimit {
 	const siz, cod, com = 0xFF51, 0xFF52, 0xFF64
 	comment := strings.Repeat("0123456789", 6554)[:65531]
 
-	eight, tiles := optionPlane(img), optionNoise(257, 255)
+	eight, tiles := optionPlane(img), optionNoise(tilesX, tilesY)
 	oneBit, sixteen := make([]int32, len(img.Pix)), make([]int32, len(img.Pix))
 	for i, v := range eight[0] {
 		oneBit[i], sixteen[i] = v>>7, v*65535/255
 	}
 	many := &Int16Image{Width: 1, Height: 1}
 	var manyPlanes [][]int32
-	for c := 0; c < 16384; c++ {
+	for c := 0; c < components; c++ {
 		v := int16(c*7 - 30000)
 		many.Components = append(many.Components, []int16{v})
 		manyPlanes = append(manyPlanes, []int32{int32(v)})
@@ -347,7 +355,7 @@ func optionLimits() []optionLimit {
 		{"HT code-blocks 4x4", gray(Options{HighThroughput: true, HTBlockWidth: 4, HTBlockHeight: 4}), cod, 6, []byte{0, 0}, eight},
 		{"tiles of 2^31-1", gray(Options{TileSize: image.Pt(math.MaxInt32, math.MaxInt32)}), siz, 18,
 			[]byte{0x7F, 0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF}, eight},
-		{"65535 tiles", func(w *bytes.Buffer) error {
+		{fmt.Sprintf("%d tiles", tilesX*tilesY), func(w *bytes.Buffer) error {
 			return Encode(w, tiles, &Options{Lossless: true, NumResolutions: 1, TileSize: image.Pt(1, 1)})
 		}, siz, 18, []byte{0, 0, 0, 1, 0, 0, 0, 1}, optionPlane(tiles)},
 		{"comment of 65531 bytes", gray(Options{Comment: comment}), com, 0, append([]byte{0, 1}, comment...), eight},
@@ -357,9 +365,9 @@ func optionLimits() []optionLimit {
 		{"subsampling 255", gray(Options{ComponentSubsampling: []image.Point{{X: 255, Y: 255}}}), siz, 37, []byte{255, 255}, [][]int32{eight[0][:1]}},
 		{"IMF 8K, level 11, sublevel 9", gray(studioOptions(ProfileIMF8K|0x9B, false)), siz, 0, []byte{0x06, 0x9B}, eight},
 		{"the profile an HT file reports", gray(Options{Profile: 0x4000, HighThroughput: true}), siz, 0, []byte{0x40, 0x00}, eight},
-		{"16384 components", func(w *bytes.Buffer) error {
+		{fmt.Sprintf("%d components", components), func(w *bytes.Buffer) error {
 			return EncodeInt16(w, many, &Options{})
-		}, siz, 34, []byte{0x40, 0x00}, manyPlanes},
+		}, siz, 34, []byte{byte(components >> 8), byte(components)}, manyPlanes},
 	}
 }
 
