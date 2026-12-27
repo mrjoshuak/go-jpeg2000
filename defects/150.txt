@@ -1,9 +1,12 @@
 id: 150
 title: The packet index of a codestream that lacks a whole tile does not say so
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: With one tile of two taken out and EOC kept, BuildPacketIndex returns no error and 54 of the
-    108 packets, and GetPacket answers for the tile as for an address no file has. The packets of
-    a missing tile-part are listed with no bytes; those of a missing tile are not listed.
+fixed-by: 47e20ac
+fixed-in: unreleased
+tests: TestAnIndexListsThePacketsOfAMissingTile,
+    TestTheProgressiveDecoderIsToldOfAMissingTile
+note: BuildPacketIndex and ExtractPackets left out a tile with no tile-part, and nothing said so.
+    Its packets are now listed with no bytes, as those of a missing tile-part are: Len counts
+    them and Range is false. A tile that holds no sample has no packets and is not listed.

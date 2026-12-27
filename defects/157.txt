@@ -1,7 +1,12 @@
 id: 157
 title: Listing the packets of a small file can take a very long time
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 83ba670
+fixed-in: unreleased
+tests: TestListingAbsentPacketsCostsWhatItLists,
+    TestProgressionsAreGoneThroughOnceForAllTiles
+note: A 29 KB file whose header has thousands of progression order changes kept AllAddresses busy
+    for 30 s, over tiles that hold no data: every tile went through every progression. What each
+    adds is now worked out once. Not in v1.5.12; in v1.6.0-beta.5.

@@ -565,6 +565,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the image is in tiles, and builds only the tiles the area reaches, so an area of any tiled image
   costs less. The limit is on those tiles, each counted whole: an area of an image in one tile
   larger than that is still refused, and the error says why.
+- **`BuildPacketIndex` and `ExtractPackets` list the packets of a tile the codestream does not
+  have** (defect 150), with no bytes, as they list those of a missing tile-part. They left the
+  tile out and nothing said so.
+- **`ExtractPackets` and `PacketIndex.AllAddresses` no longer take a long time over a small
+  codestream whose header repeats thousands of progression order changes** (defect 157): 30 s
+  for 29 KB, over tiles that hold no data. Present in `v1.6.0-beta.5`; in no release.
+- **`BuildPacketIndex` no longer holds over a gibibyte for a 99 KB codestream** whose tiles have
+  samples of few of the components its header declares (defect 158): 1,261 MiB at the peak, now
+  5.4. Present in `v1.6.0-beta.5`; in no release.
+- **`ProgressiveDecoder.FeedPacket` no longer takes most of a minute for a file of 1,647 bytes**
+  whose header declares many tiles, components and progression order changes (defect 159). It
+  was on `main` for a day and in no release or beta.
 - **The color transform is signalled only over components on one grid** (defect 136). The encoder
   compared the sizes of the planes, which agree by accident on an image one sample wide.
 - **`Encode` stores an image of any type at the depth and with the channels it has** (defect 127).
@@ -2043,7 +2055,7 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   a codestream with fewer bytes than its headers describe packets, which
   cannot be complete, may give its tiles 2^19 of those between them: from 38
   MiB in a decode, for one tile of 16,384 components in 33 resolutions, to
-  166 for 33 tiles of 16,384 components. Past the samples and the tiles,
+  175 for 33 tiles of 16,384 components. Past the samples and the tiles,
   what a reader builds follows the bytes of the packets it is given, in a
   decode and in `BuildPacketIndex` and `ExtractPackets`, which have no
   sample limit because an index of an image too large to decode is what

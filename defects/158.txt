@@ -1,7 +1,11 @@
 id: 158
 title: A small file can make BuildPacketIndex use far more memory than the stated bound
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 5fdf7d0
+fixed-in: unreleased
+tests: TestWhatATileSetsAsideIsCounted
+note: BuildPacketIndex set room aside for every resolution of every component of a tile, and its
+    budget counted only those that hold samples: 99 KB peaked at 1,261 MiB, now 5.4. Nothing is
+    set aside for a resolution with no sample. Not in v1.5.12; in v1.6.0-beta.5.

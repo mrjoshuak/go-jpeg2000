@@ -1,0 +1,9 @@
+id: 169
+title: The component transform is undone over components on different grids, with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.800 G.2 and G.3 require the three components to be alike. A 4:2:0 file whose COD names
+    the transform: DecodeFloat returns 4,590 of 4,608 samples wrong, and the index reads it too.
+    The encoder has refused to write such a file since defect 136. OpenJPEG refuses it.

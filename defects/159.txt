@@ -1,7 +1,13 @@
 id: 159
 title: Feeding one packet of a small file to the progressive decoder can take a very long time
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: d86b1cd
+fixed-in: unreleased
+tests: TestFeedingAPacketLooksForNoOther,
+    TestFeedingATileWithItsOwnProgressionsCostsAsMuch,
+    TestReconstructingLooksThroughNoProgressions
+note: One FeedPacket took 49.6 s for a file of 1,647 bytes with few of its tiles: it looked for the
+    next packet through every progression at each place. What the headers describe is counted
+    once, when the decoder is made. On main since 2026-12-26 only; in no release or beta.
