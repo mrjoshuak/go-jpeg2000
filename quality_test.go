@@ -90,6 +90,7 @@ func worstSampleError(t *testing.T, img image.Image, planes [][]int, o Options) 
 // the decoder's rounding. The budget is written out here and not taken from
 // errorBudget. At quality 100 an 8-bit image has to come back exactly.
 func TestNoSampleIsFurtherThanQualityAllows(t *testing.T) {
+	tried := 0
 	for _, kind := range []string{"gray8", "gray16", "rgb8", "rgba16"} {
 		img, planes, prec := lossyTestImage(kind, 97, 61)
 		for _, o := range qualityLayouts {
@@ -100,6 +101,10 @@ func TestNoSampleIsFurtherThanQualityAllows(t *testing.T) {
 				o.ComponentSubsampling = o.ComponentSubsampling[:len(planes)]
 			}
 			for _, q := range []int{100, 87, 75, 50, 21, 1} {
+				// Under the race detector, one encode in ten.
+				if tried++; underRaceDetector && tried%10 != 1 {
+					continue
+				}
 				o.Quality = q
 				worst, _ := worstSampleError(t, img, planes, o)
 				budget := 0.5 * math.Pow(2, float64(prec-8)) * math.Pow(2, float64(100-q)/10)
@@ -155,9 +160,14 @@ func TestEveryTileAndComponentIsMeasured(t *testing.T) {
 // is taken the long way, by reconstructing whole tile-components with the
 // wavelet the decoder uses, and not with the encoder's own meter.
 func TestStepsAreTheLargestThatKeepTheBudget(t *testing.T) {
+	tried := 0
 	for _, kind := range []string{"gray8", "rgb8", "rgba16"} {
 		for _, tile := range []int{0, 19} {
 			for _, q := range []int{100, 75, 40} {
+				// Under the race detector, one encode in five.
+				if tried++; underRaceDetector && tried%5 != 1 {
+					continue
+				}
 				o := Options{Format: FormatJ2K, NumResolutions: 4, TileSize: image.Pt(tile, tile), Quality: q}
 				img, _, prec := lossyTestImage(kind, 97, 61)
 				e := newEncoder(nil, img, &o)
@@ -279,6 +289,11 @@ func TestFilesDoNotGrowAsQualityFalls(t *testing.T) {
 			var above []codestream.StepSize
 			size, first := 0, 0
 			for q := 100; q >= 1; q-- {
+				// Under the race detector, every seventh and every eleventh, the ends among
+				// them.
+				if underRaceDetector && q%7 != 1 && q%11 != 1 {
+					continue
+				}
 				o.Quality = q
 				var buf bytes.Buffer
 				if err := Encode(&buf, img, &o); err != nil {

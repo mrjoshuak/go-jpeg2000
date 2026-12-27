@@ -71,15 +71,16 @@ func TestACutInsideAnSOPSegmentIsACutWhereItBegins(t *testing.T) {
 		data := last.start + bytes.Index(cs[last.start:], []byte{0xFF, 0x93}) + 2
 		inside := 0
 		var atSegment []float32
-		segment := -1
+		segment, segments := -1, 0
 		for n := data; n < last.start+last.length; n++ {
 			if n+6 <= len(cs) && bytes.Equal(cs[n:n+4], []byte{0xFF, 0x91, 0, 4}) {
 				segment, atSegment = n, nil
+				segments++
 			}
 			in := segment >= 0 && n < segment+6
 			// Outside a segment, one cut in five; under the race detector
-			// one segment in seven too.
-			if !in && n%5 != 0 || underRaceDetector && segment%7 != 0 {
+			// one in twenty-five, and one segment in nine.
+			if !in && n%5 != 0 || underRaceDetector && (segments%9 != 1 || !in && n%25 != 0) {
 				continue
 			}
 			var report Report

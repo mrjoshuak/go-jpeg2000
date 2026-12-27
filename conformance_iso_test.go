@@ -356,6 +356,19 @@ func TestISOConformanceClass1(t *testing.T) {
 	conform := 0
 	var report []string
 	for _, c := range isoClass1 {
+		// 2048x2048 in three components takes a minute under the race
+		// detector, all but a second of what the whole list does. There it is
+		// read and decoded three levels down, and not compared.
+		if underRaceDetector && c.file == "p0_07.j2k" {
+			data, err := os.ReadFile(filepath.Join(root, "input", "conformance", c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := DecodeFloatConfig(bytes.NewReader(data), &Config{ReduceResolution: 3}); err != nil {
+				t.Errorf("%s, three levels down: %v", c.file, err)
+			}
+			continue
+		}
 		got, decodeErr := isoCheck(root, c)
 		known, listed := isoKnownFailures[c.file]
 		switch {

@@ -244,10 +244,15 @@ func answersBothWays(t *testing.T, name string, data []byte) []string {
 	bothWaysRead++
 	underHeapGuard(name, 512<<20, func() {
 		lazy = everyAnswer(data)
+		// Under the race detector, one input in three is read a second way.
+		if underRaceDetector && bothWaysRead%3 != 0 {
+			eager = lazy
+			return
+		}
 		// Under the race detector, the reading along the grid for one input
-		// in sixteen: a decode is one goroutine, and the detector has
+		// in fifteen: a decode is one goroutine, and the detector has
 		// nothing to find in reading the same bytes a third way.
-		if !underRaceDetector || bothWaysRead%16 == 0 {
+		if !underRaceDetector || bothWaysRead%15 == 0 {
 			alongTheGrid(func() { grid = everyAnswer(data) })
 		}
 		eagerPrecincts = true
@@ -706,8 +711,8 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(
 		cs := inputs[name]
 		answersBothWays(t, name, cs)
 		for i, p := range packetsOf(t, cs) {
-			// Under the race detector, every fifth packet.
-			if underRaceDetector && i%5 != 0 {
+			// Under the race detector, every sixteenth packet.
+			if underRaceDetector && i%16 != 0 {
 				continue
 			}
 			answersBothWays(t, fmt.Sprintf("%s cut after the packet at %d", name, p.offset), cs[:p.offset+p.n])

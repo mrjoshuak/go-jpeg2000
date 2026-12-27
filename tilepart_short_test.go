@@ -96,7 +96,7 @@ func TestATilePartThatLostItsEndIsRefused(t *testing.T) {
 					ends[r.Offset+r.Length] = true
 				}
 				for keep := 0; keep < p.start+p.length-data; keep++ {
-					if underRaceDetector && keep%11 != 0 {
+					if underRaceDetector && keep%17 != 0 {
 						continue
 					}
 					if ends[data+keep] && !f.says {

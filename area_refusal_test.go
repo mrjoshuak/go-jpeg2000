@@ -185,6 +185,10 @@ func TestEveryOneSampleAreaIsDecodedOrRefused(t *testing.T) {
 				up := func(v int) int { return (v + step - 1) / step }
 				bad := 0
 				for i := 0; i < f.w*f.h && bad < 3; i++ {
+					// Under the race detector, one sample in nineteen.
+					if underRaceDetector && i%19 != 0 {
+						continue
+					}
 					x, y := i%f.w, i/f.w
 					area := image.Rect(x, y, x+1, y+1)
 					got, err := e.decode(f.cs, &Config{ReduceResolution: reduce, DecodeArea: &area})
@@ -217,7 +221,7 @@ func TestEveryOneSampleAreaIsDecodedOrRefused(t *testing.T) {
 		}
 	}
 	// The counts of the 16x16 image that panicked, from the audit that found it.
-	if refused[1] != 192 || refused[2] != 240 || refused[3] != 252 {
+	if !underRaceDetector && (refused[1] != 192 || refused[2] != 240 || refused[3] != 252) {
 		t.Errorf("of the 256 areas of the 16x16 image %v were refused at each reduction; want 192, 240 and 252", refused)
 	}
 	t.Logf("%d areas of one sample decoded", decoded)

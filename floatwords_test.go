@@ -584,7 +584,7 @@ func TestHalfWordOutsideTheWidthIsFiniteInAWholeDecode(t *testing.T) {
 // from both coders, in tiles, layers, precincts and colors.
 func TestFullLosslessFloatDecodeIsExact(t *testing.T) {
 	area := image.Rect(5, 3, 30, 29)
-	n := 0
+	n, tried := 0, 0
 	for _, size := range [][2]int{{1, 1}, {3, 1}, {17, 33}, {48, 48}} {
 		w, h := size[0], size[1]
 		for _, comps := range []int{1, 3, 4} {
@@ -601,6 +601,10 @@ func TestFullLosslessFloatDecodeIsExact(t *testing.T) {
 				{NumResolutions: 3, PrecinctSizes: []PrecinctSize{{4, 4}, {4, 4}, {4, 4}}, ProgressionOrder: RPCL, EnableSOP: true, EnableEPH: true},
 				{NumResolutions: 3, PrecinctSizes: []PrecinctSize{{4, 4}, {4, 4}, {4, 4}}, ProgressionOrder: CPRL, WritePacketLengths: true},
 			} {
+				// Under the race detector, one file in three.
+				if tried++; underRaceDetector && tried%3 != 1 {
+					continue
+				}
 				name := fmt.Sprintf("%dx%d, %d components, options %d", w, h, comps, i)
 				hs := encodeHalfFile(t, w, h, half, o)
 				fs := encodeFloatFile(t, w, h, wide, o)

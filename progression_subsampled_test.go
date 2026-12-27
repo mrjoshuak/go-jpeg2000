@@ -443,12 +443,17 @@ func checkWrittenPositionOrder(t *testing.T, pc posCase, po ProgressionOrder) {
 	}
 
 	seen := map[[2]int]bool{} // (tile, position in the tile) reached by some sample
+	tried := 0
 	for ti, g := range tiles {
 		for c := range g.xr {
 			trx0, try0, trx1, try1 := g.resRect(c, g.nl)
 			wide, high := g.precincts(c, g.nl)
 			for j := 0; j < high; j++ {
 				for i := 0; i < wide; i++ {
+					// Under the race detector, one precinct in seven.
+					if tried++; underRaceDetector && tried%7 != 1 {
+						continue
+					}
 					// The middle of precinct (i, j), clipped to the tile.
 					px0 := max(trx0, (trx0>>posPrecExp+i)<<posPrecExp)
 					px1 := min(trx1, (trx0>>posPrecExp+i+1)<<posPrecExp)
@@ -488,6 +493,9 @@ func checkWrittenPositionOrder(t *testing.T, pc posCase, po ProgressionOrder) {
 	}
 	// The fixture has to have reached every packet, or an order wrong only
 	// among the ones it missed would pass.
+	if underRaceDetector {
+		return
+	}
 	for ti := range tiles {
 		for n := range want[ti] {
 			if !seen[[2]int{ti, n}] {
