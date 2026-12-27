@@ -155,63 +155,80 @@ func TestProgressiveDecoderReconstructsNarrowTilesInFull(t *testing.T) {
 
 // TestProgressiveDecoderReconstructsWhereATileReducesToNothing: the file of
 // TestReducedDecodeWhereATileReducesToNothing, three resolutions in four
-// tiles, with every packet fed but those of the highest resolution of the
-// first tile. The image can then be had one level down and no further up,
-// and there it is what opj_decompress -r 1 returns.
+// tiles, the last row of which is the one line y = 35. That is nothing at the
+// two lower resolutions, so those tiles have packets at the highest one only.
 //
-// The last row of tiles is the one line y = 35, which is nothing at the two
-// lower resolutions: those tiles have packets at the highest one only. Both
-// halves of the defect are in the way. The decoder waited for the packets
-// the one-line tiles do not have and settled on the lowest resolution, and
-// one level down the tile decoder refused the tiles that hold nothing there
-// ("empty bounds").
+// With no packet of the highest resolution fed the image is one level down,
+// what opj_decompress -r 1 returns. With only the first tile's left out it is
+// full size, since there is something of every resolution, and every sample of
+// the other tiles is the source's. It used to be one level down then too, and
+// before that at the lowest resolution: the decoder waited for the packets the
+// one-line tiles do not have.
 func TestProgressiveDecoderReconstructsWhereATileReducesToNothing(t *testing.T) {
 	cs := readOracle(t, "reduce-empty-tile.j2k")
-	want, w, h := readOraclePGM(t, "reduce-empty-tile.r1.pgm")
-	if w != 23 || h != 17 {
-		t.Fatalf("reduce-empty-tile.r1.pgm is %dx%d; by B-14 the image is 23x17 one level down", w, h)
+	down, dw, dh := readOraclePGM(t, "reduce-empty-tile.r1.pgm")
+	if dw != 23 || dh != 17 {
+		t.Fatalf("reduce-empty-tile.r1.pgm is %dx%d; by B-14 the image is 23x17 one level down", dw, dh)
 	}
-
-	pd, err := NewProgressiveDecoderFromCodestream(cs)
+	full, err := DecodeFloat(bytes.NewReader(cs))
 	if err != nil {
 		t.Fatal(err)
 	}
+	h, _, err := parseMainHeader(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx0, fy0, fx1, fy1 := h.TileBounds(0, 0)
 	pkts, err := ExtractPackets(cs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, lastRow := 0, 0
-	for _, p := range pkts {
-		if p.Address.Tile >= 2 {
-			if p.Address.Resolution != 2 {
+	for _, everyTile := range []bool{true, false} {
+		held, lastRow := 0, 0
+		var fed []Packet
+		for _, p := range pkts {
+			if p.Address.Tile >= 2 && p.Address.Resolution != 2 {
 				t.Fatalf("a one-line tile has a packet at resolution %d, where it has no samples", p.Address.Resolution)
 			}
-			lastRow++
+			if p.Address.Resolution == 2 && (everyTile || p.Address.Tile == 0) {
+				held++
+				continue
+			}
+			if p.Address.Tile >= 2 {
+				lastRow++
+			}
+			fed = append(fed, p)
 		}
-		if p.Address.Tile == 0 && p.Address.Resolution == 2 {
-			held++
+		if held == 0 || everyTile == (lastRow > 0) {
+			t.Fatalf("%d packets held back and %d fed for the last row of tiles", held, lastRow)
+		}
+		f, err := feedInto(t, cs, fed).Reconstruct()
+		if err != nil {
+			t.Fatalf("every tile %v: %v", everyTile, err)
+		}
+		if everyTile {
+			if f.Width != dw || f.Height != dh {
+				t.Fatalf("with nothing of the highest resolution: %dx%d, and one level down is %dx%d", f.Width, f.Height, dw, dh)
+			}
+			// Clipped as opj_decompress clips: see requireReduced.
+			for i, v := range f.Components[0] {
+				if v = min(max(v, 0), 255); v != float32(down[i]) {
+					t.Fatalf("with nothing of the highest resolution: sample %d is %v, the oracle's is %d", i, v, down[i])
+				}
+			}
 			continue
 		}
-		if err := pd.FeedPacket(p); err != nil {
-			t.Fatal(err)
+		if f.Width != full.Width || f.Height != full.Height {
+			t.Fatalf("without the first tile's highest resolution: %dx%d, and the image is %dx%d", f.Width, f.Height, full.Width, full.Height)
 		}
-	}
-	if held == 0 || lastRow == 0 {
-		t.Fatalf("%d packets held back and %d fed for the last row of tiles; the test needs both", held, lastRow)
-	}
-
-	f, err := pd.Reconstruct()
-	if err != nil {
-		t.Fatalf("Reconstruct without the first tile's highest resolution: %v", err)
-	}
-	if f.Width != w || f.Height != h || len(f.Components) != 1 {
-		t.Fatalf("Reconstruct without the first tile's highest resolution: %dx%d with %d components, the oracle's decode one level down is %dx%d",
-			f.Width, f.Height, len(f.Components), w, h)
-	}
-	// Clipped as opj_decompress clips: see requireReduced.
-	for i, v := range f.Components[0] {
-		if v = min(max(v, 0), 255); v != float32(want[i]) {
-			t.Fatalf("Reconstruct without the first tile's highest resolution: sample %d is %v, the oracle's is %d", i, v, want[i])
+		for i, v := range f.Components[0] {
+			x, y := i%f.Width+int(h.ImageXOffset), i/f.Width+int(h.ImageYOffset)
+			if x >= fx0 && x < fx1 && y >= fy0 && y < fy1 {
+				continue
+			}
+			if v != full.Components[0][i] {
+				t.Fatalf("without the first tile's highest resolution: the sample at (%d,%d), of another tile, is %v, the source has %v", x, y, v, full.Components[0][i])
+			}
 		}
 	}
 }

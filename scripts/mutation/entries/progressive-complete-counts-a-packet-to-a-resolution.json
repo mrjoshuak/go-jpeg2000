@@ -1,0 +1,31 @@
+{
+  "id": "progressive-complete-counts-a-packet-to-a-resolution",
+  "codec": "strictness",
+  "description": "ProgressiveDecoder takes the first precinct of each resolution to be all of it, so Complete is true before the rest have arrived",
+  "spec": "ISO/IEC 15444-1 B.6 and B.10: a packet is one layer of one precinct (defect 112). TestProgressiveDecoder_FullFeed has one precinct to a resolution.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\tif n.prec++; n.prec < precincts {\n",
+      "new": "\t\tif n.prec++; n.prec < min(precincts, 1) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCompleteIsTrueAtTheLastPacketAndNotBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

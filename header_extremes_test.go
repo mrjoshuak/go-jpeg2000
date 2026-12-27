@@ -72,7 +72,7 @@ const (
 	extremePerResolution = 320
 	// A Packet is an address and a slice, 32 bytes where a pointer is 64
 	// bits.
-	extremePerPacket = 32
+	extremePerPacket = 40
 	extremeTime      = 20 * time.Second
 	// extremeGuard is where the heap guard stops a header that is not
 	// marked heavy. The most any of them allocates by right is 145 MiB in

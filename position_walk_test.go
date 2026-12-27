@@ -488,7 +488,7 @@ func TestAPositionalOrderIsReadInTheTimeOfItsPackets(t *testing.T) {
 	listing := baseHeader(32768, 16384)
 	listing.levels, listing.precincts, listing.data = 1, []byte{0x0f, 0xf1}, nil
 
-	indexed := baseHeader(16384, 1<<20)
+	indexed := baseHeader(16384, 1<<17)
 	indexed.levels, indexed.precincts, indexed.data = 1, []byte{0x0f, 0xf1}, make([]byte, 16384)
 	indexed.comps = 2
 	indexed.sub = func(c int) (uint8, uint8) {

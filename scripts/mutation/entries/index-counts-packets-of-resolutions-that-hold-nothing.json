@@ -1,0 +1,31 @@
+{
+  "id": "index-counts-packets-of-resolutions-that-hold-nothing",
+  "codec": "T2",
+  "description": "The packet index refuses a tile for having more packets than bytes, counting one for each resolution of each component in each layer",
+  "spec": "ISO/IEC 15444-1 B.6: a resolution with no samples has no precinct and no packet (defect 122).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tif dataStart < 0 || dataEnd > len(cs) || dataStart > dataEnd {\n",
+      "new": "\tif numComp*numRes*numLayers > len(cs) {\n\t\treturn fmt.Errorf(\"tile describes more packets than the codestream has bytes\")\n\t}\n\tif dataStart < 0 || dataEnd > len(cs) || dataStart > dataEnd {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAndTheProgressiveDecoderReadWhatADecodeReads"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

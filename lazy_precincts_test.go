@@ -179,6 +179,10 @@ func everyAnswer(data []byte) []string {
 		if err != nil {
 			return "", err
 		}
+		if n := len(packets); n > 1<<20 {
+			packets = nil
+			return fmt.Sprintf("%d packets, not listed", n), nil
+		}
 		var b bytes.Buffer
 		for _, p := range packets {
 			fmt.Fprintf(&b, "%+v %s;", p.Address, sum(p.Data))
@@ -885,32 +889,40 @@ func TestTheIndexCountsWhatAProgressionOrderChangeReaches(t *testing.T) {
 }
 
 // TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce indexes a
-// header that declares 2^31-1 square under the smallest precincts, 2^60 of
-// them at the highest resolution, with a POC marker segment. A walk under
+// header of 256 components with as many precincts at the highest resolution of
+// each as a packet's address tells apart, 65,536, with a POC marker segment, and
+// then one that declares 2^31-1 square under the smallest precincts, 2^60 of
+// them, which has no addresses and is refused for that. A walk under
 // POC looks at the precincts of the resolutions each progression names
 // before it walks them, to learn what the progression adds, and it is held
 // to a number of precincts its data could hold. The count used to be asked
 // after the precincts had been looked at, which for this header is never.
 func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) {
-	s := baseHeader(1<<31-1, 1<<31-1)
-	s.precincts, s.psot = smallestPrecincts(5), 0
-	cs := s.codestream()
-	sot := bytes.Index(cs, []byte{0xFF, 0x90})
-	// POC: one progression, LRCP, over every resolution and layer.
-	poc := []byte{0xFF, 0x5F, 0, 9, 0, 0, 0, 1, 6, 1, 0}
-	cs = append(append(append([]byte{}, cs[:sot]...), poc...), cs[sot:]...)
+	for _, c := range []struct {
+		side  uint32
+		comps int
+		want  string
+	}{{512, 256, "POC progressions"}, {1<<31 - 1, 1, "more than 65,536 precincts"}} {
+		s := baseHeader(c.side, c.side)
+		s.comps, s.precincts, s.psot = c.comps, smallestPrecincts(5), 0
+		cs := s.codestream()
+		sot := bytes.Index(cs, []byte{0xFF, 0x90})
+		// POC: one progression, LRCP, over every resolution and layer.
+		poc := []byte{0xFF, 0x5F, 0, 9, 0, 0, 0, 1, 6, 0, 0}
+		cs = append(append(append([]byte{}, cs[:sot]...), poc...), cs[sot:]...)
 
-	done := make(chan error, 1)
-	go func() {
-		_, err := BuildPacketIndex(cs)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(err.Error(), "POC progressions") {
-			t.Errorf("BuildPacketIndex returned %v; the progression names more precincts than %d bytes could hold packets for", err, len(cs))
+		done := make(chan error, 1)
+		go func() {
+			_, err := BuildPacketIndex(cs)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%d square in %d components: BuildPacketIndex returned %v; want %q", c.side, c.comps, err, c.want)
+			}
+		case <-time.After(10 * time.Second * allocBudgetScale):
+			t.Fatal("BuildPacketIndex has not returned after ten seconds: it is looking at the header's precincts one at a time")
 		}
-	case <-time.After(10 * time.Second * allocBudgetScale):
-		t.Fatal("BuildPacketIndex has not returned after ten seconds: it is looking at the header's 2^60 precincts one at a time")
 	}
 }

@@ -3,7 +3,6 @@ package jpeg2000
 import (
 	"bytes"
 	"fmt"
-	"math"
 	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -11,7 +10,7 @@ import (
 	"github.com/mrjoshuak/go-jpeg2000/internal/tcd"
 )
 
-// DecoderOption configures a ProgressiveDecoder.
+// DecoderOption configures a ProgressiveDecoder. There are no options.
 type DecoderOption func(*ProgressiveDecoder)
 
 // ProgressiveDecoder accepts wavelet packets incrementally and produces
@@ -25,8 +24,9 @@ type DecoderOption func(*ProgressiveDecoder)
 // its coefficients. Where the codestream has several quality layers, a
 // precinct's packets are used in layer order from the first and as far as
 // they have arrived without a gap, because each continues the one before.
-// The resolutions that have arrived fix the reduction level the
-// reconstruction is produced at.
+// The image is as large as the highest resolution anything has arrived of, with
+// something of each one below it; what is missing of a resolution is made from
+// the ones below.
 //
 // A reconstruction sets up every resolution of every component of each tile
 // that has a packet, and is refused when those pass 2^19, which is 29,000
@@ -39,15 +39,21 @@ type DecoderOption func(*ProgressiveDecoder)
 // floating-point values DecodeFloat returns. Until every packet has been fed
 // those are integers of finite values, as in DecodeFloat. It refuses, with an
 // error wrapping ErrUnsupportedFeature, everything the full decoder refuses,
-// and two layouts the full decoder reads: subsampled components, and
-// coefficients wider than 32 bits. Like DecodeFloat, it refuses samples deeper
+// and three things the full decoder reads: subsampled components, coefficients
+// wider than 32 bits, and packets a PacketAddress cannot tell apart. Like DecodeFloat, it refuses samples deeper
 // than the 24 bits float32 holds exactly, and unlike it, it refuses them under
 // an NLT too. A sample reconstructed outside its component's range is returned
 // as the nearest value in it, as DecodeFloat returns it.
 type ProgressiveDecoder struct {
-	header        *codestream.Header
-	receivedPkts  map[PacketAddress][]byte
-	totalExpected int
+	header       *codestream.Header
+	receivedPkts map[PacketAddress][]byte
+
+	// next is the first packet, in the order of nextPacket, that has not
+	// arrived, and complete says there is none. FeedPacket moves it on, so
+	// what Complete answers costs one look at each packet however often it is
+	// asked.
+	next     packetPlace
+	complete bool
 
 	// sampleLimit bounds the samples Reconstruct will allocate. When the
 	// decoder was built from a codestream it is derived from that
@@ -85,19 +91,13 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 		return nil, err
 	}
 	pd.tileHeaders = d.tileHeaders
-
-	// The header alone cannot say how many packets are plausible; the byte
-	// count can. Applied here rather than in NewProgressiveDecoder, which is
-	// handed a header with no input to measure against.
-	if limit := maxPacketsForInput(len(cs)); uint64(pd.totalExpected) > limit {
-		return nil, fmt.Errorf("codestream describes %d packets, more than the %d a %d-byte codestream can carry",
-			pd.totalExpected, limit, len(cs))
-	}
 	return pd, nil
 }
 
 // NewProgressiveDecoder creates a progressive decoder from a parsed
-// codestream header. The header must contain SIZ, COD, and QCD markers.
+// codestream header, which must contain SIZ, COD, and QCD markers. The header's
+// type is of a package internal to this module, so only this module can call
+// it: elsewhere, use NewProgressiveDecoderFromCodestream.
 //
 // It returns an error wrapping ErrUnsupportedFeature for a main header that
 // uses something this decoder does not implement. It is given the main header
@@ -118,24 +118,21 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 		return nil, err
 	}
 
-	numComp := int(header.NumComponents)
-	numRes := header.CodingStyle.NumResolutions()
-	numLayers := header.CodingStyle.Layers()
-	numTiles := int(uint64(header.NumTilesX) * uint64(header.NumTilesY))
-
-	// Computed in 64-bit: all four factors come from the file and their
-	// product overflows a 32-bit int for perfectly legal-looking values.
-	total64 := uint64(numTiles) * uint64(numRes) * uint64(numComp) * uint64(numLayers)
-	if total64 > maxPackets {
-		return nil, fmt.Errorf("codestream describes %d packets, above the %d limit",
-			total64, uint64(maxPackets))
+	if err := componentAddressRefusal(header); err != nil {
+		return nil, err
+	}
+	if n := uint64(header.NumTilesX) * uint64(header.NumTilesY); n > codestream.MaxTiles {
+		return nil, fmt.Errorf("jpeg2000: tile grid %dx%d is outside the 1..%d tile range",
+			header.NumTilesX, header.NumTilesY, codestream.MaxTiles)
+	}
+	if err := gridAddressRefusal(header); err != nil {
+		return nil, err
 	}
 
 	pd := &ProgressiveDecoder{
-		header:        header,
-		receivedPkts:  make(map[PacketAddress][]byte),
-		totalExpected: int(total64),
-		sampleLimit:   tcd.DefaultSampleLimit,
+		header:       header,
+		receivedPkts: make(map[PacketAddress][]byte),
+		sampleLimit:  tcd.DefaultSampleLimit,
 	}
 
 	for _, opt := range opts {
@@ -143,6 +140,40 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 	}
 
 	return pd, nil
+}
+
+// gridAddressRefusal is precinctAddressRefusal for every tile of a header
+// whose components are not subsampled (checkProgressive). How many precincts a
+// tile has across depends on its column, and how many down on its row, so the
+// tile with the most is where the widest column crosses the tallest row.
+func gridAddressRefusal(h *codestream.Header) error {
+	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
+	for r := 0; r < h.CodingStyle.NumResolutions(); r++ {
+		ppx, ppy := precinctExps(h.CodingStyle, r)
+		most := func(n int, of func(t int) int) (at, count int) {
+			for t := 0; t < n; t++ {
+				if c := of(t); c > count {
+					at, count = t, c
+				}
+			}
+			return at, count
+		}
+		across, _ := most(nx, func(t int) int {
+			x0, _, x1, _ := h.TileBounds(t, 0)
+			w, _ := precinctGridDims(x0, x0, x1, x1, h.CodingStyle.NumResolutions(), r, ppx, ppy)
+			return w
+		})
+		down, _ := most(ny, func(t int) int {
+			_, y0, _, y1 := h.TileBounds(0, t)
+			_, n := precinctGridDims(y0, y0, y1, y1, h.CodingStyle.NumResolutions(), r, ppx, ppy)
+			return n
+		})
+		tx0, ty0, tx1, ty1 := h.TileBounds(across, down)
+		if err := precinctAddressRefusal(h, down*nx+across, tx0, ty0, tx1, ty1); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkProgressive refuses the two layouts Reconstruct does not implement and
@@ -172,7 +203,9 @@ func checkProgressive(h *codestream.Header) error {
 	return checkFloat32Depth(h, false)
 }
 
-// FeedPacket accepts a single packet. Packets can arrive in any order.
+// FeedPacket accepts a single packet. Packets can arrive in any order. An
+// address the codestream's headers give no packet is an error, and the packet
+// is not kept.
 //
 // A packet has to be fed whole. One that is short is accepted here, because a
 // packet can only be read after those of the layers before it, which may not
@@ -184,16 +217,85 @@ func checkProgressive(h *codestream.Header) error {
 // stays. A packet with no Data, which ExtractPackets has for one its
 // codestream does not hold, is one that has not arrived, and is not kept.
 func (d *ProgressiveDecoder) FeedPacket(p Packet) error {
+	if !d.describes(p.Address) {
+		a := p.Address
+		return fmt.Errorf("jpeg2000: the codestream has no packet of tile %d, resolution %d, layer %d, component %d, precinct %d",
+			a.Tile, a.Resolution, a.Layer, a.Component, a.Precinct)
+	}
 	if bytes.HasPrefix(d.receivedPkts[p.Address], p.Data) {
 		return nil
 	}
 	data := make([]byte, len(p.Data))
 	copy(data, p.Data)
 	d.receivedPkts[p.Address] = data
+	d.moveOn()
 	return nil
 }
 
-// ReceivedPackets returns addresses of all received packets.
+// packetPlace is a packet by the numbers that name it.
+type packetPlace struct {
+	tile, comp, res, prec, layer int
+}
+
+// extent returns how many precincts one resolution of one component of a tile
+// has, and how many layers of each are packets.
+func (d *ProgressiveDecoder) extent(tile, comp, res int) (precincts, layers int) {
+	h := d.headerOf(uint16(tile))
+	nx := int(h.NumTilesX)
+	tx0, ty0, tx1, ty1 := h.TileBounds(tile%nx, tile/nx)
+	return int(precinctCount(h, tx0, ty0, tx1, ty1, comp, res)),
+		layersOf(h, h.CodingStyle.NumResolutions(), int(h.NumComponents), res, comp)
+}
+
+// describes reports whether the headers give a packet an address.
+func (d *ProgressiveDecoder) describes(a PacketAddress) bool {
+	h := d.header
+	if int(a.Tile) >= int(h.NumTilesX)*int(h.NumTilesY) || int(a.Component) >= int(h.NumComponents) ||
+		int(a.Resolution) >= h.CodingStyle.NumResolutions() {
+		return false
+	}
+	precincts, layers := d.extent(int(a.Tile), int(a.Component), int(a.Resolution))
+	return int(a.Precinct) < precincts && int(a.Layer) < layers
+}
+
+// moveOn takes next past every packet that has arrived, to the first that has
+// not. Packets are only ever added, so it never has to go back.
+func (d *ProgressiveDecoder) moveOn() {
+	h, n := d.header, &d.next
+	for n.tile < int(h.NumTilesX)*int(h.NumTilesY) {
+		precincts, layers := d.extent(n.tile, n.comp, n.res)
+		if n.prec < precincts && n.layer < layers {
+			addr := PacketAddress{Tile: uint16(n.tile), Resolution: uint8(n.res), Layer: uint16(n.layer),
+				Component: uint8(n.comp), Precinct: uint16(n.prec)}
+			if _, ok := d.receivedPkts[addr]; !ok {
+				return
+			}
+		}
+		// The next layer, or precinct, or resolution, or component, or tile.
+		n.layer++
+		if n.layer < layers && n.prec < precincts {
+			continue
+		}
+		n.layer = 0
+		if n.prec++; n.prec < precincts {
+			continue
+		}
+		n.prec = 0
+		if n.res++; n.res < h.CodingStyle.NumResolutions() {
+			continue
+		}
+		n.res = 0
+		if n.comp++; n.comp < int(h.NumComponents) {
+			continue
+		}
+		n.comp = 0
+		n.tile++
+	}
+	d.complete = true
+}
+
+// ReceivedPackets returns the addresses of the packets held, by tile,
+// resolution, layer, component and precinct.
 func (d *ProgressiveDecoder) ReceivedPackets() []PacketAddress {
 	addrs := make([]PacketAddress, 0, len(d.receivedPkts))
 	for addr := range d.receivedPkts {
@@ -218,9 +320,12 @@ func (d *ProgressiveDecoder) ReceivedPackets() []PacketAddress {
 	return addrs
 }
 
-// Complete returns true when all expected packets have been received.
+// Complete reports whether every packet the codestream's headers describe has
+// been received: one for each layer of each precinct of each resolution of each
+// tile-component that has samples there. It does not say that each is whole,
+// which Reconstruct finds.
 func (d *ProgressiveDecoder) Complete() bool {
-	return len(d.receivedPkts) >= d.totalExpected
+	return d.complete
 }
 
 // Reconstruct produces the best image possible from packets received so far.
@@ -302,10 +407,11 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
 	rct := &rctDecode{}
-	partial := !d.hasEveryPacket()
+	partial := !d.complete
+	hasData := d.tilesWithData()
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-		if !d.hasTileData(uint16(tileIdx)) {
+		if !hasData[uint16(tileIdx)] {
 			continue
 		}
 
@@ -418,34 +524,6 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	return d.buildFloatImage(componentData, width, height, numComp, precision, signed)
 }
 
-// hasEveryPacket reports whether every packet the headers describe has been
-// fed. It stops at the first that has not, so it looks at no more packets than
-// have arrived. Complete counts them instead, one precinct to a resolution.
-func (d *ProgressiveDecoder) hasEveryPacket() bool {
-	nx, ny := int(d.header.NumTilesX), int(d.header.NumTilesY)
-	for t := 0; t < nx*ny; t++ {
-		h := d.headerOf(uint16(t))
-		tx0, ty0, tx1, ty1 := h.TileBounds(t%nx, t/nx)
-		for c := 0; c < int(h.NumComponents); c++ {
-			for r := 0; r < h.CodingStyle.NumResolutions(); r++ {
-				precincts := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
-				if precincts > 0 && (c > math.MaxUint8 || precincts > math.MaxUint16+1) {
-					return false // no address reaches them
-				}
-				for p := 0; p < int(precincts); p++ {
-					for l := 0; l < h.CodingStyle.Layers(); l++ {
-						addr := PacketAddress{Tile: uint16(t), Resolution: uint8(r), Layer: uint16(l), Component: uint8(c), Precinct: uint16(p)}
-						if _, ok := d.receivedPkts[addr]; !ok {
-							return false
-						}
-					}
-				}
-			}
-		}
-	}
-	return true
-}
-
 // withoutShortPackets reads the header of every packet that can be read and
 // returns the decoder the ones that are whole make: d itself when none is
 // short. By default a short one is an error. Under a tolerant default it is
@@ -483,6 +561,7 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 		return d, nil
 	}
 	whole := *d
+	whole.complete = false
 	whole.receivedPkts = make(map[PacketAddress][]byte, len(d.receivedPkts))
 	for addr, data := range d.receivedPkts {
 		whole.receivedPkts[addr] = data
@@ -509,17 +588,11 @@ func (d *ProgressiveDecoder) headerOf(tile uint16) *codestream.Header {
 // first that is not whole. addr is any packet of the precinct.
 func (d *ProgressiveDecoder) shortLayer(addr PacketAddress) (PacketAddress, bool) {
 	h := d.headerOf(addr.Tile)
-	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
-	if nx == 0 || int(addr.Tile)/nx >= ny || int(addr.Component) >= int(h.NumComponents) {
-		return addr, false
-	}
+	nx := int(h.NumTilesX)
 	// No component is subsampled here (checkProgressive), so a tile-component
 	// is where its tile is.
 	tx0, ty0, tx1, ty1 := h.TileBounds(int(addr.Tile)%nx, int(addr.Tile)/nx)
 	set := precinctSetOf(h, &tcd.TileComponent{FullX0: tx0, FullY0: ty0, FullX1: tx1, FullY1: ty1}, int(addr.Resolution))
-	if int(addr.Precinct) >= set.count() {
-		return addr, false
-	}
 	// Built by the first packet that is not empty, as in readPacketInto, and by
 	// itself: set would keep a table as long as the precinct's number.
 	var bands []*bandGeometry
@@ -594,71 +667,58 @@ func (d *ProgressiveDecoder) checkResolutions() error {
 	return resolutionRefusal(len(seen), resolutions, 0, -1)
 }
 
-// bestReduction returns the number of resolution levels to skip based on
-// which resolutions have complete data across all components and tiles.
+// bestReduction returns the number of resolution levels to skip: the image is
+// as large as the highest resolution anything has arrived of, with something
+// of every one below it.
+//
+// One precinct is enough. What has not arrived of a resolution is as the ones
+// below give it, which is all a smaller image would show, so the larger is
+// never the worse of the two. It used to follow the first precinct of each
+// resolution alone: a file short of one precinct was twice the size, and 30
+// times nearer its source, if that was the sixth than if it was the first,
+// and an area away from the top left corner never came to full size.
 //
 // A resolution of a tile-component that holds no samples has no precinct and
-// so no packet (ISO/IEC 15444-1 B.6): there is nothing of it to arrive, and
-// it is complete as it stands. A narrow tile has such resolutions, the
-// coarsest ones, and counting them as missing sent every image with a narrow
-// tile down to its lowest resolution with all of its packets fed.
+// so no packet (ISO/IEC 15444-1 B.6). One that is so in every tile there is
+// anything of is passed: there is nothing of it to arrive.
 func (d *ProgressiveDecoder) bestReduction() int {
 	h := d.header
-	numComp := int(h.NumComponents)
-	numRes := int(h.CodingStyle.NumDecompositions) + 1
-	numTiles := int(h.NumTilesX * h.NumTilesY)
-	nx := max(int(h.NumTilesX), 1)
-
-	bestRes := 0
-	for r := 0; r < numRes; r++ {
-		allHave := true
-		for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
-			if !d.hasTileData(uint16(tileIdx)) {
-				continue
-			}
-			tx0, ty0, tx1, ty1 := h.TileBounds(tileIdx%nx, tileIdx/nx)
-			for c := 0; c < numComp; c++ {
-				if precinctCount(h, tx0, ty0, tx1, ty1, c, r) == 0 {
-					continue
+	numRes := h.CodingStyle.NumResolutions()
+	arrived := make([]bool, numRes)
+	for addr := range d.receivedPkts {
+		if addr.Layer == 0 {
+			arrived[addr.Resolution] = true
+		}
+	}
+	tiles := d.tilesWithData()
+	awaited := func(res int) bool {
+		for tile := range tiles {
+			for c := 0; c < int(h.NumComponents); c++ {
+				if n, _ := d.extent(int(tile), c, res); n > 0 {
+					return true
 				}
-				addr := PacketAddress{
-					Tile:       uint16(tileIdx),
-					Resolution: uint8(r),
-					Layer:      0,
-					Component:  uint8(c),
-					Precinct:   0,
-				}
-				if _, ok := d.receivedPkts[addr]; !ok {
-					allHave = false
-					break
-				}
-			}
-			if !allHave {
-				break
 			}
 		}
-		if allHave {
-			bestRes = r
-		} else {
+		return false
+	}
+	best := 0
+	for r := 0; r < numRes; r++ {
+		if arrived[r] {
+			best = r
+		} else if awaited(r) {
 			break
 		}
 	}
-
-	reduce := numRes - 1 - bestRes
-	if reduce < 0 {
-		reduce = 0
-	}
-	return reduce
+	return numRes - 1 - best
 }
 
-// hasTileData returns true if any packet for the given tile has been received.
-func (d *ProgressiveDecoder) hasTileData(tile uint16) bool {
+// tilesWithData returns the tiles any packet has arrived of.
+func (d *ProgressiveDecoder) tilesWithData() map[uint16]bool {
+	tiles := map[uint16]bool{}
 	for addr := range d.receivedPkts {
-		if addr.Tile == tile {
-			return true
-		}
+		tiles[addr.Tile] = true
 	}
-	return false
+	return tiles
 }
 
 // decodePacketsIntoTile decodes the packets of one precinct into tile component

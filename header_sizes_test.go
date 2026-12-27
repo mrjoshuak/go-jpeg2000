@@ -245,10 +245,11 @@ func TestADecodeAppliesTileHeadersWithinABudget(t *testing.T) {
 
 // TestTheIndexAppliesTileHeadersWithinABudget: the packet index applies a
 // tile's tile-part headers again at each tile-part, over every component.
-// 255 tile-parts of one tile of 4,096 components, each with a QCC, are 19
-// KB; 1,020 such tile-parts in 137 KB churned through 1.1 GiB.
+// 1,020 tile-parts of tiles of 4,096 components, each with a QCC, in 137 KB
+// churned through 1.1 GiB. Here they are 2,295 in nine tiles of 256, which is
+// as many components as a packet's address tells apart.
 func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
-	cs := tileHeaderCodestream(4096, 1, 255, 4, false)
+	cs := tileHeaderCodestream(256, 9, 255, 4, false)
 	for _, entry := range []struct {
 		name string
 		run  func() error
@@ -256,7 +257,7 @@ func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
 		{"BuildPacketIndex", func() error { _, err := BuildPacketIndex(cs); return err }},
 		{"ExtractPackets", func() error { _, err := ExtractPackets(cs); return err }},
 	} {
-		_, err := costOf("255 tile-part headers of 4,096 components, "+entry.name, 512<<20, entry.run)
+		_, err := costOf("2,295 tile-part headers of 256 components, "+entry.name, 512<<20, entry.run)
 		if !errors.Is(err, errTileHeaderBudget) {
 			t.Errorf("%s: %v, want the tile-part headers refused (%v)", entry.name, err, errTileHeaderBudget)
 		}

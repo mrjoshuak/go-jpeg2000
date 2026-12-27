@@ -1,0 +1,31 @@
+{
+  "id": "precinct-past-16-bits-given-anothers-address",
+  "codec": "T2",
+  "description": "The packet index does not refuse a resolution with more precincts than PacketAddress.Precinct holds, and cuts their numbers to fit",
+  "spec": "PacketAddress.Precinct is 16 bits, so precinct 65,536 has the address of precinct 0 and GetPacket returns either (defect 117).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "n > math.MaxUint16+1 {",
+      "new": "n > math.MaxUint32 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsWithNoAddressAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

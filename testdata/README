@@ -532,6 +532,20 @@ oracle/
       ojph_compress -i oracle/mixed48x40.pgm -o oracle/tpr-tiles.j2c -reversible true -num_decomps 2 -tile_size "{24,40}" -precincts "{16,16}" -tileparts R -prog_order RLCP
       ojph_expand returns the source. Read by tilepart_short_test.go.
 
+  few-packets.j2k                       one sample at (1, 1) in four
+                                        components, six resolutions and 18
+                                        layers
+      python3 -c "import sys; sys.stdout.buffer.write(bytes([10, 90, 170, 250]))" > one.raw
+      opj_compress -i one.raw -o oracle/few-packets.j2k -F 1,1,4,8,u -d 1,1 -t 64,64 -n 6 -mct 0 -r 90,80,70,60,50,40,30,20,10,9,8,7,6,5,4,3,2,1
+      Only the highest resolution holds the sample, so there are 72 packets
+      and not 432, which is more than the file has bytes.
+
+  components300.j2k                     9x7 in 300 components
+      python3 -c "import sys; sys.stdout.buffer.write(bytes((x*7 + y*13 + c*5) % 256 for c in range(300) for y in range(7) for x in range(9)))" > many.raw
+      opj_compress -i many.raw -o oracle/components300.j2k -F 9,7,300,8,u -n 2 -mct 0
+      opj_decompress returns the source from this and from the one before.
+      Both are read by progressive_complete_test.go.
+
   layers-c420-RPCL.j2k                  the three planes of c420-*-plt.j2k in
   layers-c420-PCRL.j2k                  three layers, 8x8 precincts
   layers-c420-CPRL.j2k

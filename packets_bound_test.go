@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -103,23 +104,31 @@ func packetIndexCountsAndCosts(t *testing.T) {
 		// wide: 32x32, 16x16 and 8x8, 1,344. That is 8,064 packets, more
 		// than the file's bytes.
 		//
-		// Luma 16384 wide: 1024x1024, 512x512 and 256x256, 1,376,256. Each
-		// chroma, 8192 wide: 512x512, 256x256 and 128x128, 344,064. That is
-		// 2,064,384, which was given 4.7 GiB.
+		// Luma 2048 wide: 128x128, 64x64 and 32x32, and each chroma 64x64,
+		// 32x32 and 16x16: 32,256.
 		//
-		// The largest image SIZ holds here: luma is 2^27, 2^26 and 2^25
-		// precincts each way at the three resolutions, and each chroma 2^26,
-		// 2^25 and 2^24, 2^54 + 3*2^52 + 3*2^50 + 2^49 in all. This one
-		// stopped the program in make, and then was refused.
-		const most = 1<<54 + 3<<52 + 3<<50 + 1<<49
+		// An image 16384 wide has 1024x1024 precincts at luma's highest
+		// resolution, more than an address tells apart, and the largest SIZ
+		// holds here 2^54. The first was given 4.7 GiB and the second stopped
+		// the program in make. Both are refused by name.
+		const luma, chroma = 128*128 + 64*64 + 32*32, 64*64 + 32*32 + 16*16
 		for _, c := range []struct {
 			side    int
 			packets uint64
-		}{{128, 84 + 2*21}, {1024, 5376 + 2*1344}, {16384, 1376256 + 2*344064}, {1<<31 - 1, most}} {
+		}{{128, 84 + 2*21}, {1024, 5376 + 2*1344}, {2048, luma + 2*chroma}, {16384, 0}, {1<<31 - 1, 0}} {
 			cs := declared(t, c.side, c.side, c.side, c.side, 1)
 			var idx *PacketIndex
 			var err error
 			grew := allocatedBy(func() { idx, err = BuildPacketIndex(cs) })
+			if c.packets == 0 {
+				_, extractErr := ExtractPackets(cs)
+				if !errors.Is(err, ErrUnsupportedFeature) || !errors.Is(extractErr, ErrUnsupportedFeature) ||
+					!strings.Contains(err.Error(), "more than 65,536 precincts") || grew > ceiling {
+					t.Errorf("declaring %dx%d: BuildPacketIndex returned %v for %d KiB, and ExtractPackets %v; want both to say there are more precincts than addresses",
+						c.side, c.side, err, grew>>10, extractErr)
+				}
+				continue
+			}
 			if err != nil {
 				t.Fatalf("declaring %dx%d in %d bytes: %v", c.side, c.side, len(cs), err)
 			}

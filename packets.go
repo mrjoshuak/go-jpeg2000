@@ -12,7 +12,10 @@ import (
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
-// PacketAddress uniquely identifies a packet within a codestream.
+// PacketAddress uniquely identifies a packet within a codestream of 256
+// components or fewer, no resolution of whose tile-components has more than
+// 65,536 precincts. The packets of a codestream with more have no addresses,
+// and what returns or takes addresses refuses it (ErrUnsupportedFeature).
 type PacketAddress struct {
 	Tile       uint16
 	Resolution uint8
@@ -202,6 +205,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// interest — does not move a packet, and is not refused here.
 	header, err := imageHeader(mainHeader, scopeLayout)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := componentAddressRefusal(header); err != nil {
 		return nil, err
 	}
 
@@ -791,15 +798,6 @@ func (idx *PacketIndex) indexTilePackets(
 		return fmt.Errorf("tile grid is %dx%d, must be at least 1x1",
 			header.NumTilesX, header.NumTilesY)
 	}
-	// numComp, numRes and numLayers are three independent header fields whose
-	// product is the least number of packet records appended below, one
-	// precinct to a resolution.
-	// Bound by the codestream's own length: a packet costs at least one byte on
-	// the wire, so a file cannot describe more packets than it has bytes.
-	if n := uint64(numComp) * uint64(numRes) * uint64(numLayers); n > maxPacketsForInput(len(cs)) {
-		return fmt.Errorf("tile describes %d packets, more than the %d a %d-byte codestream can carry",
-			n, maxPacketsForInput(len(cs)), len(cs))
-	}
 	if dataStart < 0 || dataEnd > len(cs) || dataStart > dataEnd {
 		return fmt.Errorf("tile data range [%d,%d) is outside the %d-byte codestream",
 			dataStart, dataEnd, len(cs))
@@ -853,6 +851,9 @@ func (idx *PacketIndex) indexTilePackets(
 		idx.resolutions = addSat(idx.resolutions, resolutions)
 		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))
 		if err := resolutionRefusal(idx.tiles, idx.resolutions, idx.described, len(cs)); err != nil {
+			return err
+		}
+		if err := precinctAddressRefusal(header, int(tileIndex), tx0, ty0, tx1, ty1); err != nil {
 			return err
 		}
 
@@ -998,6 +999,31 @@ func (idx *PacketIndex) indexTilePackets(
 		walk.ended = true
 		if n := packetsDescribed(header, numRes, numComp, numPrec) - walk.done; n > 0 {
 			idx.tails = append(idx.tails, absentTail{at: len(idx.entries), tile: tileIndex, header: header, from: walk.done, n: n})
+		}
+	}
+	return nil
+}
+
+// componentAddressRefusal refuses, by name, a codestream with more components
+// than PacketAddress.Component can tell apart, and precinctAddressRefusal a
+// tile that has a resolution with more precincts than PacketAddress.Precinct
+// can. Their numbers used to be cut to fit, so that two packets had one address
+// and an index returned either for it: 88 of the 600 packets of a file of 300
+// components were another's.
+func componentAddressRefusal(h *codestream.Header) error {
+	if n := int(h.NumComponents); n > math.MaxUint8+1 {
+		return unsupportedf("addressing the packets of more than 256 components (%d here: PacketAddress.Component is 8 bits)", n)
+	}
+	return nil
+}
+
+func precinctAddressRefusal(h *codestream.Header, tile, tx0, ty0, tx1, ty1 int) error {
+	for c := 0; c < int(h.NumComponents); c++ {
+		for r := 0; r < h.CodingStyle.NumResolutions(); r++ {
+			if n := precinctCount(h, tx0, ty0, tx1, ty1, c, r); n > math.MaxUint16+1 {
+				return unsupportedf("addressing more than 65,536 precincts of one resolution (tile %d, component %d, "+
+					"resolution %d has %d: PacketAddress.Precinct is 16 bits)", tile, c, r, n)
+			}
 		}
 	}
 	return nil

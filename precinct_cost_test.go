@@ -120,18 +120,19 @@ func grays(img image.Image) []float32 {
 	return out
 }
 
-// The image of both tests: 1280x1280 in six resolutions of 1280, 640, 320,
-// 160, 80 and 40 samples a side, under the smallest precincts. That is
-// 640^2, 320^2, 160^2, 80^2 and 40^2 precincts of 2x2 samples at the upper
-// five and 40^2 of one sample at the lowest (B.6), 547,200, which every
-// reader used to set up for about 850 MiB.
+// The image of both tests: 512x512 in six resolutions of 512, 256, 128,
+// 64, 32 and 16 samples a side, under the smallest precincts. That is
+// 256^2, 128^2, 64^2, 32^2 and 16^2 precincts of 2x2 samples at the upper
+// five and 16^2 of one sample at the lowest (B.6), 87,552. The highest has
+// 65,536, the most a packet's address tells apart. Every reader used to set
+// them all up, for about 136 MiB.
 const (
-	precinctCostSide   = 1280
+	precinctCostSide   = 512
 	precinctCostLevels = 5
-	// The ceiling for each entry point. The planes of a 1280x1280 image
-	// are 16 MiB in Decode and 32 in DecodeFloat, and the index of 137,601
-	// packets in the second test is 20.
-	precinctCostCeiling = (64 << 20) * allocBudgetScale
+	// The ceiling for each entry point. The planes of a 512x512 image
+	// are 3 MiB in Decode and 5 in DecodeFloat, and the index of 22,017
+	// packets in the second test is 4.
+	precinctCostCeiling = (16 << 20) * allocBudgetScale
 	// Where the heap guard ends the run: see heapguard_test.go.
 	precinctCostGuard = 256 << 20
 )
@@ -177,7 +178,7 @@ func TestAHeaderWithNoPacketsSetsUpNoPrecinct(t *testing.T) {
 				}
 				if grew > precinctCostCeiling {
 					t.Errorf("a %d-byte codestream with no packets cost %d MiB; its planes account for less than %d, "+
-						"and the 547,200 precincts its header describes for 850", len(cs), grew>>20, uint64(precinctCostCeiling)>>20)
+						"and the 87,552 precincts its header describes for 136", len(cs), grew>>20, uint64(precinctCostCeiling)>>20)
 				}
 			})
 		}
@@ -186,17 +187,17 @@ func TestAHeaderWithNoPacketsSetsUpNoPrecinct(t *testing.T) {
 
 // TestAPacketSetsUpItsOwnPrecinctAndNoOther reads the same header with one
 // packet behind it that is not empty, for the first precinct of the highest
-// resolution, which has 409,600 precincts. In LRCP that packet is the
-// 137,601st: every precinct of the five resolutions below comes first, 1,600
-// + 1,600 + 6,400 + 25,600 + 102,400 of them, and each is given the one byte
+// resolution, which has 65,536 precincts. In LRCP that packet is the
+// 22,017th: every precinct of the five resolutions below comes first, 256
+// + 256 + 1,024 + 4,096 + 16,384 of them, and each is given the one byte
 // of an empty packet. The packet itself is a byte that says it is not empty
 // and that nothing is included (B.10.3, B.10.4).
 //
 // One precinct is named, and a reader that built its resolution's precincts
-// with it would allocate 650 MiB here. The answer is still an image of the
+// with it would allocate 104 MiB here. The answer is still an image of the
 // level shift: the packet names no code-block.
 func TestAPacketSetsUpItsOwnPrecinctAndNoOther(t *testing.T) {
-	const before = 40*40 + 40*40 + 80*80 + 160*160 + 320*320
+	const before = 16*16 + 16*16 + 32*32 + 64*64 + 128*128
 	data := append(make([]byte, before), 0x80)
 	// The progressive decoder is fed its packets, and is given this one for
 	// the eighth precinct of the highest resolution beside the empty ones it
@@ -224,13 +225,13 @@ func TestAPacketSetsUpItsOwnPrecinctAndNoOther(t *testing.T) {
 				}
 			}
 			if grew > precinctCostCeiling {
-				t.Errorf("one packet for one precinct of 409,600 cost %d MiB; the planes and the packets read account for less than %d",
+				t.Errorf("one packet for one precinct of 65,536 cost %d MiB; the planes and the packets read account for less than %d",
 					grew>>20, uint64(precinctCostCeiling)>>20)
 			}
 		})
 	}
 	// The packet is where the test says it is: the index has it as the
-	// first packet of the highest resolution, one byte long, after 137,600
+	// first packet of the highest resolution, one byte long, after 22,016
 	// others of one byte.
 	t.Run("the packet is the one meant", func(t *testing.T) {
 		spec := baseHeader(precinctCostSide, precinctCostSide)
@@ -240,8 +241,8 @@ func TestAPacketSetsUpItsOwnPrecinctAndNoOther(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if idx.Len() != 547200 {
-			t.Errorf("the index counts %d packets; the header describes 547,200", idx.Len())
+		if idx.Len() != 87552 {
+			t.Errorf("the index counts %d packets; the header describes 87,552", idx.Len())
 		}
 		held := idx.PacketsForRegion(0, 0, precinctCostSide, precinctCostSide, -1)
 		if len(held) != before+1 {
@@ -261,23 +262,24 @@ func TestAPacketSetsUpItsOwnPrecinctAndNoOther(t *testing.T) {
 // (B.10.3), and is refused past the budget before anything is built; a
 // complete codestream is read whatever it declares.
 
-// manyResolutions is a header that gives 33 tiles of one sample 16,384
-// components each, in one resolution: 540,672 resolutions of components
-// (A.5.1 allows the components), each with one precinct and so one packet.
+// manyResolutions is a header that gives 2,049 tiles of one sample 256
+// components each, in one resolution: 524,544 resolutions of components, each
+// with one precinct and so one packet. A packet's address tells no more
+// components apart.
 // perTile is the data each tile-part holds.
 func manyResolutions(perTile []byte) headerSpec {
-	s := baseHeader(33, 1)
-	s.xtsiz, s.ytsiz, s.tiles = 1, 1, 33
-	s.comps, s.levels = 16384, 0
+	s := baseHeader(2049, 1)
+	s.xtsiz, s.ytsiz, s.tiles = 1, 1, 2049
+	s.comps, s.levels = 256, 0
 	s.psot, s.data = psotExact, perTile
 	return s
 }
 
-const manyResolutionsCount = 33 * 16384
+const manyResolutionsCount = 2049 * 256
 
-// TestAnIncompleteCodestreamIsHeldToTheResolutionBudget gives each of the 33
-// tiles one byte, which is one packet of the 16,384 the tile has. The
-// codestream is 50 KB and its header describes 540,672 packets, so it cannot
+// TestAnIncompleteCodestreamIsHeldToTheResolutionBudget gives each of the
+// 2,049 tiles one byte, which is one packet of the 256 the tile has. The
+// codestream is 32 KB and its header describes 524,544 packets, so it cannot
 // be complete, and it is over the budget of 2^19. Each entry point has to
 // refuse it, saying what did it and by how much, and to have allocated next
 // to nothing by then. Without the budget DecodeFloat allocates 166 MiB here,
@@ -288,9 +290,8 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 	if manyResolutionsCount <= maxDecodedResolutions {
 		t.Fatalf("the header has %d resolutions of components, which is within the budget of %d", manyResolutionsCount, maxDecodedResolutions)
 	}
-	// Reading a SIZ of 16,384 components is itself a megabyte. The index
-	// counts tiles as it opens them, so it has opened the 32 that are within
-	// the budget by the time the 33rd passes it: 59 MiB of partitions, which
+	// The index counts tiles as it opens them, so it has opened the 2,048 that
+	// are within the budget by the time the last passes it: 59 MiB of partitions, which
 	// is what the budget comes to there.
 	const ceiling, indexCeiling = (4 << 20) * allocBudgetScale, (72 << 20) * allocBudgetScale
 	entries := []struct {
@@ -317,7 +318,7 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 			if err != nil {
 				return fmt.Errorf("NewProgressiveDecoder: %w", err)
 			}
-			for tile := 0; tile < 33; tile++ {
+			for tile := 0; tile < 2049; tile++ {
 				if err := pd.FeedPacket(Packet{Address: PacketAddress{Tile: uint16(tile)}, Data: []byte{0}}); err != nil {
 					return fmt.Errorf("FeedPacket: %w", err)
 				}
@@ -336,7 +337,7 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 			underHeapGuard(t.Name(), precinctCostGuard, func() { grew = allocatedBy(func() { err = e.run(cs) }) })
 			if err == nil {
 				t.Fatalf("a %d-byte codestream whose tiles have %d resolutions of components was read, allocating %d MiB; "+
-					"it holds 33 packets and the budget is %d", len(cs), manyResolutionsCount, grew>>20, maxDecodedResolutions)
+					"it holds 2,049 packets and the budget is %d", len(cs), manyResolutionsCount, grew>>20, maxDecodedResolutions)
 			}
 			for _, want := range []string{"resolutions of components", fmt.Sprint(manyResolutionsCount), fmt.Sprint(maxDecodedResolutions)} {
 				if !strings.Contains(err.Error(), want) {
@@ -355,16 +356,16 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 }
 
 // TestACompleteCodestreamIsNotHeldToTheResolutionBudget gives each tile all
-// its packets, 16,384 of one empty byte: a byte for each packet the header
+// its packets, 256 of one empty byte: a byte for each packet the header
 // describes, so the codestream may be complete, and is read though it has
-// the same 540,672 resolutions of components. With no coefficients every
+// the same 524,544 resolutions of components. With no coefficients every
 // sample is the level shift (G.1.2).
 //
 // The progressive decoder is the exception the rule states: it is fed
 // packets and holds no codestream to measure, so the budget alone applies to
 // it; the test above has it refuse.
 func TestACompleteCodestreamIsNotHeldToTheResolutionBudget(t *testing.T) {
-	cs := manyResolutions(make([]byte, 16384)).codestream()
+	cs := manyResolutions(make([]byte, 256)).codestream()
 	if len(cs) < manyResolutionsCount {
 		t.Fatalf("the codestream is %d bytes and describes %d packets; it was built to hold a byte for each", len(cs), manyResolutionsCount)
 	}
@@ -372,7 +373,7 @@ func TestACompleteCodestreamIsNotHeldToTheResolutionBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeFloat of a codestream with a byte for each of its %d packets: %v", manyResolutionsCount, err)
 	}
-	if img.Width != 33 || img.Height != 1 || len(img.Components) != 16384 {
+	if img.Width != 2049 || img.Height != 1 || len(img.Components) != 256 {
 		t.Fatalf("decoded to %dx%d in %d components", img.Width, img.Height, len(img.Components))
 	}
 	for c, plane := range img.Components {

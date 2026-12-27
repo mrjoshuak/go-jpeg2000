@@ -15,8 +15,8 @@ import (
 // 0xFFD9, used to be handed to the packet reader with the rest, and 0xFF
 // begins a packet that is not empty.
 //
-// The header is the largest image SIZ holds here, 2^31-1 square in six
-// resolutions, with nothing after SOD. A precinct is at most 32768x32768
+// The header is an image of 2^23 samples a side in six
+// resolutions, the largest whose packets have addresses, with nothing after SOD. A precinct is at most 32768x32768
 // samples (Table A.21), so the first of its lowest resolution is that, in
 // 512x512 code-blocks, and while a precinct was built whole a reader that
 // took the marker for a packet built it: 24 MiB in the packet index, which
@@ -39,7 +39,7 @@ import (
 // samples.
 func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
 	t.Run("a header with nothing after SOD", func(t *testing.T) {
-		s := baseHeader(1<<31-1, 1<<31-1)
+		s := baseHeader(1<<23, 1<<23)
 		s.psot = 0
 		cs := s.codestream()
 		if !bytes.HasSuffix(cs, []byte{0xFF, 0x93, 0xFF, 0xD9}) {
@@ -52,14 +52,14 @@ func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
 		if err != nil {
 			t.Fatalf("BuildPacketIndex: %v", err)
 		}
-		// The resolutions are 2^31, 2^30, 2^29, 2^28, 2^27 and 2^26 samples
-		// a side, in precincts of 2^15: 2^32, 2^30, 2^28, 2^26, 2^24 and
-		// 2^22 of them (B.6), one packet each, and none in the codestream.
-		const packets = 1<<32 + 1<<30 + 1<<28 + 1<<26 + 1<<24 + 1<<22
+		// The resolutions are 2^23, 2^22, 2^21, 2^20, 2^19 and 2^18 samples
+		// a side, in precincts of 2^15: 2^16, 2^14, 2^12, 2^10, 2^8 and
+		// 2^6 of them (B.6), one packet each, and none in the codestream.
+		const packets = 1<<16 + 1<<14 + 1<<12 + 1<<10 + 1<<8 + 1<<6
 		if want := int(min(uint64(packets), uint64(math.MaxInt))); idx.Len() != want {
 			t.Errorf("the index counts %d packets; the header describes %d", idx.Len(), uint64(packets))
 		}
-		if held := idx.PacketsForRegion(0, 0, 1<<31-1, 1<<31-1, -1); len(held) != 0 {
+		if held := idx.PacketsForRegion(0, 0, 1<<23, 1<<23, -1); len(held) != 0 {
 			t.Errorf("the index holds %d packets of a codestream with no byte after SOD: %+v", len(held), held)
 		}
 		if limit := uint64(1<<20) * allocBudgetScale; grew > limit {

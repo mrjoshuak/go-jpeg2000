@@ -265,13 +265,12 @@ func TestTheIndexOfACutFileEndsWhereItsLastWholePacketDoes(t *testing.T) {
 }
 
 // TestACutHeaderIsIndexedForWhatTheCodestreamHolds indexes the largest image
-// SIZ holds here, its one tile-part declaring 2^32-1 bytes and holding two
+// whose packets all have addresses, 2^23 samples a side in precincts of 2^15, its one tile-part declaring 2^32-1 bytes and holding two
 // empty packets and the first byte of a third, and again with a PLT that
 // gives the third 2^31-1. By default it is refused, and a tolerant index
 // holds the two packets; either costs what the bytes there are cost.
 func TestACutHeaderIsIndexedForWhatTheCodestreamHolds(t *testing.T) {
-	s := baseHeader(1<<31-1, 1<<31-1)
-	s.precincts = smallestPrecincts(5)
+	s := baseHeader(1<<23, 1<<23)
 	s.data, s.psot = []byte{0, 0, 0xFF}, 1<<32-1
 	plain := bytes.TrimSuffix(s.codestream(), []byte{0xFF, 0xD9})
 	sod := len(plain) - len(s.data) - 2

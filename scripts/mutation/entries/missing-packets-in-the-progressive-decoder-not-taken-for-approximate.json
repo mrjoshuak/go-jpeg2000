@@ -8,8 +8,8 @@
     {
       "file": "progressive.go",
       "count": 1,
-      "old": "partial := !d.hasEveryPacket()",
-      "new": "partial := !d.Complete()"
+      "old": "\tpartial := !d.complete\n",
+      "new": "\tpartial := false\n"
     }
   ],
   "existing_tests": [
