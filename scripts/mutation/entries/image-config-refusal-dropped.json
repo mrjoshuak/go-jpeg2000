@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\tif err := checkImageComponents(h); err != nil {\n\t\treturn image.Config{}, err\n",
-      "new": "\tif err := checkImageComponents(h); err != nil && h == nil {\n\t\treturn image.Config{}, err\n"
+      "old": "\tif err := checkImageComponents(d.header); err != nil {\n\t\treturn nil, err\n",
+      "new": "\tif err := checkImageComponents(d.header); err != nil && d.header == nil {\n\t\treturn nil, err\n"
     }
   ],
   "existing_tests": [

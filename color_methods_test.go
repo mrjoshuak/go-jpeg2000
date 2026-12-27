@@ -276,6 +276,10 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 						t.Errorf("DecodeMetadata: ColorSpace %d and a %d-byte profile, want %d and a profile %v",
 							md.ColorSpace, len(md.ICCProfile), want.space, want.icc)
 					}
+					converted := false
+					if md.CodePoints != nil {
+						converted, md.CodePoints.Converted = md.CodePoints.Converted, false
+					}
 					if !reflect.DeepEqual(md.CodePoints, want.points) {
 						t.Errorf("DecodeMetadata: CodePoints %+v, want %+v", md.CodePoints, want.points)
 					}
@@ -298,6 +302,13 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 					}
 					if cfg.ColorModel != img.ColorModel() {
 						t.Errorf("image.DecodeConfig's color model is not that of the %T Decode returns", img)
+					}
+					// Held to the samples: a file with no color box has the stored ones.
+					if want.points != nil {
+						asStored := decodeBytes(t, colorFile(t, "jp2 ", streams[k]))
+						if changed := !reflect.DeepEqual(img, asStored); converted != changed {
+							t.Errorf("CodePoints.Converted is %v, and that Decode changed the samples is %v", converted, changed)
+						}
 					}
 					if want.sycc {
 						asSYCC := decodeBytes(t, colorFile(t, "jp2 ", streams[k], enumColr(18)))
@@ -356,6 +367,7 @@ func TestCodePointsAreAppliedToTheChannels(t *testing.T) {
 			if cfg, _, err := image.DecodeConfig(bytes.NewReader(file)); err != nil || cfg.ColorModel != color.GrayModel {
 				t.Errorf("flag %#x: image.DecodeConfig: %v, or not the gray model", colr[len(colr)-1], err)
 			}
+			checkConverted(t, file, false)
 		}
 	})
 
@@ -373,6 +385,7 @@ func TestCodePointsAreAppliedToTheChannels(t *testing.T) {
 				}
 			}
 			file := editJP2(t, joinJP2(parts), replacedBox("colr", narrow))
+			checkConverted(t, file, !reflect.DeepEqual(decodeBytes(t, file), decodeBytes(t, indexed)))
 			if depth < 8 {
 				if !reflect.DeepEqual(decodeBytes(t, file), decodeBytes(t, indexed)) {
 					t.Error("the image is not the stored samples")
@@ -399,7 +412,9 @@ func TestCodePointsAreAppliedToTheChannels(t *testing.T) {
 				t.Fatal(err)
 			}
 			opacity := withBox("cdef", cdefBody([3]uint16{0, 0, 1}, [3]uint16{1, 0, 2}, [3]uint16{2, 0, 3}, [3]uint16{3, 1, 0}))
-			img, ok := decodeBytes(t, editJP2(t, colorFile(t, "jph ", b.Bytes(), full), opacity)).(*image.NRGBA)
+			file := editJP2(t, colorFile(t, "jph ", b.Bytes(), full), opacity)
+			checkConverted(t, file, true)
+			img, ok := decodeBytes(t, file).(*image.NRGBA)
 			if !ok {
 				t.Fatal("not an *image.NRGBA")
 			}
@@ -418,6 +433,42 @@ func TestCodePointsAreAppliedToTheChannels(t *testing.T) {
 			}
 			checkColors(t, &image.RGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}, want, 8, bt709, true)
 		})
+	}
+}
+
+// checkConverted holds Metadata.CodePoints.Converted to what Decode did.
+func checkConverted(t *testing.T, file []byte, want bool) {
+	t.Helper()
+	md, err := DecodeMetadata(bytes.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if md.CodePoints == nil || md.CodePoints.Converted != want {
+		t.Errorf("CodePoints is %+v, want Converted %v", md.CodePoints, want)
+	}
+}
+
+// TestAFileDecodeRefusesIsNotConverted holds Converted of a file of signed
+// samples, which Decode refuses and DecodeInt16 returns as coded.
+func TestAFileDecodeRefusesIsNotConverted(t *testing.T) {
+	src := &Int16Image{Width: 4, Height: 4, BitDepth: 12, Components: make([][]int16, 3)}
+	for c := range src.Components {
+		for i := 0; i < 16; i++ {
+			src.Components[c] = append(src.Components[c], int16(i*200-1500+c))
+		}
+	}
+	var b bytes.Buffer
+	if err := EncodeInt16(&b, src, &Options{Format: FormatJ2K, HighThroughput: true, NumResolutions: 1}); err != nil {
+		t.Fatal(err)
+	}
+	file := colorFile(t, "jph ", b.Bytes(), parameterizedColr(1, 1, 1, true))
+	if _, err := Decode(bytes.NewReader(file)); err == nil {
+		t.Fatal("Decode returned signed samples as an image.Image")
+	}
+	checkConverted(t, file, false)
+	m, err := DecodeInt16(bytes.NewReader(file))
+	if err != nil || !reflect.DeepEqual(m.Components, src.Components) {
+		t.Errorf("DecodeInt16 does not return the samples coded: %v", err)
 	}
 }
 

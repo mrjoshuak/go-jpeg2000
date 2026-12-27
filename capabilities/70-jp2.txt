@@ -416,7 +416,8 @@ write: not offered
 defect: 151
 evidence: TestColorMethodsOfJPHAndJPX TestCodePointsAreAppliedToTheChannels
     TestAShortParameterizedColorIsAnError
-remark: The four fields are in Metadata.CodePoints, and ColorSpace is ColorSpaceUnknown. Decode
+remark: The four fields are in Metadata.CodePoints, whose Converted says whether Decode converts the
+    file, and ColorSpace is ColorSpaceUnknown. Decode
     converts YCbCr of matrix 1 (BT.709), 4 (FCC), 5 and 6 (BT.601), 7 (SMPTE ST 240) and 9 (BT.2020
     non-constant luminance), full or narrow range, to full-range R'G'B' in the primaries and transfer characteristics the box
     names, where the image has three color components of 8 bits or more. In every other case, matrix 0

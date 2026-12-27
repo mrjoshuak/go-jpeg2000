@@ -171,6 +171,10 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 	}
 	if cp := d.codePoints(); cp != nil {
 		m.CodePoints = &ColorCodePoints{Primaries: cp.Primaries, Transfer: cp.Transfer, Matrix: cp.Matrix, FullRange: cp.FullRange}
+		// A file Decode refuses is not converted.
+		if plan, err := d.imagePlan(); err == nil {
+			m.CodePoints.Converted = convertsCodePoints(cp, len(plan.sources), plan.precision)
+		}
 	}
 
 	return m, nil
@@ -1862,14 +1866,8 @@ func (d *decoder) imageConfig() (image.Config, error) {
 	if err := checkHeaderDescribes(h); err != nil {
 		return image.Config{}, err
 	}
-	if err := checkImageComponents(h); err != nil {
-		return image.Config{}, err
-	}
-	plan, err := d.planChannels(len(h.ComponentInfo), false)
+	plan, err := d.imagePlan()
 	if err != nil {
-		return image.Config{}, err
-	}
-	if err := plan.checkCount(); err != nil {
 		return image.Config{}, err
 	}
 	return image.Config{
@@ -1877,6 +1875,19 @@ func (d *decoder) imageConfig() (image.Config, error) {
 		Width:      int(h.ImageWidth - h.ImageXOffset),
 		Height:     int(h.ImageHeight - h.ImageYOffset),
 	}, nil
+}
+
+// imagePlan is the plan of the image Decode returns, from the headers alone,
+// or the error with which Decode refuses a file no image.Image holds.
+func (d *decoder) imagePlan() (*channelPlan, error) {
+	if err := checkImageComponents(d.header); err != nil {
+		return nil, err
+	}
+	plan, err := d.planChannels(len(d.header.ComponentInfo), false)
+	if err != nil {
+		return nil, err
+	}
+	return plan, plan.checkCount()
 }
 
 // imageComponentCount refuses a component count that createImage has no

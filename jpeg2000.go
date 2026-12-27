@@ -1010,8 +1010,8 @@ type Metadata struct {
 // Decode converts when the matrix is 1, 4, 5, 6, 7 or 9, the image has three color
 // components and they are of 8 bits or more; in every other case the samples
 // are returned as stored, with ColorSpaceUnknown and the code points in
-// Metadata.CodePoints. ColorSpace is the same for both, so this rule is what
-// tells them apart. The color components are the image's, after a palette is
+// Metadata.CodePoints. ColorSpace is the same for both, and Converted says
+// which it is. The color components are the image's, after a palette is
 // applied. A converted image is full-range RGB of the same Primaries and
 // Transfer. With Config.MatchOpenJPEG nothing is converted by code points.
 //
@@ -1024,6 +1024,13 @@ type ColorCodePoints struct {
 	Transfer  uint16 // TransferCharacteristics: 13 for sRGB, 16 for PQ, 18 for HLG
 	Matrix    uint16 // MatrixCoefficients: 0 for RGB, 1 for BT.709, 9 for BT.2020
 	FullRange bool   // VideoFullRangeFlag
+
+	// Converted reports whether Decode returns this file's samples converted
+	// to RGB. It is false where Decode returns them as stored, and where it
+	// refuses the file. It is of Decode without Config.MatchOpenJPEG, which
+	// converts nothing by code points. DecodeFloat, DecodeInt16 and DecodeHalf
+	// never convert.
+	Converted bool
 }
 
 // init registers the JPEG 2000 format with the image package: JP2 files by

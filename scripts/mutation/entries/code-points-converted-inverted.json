@@ -1,0 +1,31 @@
+{
+  "id": "code-points-converted-inverted",
+  "codec": "JP2",
+  "description": "ColorCodePoints.Converted says the opposite of what Decode does",
+  "spec": "The documentation of ColorCodePoints.Converted: whether Decode returns this file's samples converted to RGB.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "m.CodePoints.Converted = convertsCodePoints(",
+      "new": "m.CodePoints.Converted = !convertsCodePoints("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeIsConvertedAsTheITURTextsDefine"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

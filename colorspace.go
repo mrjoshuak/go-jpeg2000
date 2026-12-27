@@ -169,6 +169,14 @@ func lumaCoefficients(matrix uint16) (kr, kb float64, ok bool) {
 	return 0, 0, false
 }
 
+// convertsCodePoints reports whether Decode converts an image of the given
+// channels and depth whose color is given by H.273 code points: the rule
+// ColorCodePoints documents.
+func convertsCodePoints(cp *box.CodePoints, channels, precision int) bool {
+	_, _, ok := lumaCoefficients(cp.Matrix)
+	return ok && channels >= 3 && precision >= 8
+}
+
 // codePointsConversion returns the conversion to R'G'B' of a file whose color
 // is given by H.273 code points, and nil where the samples are returned as
 // stored: matrix 0, whose channels are R, G and B already, and every matrix
@@ -183,7 +191,7 @@ func codePointsConversion(cp *box.CodePoints) colorConversion {
 		return nil
 	}
 	return func(componentData [][]int32, precision int) {
-		if len(componentData) < 3 || precision < 8 {
+		if !convertsCodePoints(cp, len(componentData), precision) {
 			return
 		}
 		convertCodePoints(componentData, precision, kr, kb, cp.FullRange)
