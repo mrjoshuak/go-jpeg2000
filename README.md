@@ -8,51 +8,49 @@ A pure Go implementation of the JPEG 2000 image codec (ISO/IEC 15444-1) with HTJ
 
 ## Overview
 
-**At the settings its gate measures, every codestream this library writes is
-decoded to the exact source samples by OpenJPEG and OpenJPH, and every
-codestream they write is decoded to the exact source samples by this library.**
-Those settings span Part 1 and HTJ2K, 8- and 16-bit integer and binary32
+**At the settings its gate measures, every lossless codestream this library
+writes is decoded to the exact source samples by each reference that reads its
+kind, and every lossless one they write is decoded to the exact source samples
+by this library.** OpenJPEG reads Part 1 and integer HTJ2K; OpenJPH reads
+HTJ2K, float included. Those settings span 8- and 16-bit integer and binary32
 float, one and three components, tiled and untiled, across resolution levels
-and quality layers, wherever the coding is lossless. An irreversible 9/7 file is lossy and is held to its own markers
-instead: OpenJPEG and OpenJPH decode this library's inside the error the
-file's step sizes allow, and this library decodes theirs to within one count
-of their own decode. In CI, `scripts/validate.sh` checks this against
+and quality layers. An irreversible 9/7 file is lossy and is held to its own
+markers instead: OpenJPEG and OpenJPH decode this library's inside the error
+the file's step sizes allow, and this library decodes theirs to within one
+count of their own decode. In CI, `scripts/validate.sh` checks this against
 those two implementations and fails the build on any regression.
 
-[CAPABILITIES.md](CAPABILITIES.md) is the statement about everything else: one
-row for each capability of the format and of the two reference
-implementations, graded by measurement. Most of what it does not implement it
-refuses with an error that names the feature; what it gets wrong without an
-error is a numbered defect, and [DEFECTS.md](DEFECTS.md) lists every one with
-its state: open, fixed and in which release, refused or held.
+[CAPABILITIES.md](CAPABILITIES.md) has one row for each capability measured,
+of the format and of the two reference implementations. Most of what this
+library does not implement it refuses with an error that names the feature;
+what it is known to get wrong without an error is a numbered defect in
+[DEFECTS.md](DEFECTS.md), with its state: open, fixed and in which release,
+refused or held.
 
 No cgo, no `unsafe`, no `//go:linkname` and no assembly: the gate fails on
 any of the first three outside a test file, and on an assembly file or a
 prebuilt object anywhere. The codec, both wavelets, the MQ arithmetic coder,
 the HT block coder and the packet layer are all Go.
 
-That claim is the point of the project rather than a footnote, because it is the
-one a round-trip test cannot make — and this library passed its own tests for
-three releases while no other implementation could read a single file it wrote.
-See [Interoperability](#interoperability) for exactly what has been measured,
-and [ROADMAP.md](ROADMAP.md) for what has not.
+Interoperability is the point of the project, because it is the one claim a
+round-trip test cannot make. See [Interoperability](#interoperability) for
+what has been measured, and [ROADMAP.md](ROADMAP.md) for what has not.
 
 ## Features
 
-- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and for linux/386, where an `int` is 32 bits, and the gate on linux/amd64 and linux/arm64; no 32-bit arm target is run
-- **Format Support**: JP2 file format and raw J2K codestream
-- **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name
-- **Interoperable Output**: HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release
-- **Tiling**: `Options.TileSize` partitions the image into independently coded tiles, with subband geometry derived from absolute tile coordinates (ISO/IEC 15444-1 B.5) so tiles at any origin split correctly
-- **Progressive Decode**: Incremental decoding via `ProgressiveDecoder` — feed packets as they arrive, reconstruct at any point
-- **Float Image Output**: `FloatImage` type preserves HDR float precision through the decode pipeline
-- **Packet Extraction**: `ExtractPackets` / `BuildPacketIndex` for server-side progressive streaming
-- **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations
-- **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode; OpenJPEG converts none of the others, so those are held to their standards' own figures. See [Colorspace Support](#colorspace-support)
-- **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform
-- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`; integer samples of 32 to 38 bits are refused by every decode. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
-- **Standard Library Integration**: Implements `image.Image` interface
-- **Auto-registration**: Registers with Go's `image` package for transparent decode
+- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and for linux/386, where an `int` is 32 bits, and the gate on linux/amd64 and linux/arm64; no 32-bit arm target is run <!-- printed-by: scripts/validate.sh -->
+- **Format Support**: JP2 file format and raw J2K codestream <!-- held-by: TestEncode_JP2Format, TestEncode_J2KFormat -->
+- **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name <!-- held-by: TestHTRefinementPassesAreRefused -->
+- **Interoperable Output**: Lossless HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's lossless codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release <!-- printed-by: scripts/validate.sh -->
+- **Tiling**: `Options.TileSize` partitions the image into independently coded tiles, with subband geometry derived from absolute tile coordinates (ISO/IEC 15444-1 B.5) so tiles at any origin split correctly <!-- held-by: TestTiledRoundTripExact, TestTileGeometryHandWorkedOffsetTile -->
+- **Progressive Decode**: Incremental decoding via `ProgressiveDecoder` — feed packets as they arrive, reconstruct at any point <!-- held-by: TestProgressiveDecoder_IncrementalQuality, TestProgressiveDecoder_FullFeed -->
+- **Float Image Output**: `FloatImage` type preserves HDR float precision through the decode pipeline <!-- held-by: TestFullLosslessFloatDecodeIsExact -->
+- **Packet Extraction**: `ExtractPackets` / `BuildPacketIndex` for server-side progressive streaming <!-- held-by: TestExtractPackets_MatchesIndex -->
+- **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations <!-- printed-by: scripts/validate.sh -->
+- **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode, the others to their standards' own figures. See [Colorspace Support](#colorspace-support) <!-- held-by: TestSYCCDecodeMatchesOpenJPEG, TestESYCCIsConvertedAsPIMA7667AnnexBDefines, TestESRGBIsConvertedAsPIMA7667Defines, TestVideoRangeIsConvertedAsTheITURTextsDefine, TestBilevelZeroIsDecodedWithTheStandardsPolarity, TestCMYKDecodesAsImageCMYK, TestPaletteIsApplied, TestChannelDefinitionOrderIsApplied, TestColorspacesWithoutAReadableDefinitionAreRefusedByName -->
+- **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform <!-- held-by: TestFloatRoundTripHostileContent, TestEncodeFloatNaN, TestFloatSignalsWideMagnitudeBudget -->
+- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`; integer samples of 32 to 38 bits are refused by every decode. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float <!-- held-by: TestSamplesDeeperThan24BitsAreRefusedAsFloat32, TestSamplesTooDeepAreRefused, TestPrecisionScalesBackWhatDecodeScaledUp, TestEncodeInt16DeclaresItsBitDepth, TestEncodeHalfAllPatterns --> <!-- printed-by: scripts/capabilities.py -->
+- **Auto-registration**: Registers with Go's `image` package for transparent decode <!-- held-by: TestImageDecode_JP2Registration, TestImageDecode_J2KRegistration -->
 
 ## Installation
 
@@ -96,11 +94,11 @@ func main() {
     file, _ := os.Open("image.jp2")
     defer file.Close()
 
-    img, format, err := image.Decode(file)
+    img, _, err := image.Decode(file)
     if err != nil {
         panic(err)
     }
-    // Use img...
+    _ = img // use it
 }
 ```
 
@@ -108,6 +106,7 @@ A well-formed file that uses a part of the standard this decoder does not
 implement is refused with an error that names the feature and wraps
 `ErrUnsupportedFeature`. It is never decoded to something else:
 
+<!-- checkdocs: fragment file io.Reader -->
 ```go
 img, err := jpeg2000.Decode(file)
 if errors.Is(err, jpeg2000.ErrUnsupportedFeature) {
@@ -116,8 +115,8 @@ if errors.Is(err, jpeg2000.ErrUnsupportedFeature) {
 }
 ```
 
-`DecodeMetadata` reads the header of such a file as it does any other. Known
-Limitations lists what is refused.
+`DecodeMetadata` reads the header of such a file too, unless the header does
+not describe the image, as with a multiple component transform.
 
 A codestream cut short, one that ends before its own markers say, is refused
 with an error that wraps `ErrTruncated`. A truncation the standard allows, with
@@ -125,6 +124,7 @@ the tile-part lengths saying what remains, decodes. To get what a cut file
 holds, ask for it, for one decode or for the program (which `image.Decode`
 follows, with no report):
 
+<!-- checkdocs: fragment file io.Reader -->
 ```go
 var report jpeg2000.Report
 img, err := jpeg2000.DecodeConfig(file, &jpeg2000.Config{Tolerance: jpeg2000.Tolerant, Report: &report})
@@ -150,8 +150,7 @@ import (
 )
 
 func main() {
-    // Load or create an image
-    img := createImage()
+    img := image.NewRGBA(image.Rect(0, 0, 640, 480)) // or any image.Image
 
     file, _ := os.Create("output.jp2")
     defer file.Close()
@@ -168,6 +167,7 @@ func main() {
 
 ### Reading Metadata
 
+<!-- checkdocs: fragment -->
 ```go
 file, _ := os.Open("image.jp2")
 meta, err := jpeg2000.DecodeMetadata(file)
@@ -183,6 +183,7 @@ fmt.Printf("Tiles: %dx%d\n", meta.NumTilesX, meta.NumTilesY)
 
 ### Signed 16-bit Samples
 
+<!-- checkdocs: fragment file io.Writer, file2 io.Reader, huSamples []int16 -->
 ```go
 // image.Image is unsigned; Int16Image carries signed samples as they are,
 // e.g. CT in Hounsfield units (DICOM PixelRepresentation 1).
@@ -203,11 +204,12 @@ err := jpeg2000.EncodeInt16(file, img, opts) // always lossless; SIZ Ssiz = 0x8F
 decoded, err := jpeg2000.DecodeInt16(file2) // refuses unsigned, >16-bit and float data
 ```
 
-`Decode` returns an `image.Image`, whose types are unsigned, so it clamps a
-signed component's negative samples to zero; `DecodeInt16` returns them.
+`Decode` returns an `image.Image`, whose types are unsigned, so it refuses a
+signed component; `DecodeInt16` returns its samples.
 
 ### Float Encoding (32-bit HDR)
 
+<!-- checkdocs: fragment file io.Writer, width, height int, rChannel, gChannel, bChannel []float32 -->
 ```go
 // Encode float32 data with bitwise-lossless preservation
 floatImg := &jpeg2000.FloatImage{
@@ -228,6 +230,7 @@ Float encoding uses NLT Type 3 markers to reinterpret IEEE 754 float32 bits as i
 
 ### Float Decoding (HDR)
 
+<!-- checkdocs: fragment file io.Reader -->
 ```go
 // Preserve float precision through the decode pipeline
 floatImg, err := jpeg2000.DecodeFloat(file)
@@ -241,6 +244,7 @@ floatImg, err = jpeg2000.DecodeFloatConfig(file, cfg)
 
 ### Progressive Decoding
 
+<!-- checkdocs: fragment codestreamBytes []byte, packets []jpeg2000.Packet -->
 ```go
 // Parse the codestream header, then feed packets incrementally
 decoder, err := jpeg2000.NewProgressiveDecoderFromCodestream(codestreamBytes)
@@ -258,20 +262,22 @@ fmt.Printf("Received %d packets, complete: %v\n",
     len(decoder.ReceivedPackets()), decoder.Complete())
 ```
 
-The progressive decoder refuses what `Decode` refuses, and two layouts `Decode`
-reads: subsampled components, and coefficients wider than 32 bits, which is
-what a lossless `EncodeFloat` codestream has. It reconstructs integer
+The progressive decoder refuses the codestream features `Decode` refuses, and
+four things `Decode` reads: subsampled components, integers deeper than 24
+bits, more than 65,536 precincts in a resolution, and coefficients wider than
+32 bits, which is what a lossless `EncodeFloat` codestream has. It reconstructs integer
 samples: a codestream carrying an NLT point transform comes back as the
 integers that transform maps from, not as the floating-point values
 `DecodeFloat` returns.
 
 ### Packet Extraction (Server-Side)
 
+<!-- checkdocs: fragment codestream []byte, addr jpeg2000.PacketAddress -->
 ```go
 // Extract all packets from an encoded codestream
 packets, err := jpeg2000.ExtractPackets(codestream)
 
-// Or build a zero-copy index for memory-mapped files
+// Or build an index, which copies a packet only when asked for it
 index, err := jpeg2000.BuildPacketIndex(codestream)
 pkt, err := index.GetPacket(addr)
 addrs := index.AllAddresses()
@@ -279,6 +285,7 @@ addrs := index.AllAddresses()
 
 ### Encoding Options
 
+<!-- checkdocs: fragment -->
 ```go
 opts := &jpeg2000.Options{
     Format:           jpeg2000.FormatJP2,      // or FormatJ2K
@@ -300,6 +307,7 @@ opts := &jpeg2000.Options{
 Resolution-progressive HTJ2K with tile-parts the main header can locate, as
 DICOM's HTJ2K Lossless RPCL transfer syntax (1.2.840.10008.1.2.4.202) asks:
 
+<!-- checkdocs: fragment -->
 ```go
 opts := jpeg2000.DefaultOptions()
 opts.Format = jpeg2000.FormatJ2K
@@ -350,19 +358,18 @@ measurement behind each row.
 
 ### Colorspace Handling
 
-- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. `DecodeFloat` and the other planar decodes return the components as stored, for every row
-- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. It changes nothing for CIELab, CMYK or YCCK
-- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15; releases through v1.5.12 wrote 1 and 0 for them. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written
-- **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum
-- **Unspecified vs Unknown**:
-  - `ColorSpaceUnspecified` (0): Returned for raw J2K codestreams without JP2 container, and for a JP2 file with no usable color specification box
-  - `ColorSpaceUnknown` (-1): Returned for unrecognized enumcs values, and for a file whose color is given by an ICC profile
+- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. `DecodeFloat` and the other planar decodes return the components as stored, for every row <!-- held-by: TestMatchOpenJPEGListIsExact, TestColorspacesWithoutAReadableDefinitionAreRefusedByName -->
+- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. It changes nothing for CIELab, CMYK or YCCK <!-- held-by: TestMatchOpenJPEGListIsExact, TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes -->
+- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15; releases through v1.5.12 wrote 1 and 0 for them. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written <!-- held-by: TestEncodeRefusesTheLabelsDecodeRefuses, TestColorSpaceOptionWritesTheStandardsEnumeration, TestBilevelZeroIsDecodedWithTheStandardsPolarity -->
+- **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum <!-- held-by: TestColorSpaceConstants, TestColorSpaceConstants_Extended -->
+- **`ColorSpaceUnspecified` (0)**: Returned for raw J2K codestreams without JP2 container, and for a JP2 file with no usable color specification box <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAColorSpecificationOfAnotherMethodIsIgnored -->
+- **`ColorSpaceUnknown` (-1)**: Returned for unrecognized enumcs values, and for a file whose color is given by an ICC profile <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAnICCProfiledFileIsOfUnknownColorSpace -->
 
 ### Color Conversion Details
 
 What each conversion follows and what it is held to. OpenJPEG converts sYCC
-and CMYK and returns the rest as stored, so only those two have an outside
-implementation to compare with:
+and CMYK as here, so only those two have an outside implementation to compare
+with:
 
 | Colorspace      | Converted as                                    | Held to                        |
 | --------------- | ----------------------------------------------- | ------------------------------ |
@@ -379,10 +386,10 @@ implementation to compare with:
 Profile constants (the Rsiz field). `Options.Profile` is written only on a file
 that meets every limit of the profile that the image and the options show, and
 `Encode` refuses the rest with an error that names the limit. The cinema
-profiles and `ProfilePart2` are always refused, and a color image can carry
-Profile-0 and Profile-1 only: the others want a tile-part for each component,
-which this encoder does not write. An HT file and half or float samples take
-no profile. Bit rates are not checked, since they depend on a frame rate
+profiles but `ProfileCinemaSLTE`, and `ProfilePart2`, are always refused, and
+a color image can carry Profile-0 and Profile-1 only: the others want a
+tile-part for each component, which this encoder does not write. An HT file
+and half or float samples take no profile. Bit rates are not checked, since they depend on a frame rate
 `Encode` is not given. Reading reports the number in `Metadata.Profile`. There
 is no constant for the reversible IMF and broadcast profiles, and main level
 and sublevel have to be added to the value by hand:
@@ -425,7 +432,7 @@ jpeg2000/
     ├── box/             # JP2 file format box handling
     ├── codestream/      # J2K codestream marker parsing
     ├── dwt/             # Discrete Wavelet Transform (5-3, 9-7)
-    ├── entropy/         # MQ coder, EBCOT tier-1, HTJ2K (cleanup; decoder also SPP/MRP)
+    ├── entropy/         # MQ coder, EBCOT tier-1, HTJ2K cleanup pass
     ├── mct/             # Multi-Component Transform (RCT, ICT)
     └── tcd/             # Tile geometry, dequantization and inverse transform for the decoder
 ```
@@ -451,14 +458,12 @@ tools and fails the build if any regresses.
 
 
 The table is about the settings the gate asks for. Outside them
-[CAPABILITIES.md](CAPABILITIES.md) has a row for each thing measured. Neither
-writing direction has a row graded wrong: RPCL, PCRL and CPRL over subsampled
-components with a precinct partition were written in an order no other decoder
-reads until defects 50 and 52 were fixed, and the gate now holds them against
-OpenJPEG and OpenJPH in both directions, with 4:2:0 and 4:2:2 components, three
-precinct partitions, both block coders, untiled and in two tilings. Reading
-has two: integer samples deeper than 24 bits (defect 45), and signed samples
-through `Decode`, which clamps the negative ones (defect 15).
+[CAPABILITIES.md](CAPABILITIES.md) has a row for each thing measured, and
+none is graded wrong, for reading or for writing. The wrong decodes that have
+no row are in [DEFECTS.md](DEFECTS.md). The gate holds RPCL, PCRL and CPRL
+over subsampled components with a precinct partition against OpenJPEG and
+OpenJPH in both directions, with 4:2:0 and 4:2:2 components, three precinct
+partitions, both block coders, untiled and in two tilings.
 
 ### What these measurements cover
 
@@ -476,26 +481,21 @@ whole and at each prefix of their quality layers.
 Float cases are compared through PFM: `ojph_expand` cannot write a 32-bit
 component to PGM or PPM — it emits an all-zero raster with maxval 0, for its own
 codestreams as readily as for ours — so a float case checked through PGM
-measures nothing. Every read-side check runs the oracle's own round trip first,
-so a broken oracle stays distinguishable from a real defect.
+measures nothing.
 
 Float fixtures use the whole binary32 encoding — both zeros, both infinities,
 quiet NaNs, smallest and largest denormals, FLT_MAX — not small positive
 integers, which is what hid a 32-bit overflow in the wavelet: they never needed
 the 33rd magnitude bit.
 
-Still exercised only by this library's own tests, and so unverified rather than
-known-good. [ROADMAP.md](ROADMAP.md) says what is planned for it:
-
-- the HT SPP/MRP refinement passes: `HTEncoder.Encode` emits the cleanup pass
-  only, which is conformant but leaves no room for quality-layer truncation
+The HT refinement passes (SPP and MRP) are exercised only by this library's own
+tests: the encoder writes the cleanup pass only, which is conformant, and the
+decoder refuses a file that has them. [ROADMAP.md](ROADMAP.md) says what is
+planned.
 
 ## Implementation Status
 
-This table is generated from [CAPABILITIES.md](CAPABILITIES.md), which has a
-row for every capability the two standards define, every option OpenJPEG and
-OpenJPH offer and everything this package exports, each graded by measurement
-against those two implementations. A number here is a count of such rows. An
+This table is generated from [CAPABILITIES.md](CAPABILITIES.md). A number here is a count of such rows. An
 earlier version of this table had twelve components, each marked "Complete";
 that word described the existence of the code and was read as a claim about
 the format.
@@ -536,51 +536,36 @@ fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 ## Supported Image Types
 
 ### Decoding Output
-- `image.Gray` / `image.Gray16` - Grayscale
-- `image.RGBA` / `image.RGBA64` - three or four components. `Decode` never
-  returns the `image.NRGBA` types: a fourth component comes back as the alpha
-  of an `image.RGBA` whatever the file says it is (defect 18)
-- `jpeg2000.FloatImage` - Planar float32 components (via `DecodeFloat`)
+- `image.Gray` / `image.Gray16` - Grayscale <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.RGBA` / `image.RGBA64` - three components, or four whose alpha is premultiplied or not described <!-- held-by: TestStraightAlphaDecodesAsNRGBA, TestEncodeStoresEveryImageTypeExactly -->
+- `image.NRGBA` / `image.NRGBA64` - four, where the JP2 file says the alpha is straight <!-- held-by: TestStraightAlphaDecodesAsNRGBA, TestEncodeStoresEveryImageTypeExactly -->
+- `image.CMYK` - an 8-bit CMYK file <!-- held-by: TestCMYKDecodesAsImageCMYK -->
+- `jpeg2000.FloatImage` - Planar float32 components (via `DecodeFloat`) <!-- held-by: TestFullLosslessFloatDecodeIsExact -->
+- `jpeg2000.HalfImage` - Planar half-float components (via `DecodeHalf`) <!-- held-by: TestEncodeHalfAllPatterns -->
+- `jpeg2000.Int16Image` - Planar signed integer components (via `DecodeInt16`) <!-- held-by: TestDecodeInt16ReadsWhatTheReferencesWrite -->
 
 ### Encoding Input
-- `image.Gray` / `image.Gray16`
-- `image.RGBA` / `image.RGBA64`
-- `image.NRGBA` / `image.NRGBA64`
-- `image.Alpha` / `image.Alpha16`
-- `image.Paletted`, with the alpha its entries have
-- `image.YCbCr` / `image.NYCbCrA`, converted to RGB at 8 bits; no decode returns the Y, Cb and Cr
-- `image.CMYK`, as its four inks, in a JP2 file
-- Any other `image.Image`, at the depth and with the channels its pixels have
-- `jpeg2000.FloatImage` - Planar float32 components (via `EncodeFloat`)
-- `jpeg2000.HalfImage` - Planar half-float components (via `EncodeHalf`)
-- `jpeg2000.Int16Image` - Planar signed integer components of 1 to 16 bits (via `EncodeInt16`)
+- `image.Gray` / `image.Gray16` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.RGBA` / `image.RGBA64` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.NRGBA` / `image.NRGBA64` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.Alpha` / `image.Alpha16` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.Paletted`, with the alpha its entries have <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.YCbCr` / `image.NYCbCrA`, converted to RGB at 8 bits; no decode returns the Y, Cb and Cr <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.CMYK`, as its four inks, in a JP2 file <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- Any other `image.Image`, at the depth and with the channels its pixels have <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `jpeg2000.FloatImage` - Planar float32 components (via `EncodeFloat`) <!-- held-by: TestFloatRoundTripHostileContent -->
+- `jpeg2000.HalfImage` - Planar half-float components (via `EncodeHalf`) <!-- held-by: TestEncodeHalfAllPatterns -->
+- `jpeg2000.Int16Image` - Planar signed integer components of 1 to 16 bits (via `EncodeInt16`) <!-- held-by: TestEncodeInt16RoundTrip, TestEncodeInt16DeclaresItsBitDepth -->
 
 ## Testing
 
-```bash
-# Run all tests
-go test ./...
-
-# Run with coverage
-go test -cover ./...
-
-# Run with race detection
-go test -race ./...
-
-# Run benchmarks
-go test -bench=. ./...
-
-# Verbose output
-go test -v ./...
-```
+`go test ./...` runs the tests. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+gate, the race detector, the benchmarks and fuzzing.
 
 ## Performance
 
-The implementation prioritizes correctness and Go idioms over raw performance. For performance-critical applications, consider:
-
-- Using appropriate tile sizes for your workload
-- Reducing resolution levels for preview generation
-- Using lossless mode only when necessary
+For a preview, set `Config.ReduceResolution`: a decode does less work for each
+resolution level left out.
 
 ## Conformance
 
@@ -593,25 +578,35 @@ This implementation aims to conform to:
 
 ## Known Limitations
 
-- Part 2 (JPX) extensions are not fully supported
+- Part 2 (JPX) extensions are not fully supported <!-- held-by: TestPart2CodestreamsAreRefusedByName -->
 - A decode returns an error wrapping `ErrUnsupportedFeature`, naming the
   feature, for a codestream that uses any of these:
+  <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - selective arithmetic coding bypass, or termination on each coding pass
     (code-block style 0x01, 0x04)
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - HT code-blocks with refinement passes, or mixed with Part 1 code-blocks
+    <!-- held-by: TestHTRefinementPassesAreRefused, TestUnsupportedFeaturesAreRefusedByName -->
   - coding styles or quantization that differ between components (COC, QCC)
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - packet headers packed into the main or a tile-part header (PPM, PPT)
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - scalar derived quantization
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - a region of interest whose code-blocks reach below the shift (RGN); the
     marker alone, as `opj_compress -ROI` writes it, decodes
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName, TestRGNMarkerIsParsed -->
   - a COD or COC in a tile-part header that changes the tile's coding style
+    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - an NLT segment of any type but 3, the one float samples use, or of type
     3 with a depth or sign that is not the component's
-  - an HT code-block coded down to a bit-plane above its lowest
+    <!-- held-by: TestNLTTypesOtherThanThreeAreRefused -->
 - `Decode` returns an `image.Image`, whose channels share one depth, and
   refuses components of different precisions; `DecodeFloat` returns them
+  <!-- held-by: TestDecodeRefusesMixedPrecisionAsAnImage -->
 - Progression order changes (POC), quantization declared per tile, and the
   reset, vertically causal and segmentation-symbol code-block styles are read
+  <!-- held-by: TestPOCFromOpenJPEG, TestTilePartQuantizationIsApplied, TestCodeBlockStylesDecodeExactly -->
 - What a small or hostile file can make a reader build is bounded in the
   samples of a decode (2^28), and in the tiles of a codestream that cannot
   be complete (2^19 resolutions of their components); precincts are set up
@@ -621,11 +616,10 @@ This implementation aims to conform to:
   is given: 1.1 KiB for a byte at the most measured. `AllAddresses`
   returns an address for every packet the headers describe, whatever the
   codestream holds
+  <!-- held-by: TestDecodeRejectsOversizedImage, TestAnIncompleteCodestreamIsHeldToTheResolutionBudget, TestAPacketSetsUpItsOwnPrecinctAndNoOther, TestTheIndexAnswersForThePacketsACodestreamDoesNotReach -->
 - Some files decode, or are written, without an error and hold the wrong
-  samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md), and
-  [CAPABILITIES.md](CAPABILITIES.md) gives the probe that reproduces each
-  one it grades wrong. A JP2 palette and a channel
-  definition are among them: both are ignored
+  samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md)
+  <!-- printed-by: scripts/defects.py -->
 
 ## Standards Compliance
 
@@ -642,9 +636,9 @@ matching what the decoder does, in either direction, or if a listed file is
 anything but refused.
 [ROADMAP.md](ROADMAP.md) says what is planned for the rest.
 
-**[CAPABILITIES.md](CAPABILITIES.md) is the whole list**: every capability
-the two standards define, every option OpenJPEG and OpenJPH offer and
-everything this package exports, each graded for reading and for writing. Look
+**[CAPABILITIES.md](CAPABILITIES.md) is the list of what has been measured**,
+of what the two standards define, what OpenJPEG and OpenJPH offer and what
+this package exports, each graded for reading and for writing. Look
 there for a feature by the name you know it by. A grade in it is measured by
 `scripts/capabilities.py`, which the gate runs, and the file fails the build
 if it stops matching what the library does.
