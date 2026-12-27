@@ -31,6 +31,7 @@ read-note: DecodeMetadata reports Profile=1
 write-probe: go rgba8 Lossless=true *Profile=1 ; expect siz.rsiz=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 142
 evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: There is no constant for either: Options.Profile takes 1 and 2. The conformance suite's two
     halves are these two profiles; TestISOConformanceClass1 holds which of its files decode, and the
@@ -50,6 +51,7 @@ write: not offered
 write-note: refused: jpeg2000: writing Options.Profile 0x0003 is not supported (ISO/IEC 15444-1
     Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
     divided by component)
+defect: 142
 evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: Reading: a cinema file is 12-bit irreversible with the color transform. Writing is refused
     by name: the profile requires three components, each in tile-parts of its own (Table A.46).
@@ -68,6 +70,7 @@ write: not offered
 write-note: refused: jpeg2000: writing Options.Profile 0x0004 is not supported (ISO/IEC 15444-1
     Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
     divided by component)
+defect: 142
 evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: Reading: a cinema file is 12-bit irreversible with the color transform, and the 4K profile
     carries a POC. Writing is refused by name: the profile requires three components, each in
@@ -84,6 +87,7 @@ write: not offered
 write-note: refused: jpeg2000: writing Options.Profile 0x0005 is not supported (ISO/IEC 15444-1
     Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
     divided by component)
+defect: 142
 evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: Writing is refused by name: the profile requires three components, each in tile-parts of its
     own (Table A.46).
@@ -99,6 +103,7 @@ write-probe: go gray8 Lossless=true *Profile=ProfileCinemaSLTE ProgressionOrder=
     EnableSOP=true EnableEPH=true ; expect siz.rsiz=7 main.TLM=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 142
 evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: For an image of one component; one of more is refused by name.
 
@@ -118,6 +123,7 @@ write-probe: go gray8 Quality=100 *Profile=ProfileBroadcastSingle ProgressionOrd
     main.TLM=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 142
 evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: OpenJPH's option checks the settings against the profile and turns on TLM and tile-parts by
     component. Options.Profile checks them and turns on nothing, and takes an image of one
@@ -138,6 +144,7 @@ write-probe: go gray8 Quality=100 *Profile=ProfileIMF2K ProgressionOrder=CPRL Co
     PrecinctSizes=7,7/8,8 WriteTilePartLengths=true ; expect siz.rsiz=0x400 main.TLM=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 142
 evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: For an image of one component; one of more is refused by name. There are constants for the
     three lossy profiles and none for the three reversible ones; main level and sublevel are the low

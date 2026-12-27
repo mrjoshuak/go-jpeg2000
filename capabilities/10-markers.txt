@@ -468,6 +468,7 @@ read-note: DecodeMetadata reports Comment=hello
 write-probe: go gray8 Lossless=true *Comment=hello ; expect com.text=hello com.rcom=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 130, 138
 evidence: TestCommentIsStoredUnderATrueLabel
 remark: Rcom 1 is ISO/IEC 8859-15, and the text is stored in it and read from it as that. Text it cannot
     hold is stored as UTF-8 under Rcom 0; see marker.com.binary.
@@ -491,6 +492,7 @@ read-note: 2623 samples
 write-probe: go gray8 Lossless=true *Comment=日本 ; expect n.COM=1 com.rcom=0
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 138
 evidence: TestCommentIsStoredUnderATrueLabel, TestCOM_HandAssembled
 remark: Written for a comment ISO/IEC 8859-15 cannot hold, as UTF-8. DecodeMetadata returns such a
     comment where its bytes are valid UTF-8 and no other is labeled as text. The comment read here

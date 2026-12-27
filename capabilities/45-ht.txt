@@ -215,6 +215,7 @@ write-probe: go gray8 Quality=100 HighThroughput=true ; via both ; expect main.C
     cap.pcap=0x20000
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+defect: 146
 evidence: TestCAPSaysWhatAnHTFileHolds, TestOpenJPHReadsTheHTFiles
 remark: The value is held by the test, as in ht.capabilities.
 

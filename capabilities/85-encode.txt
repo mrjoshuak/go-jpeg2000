@@ -165,6 +165,7 @@ write-probe: go gray8 Lossless=true *NumResolutions=33 *CodeBlockSize=2,10 *Prec
     expect cod.levels=32 cod.cbw=4 cod.cbh=1024
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 129, 130
 evidence: TestEncodeWritesTheLastValidValueOfEachOption,
     TestOpenJPEGReadsTheLastValidValueOfEachOption
 remark: The probe has three of the limits; the tests have every field's.
@@ -178,6 +179,7 @@ write-probe: go gray8 Lossless=true *NumLayers=65537
 write: not offered
 write-note: refused: jpeg2000: Options.NumLayers is 65537, want 1 to 65535, or 0 for 1 (ISO/IEC
     15444-1 Table A.14)
+defect: 129, 130, 135
 evidence: TestEncodeRefusesOptionsPastTheirFields,
     TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace, TestEncodeRefusesSubsamplingSIZCannotHold,
     TestEncodeRefusesAnImageNoFileHolds
@@ -204,6 +206,7 @@ write-probe: go float3 *ComponentSubsampling=1,1/2,2/2,2
 write: not offered
 write-note: refused: extracting float data: jpeg2000: Options.ComponentSubsampling asks for 2x2 for
     component 1, and EncodeFloat does not subsample
+defect: 134
 evidence: TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples
 remark: Both entry points store the samples as they are, and refuse Options.ComponentSubsampling and
     Options.Precision by name.

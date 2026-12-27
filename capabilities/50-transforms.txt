@@ -393,6 +393,7 @@ read: -
 write-probe: go rgba8@1x8 Lossless=true ComponentSubsampling=1,1/2,1/2,1/1,1 ; expect cod.mct=0
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 136
 evidence: TestColorTransformNeedsOneGrid, TestOpenJPEGReadsComponentsOnUnequalGrids
 
 id: write.ratio
