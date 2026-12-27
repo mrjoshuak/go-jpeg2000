@@ -115,11 +115,13 @@ func ParseComponentMap(data []byte) ([]ComponentMapping, error) {
 }
 
 // Channel types and associations of a channel definition box, I.5.3.6
-// Tables I.16 and I.17.
+// Tables I.16 and I.17. ChannelApplication is of a JPH file alone (ISO/IEC
+// 15444-15 D.6.3 Table D.4); see FileTypeBox.HasApplicationColor.
 const (
 	ChannelColor         = 0
 	ChannelOpacity       = 1
 	ChannelPremultiplied = 2
+	ChannelApplication   = 3
 	ChannelUnspecified   = 65535
 	AssocWholeImage      = 0
 	AssocNone            = 65535

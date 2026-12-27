@@ -1,0 +1,31 @@
+{
+  "id": "jph-application-color-called-malformed",
+  "codec": "JP2",
+  "description": "A JPH file with a channel of type 3 is refused as malformed, without ErrUnsupportedFeature, as before defect 156 was fixed",
+  "spec": "ITU-T T.814 (06/2019) D.6.3 Table D.4: Typ 3, 'The colour associated with this channel is application-defined.' ErrUnsupportedFeature means the file is not at fault.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "\treturn b.Format() == BrandJPH\n",
+      "new": "\treturn b.Format() == BrandJPX\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAChannelOfApplicationColorIsRefusedByFormat"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

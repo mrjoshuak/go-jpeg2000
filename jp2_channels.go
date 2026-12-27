@@ -271,6 +271,11 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 			return nil, 0, 0, unsupportedf("a channel of unspecified type as an image.Image "+
 				"(channel %d in the channel definition box)", ch)
 		default:
+			if df.Type == box.ChannelApplication && d.ftyp.HasApplicationColor() {
+				return nil, 0, 0, unsupportedf("a channel whose color the application defines, as an image.Image "+
+					"(the channel definition box gives channel %d type 3; DecodeFloat returns the components as "+
+					"stored)", ch)
+			}
 			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) gives channel %d type %d, "+
 				"which T.800 Table I.16 reserves", ch, df.Type)
 		}

@@ -77,6 +77,14 @@ func (b *FileTypeBox) ColorMethods() []uint8 {
 	return []uint8{MethodAnyICC, MethodParameterized}
 }
 
+// HasApplicationColor reports whether a channel of a file of this type may be
+// of type 3, a color the application defines: in a JPH file (ISO/IEC 15444-15
+// D.6.3 Table D.4). ISO/IEC 15444-1 Table I.16 reserves the type, and ISO/IEC
+// 15444-2 M.11.7.5, which takes that table for a JPX file, adds no type to it.
+func (b *FileTypeBox) HasApplicationColor() bool {
+	return b.Format() == BrandJPH
+}
+
 // SharesColors reports whether several channels of a file of this type may be
 // of one color, as those of a Bayer pattern are: in a JPH file (ISO/IEC
 // 15444-15 D.6.2), and in a JPX file that a JP2 reader is not said to read

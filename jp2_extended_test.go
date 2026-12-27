@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"reflect"
@@ -244,5 +245,61 @@ func checkSharedColor(t *testing.T, how string, err error, allowed bool) {
 	}
 	if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "(cdef) gives color 2 to channels 1 and 2") {
 		t.Errorf("%s: %v, want an error of the box's that does not wrap ErrUnsupportedFeature", how, err)
+	}
+}
+
+// TestAChannelOfApplicationColorIsRefusedByFormat holds the other half of
+// defect 156. T.814 D.6.3 gives a JPH file a channel type of its own, 3, for a
+// color the application defines, with any association. No image.Image holds
+// one, and the error said T.800 Table I.16 reserves the type and did not wrap
+// ErrUnsupportedFeature. It is reserved in a JP2 file, and in a JPX file, to
+// whose types T.801 M.11.7.5 adds none; so is every type from 4 on in a JPH
+// file too. DecodeFloat returns the components of each.
+func TestAChannelOfApplicationColorIsRefusedByFormat(t *testing.T) {
+	cs, stored := colorMethodCodestream(t, 8, true)
+	for _, c := range []struct {
+		name    string
+		ftyp    jp2Child
+		typ     uint16
+		allowed bool
+	}{
+		{"jph", ftypBox("jph ", "jph "), 3, true},
+		{"jph, type 4", ftypBox("jph ", "jph "), 4, false},
+		{"jph, type 65534", ftypBox("jph ", "jph "), 65534, false},
+		{"jpx", ftypBox("jpx ", "jpx "), 3, false},
+		{"jpx that lists jp2", ftypBox("jpx ", "jpx ", "jp2 "), 3, false},
+		{"jp2", ftypBox("jp2 ", "jp2 "), 3, false},
+	} {
+		for _, assoc := range []uint16{0, 3, 700, 65535} {
+			t.Run(fmt.Sprintf("%s/association %d", c.name, assoc), func(t *testing.T) {
+				hdr := jp2hBox(t, cs, jp2Child{"cdef", cdefBody([3]uint16{0, 0, 1}, [3]uint16{1, 0, 2}, [3]uint16{2, c.typ, assoc})})
+				hdr.body = joinJP2(replacedBox("colr", enumColr(16))(splitJP2(t, hdr.body)))
+				file := jp2File(c.ftyp, hdr, jp2Child{"jp2c", cs})
+				check := func(how string, err error) {
+					t.Helper()
+					if c.allowed {
+						checkRefusal(t, how, err, "a channel whose color the application defines")
+						checkRefusal(t, how, err, "gives channel 2 type 3; DecodeFloat returns the components as stored")
+						return
+					}
+					want := fmt.Sprintf("(cdef) gives channel 2 type %d, which T.800 Table I.16 reserves", c.typ)
+					if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), want) {
+						t.Errorf("%s: %v, want %q and not ErrUnsupportedFeature", how, err, want)
+					}
+				}
+				_, err := Decode(bytes.NewReader(file))
+				check("Decode", err)
+				_, err = DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				check("DecodeConfig with MatchOpenJPEG", err)
+				_, _, err = image.DecodeConfig(bytes.NewReader(file))
+				check("image.DecodeConfig", err)
+				if !reflect.DeepEqual(componentSamples(t, file), stored) {
+					t.Error("DecodeFloat does not return the stored samples")
+				}
+				if m, err := DecodeMetadata(bytes.NewReader(file)); err != nil || m.NumComponents != 3 {
+					t.Errorf("DecodeMetadata: %+v, %v", m, err)
+				}
+			})
+		}
 	}
 }
