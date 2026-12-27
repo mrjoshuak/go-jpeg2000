@@ -472,20 +472,41 @@ func (d *decoder) sampleLimit() int {
 // for, find no coefficients for it and return a flat field with no error.
 // opj_decompress and ojph_expand refuse it too.
 //
-// One number does for the whole file. Components or tiles with different
-// numbers of levels are refused before this is asked, by foldComponents and
-// tileHeader. A decoder that reads them would have to take the least of them:
-// a component without that many levels has no such resolution.
+// Where components or tiles have different numbers of levels it is the least of
+// them that counts: a component without that many has no such resolution.
+// opj_decompress asks it of each component. Today foldComponents and tileHeader
+// refuse those files before this is asked, so every number it looks at is the
+// same. It looks at them all so that it stays right when they no longer do.
 func (d *decoder) reduction(cfg *Config) (int, error) {
 	if cfg == nil || cfg.ReduceResolution <= 0 {
 		return 0, nil
 	}
-	levels := int(d.header.CodingStyle.NumDecompositions)
+	levels := fewestLevels(d.header)
+	for _, th := range d.tileHeaders {
+		levels = min(levels, fewestLevels(th))
+	}
 	if cfg.ReduceResolution > levels {
-		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the number of decomposition levels in the file is %d",
+		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the most this file allows is %d, its number of decomposition levels",
 			cfg.ReduceResolution, levels)
 	}
 	return cfg.ReduceResolution, nil
+}
+
+// fewestLevels is the least number of decomposition levels of any component
+// under a header.
+func fewestLevels(h *codestream.Header) int {
+	levels := int(h.CodingStyle.NumDecompositions)
+	if len(h.ComponentCodingStyles) == 0 {
+		return levels
+	}
+	for c := 0; c < int(h.NumComponents); c++ {
+		n := int(h.CodingStyleFor(c).NumDecompositions)
+		if c == 0 {
+			levels = n
+		}
+		levels = min(levels, n)
+	}
+	return levels
 }
 
 // planeDimensions returns the output width and height at the requested

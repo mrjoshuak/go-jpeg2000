@@ -6,6 +6,8 @@ import (
 	"image"
 	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // TestReductionPastTheLevelsIsRefused holds every decode that takes
@@ -69,7 +71,7 @@ func TestReductionPastTheLevelsIsRefused(t *testing.T) {
 				t.Errorf("%s, %s at its %d levels: %v", f.file, e.name, f.levels, err)
 			}
 			for _, reduce := range []int{f.levels + 1, f.levels + 3, 9, 1000} {
-				want := fmt.Sprintf("ReduceResolution is %d, and the number of decomposition levels in the file is %d",
+				want := fmt.Sprintf("ReduceResolution is %d, and the most this file allows is %d, its number of decomposition levels",
 					reduce, f.levels)
 				for _, cfg := range []*Config{
 					{ReduceResolution: reduce},
@@ -86,6 +88,42 @@ func TestReductionPastTheLevelsIsRefused(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// TestReductionIsHeldToTheFewestLevels gives reduction headers that a decode
+// refuses today, whose components or tiles have different numbers of levels:
+// the least of them is the most that can be left out.
+func TestReductionIsHeldToTheFewestLevels(t *testing.T) {
+	header := func(levels uint8, comps map[uint16]uint8) *codestream.Header {
+		h := &codestream.Header{NumComponents: 3}
+		h.CodingStyle.NumDecompositions = levels
+		h.ComponentCodingStyles = map[uint16]codestream.CodingStyleComponent{}
+		for c, n := range comps {
+			h.ComponentCodingStyles[c] = codestream.CodingStyleComponent{NumDecompositions: n}
+		}
+		return h
+	}
+	for _, c := range []struct {
+		name  string
+		main  *codestream.Header
+		tiles map[int]*codestream.Header
+		want  int
+	}{
+		{"all alike", header(5, nil), nil, 5},
+		{"a component with fewer", header(5, map[uint16]uint8{2: 3}), nil, 3},
+		{"a component with more", header(2, map[uint16]uint8{1: 4}), nil, 2},
+		{"every component with more", header(2, map[uint16]uint8{0: 4, 1: 5, 2: 6}), nil, 4},
+		{"a tile with fewer", header(5, nil), map[int]*codestream.Header{3: header(1, nil)}, 1},
+		{"a component of a tile with fewer", header(5, nil), map[int]*codestream.Header{3: header(5, map[uint16]uint8{0: 2})}, 2},
+	} {
+		d := &decoder{header: c.main, tileHeaders: c.tiles}
+		if got, err := d.reduction(&Config{ReduceResolution: c.want}); err != nil || got != c.want {
+			t.Errorf("%s: %d levels down: %d, %v", c.name, c.want, got, err)
+		}
+		if _, err := d.reduction(&Config{ReduceResolution: c.want + 1}); err == nil {
+			t.Errorf("%s: %d levels down is not refused", c.name, c.want+1)
 		}
 	}
 }
