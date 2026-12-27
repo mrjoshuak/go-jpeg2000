@@ -1,0 +1,35 @@
+{
+  "id": "encode-palette-alpha-dropped",
+  "codec": "encode",
+  "description": "A palette with translucent entries and no transparent one is stored without its alpha, its colors left multiplied by it",
+  "spec": "The colors of an image.Paletted are its palette's entries, alpha included. PNG (ISO/IEC 15948, 11.3.2.1) gives an indexed image an alpha for each entry in tRNS, and none has to be zero.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "image_samples.go",
+      "count": 1,
+      "old": "\tlayouts := colorLayouts(false, false, false)\n",
+      "new": "\tif _, _, _, a := p.Convert(color.Transparent).RGBA(); a != 0 {\n\t\tl := rgbLayout(8)\n\t\tl.read = func(c color.Color) ([4]int32, bool) {\n\t\t\tr, g, b, _ := c.RGBA()\n\t\t\treturn [4]int32{int32(r >> 8), int32(g >> 8), int32(b >> 8)}, true\n\t\t}\n\t\treturn []sampleLayout{l}\n\t}\n\tlayouts := colorLayouts(false, false, false)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly/Paletted_with_a_transparent_entry/whole"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeTakesAlphaFromAPalettesEntries"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly/Paletted_with_straight_entries/whole"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

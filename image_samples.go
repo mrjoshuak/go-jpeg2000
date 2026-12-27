@@ -11,7 +11,9 @@ package jpeg2000
 // the pixels decide: an image whose colors are deeper than its model says, or
 // have an alpha it does not have, is stored as its colors are.
 //
-// Every image used to be cut to 8 bits here, with a nil error (defect 127).
+// Every image used to be cut to 8 bits here, with a nil error (defect 127),
+// and a palette was asked for alpha by converting one color with it, which
+// answers with the nearest entry (defect 128).
 
 import (
 	"fmt"
@@ -219,8 +221,8 @@ func nycbcraLayout() sampleLayout {
 // sampleLayouts returns the layouts an image of this color model might have,
 // in the order they are tried: the model's own first.
 func sampleLayouts(model color.Model) []sampleLayout {
-	if _, ok := model.(color.Palette); ok {
-		return colorLayouts(false, false, false)
+	if p, ok := model.(color.Palette); ok {
+		return paletteLayouts(p)
 	}
 	others := modelLayouts(model)
 	switch model {
@@ -242,6 +244,31 @@ func sampleLayouts(model color.Model) []sampleLayout {
 		return append([]sampleLayout{nycbcraLayout()}, others...)
 	}
 	return others
+}
+
+// paletteLayouts puts first the layout that holds every entry, used or not,
+// so that images that share a palette are stored alike. A gray palette is
+// stored as three components, as it always has been.
+func paletteLayouts(p color.Palette) []sampleLayout {
+	layouts := colorLayouts(false, false, false)
+	for i, l := range layouts {
+		if l.holds(p) {
+			return append(layouts[i:i+1:i+1], layouts...)
+		}
+	}
+	return layouts
+}
+
+func (l sampleLayout) holds(p color.Palette) bool {
+	for _, c := range p {
+		if c == nil {
+			continue
+		}
+		if _, ok := l.read(c); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // modelLayouts asks a model this package does not know what it keeps, by

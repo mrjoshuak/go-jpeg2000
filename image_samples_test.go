@@ -231,6 +231,12 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 	pal("Paletted of grays", color.Palette{color.Black, color.Gray{Y: 77}}, 8, "*image.RGBA", []int{0, 0, 0}, []int{77, 77, 77})
 	pal("Paletted of 16-bit colors", color.Palette{color.RGBA64{0x1234, 0x5678, 0x9ABC, 0xFFFF}, color.Gray16{Y: 0x4321}}, 16, "*image.RGBA64",
 		[]int{0x1234, 0x5678, 0x9ABC}, []int{0x4321, 0x4321, 0x4321})
+	pal("Paletted with a transparent entry", color.Palette{color.RGBA{}, color.RGBA{9, 8, 7, 255}}, 8, "*image.RGBA",
+		[]int{0, 0, 0, 0}, []int{9, 8, 7, 255})
+	pal("Paletted with premultiplied entries", color.Palette{color.RGBA{100, 50, 25, 128}, color.RGBA{9, 8, 7, 255}}, 8, "*image.RGBA",
+		[]int{100, 50, 25, 128}, []int{9, 8, 7, 255})
+	pal("Paletted with straight entries", color.Palette{color.NRGBA{200, 100, 50, 128}, color.RGBA{9, 8, 7, 255}}, 8, "*image.NRGBA",
+		[]int{200, 100, 50, 128}, []int{9, 8, 7, 255})
 
 	for _, c := range cases {
 		for _, size := range []string{"whole", "one pixel"} {
@@ -279,6 +285,32 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestEncodeTakesAlphaFromAPalettesEntries encodes one pixel of a palette
+// whose only entry is translucent. Whether a palette has alpha used to be
+// asked by converting color.Transparent with it, which answers with the
+// nearest entry, so without a clear entry the alpha was dropped and the color
+// left multiplied by it: 100, 50, 25 and opaque (defect 128). It is what
+// image/png returns for a file whose tRNS chunk has no zero.
+func TestEncodeTakesAlphaFromAPalettesEntries(t *testing.T) {
+	want := color.NRGBA{R: 200, G: 100, B: 50, A: 128}
+	for _, unused := range []color.Palette{nil, {color.RGBA{R: 1, G: 2, B: 3, A: 255}}} {
+		m := image.NewPaletted(image.Rect(0, 0, 1, 1), append(color.Palette{want}, unused...))
+		var buf bytes.Buffer
+		if err := Encode(&buf, m, &Options{Format: FormatJP2, Lossless: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := decodeBytes(t, buf.Bytes()).At(0, 0); got != want {
+			t.Errorf("with %d entries the pixel decodes as %#v, want %#v", len(m.Palette), got, want)
+		}
+	}
+	// The entry decides though no pixel has it: images that share a palette
+	// are stored alike.
+	m := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.RGBA{R: 1, G: 2, B: 3, A: 255}, want})
+	if _, px := storedSamples(t, m); len(px[0]) != 4 {
+		t.Errorf("stored in %d components with a translucent entry in the palette, want 4", len(px[0]))
 	}
 }
 
