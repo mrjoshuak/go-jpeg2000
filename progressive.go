@@ -130,13 +130,15 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 		return nil, err
 	}
 
+	described, err := describedBy(header, nil)
+	if err != nil {
+		return nil, err
+	}
 	pd := &ProgressiveDecoder{
 		header:       header,
+		described:    described,
 		receivedPkts: make(map[PacketAddress][]byte),
 		sampleLimit:  tcd.DefaultSampleLimit,
-	}
-	if pd.described, err = describedBy(header, nil); err != nil {
-		return nil, err
 	}
 
 	for _, opt := range opts {
