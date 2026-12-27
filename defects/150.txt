@@ -1,0 +1,9 @@
+id: 150
+title: The packet index of a codestream that lacks a whole tile does not say so
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: With one tile of two taken out and EOC kept, BuildPacketIndex returns no error and 54 of the
+    108 packets, and GetPacket answers for the tile as for an address no file has. The packets of
+    a missing tile-part are listed with no bytes; those of a missing tile are not listed.

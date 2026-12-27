@@ -621,8 +621,6 @@ This implementation aims to conform to:
   is given: 1.1 KiB for a byte at the most measured. `AllAddresses`
   returns an address for every packet the headers describe, whatever the
   codestream holds
-- The packet index of a codestream cut inside a packet misplaces what follows
-  the cut (defect 63)
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md), and
   [CAPABILITIES.md](CAPABILITIES.md) gives the probe that reproduces each

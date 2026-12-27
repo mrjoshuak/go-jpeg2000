@@ -145,6 +145,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   `ColorSpaceBilevel` on anything but one component of one bit, `ColorSpaceGray` and
   `ColorSpaceSRGB` on the wrong number of colors, `ColorSpaceCMYK` on anything but an
   `*image.CMYK`, and any label on signed samples. It wrote the label regardless.
+- **A codestream without one of its tiles is refused with `ErrTruncated`** (defect 120), as is one
+  that ends with an EOC marker and lacks tile-parts the decode needs. It decoded to flat gray or a
+  blurred image with no error. A `Tolerant` decode returns the image and lists what is missing in
+  its `Report`. A file cut after a whole tile-part still decodes at the resolution or layers it
+  holds.
+- **`Decode` of a file of two, or five or more, channels returns an error that wraps
+  `ErrUnsupportedFeature`** (defect 124) and names the decodes that read the file.
 - **A damaged file with SOP markers is an error** (defect 110). A decode that lost its place among
   the packets went on at the next marker and returned a damaged image with a nil error. It now
   returns an error that wraps `ErrTruncated`. A `Tolerant` decode still goes on, lists the loss in
@@ -551,6 +558,16 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **The packet index and the progressive decoder read files whose small tiles have resolutions
   with no samples** (defect 122), which they refused, and `IndexCost` counts the bytes read when
   there is no PLT (defect 125).
+- **An NLT marker segment on an unsigned component no longer changes its samples** (defect 113).
+  At 32 bits `Decode` returned black from 2^31 up and twice the value below. `DecodeFloat` refuses
+  a signed NLT component of a width other than 16 or 32 with `ErrUnsupportedFeature`.
+- **A 32-bit float file from another encoder that allows 31 bit-planes or fewer decodes exactly**
+  (defect 114). Very bright samples came back wrong with no error. No release of this library
+  wrote such a file.
+- **`DecodeMetadata` and `image.DecodeConfig` need only the start of a JP2 file** (defect 123), and
+  no longer read the rest.
+- **`DecodeArea` with `ReduceResolution` decodes only the code-blocks the area reaches** (defect
+  126), and every kind of image reports the resynchronizations of its decode.
 - **`DecodeConfig` panicked on a small area with a resolution reduction** (defect 116), in
   v1.6.0-beta.3 and v1.6.0-beta.4 only: a divide by zero, for an area that falls between the
   samples of the reduced resolution. Such an area is refused by name.
@@ -1989,9 +2006,6 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   HT.
 
 ### Known limitations
-- **A lossy color encode can write a different file on arm64 than on amd64**
-  (defect 80): 1 to 6 samples, up to 4 counts, in 8 of 400 small images
-  with one resolution. A file decodes alike on both.
 - **A JP2 file written by `EncodeInt16`, `EncodeHalf` or `EncodeFloat` is labeled gray or sRGB**,
   which Part 1 keeps for unsigned samples (T.800 Table I.10): it has no enumerated colorspace for
   signed ones. The samples are exact; a reader that goes by the label alone may not expect them.
@@ -2011,14 +2025,6 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   returns an address for every packet the headers describe and has no error
   to refuse with: see its documentation before calling it on an index of
   input that was not written by the caller.
-- **A codestream cut inside a packet is read on from inside that packet's
-  body** (defect 63). The packets before the cut are read as they are. What
-  follows it is taken to begin where the cut packet's header ended: the
-  packet index lists those packets at places the file's are not, and a
-  decode reads the leftover bytes as packet headers. For an HT codestream
-  that often ends in a refusal for something the file does not have,
-  refinement passes: 47 of the 168 cuts, to eighths, of 24 HT files, where
-  112 return samples. A codestream cut between packets is not affected.
 - **A file of v1.5.9 to v1.5.12 with SOP and PLT that is cut short just
   after a tile-part's first packet is indexed as written.** Those four
   releases wrote each PLT length without its packet's SOP segment, and such

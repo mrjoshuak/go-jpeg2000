@@ -6,4 +6,4 @@ found: 2026-12-27
 target: v1.6.0
 note: It is applied to any three components on one grid, whatever ColorSpace says they are. A
     photograph as YCbCr under the sYCC label is 15.7% larger lossless, and 72% larger at Quality
-    75, than its three planes coded apart. The files are correct. One photograph was measured.
+    75, than its planes coded apart. T.800 I.5.3.6 allows the transform only for RGB.

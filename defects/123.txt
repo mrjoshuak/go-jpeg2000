@@ -1,9 +1,12 @@
 id: 123
 title: The metadata of a JP2 file cannot be read from the start of the file
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: DecodeMetadata and image.DecodeConfig return ErrTruncated for the first bytes of a JP2 file
-    with every header whole, where the same bytes of a raw codestream are read, and both read
-    the entire input for a header.
+fixed-by: af31664
+fixed-in: unreleased
+tests: TestHeadersAreReadFromTheStartOfAFile,
+    TestReadingHeadersDoesNotReadTheFile
+note: DecodeMetadata and image.DecodeConfig read the whole input, so the start of a JP2 file was
+    ErrTruncated. They read as far as the main header. A JPX file that does not list jp2 or jph
+    as compatible is still read whole.

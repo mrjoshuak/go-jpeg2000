@@ -1,0 +1,9 @@
+id: 153
+title: A lossy HT file whose coefficients need 33 bit-planes or more decodes wrong with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: At M_b 33 to 37, 552 to 962 of 4,096 samples of a made file are wrong; OpenJPH reads it right
+    and OpenJPEG refuses it. The magnitude is held at 2^31 - 1. An image with samples in range
+    does not get there: the 9/7 gain is at most 1.905, by computation to six levels.

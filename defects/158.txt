@@ -1,0 +1,7 @@
+id: 158
+title: A small file can make BuildPacketIndex use far more memory than the stated bound
+kind: security
+status: open
+embargo: until-release
+found: 2026-12-27
+target: v1.6.0
