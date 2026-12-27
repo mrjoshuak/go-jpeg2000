@@ -896,7 +896,8 @@ func TestTheIndexCountsWhatAProgressionOrderChangeReaches(t *testing.T) {
 // POC looks at the precincts of the resolutions each progression names
 // before it walks them, to learn what the progression adds, and it is held
 // to a number of precincts its data could hold. The count used to be asked
-// after the precincts had been looked at, which for this header is never.
+// after the precincts had been looked at, which for 2^60 is never. No reader
+// comes to the walk with so many now, so the walk itself is asked for them too.
 func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		side  uint32
@@ -924,5 +925,21 @@ func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) 
 		case <-time.After(10 * time.Second * allocBudgetScale):
 			t.Fatal("BuildPacketIndex has not returned after ten seconds: it is looking at the header's precincts one at a time")
 		}
+	}
+
+	h := &codestream.Header{ProgressionOrderChanges: []codestream.ProgressionOrderChange{{LayerEnd: 1, ResolutionEnd: 1, ComponentEnd: 1}}}
+	h.CodingStyle.NumLayers = 1
+	done := make(chan error, 1)
+	go func() {
+		done <- forEachTilePacket(h, 1, 1, func(int, int) int { return math.MaxInt }, &posInfo{}, 4096,
+			func(int, int, int, int) bool { return false })
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "POC progressions") {
+			t.Errorf("a walk over %d precincts returned %v; want its budget passed", math.MaxInt, err)
+		}
+	case <-time.After(10 * time.Second * allocBudgetScale):
+		t.Fatal("a walk with a budget of 4,096 has not returned after ten seconds: it is looking at the precincts first")
 	}
 }

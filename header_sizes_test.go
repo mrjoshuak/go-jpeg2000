@@ -274,14 +274,17 @@ func pocCodestream(comps, tiles, entries int) []byte {
 	s.tiles = tiles
 	s.data = []byte{0}
 	for e := 0; e < entries; {
+		// RSpoc 1, CSpoc 0, LYEpoc 1, REpoc 1, CEpoc, RPCL: CSpoc and
+		// CEpoc are two bytes from 257 components (A.6.6), and a CEpoc of
+		// one byte is 0 for 256.
+		entry := []byte{1, 0, 0, 0, 1, 1, byte(comps >> 8), byte(comps), 2}
+		if comps < 257 {
+			entry = []byte{1, 0, 0, 1, 1, byte(comps), 2}
+		}
 		n := min(entries-e, 7281)
 		s.segments = append(s.segments, 0xFF, 0x5F)
-		s.segments = binary.BigEndian.AppendUint16(s.segments, uint16(2+9*n))
-		for i := 0; i < n; i++ {
-			// RSpoc 1, CSpoc 0, LYEpoc 1, REpoc 1, CEpoc, RPCL: CSpoc and
-			// CEpoc are two bytes from 257 components (A.6.6).
-			s.segments = append(s.segments, 1, 0, 0, 0, 1, 1, byte(comps>>8), byte(comps), 2)
-		}
+		s.segments = binary.BigEndian.AppendUint16(s.segments, uint16(2+len(entry)*n))
+		s.segments = append(s.segments, bytes.Repeat(entry, n)...)
 		e += n
 	}
 	return s.codestream()
@@ -294,6 +297,8 @@ func pocCodestream(comps, tiles, entries int) []byte {
 // the index then asked every entry again for each component and resolution
 // to count the packets described. 29,124 such entries of 16,384
 // components over four tiles, 311 KB, kept the index 2.7 s and a decode 1.7.
+// The index is asked here about 7,281 entries of 256 components, as many as a
+// packet's address tells apart, over 64 tiles.
 //
 // The control is the same tiles and components with no POC, whose packets
 // are walked in the COD's order and counted with no entry to ask. The
@@ -301,15 +306,16 @@ func pocCodestream(comps, tiles, entries int) []byte {
 // a half times as long; when they were walked, a decode sixty times as long
 // and the index four hundred to six hundred. The limit is ten times.
 func TestAProgressionEntryThatNamesNothingCostsNothing(t *testing.T) {
-	cs, control := pocCodestream(16384, 4, 29124), pocCodestream(16384, 4, 0)
 	for _, entry := range []struct {
-		name string
-		run  func([]byte) error
+		name                  string
+		comps, tiles, entries int
+		run                   func([]byte) error
 	}{
-		{"DecodeFloat", func(cs []byte) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
-		{"BuildPacketIndex", func(cs []byte) error { _, err := BuildPacketIndex(cs); return err }},
+		{"DecodeFloat", 16384, 4, 29124, func(cs []byte) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+		{"BuildPacketIndex", 256, 64, 7281, func(cs []byte) error { _, err := BuildPacketIndex(cs); return err }},
 	} {
-		took, base, ok := timesControl("29,124 POC entries that name nothing, "+entry.name, 512<<20, 10,
+		cs, control := pocCodestream(entry.comps, entry.tiles, entry.entries), pocCodestream(entry.comps, entry.tiles, 0)
+		took, base, ok := timesControl("POC entries that name nothing, "+entry.name, 512<<20, 10,
 			func() error { return entry.run(control) },
 			func() error { return entry.run(cs) })
 		if !ok {
