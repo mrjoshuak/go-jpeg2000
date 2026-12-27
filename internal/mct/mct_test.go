@@ -74,7 +74,7 @@ func TestDCLevelShiftForward_Inverse_Roundtrip(t *testing.T) {
 	copy(original, data)
 
 	DCLevelShiftForward(data, 8)
-	DCLevelShiftInverse(data, 8)
+	LevelShiftSamples(data, 8, false)
 
 	for i := range original {
 		if data[i] != original[i] {

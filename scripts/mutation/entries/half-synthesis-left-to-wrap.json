@@ -8,8 +8,8 @@
     {
       "file": "internal/tcd/tcd.go",
       "count": 1,
-      "old": "if nlt <= 16 && synthesis",
-      "new": "if nlt == 0 && synthesis"
+      "old": "\t\tif synthesis53Overflows(tc.Data[:width*height], numLevels) {",
+      "new": "\t\tif !d.header.HasNLT(tc.Index) && synthesis53Overflows(tc.Data[:width*height], numLevels) {"
     }
   ],
   "existing_tests": [

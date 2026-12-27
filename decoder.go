@@ -776,11 +776,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	// Apply inverse MCT if needed
 	if wide == nil && h.CodingStyle.MultipleComponentXf != 0 && numComp >= 3 {
 		if h.CodingStyle.IsReversible() {
-			if hasNLT && precision > 16 {
-				mct.InverseRCT32(componentData[0], componentData[1], componentData[2])
-			} else {
-				rct.finish(componentData)
-			}
+			rct.finish(componentData)
 		} else if ict != nil {
 			ict.finish(componentData)
 		}
@@ -1902,7 +1898,6 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 		return nil, 0, 0, err
 	}
 	d.reduceRes = reduce
-	precision := h.ComponentInfo[0].Precision()
 
 	// Check if any component has NLT (float mode)
 	hasNLT := false
@@ -1948,11 +1943,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	// Apply inverse MCT
 	if wide == nil && h.CodingStyle.MultipleComponentXf != 0 && numComp >= 3 {
 		if h.CodingStyle.IsReversible() {
-			if hasNLT && precision > 16 {
-				mct.InverseRCT32(componentData[0], componentData[1], componentData[2])
-			} else {
-				rct.finish(componentData)
-			}
+			rct.finish(componentData)
 		} else if ict != nil {
 			ict.finish(componentData)
 		}

@@ -1,0 +1,37 @@
+{
+  "id": "float-synthesis-in-32-bits-by-the-budget",
+  "codec": "decoder",
+  "description": "a 32-bit float file is decoded in 32 bits where its QCD allows 31 bit-planes or fewer",
+  "spec": "The bit-planes bound the coefficients and not what the inverse 5/3 goes through. A lifting step halves a sum, so one that has wrapped is not undone. OpenJPH returns the source from the same files.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "ok && p >= 32 {",
+      "new": "ok && p >= 64 {"
+    },
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\t\tif synthesis53Overflows(tc.Data[:width*height], numLevels) {",
+      "new": "\t\tif !d.header.HasNLT(tc.Index) && synthesis53Overflows(tc.Data[:width*height], numLevels) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFullLosslessFloatDecodeIsExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFloatFileOfFewBitPlanesIsExact"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

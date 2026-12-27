@@ -825,5 +825,16 @@ func (h *Header) MaxBandMb() int {
 // through on the way back may still not: an image of 1e37 beside 1e30 passed
 // 2^31 there, and 2,036 of its 4,096 samples came back wrong (defect 114).
 func (h *Header) WideSamples() bool {
-	return h.CodingStyle.IsReversible() && h.MaxBandMb() > MaxBitPlanes
+	if !h.CodingStyle.IsReversible() {
+		return false
+	}
+	if h.MaxBandMb() > MaxBitPlanes {
+		return true
+	}
+	for c := range h.ComponentInfo {
+		if p, ok := h.NLTPrecision(c); ok && p >= 32 {
+			return true
+		}
+	}
+	return false
 }

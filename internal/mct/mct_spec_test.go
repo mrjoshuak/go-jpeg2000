@@ -67,12 +67,6 @@ func TestRCT_AnnexG2(t *testing.T) {
 			t.Errorf("%s: InverseRCT(%d, %d, %d) = (%d, %d, %d), want (%d, %d, %d)",
 				c.name, c.y0, c.y1, c.y2, y[0], u[0], v[0], c.r, c.g, c.b)
 		}
-		y, u, v = []int32{int32(c.y0)}, []int32{int32(c.y1)}, []int32{int32(c.y2)}
-		InverseRCT32(y, u, v)
-		if int64(y[0]) != c.r || int64(u[0]) != c.g || int64(v[0]) != c.b {
-			t.Errorf("%s: InverseRCT32(%d, %d, %d) = (%d, %d, %d), want (%d, %d, %d)",
-				c.name, c.y0, c.y1, c.y2, y[0], u[0], v[0], c.r, c.g, c.b)
-		}
 		y64, u64, v64 := []int64{c.y0}, []int64{c.y1}, []int64{c.y2}
 		InverseRCT64(y64, u64, v64)
 		if y64[0] != c.r || u64[0] != c.g || v64[0] != c.b {
@@ -83,19 +77,14 @@ func TestRCT_AnnexG2(t *testing.T) {
 }
 
 // TestRCT32_SumsBeyond32Bits uses samples whose sums do not fit in an int32,
-// which is what the 32 variants exist for.
+// which is what ForwardRCT32 exists for.
 //
 // R = B = 2100000000, G = 900000000:
 //
 //	Y0 = floor((2100000000 + 1800000000 + 2100000000) / 4) = 6000000000 / 4 = 1500000000
 //	Y1 = Y2 = 2100000000 - 900000000 = 1200000000
 //
-// and back:
-//
-//	G = 1500000000 - floor(2400000000 / 4) = 1500000000 - 600000000 = 900000000
-//	R = B = 1200000000 + 900000000 = 2100000000
-//
-// 6000000000 and 2400000000 are both past 2^31 - 1 = 2147483647.
+// 6000000000 is past 2^31 - 1 = 2147483647.
 func TestRCT32_SumsBeyond32Bits(t *testing.T) {
 	r, g, b := []int32{2100000000}, []int32{900000000}, []int32{2100000000}
 	ForwardRCT32(r, g, b)
@@ -103,13 +92,6 @@ func TestRCT32_SumsBeyond32Bits(t *testing.T) {
 		t.Errorf("ForwardRCT32(2100000000, 900000000, 2100000000) = (%d, %d, %d), want (1500000000, 1200000000, 1200000000)",
 			r[0], g[0], b[0])
 	}
-	y, u, v := []int32{1500000000}, []int32{1200000000}, []int32{1200000000}
-	InverseRCT32(y, u, v)
-	if y[0] != 2100000000 || u[0] != 900000000 || v[0] != 2100000000 {
-		t.Errorf("InverseRCT32(1500000000, 1200000000, 1200000000) = (%d, %d, %d), want (2100000000, 900000000, 2100000000)",
-			y[0], u[0], v[0])
-	}
-
 	// The 64-bit form with chrominance differences past 32 bits, which is
 	// what a binary32 component produces. R = 3000000000, G = -3000000000,
 	// B = 1000000000:
@@ -138,10 +120,10 @@ func TestRCT_SliceElementsAreIndependent(t *testing.T) {
 	for i, c := range rctCases {
 		y[i], u[i], v[i] = int32(c.y0), int32(c.y1), int32(c.y2)
 	}
-	InverseRCT32(y, u, v)
+	InverseRCT(y, u, v)
 	for i, c := range rctCases {
 		if int64(y[i]) != c.r || int64(u[i]) != c.g || int64(v[i]) != c.b {
-			t.Errorf("sample %d (%s): InverseRCT32 gives (%d, %d, %d), want (%d, %d, %d)",
+			t.Errorf("sample %d (%s): InverseRCT gives (%d, %d, %d), want (%d, %d, %d)",
 				i, c.name, y[i], u[i], v[i], c.r, c.g, c.b)
 		}
 	}
@@ -236,7 +218,7 @@ func TestDCLevelShift_AnnexG1(t *testing.T) {
 			t.Errorf("%d-bit sample %d shifts to %d, want %d", c.precision, c.sample, d[0], c.shifted)
 		}
 		d = []int32{c.shifted}
-		DCLevelShiftInverse(d, c.precision)
+		LevelShiftSamples(d, c.precision, false)
 		if d[0] != c.sample {
 			t.Errorf("%d-bit coefficient %d shifts back to %d, want %d", c.precision, c.shifted, d[0], c.sample)
 		}

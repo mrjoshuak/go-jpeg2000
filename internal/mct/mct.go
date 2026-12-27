@@ -59,20 +59,6 @@ func ForwardRCT32(r, g, b []int32) {
 
 // Inverse transforms
 
-// InverseRCT32 applies the inverse reversible color transform with
-// overflow-safe 64-bit intermediate arithmetic for 32-bit data.
-func InverseRCT32(y, u, v []int32) {
-	for i := range y {
-		g := int32(int64(y[i]) - (int64(u[i])+int64(v[i]))>>2)
-		r := v[i] + g
-		b := u[i] + g
-
-		y[i] = r
-		u[i] = g
-		v[i] = b
-	}
-}
-
 // InverseICT applies the inverse irreversible color transform (YCbCr to RGB).
 func InverseICT(y, cb, cr []float64) {
 	for i := range y {
@@ -125,17 +111,6 @@ func DCLevelShiftForward(data []int32, precision int) {
 	shift := int32(1) << (precision - 1)
 	for i := range data {
 		data[i] -= shift
-	}
-}
-
-// DCLevelShiftInverse applies the inverse DC level shift, adding
-// 2^(precision-1), to words that are not samples yet: those of a component
-// with an NLT point transform, which is undone after it. The sum wraps, as the
-// words do. Samples go through LevelShiftSamples.
-func DCLevelShiftInverse(data []int32, precision int) {
-	shift := int32(1) << (precision - 1)
-	for i := range data {
-		data[i] += shift
 	}
 }
 

@@ -9,8 +9,8 @@ package mct
 // of them needs 33 bits, and the difference of two 33-bit coefficients after
 // one decomposition level needs 34.
 //
-// The wrap is invisible to a round trip, because InverseRCT32 wraps by exactly
-// the same amount: the transform is a bijection modulo 2^32. It is visible to
+// The wrap is invisible to a round trip through an inverse that wraps too: the
+// transform is a bijection modulo 2^32. It is visible to
 // any decoder that reads the magnitude budget the codestream signals and holds
 // the coefficients in a word wide enough for it, which is what OpenJPH does.
 

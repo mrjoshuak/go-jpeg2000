@@ -324,12 +324,7 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 	// At the origin the two forms agree sample for sample, which
 	// TestTileMatchesOriginZero in the dwt package checks.
 	if h.WaveletTransform == 1 {
-		// A component of more than 16 bits under an NLT point transform is
-		// left to wrap: its words fill int32, the lifting steps undo each
-		// other modulo 2^32, and files this library wrote before it had the
-		// 64-bit path depend on it. Half words are far from filling it.
-		nlt, _ := d.header.NLTPrecision(tc.Index)
-		if nlt <= 16 && synthesis53Overflows(tc.Data[:width*height], numLevels) {
+		if synthesis53Overflows(tc.Data[:width*height], numLevels) {
 			tc.reconstruct53In64(width, height, numLevels)
 			return
 		}

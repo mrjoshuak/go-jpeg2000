@@ -1,0 +1,31 @@
+{
+  "id": "float-word-past-int32-kept-as-a-nan",
+  "codec": "decoder",
+  "description": "a 32-bit float word past int32 is held to int32's ends, which are patterns of NaNs, where the QCD allows 31 bit-planes or fewer",
+  "spec": "ISO/IEC 15444-2 leaves a word outside the width open. The nearest value is the largest finite one of its sign, and the ends of int32 are the patterns 0x7FFFFFFF and 0xFFFFFFFF.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "ok && p >= 32 {",
+      "new": "ok && p >= 64 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFullLosslessFloatDecodeIsExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFloatWordOutsideTheWidthIsFiniteInAWholeDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

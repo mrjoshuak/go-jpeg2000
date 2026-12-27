@@ -36,8 +36,8 @@ func TestWideRCTMatchesNarrow(t *testing.T) {
 // TestWideRCTRoundTripsFullRange checks the transform on the signal the float
 // path produces, and records why the wide form is needed: the chrominance
 // differences of two full-range int32 samples do not fit int32, and
-// ForwardRCT32 wraps them. That wrap is invisible to a round trip, because
-// InverseRCT32 wraps by exactly the same amount.
+// ForwardRCT32 wraps them. That wrap is invisible to a round trip through
+// an inverse that wraps by the same amount.
 func TestWideRCTRoundTripsFullRange(t *testing.T) {
 	src := [3][]int64{
 		{math.MaxInt32, math.MinInt32, math.MaxInt32, 0, math.MinInt32},
