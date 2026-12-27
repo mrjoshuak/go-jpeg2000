@@ -1,0 +1,9 @@
+id: 141
+title: Decode of a reversible Part 1 file of 32 bits or more returns wrong samples
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: 234 of 1,024 samples are wrong at 33 bits and deeper, and 17 of 2,000,000 are one count off
+    at 32. No other entry point returns those samples: DecodeFloat refuses past 24 bits and
+    DecodeInt16 past 16.

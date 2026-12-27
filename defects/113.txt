@@ -1,0 +1,9 @@
+id: 113
+title: An unsigned component with an NLT segment decodes wrong at 32 bits
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.801 K.2.3 makes the segment do nothing for an unsigned component. Decode returns the samples
+    from 2^31 up as black and doubles those below, and DecodeFloat reads them as floats at 16 and
+    32 bits. No tool is known to write such a file.

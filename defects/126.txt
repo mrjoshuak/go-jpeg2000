@@ -1,0 +1,9 @@
+id: 126
+title: DecodeCost leaves out resynchronizations, and an area with a reduction saves nothing
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Resyncs is 0 on FloatImage, HalfImage and Int16Image for a file where DecodeConfigCost counts
+    1. A 32x32 area of a 512x512 image decodes 6,154 bytes at full size and 47,541 at half size,
+    the same as with no area. The samples are right.

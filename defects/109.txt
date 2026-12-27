@@ -1,9 +1,14 @@
 id: 109
 title: A half-float file decoded at reduced resolution or with fewer layers can return an unrelated sample
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: A value that no longer fits 16 bits keeps its low 16: three samples of -65504, -65504, 65504
-    reduced once give 0.749, with no error. 112 samples of one HDR photograph wrapped at 1 of 8
-    layers; none of five did at reduced resolution. A 32-bit float file returns an error there.
+fixed-by: 1997464
+fixed-in: unreleased
+tests: TestReducedFloatDecodeIsTheNearestFiniteValue,
+    TestHalfFileAtEachNumberOfLayers,
+    TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs,
+    TestFullLosslessFloatDecodeIsExact
+note: A value past 16 bits kept its low 16: -65504, -65504, 65504 reduced once gave 0.749. A decode
+    that approximates now returns the largest finite value of the sign, for half and 32-bit float
+    alike, where a 32-bit file returned an error. A whole lossless decode is exact, NaNs included.

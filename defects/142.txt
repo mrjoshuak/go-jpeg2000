@@ -1,0 +1,9 @@
+id: 142
+title: Options.Profile labels a file that does not meet the profile
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: The profile number is written and none of the profile's limits is enforced. No color file
+    this library writes can meet the cinema, broadcast or IMF profile it claims: among other
+    things there is no tile-part for each component.

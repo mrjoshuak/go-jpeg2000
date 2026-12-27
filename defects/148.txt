@@ -1,0 +1,9 @@
+id: 148
+title: A lossless encode of an image.YCbCr does not return its samples
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: The image is stored as the RGB package image converts it to, and that RGB comes back exactly.
+    Y, Cb and Cr do not: one count off in 18 of 256 pixels of a test image, and by up to 110 for
+    samples outside the RGB cube, which a JPEG may hold. See also defect 133.

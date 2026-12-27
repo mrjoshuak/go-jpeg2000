@@ -1,0 +1,9 @@
+id: 127
+title: A lossless encode keeps 8 bits of a 16-bit image that is not one of three types
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Encode reads 16 bits from *image.Gray16, *image.RGBA64 and *image.NRGBA64 only. A caller's own
+    type with a 16-bit color model, or *image.Alpha16, is cut to 8 bits with Lossless set and no
+    error, and a gray one becomes three components: 0x1234 is read back as 0x12.

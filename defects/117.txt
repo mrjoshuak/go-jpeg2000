@@ -1,0 +1,9 @@
+id: 117
+title: Past 256 components or 65,536 precincts the packet index returns another packet
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: PacketAddress holds a component in 8 bits and a precinct in 16, and larger numbers are cut to
+    fit: with 300 components 88 packets come back as another's and the progressive image is wrong
+    in 5,531 samples, with no error. Decode is right.

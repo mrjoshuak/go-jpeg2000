@@ -31,3 +31,7 @@ coverage.html
 /sopgen
 # And `go build ./cmd/candidate`.
 /candidate
+
+# Python bytecode caches
+__pycache__/
+*.pyc

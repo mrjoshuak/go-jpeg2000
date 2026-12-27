@@ -1,0 +1,11 @@
+id: 119
+title: A decode area outside the image, or empty, returned the whole image
+kind: wrong-data
+status: fixed
+found: 2026-12-27
+fixed-by: 0ec3992
+fixed-in: unreleased
+tests: TestAnAreaOutsideTheImageIsRefused
+note: Config.DecodeArea (1000,1000)-(1100,1100) on a 64x48 file returned 64x48 and no error, where
+    OpenJPEG refuses. It is an error now. An area partly outside is clipped to the image, and a
+    nil area still means the whole image.

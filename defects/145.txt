@@ -1,0 +1,8 @@
+id: 145
+title: JPSEC-protected data decodes to noise
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A codestream with the security marker segments of ISO/IEC 15444-8 is decoded as though its
+    data were not protected, with no error.

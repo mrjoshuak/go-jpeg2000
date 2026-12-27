@@ -1,0 +1,9 @@
+id: 138
+title: A comment that is not ASCII is labeled with the wrong character set
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Options.Comment is written as UTF-8 bytes under Rcom 1, which is ISO 8859-15: a conforming
+    reader shows C3 A9 as two characters. DecodeMetadata returns the bytes unchanged, so a round
+    trip through this library hides it.

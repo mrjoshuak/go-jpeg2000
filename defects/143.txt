@@ -1,0 +1,9 @@
+id: 143
+title: Encode writes a colorspace label on an image the label is not true of
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: ColorSpaceBilevel is written on 8-bit samples, ColorSpaceSRGB on one component, and
+    ColorSpaceGray on an image with straight alpha without its channel definition box, which
+    Decode then returns as premultiplied.

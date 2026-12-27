@@ -1,0 +1,9 @@
+id: 136
+title: The color transform is signalled over components on different grids
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: The encoder compares the sizes of the planes and not the subsampling factors, which agree by
+    accident on an image one sample wide: the transform bit is set, which the format forbids over
+    unequal grids. OpenJPEG decodes the file exactly. Only tiny images reach it.

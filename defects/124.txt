@@ -1,0 +1,9 @@
+id: 124
+title: A file of two or five components is refused without ErrUnsupportedFeature
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Decode returns "unsupported number of components: 2", which does not wrap the error documented
+    for a well-formed file this decoder does not read, and does not say that DecodeFloat reads
+    the file.

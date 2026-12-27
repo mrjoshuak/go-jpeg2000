@@ -1,0 +1,8 @@
+id: 125
+title: IndexCost reports only the header bytes when the whole codestream was read
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Without PLT the index walks every packet, and IndexCost says 88 bytes of 2,320 were read. The
+    figure is right only when the index came from PLT.

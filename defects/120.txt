@@ -1,0 +1,9 @@
+id: 120
+title: A missing tile or tile-part decodes as flat gray with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: With one tile of four removed and the EOC marker kept, 221 of 780 samples are wrong, the
+    error is nil and a tolerant Report is empty, though TNsot and the tile grid say what is
+    missing. OpenJPEG and OpenJPH return the image too.

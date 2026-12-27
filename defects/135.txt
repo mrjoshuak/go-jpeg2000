@@ -1,0 +1,9 @@
+id: 135
+title: Block sizes and Precision that are out of range are replaced without a word
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: HTBlockWidth 48 is written as 64; CodeBlockSize {32, 32}, from a caller thinking in samples,
+    is written as 64x64; Precision 17, 32 or -8 is ignored. The files are right, and the caller
+    does not get what was asked for.

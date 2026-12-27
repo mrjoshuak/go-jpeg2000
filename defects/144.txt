@@ -1,0 +1,8 @@
+id: 144
+title: A JPX or JPM file with several images returns its first and says nothing
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A composition, several codestreams, or a multi-page compound file is read as though it held
+    one image. No reference tool here reads these files, so nothing confirms even the first.

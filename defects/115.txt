@@ -1,0 +1,9 @@
+id: 115
+title: Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: unscheduled
+note: EncodeFloat in those two releases, by default, wrote HT code-blocks under a header that
+    declares Part 1: all 8 test files of each decode with 4,063 of 4,096 samples or more wrong,
+    and no error. v1.5.0 writes them rightly. Whether to read or refuse them is not decided.

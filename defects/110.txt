@@ -1,9 +1,13 @@
 id: 110
 title: A decode that finds its place again at an SOP marker returns a damaged image with no error
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: One bit turned in a packet of a file with SOP markers: the decode goes on at the next SOP and
-    adds later layers to the precinct that lost one, 86.5 from the source where leaving them out
-    gives 17.0. A default decode returns the same image, and no error.
+fixed-by: bf31d18
+fixed-in: unreleased
+tests: TestDamageInAFileWithSOPIsRefusedOrLeftOut,
+    TestSOPResynchronisesAfterCorruption,
+    TestADamagedHalfFileDecodesToFiniteSamples
+note: Such a decode is an error that wraps ErrTruncated; a tolerant one goes on at the next SOP,
+    reports it, and leaves out the damaged packet and what depends on it. Damage that leaves every
+    packet as long as it was is not seen: 22,337 of 27,306 one-byte changes in the sweep.

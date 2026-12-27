@@ -1,0 +1,9 @@
+id: 114
+title: A 32-bit float file whose header allows 31 bit-planes or fewer decodes wrong
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A conforming file of that kind, made with a patched encoder, comes back wrong in 2,036 of
+    4,096 samples from a whole decode, with no error; OpenJPH is exact. It takes values of about
+    6e8 or more, and no release of this library wrote one.

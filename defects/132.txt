@@ -1,0 +1,9 @@
+id: 132
+title: Below 8 bits a lossy file is exact and several times its lossless size
+kind: other
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: The difference Quality allows is scaled by the depth, and below half a count every file
+    decodes exactly: a 1-bit photograph at Quality 75 is 11,458 bytes and exact, where Lossless
+    takes 1,328. At 2 and 4 bits Quality 100 is larger than the raw image.

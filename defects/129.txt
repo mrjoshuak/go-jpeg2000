@@ -1,0 +1,9 @@
+id: 129
+title: Options too large for their field wrap, and the file holds another image
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: PrecinctSizes, NumLayers, NumResolutions and TileSize are cut to fit with no check: with
+    PrecinctSizes 18 or NumLayers 65,537, 255 of 256 samples of a 16x16 image differ, with no
+    error from Encode or from any decoder.

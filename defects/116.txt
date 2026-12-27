@@ -1,0 +1,11 @@
+id: 116
+title: DecodeConfig panicked on a small decode area with a resolution reduction
+kind: security
+status: fixed
+found: 2026-12-27
+fixed-by: 0ec3992
+fixed-in: unreleased
+tests: TestEveryOneSampleAreaIsDecodedOrRefused
+note: A divide by zero, for an area that holds no sample at the reduction asked for: 192 of the 256
+    one-pixel areas of a 16x16 image at one level. In v1.6.0-beta.3 and beta.4 only; v1.5.12
+    returned an empty image. Every decode that takes an area refuses such an area by name now.

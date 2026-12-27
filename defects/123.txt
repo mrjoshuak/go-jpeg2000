@@ -1,0 +1,9 @@
+id: 123
+title: The metadata of a JP2 file cannot be read from the start of the file
+kind: refusal
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: DecodeMetadata and image.DecodeConfig return ErrTruncated for the first bytes of a JP2 file
+    with every header whole, where the same bytes of a raw codestream are read, and both read
+    the entire input for a header.

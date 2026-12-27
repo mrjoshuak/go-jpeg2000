@@ -94,6 +94,20 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **A damaged file with SOP markers is an error** (defect 110). A decode that lost its place among
+  the packets went on at the next marker and returned a damaged image with a nil error. It now
+  returns an error that wraps `ErrTruncated`. A `Tolerant` decode still goes on, lists the loss in
+  its `Report`, and leaves out the damaged packet and the later ones that depend on it. In a file
+  with SOP markers, bytes left after a tile's last packet are refused too.
+- **A decode area that holds no sample is an error** (defect 119). A `Config.DecodeArea` outside the
+  image, or empty, returned the whole image. An area partly outside is still clipped to the image.
+- **`ReduceResolution` past the file's levels is an error** (defect 111) that names the most the
+  file allows. It returned a flat gray image of the reduced size.
+- **A float decode that approximates returns finite samples** (defect 109). At a reduced
+  resolution, from fewer layers or from a damaged file, a sample past the format's range comes
+  back as the largest finite value of its sign. A 32-bit float file returned
+  `ErrSampleNotRepresentable` there and now returns the image. A whole decode of a lossless file
+  is exact, infinities and NaNs included.
 - **Lossy files are much smaller, and as lossy as `Quality` says** (defect 75). `Quality` has always
   been documented as the largest difference allowed between a decoded sample and the source, and
   the encoder kept to about a hundredth of it. It now uses what is asked for: a 768x512 photograph
@@ -468,6 +482,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **`DecodeConfig` panicked on a small area with a resolution reduction** (defect 116), in
+  v1.6.0-beta.3 and v1.6.0-beta.4 only: a divide by zero, for an area that falls between the
+  samples of the reduced resolution. Such an area is refused by name.
+- **A half-float file decoded at reduced resolution or from fewer layers could return an unrelated
+  sample** (defect 109): -65504, -65504, 65504 reduced once gave 0.749.
 - **A partial decode stops at a cut packet** (defect 63, for decodes). A tolerant decode keeps what the
   packet delivered whole, as OpenJPH's resilient mode does; `Decode` read the rest as more packets.
 - **A packet costs what it includes** (defect 59). One byte could make
