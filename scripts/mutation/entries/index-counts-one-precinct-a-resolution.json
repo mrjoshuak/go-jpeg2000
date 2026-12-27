@@ -8,8 +8,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
-      "new": "\t\t\ttotal = addSat(total, mulSat(min(uint64(numPrec(r, c)), 1), uint64(n)))"
+      "old": "uint64(walk.grid.count(r, c.comp))",
+      "new": "uint64(min(walk.grid.count(r, c.comp), 1))"
     }
   ],
   "existing_tests": [

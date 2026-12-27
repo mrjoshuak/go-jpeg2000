@@ -8,8 +8,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\t\tfor c, n := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))",
-      "new": "\t\tfor c := range layers {\n\t\t\ttotal = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layersOf(h, numRes, numComp, r, c))))"
+      "old": "uint64(idx.layers[c.comp*numRes+r])",
+      "new": "uint64(layersOf(h, numRes, numComp, r, c.comp))"
     }
   ],
   "existing_tests": [

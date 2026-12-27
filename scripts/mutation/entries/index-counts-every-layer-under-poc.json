@@ -8,8 +8,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\tnumLayers := h.CodingStyle.Layers()\n\tif len(h.ProgressionOrderChanges) == 0 {\n\t\treturn numLayers\n\t}\n\tn := 0",
-      "new": "\tnumLayers := h.CodingStyle.Layers()\n\tif true {\n\t\treturn numLayers\n\t}\n\tn := 0"
+      "old": "\t\t\tn := min(int(poc.LayerEnd), numLayers)\n\t\t\tfor c := find",
+      "new": "\t\t\tn := numLayers\n\t\t\tfor c := find"
     }
   ],
   "existing_tests": [
