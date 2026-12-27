@@ -554,9 +554,9 @@ type Options struct {
 	// Precision overrides the bit depth Encode codes an image at, from 1 to 16.
 	// Zero means the image's own, 8 or 16.
 	//
-	// EncodeInt16 takes the depth from Int16Image.BitDepth and does not use
-	// this. EncodeFloat and EncodeHalf store samples at their own width, and
-	// refuse any value but 0.
+	// EncodeInt16 takes the depth from Int16Image.BitDepth, and EncodeFloat and
+	// EncodeHalf store samples at their own width; all three refuse any value
+	// but 0.
 	//
 	// A depth below the image's keeps the top bits of each sample, v >> (n -
 	// p). That is the inverse of the scaling Decode applies to a file of that
@@ -768,14 +768,18 @@ func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 // 12. It returns an error for a sample that does not fit that depth.
 //
 // The coding is always lossless (5/3 reversible wavelet), whatever o.Lossless
-// says; o itself is not modified. o.Precision does not apply. Lossless refers
-// to the coding: o.ComponentSubsampling still discards samples before it, as
-// it does for any image.
+// says; o itself is not modified. o.Precision is refused if it is not 0, since
+// the depth is img.BitDepth. Lossless refers to the coding:
+// o.ComponentSubsampling still discards samples before it, as it does for any
+// image.
 func EncodeInt16(w io.Writer, img *Int16Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
 	}
 	if err := checkOptions(o, o.HighThroughput); err != nil {
+		return err
+	}
+	if err := checkInt16Options(o); err != nil {
 		return err
 	}
 	// Copy before forcing Lossless, as EncodeHalf does: o belongs to the

@@ -183,6 +183,18 @@ evidence: TestEncodeRefusesOptionsPastTheirFields,
     TestEncodeRefusesAnImageNoFileHolds
 remark: Each is refused with an error that names the field, before anything is written.
 
+id: encode.int16.precision
+what: A depth other than the image's own for signed 16-bit samples
+source: jpeg2000.go EncodeInt16
+basis: library
+read: -
+write-probe: go int16x1 *Precision=12
+write: not offered
+write-note: refused: jpeg2000: Options.Precision is 12, and EncodeInt16 takes the depth from
+    Int16Image.BitDepth: set that and leave Precision 0
+evidence: TestEncodeInt16RefusesPrecision
+remark: The depth is Int16Image.BitDepth, and Options.Precision is refused by name.
+
 id: encode.float.subsampled
 what: Component subsampling and a chosen depth for float and half samples
 source: jpeg2000.go EncodeFloat, EncodeHalf

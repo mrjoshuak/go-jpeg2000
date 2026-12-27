@@ -210,6 +210,16 @@ func comment(s string) ([]byte, uint16, error) {
 	return text, rcom, nil
 }
 
+// checkInt16Options refuses Precision for EncodeInt16, whose samples have the
+// depth the image gives.
+func checkInt16Options(o *Options) error {
+	if o.Precision == 0 {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: Options.Precision is %d, and EncodeInt16 takes the depth from Int16Image.BitDepth: "+
+		"set that and leave Precision 0", o.Precision)
+}
+
 // checkFloatOptions refuses the options that change samples, for EncodeFloat
 // and EncodeHalf, which store them as they are.
 func checkFloatOptions(o *Options, components int, entry string) error {

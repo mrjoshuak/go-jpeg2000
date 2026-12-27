@@ -20,7 +20,7 @@ either direction, or if a tool has grown an option this list does not have.
 
 **Reading: of 344 capabilities, 222 are read exactly and 30 within a stated bound of the oracle; 56 are refused by name, 4 sit behind a refusal of something else in the only file that carries them, and 0 are refused without naming a feature; 0 are read wrong; 6 are decode controls with no API here; 26 are untested.**
 
-**Writing: of 293 capabilities, 142 are verified by an oracle reading the file back; 6 are offered and unverified; 140 are not offered; 0 are options that do nothing; 0 are written wrong; 5 are untested.**
+**Writing: of 294 capabilities, 142 are verified by an oracle reading the file back; 6 are offered and unverified; 141 are not offered; 0 are options that do nothing; 0 are written wrong; 5 are untested.**
 
 Every row graded wrong carries the number of a defect in [DEFECTS.md](DEFECTS.md); several rows often share one. Beside these, 17 controls that are about the API and not the file have an equivalent here and 14 have none. A capability that applies in one direction only is counted in that direction only.
 
@@ -62,9 +62,9 @@ Clause numbers are cited from memory of the standards, whose text is not in this
 | Profiles                                                               | 5        |            | 3           |              |       |          |            |      | 8    |
 | Other parts of the standard                                            |          |            | 12          |              |       |          |            |      | 12   |
 | Decoder controls                                                       |          |            |             |              |       |          | 2          | 4    | 6    |
-| Encoder controls and input                                             | 11       | 1          | 2           |              |       |          | 3          | 1    | 18   |
+| Encoder controls and input                                             | 11       | 1          | 3           |              |       |          | 3          | 1    | 19   |
 | Out of scope: the command-line tools' own file formats                 |          |            |             |              |       |          |            | 1    | 1    |
-| **All**                                                                | 142      | 6          | 140         |              |       | 5        | 5          | 6    | 304  |
+| **All**                                                                | 142      | 6          | 141         |              |       | 5        | 5          | 6    | 305  |
 
 ## How to read a row
 
@@ -777,6 +777,7 @@ What a caller hands an encoder and how the call is made. The settings that end u
 | Use fewer bits per sample than the input file has                            | opj_compress -TargetBitDepth (TIFF input only)                                                      |         | equivalent: `Options.Precision`        | `encode.target-depth`      |
 | The last valid value of each option, written as asked                        | T.800 A.5.1 Table A.9, A.6.1 Tables A.14 to A.18 and A.21, A.9.2 Table A.43                         |         | verified                               | `encode.option-limits`     |
 | An option value the file has no room for, or the encoder no code for         | T.800 A.5.1 Table A.9, A.6.1 Tables A.14 to A.18 and A.21, A.9.2 Table A.43                         |         | not offered                            | `encode.option-past-limit` |
+| A depth other than the image's own for signed 16-bit samples                 | jpeg2000.go EncodeInt16                                                                             |         | not offered                            | `encode.int16.precision`   |
 | Component subsampling and a chosen depth for float and half samples          | jpeg2000.go EncodeFloat, EncodeHalf                                                                 |         | not offered                            | `encode.float.subsampled`  |
 
 - `encode.whole`: DefaultOptions is lossy at quality 75 in a JP2 file; opj_compress defaults to lossless and ojph_compress to lossy.
@@ -790,6 +791,7 @@ What a caller hands an encoder and how the call is made. The settings that end u
 - `encode.raw-geometry`: The Go image types carry their own geometry. Unsigned samples of a depth other than 8 or 16 have no type: Options.Precision rescales 8- or 16-bit samples instead.
 - `encode.option-limits`: writing, verified: OpenJPEG decodes it exactly. Probe: `go gray8 Lossless=true *NumResolutions=33 *CodeBlockSize=2,10 *PrecinctSizes=0,0/1,1 ; expect cod.levels=32 cod.cbw=4 cod.cbh=1024`. The probe has three of the limits; the tests have every field's. See TestEncodeWritesTheLastValidValueOfEachOption, TestOpenJPEGReadsTheLastValidValueOfEachOption.
 - `encode.option-past-limit`: writing, not offered: refused: jpeg2000: Options.NumLayers is 65537, want 1 to 65535, or 0 for 1 (ISO/IEC 15444-1 Table A.14). Probe: `go gray8 Lossless=true *NumLayers=65537`. Each is refused with an error that names the field, before anything is written. See TestEncodeRefusesOptionsPastTheirFields, TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace, TestEncodeRefusesSubsamplingSIZCannotHold, TestEncodeRefusesAnImageNoFileHolds.
+- `encode.int16.precision`: writing, not offered: refused: jpeg2000: Options.Precision is 12, and EncodeInt16 takes the depth from Int16Image.BitDepth: set that and leave Precision 0. Probe: `go int16x1 *Precision=12`. The depth is Int16Image.BitDepth, and Options.Precision is refused by name. See TestEncodeInt16RefusesPrecision.
 - `encode.float.subsampled`: writing, not offered: refused: extracting float data: jpeg2000: Options.ComponentSubsampling asks for 2x2 for component 1, and EncodeFloat does not subsample. Probe: `go float3 *ComponentSubsampling=1,1/2,2/2,2`. Both entry points store the samples as they are, and refuse Options.ComponentSubsampling and Options.Precision by name. See TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples.
 
 ## This package's decode entry points

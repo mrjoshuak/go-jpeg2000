@@ -2035,6 +2035,7 @@ PYEOF
 	fi
 	if named_tests TestEncodeWritesTheLastValidValueOfEachOption TestEncodeRefusesOptionsPastTheirFields \
 		TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace TestEncodeRefusesOptionsNotImplemented \
+		TestEncodeInt16RefusesPrecision \
 		TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples TestEncodeRefusesSubsamplingSIZCannotHold \
 		TestEncodeRefusesAnImageNoFileHolds TestColorTransformNeedsOneGrid \
 		TestOptionsAreCheckedInEveryOrder TestPositionOrdersTakePowersOfTwoOnly \

@@ -236,6 +236,25 @@ func TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples(t *testing.T) {
 	}
 }
 
+// TestEncodeInt16RefusesPrecision asks for a valid Precision, the depth of the
+// image among them, and for the same depth by the field that sets it.
+func TestEncodeInt16RefusesPrecision(t *testing.T) {
+	img := &Int16Image{Width: 2, Height: 2, BitDepth: 12, Components: [][]int16{{-2048, -1, 0, 2047}}}
+	for _, p := range []int{1, 8, 12, 16} {
+		var w bytes.Buffer
+		err := EncodeInt16(&w, img, &Options{Precision: p})
+		requireRefused(t, err, &w, "Options.Precision", "Int16Image.BitDepth")
+	}
+	var w bytes.Buffer
+	if err := EncodeInt16(&w, img, &Options{}); err != nil {
+		t.Fatal(err)
+	}
+	// Ssiz: signed, and the depth less one (ISO/IEC 15444-1 Table A.11).
+	if got := mainHeaderSegment(t, w.Bytes(), 0xFF51)[36]; got != 0x8B {
+		t.Errorf("Ssiz is 0x%02X, want 0x8B for 12 bits signed", got)
+	}
+}
+
 // TestEncodeRefusesSubsamplingSIZCannotHold is XRsiz and YRsiz past 1 to 255
 // (ISO/IEC 15444-1 Table A.9).
 func TestEncodeRefusesSubsamplingSIZCannotHold(t *testing.T) {
