@@ -1,6 +1,7 @@
 package codestream
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 )
@@ -51,6 +52,7 @@ var extensionMarkers = map[Marker]string{
 	MCO: "a multiple component transform (MCO, " + part + "2)",
 	QPD: "quantization by precinct (QPD, " + part + "2)",
 	QPC: "quantization by precinct (QPC, " + part + "2)",
+	SEC: "JPSEC protection (SEC, " + part + "8)",
 	NSI: "a volume (NSI, " + part + "10)",
 }
 
@@ -83,13 +85,61 @@ func addExtension(list []Extension, marker Marker, feature string) []Extension {
 // implement, and adds it to list if passing it over could change what is
 // decoded.
 func (p *Parser) readExtension(list []Extension, marker Marker) ([]Extension, error) {
-	if err := p.skipMarkerSegment(); err != nil {
+	if marker != EPC && marker != RED {
+		if err := p.skipMarkerSegment(); err != nil {
+			return list, err
+		}
+		if feature, ok := extensionMarkers[marker]; ok {
+			list = addExtension(list, marker, feature)
+		}
+		return list, nil
+	}
+	length, err := p.readUint16()
+	if err != nil {
 		return list, err
 	}
-	if feature, ok := extensionMarkers[marker]; ok {
-		list = addExtension(list, marker, feature)
+	body, err := p.readBytes(int(length) - 2)
+	if err != nil {
+		return list, err
 	}
-	return list, nil
+	feature := jpwlFeature(marker, body)
+	if feature == "" {
+		return list, nil
+	}
+	return addExtension(list, marker, feature), nil
+}
+
+// jpwlFeature says what an EPC or RED segment (ITU-T T.810, which is Part 11)
+// declares that a decoder cannot pass over, or returns "".
+//
+// Most of Part 11 is built to be passed over. What is not is a registered
+// technique, which EPC lists by number: number 2, of Annex H, codes the
+// code-blocks with another arithmetic coder. Number 0 is EPB with a code of
+// its own, which adds parity and changes no data. And RED may say that errors
+// remain in the data, which is then not what was encoded.
+func jpwlFeature(marker Marker, body []byte) string {
+	if marker == RED {
+		if len(body) > 0 && body[0]&1 != 0 {
+			return "data with errors left in it (RED, " + part + "11)"
+		}
+		return ""
+	}
+	// Pcrc (2), DL (4), Pepc (1), then ID (2), LID (2) and LID bytes for each
+	// technique, which are there when the top bit of Pepc is set.
+	if len(body) < 7 || body[6]&0x80 == 0 {
+		return ""
+	}
+	for rest := body[7:]; len(rest) >= 4; {
+		if id := binary.BigEndian.Uint16(rest); id != 0 {
+			return fmt.Sprintf("error protection technique %d (EPC, %s11)", id, part)
+		}
+		n := 4 + int(binary.BigEndian.Uint16(rest[2:]))
+		if n > len(rest) {
+			break
+		}
+		rest = rest[n:]
+	}
+	return ""
 }
 
 // rsizPart2 is the bit of Rsiz that says the bits below it are the

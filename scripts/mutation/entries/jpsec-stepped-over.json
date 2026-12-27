@@ -1,0 +1,39 @@
+{
+  "id": "jpsec-stepped-over",
+  "codec": "T2",
+  "description": "A SEC segment is stepped over",
+  "spec": "ISO/IEC 15444-8 5.5: SEC says the codestream is protected, and the data behind it may be encrypted. It decoded to noise with no error: 4,077 of 4,096 samples of a file with its packet data scrambled.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\tSEC: \"JPSEC protection (SEC, \" + part + \"8)\",\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProtectedCodestreamsAreRefusedByName/SEC$"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProtectedCodestreamsAreRefusedByName/SEC_in_an_HT_file"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

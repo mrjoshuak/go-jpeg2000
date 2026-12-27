@@ -155,6 +155,16 @@ var part2Cases = []extCase{
 	{"a capability of another part", extGray, csEdits(withRsiz(0x4000), afterSIZ(codestream.CAP, 0, 0, 0x80, 0, 0, 0)), "a capability of ISO/IEC 15444-17 (Pcap 0x00008000)", false, false},
 }
 
+// protectionCases are Parts 8 (T.807 5.5) and 11 (T.810 A.6).
+var protectionCases = []extCase{
+	{"SEC", extGray, afterSIZ(codestream.SEC, 0, 0x80, 0, 0, 0, 0, 0), "JPSEC protection (SEC, ISO/IEC 15444-8)", false, false},
+	{"SEC in an HT file", extHT, addMain(codestream.SEC, 0, 0, 0, 0), "JPSEC protection (SEC", false, false},
+	// Pepc 0x80 and technique 2, the arithmetic coder of T.810 Annex H,
+	// behind a technique 0, which is EPB with a code of its own.
+	{"another arithmetic coder", extGray, addMain(codestream.EPC, 0, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 1, 9, 0, 2, 0, 2, 0x22, 0), "error protection technique 2 (EPC, ISO/IEC 15444-11)", false, false},
+	{"errors left in the data", extGray, addTile(codestream.RED, 0x41), "data with errors left in it (RED, ISO/IEC 15444-11), in tile 0, is", true, false},
+}
+
 func checkRefusal(t *testing.T, how string, err error, want string) {
 	t.Helper()
 	if err == nil {
@@ -204,6 +214,9 @@ func testExtCases(t *testing.T, cases []extCase) {
 // decoded to an image, or was refused for something it does not have.
 func TestPart2CodestreamsAreRefusedByName(t *testing.T) { testExtCases(t, part2Cases) }
 
+// TestProtectedCodestreamsAreRefusedByName holds defect 145.
+func TestProtectedCodestreamsAreRefusedByName(t *testing.T) { testExtCases(t, protectionCases) }
+
 // TestSegmentsThatChangeNothingArePassedOver puts in each file what a decoder
 // may step over, and requires the samples of the file without it.
 func TestSegmentsThatChangeNothingArePassedOver(t *testing.T) {
@@ -248,4 +261,22 @@ func TestSegmentsThatChangeNothingArePassedOver(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestExtensionsAreRecordedOncePerMarker repeats marker segments past any
+// count a list of them could be allowed to grow with.
+func TestExtensionsAreRecordedOncePerMarker(t *testing.T) {
+	cs := oracleFile(t, extGray)
+	sot, _ := mainSegment(t, cs, codestream.SOT)
+	many := bytes.Repeat(append(segment(codestream.DCO), segment(codestream.RED, 1)...), 1<<18)
+	underHeapGuard("half a million extension segments", 64<<20, func() {
+		h, err := codestream.NewParser(bytes.NewReader(splice(cs, sot, 0, many))).ReadHeader()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if len(h.Extensions) != 2 {
+			t.Errorf("%d extensions recorded, want 2", len(h.Extensions))
+		}
+	})
 }

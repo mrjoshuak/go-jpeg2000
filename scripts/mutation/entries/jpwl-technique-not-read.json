@@ -1,0 +1,35 @@
+{
+  "id": "jpwl-technique-not-read",
+  "codec": "T2",
+  "description": "The techniques an EPC segment names are not looked at",
+  "spec": "ISO/IEC 15444-11 A.6.2 and Annex H: EPC lists the registered techniques a codestream uses, and number 2 codes its code-blocks with another arithmetic coder.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "; id != 0 {\n",
+      "new": "; id == 0xFFFF {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSegmentsThatChangeNothingArePassedOver"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProtectedCodestreamsAreRefusedByName/another_arithmetic_coder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

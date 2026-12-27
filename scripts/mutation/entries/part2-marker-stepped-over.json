@@ -1,0 +1,43 @@
+{
+  "id": "part2-marker-stepped-over",
+  "codec": "T1",
+  "description": "A marker segment of another part of the standard is stepped over and nothing is noted",
+  "spec": "ISO/IEC 15444-2 A.3 (T.801 06/2021): DCO, VMS, ATK, MCT and the rest change how samples are reconstructed. Part 1 A.1 has a decoder step over a segment it does not know, and this one decoded the file as if the extension were not there: every sample of a file with a DCO of 100 was 28 too high, with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\t\t\tlist = addExtension(list, marker, feature)\n",
+      "new": "\t\t\t_ = feature\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSegmentsThatChangeNothingArePassedOver"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/DCO"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/VMS"
+    },
+    {
+      "pkg": "./",
+      "run": "TestProtectedCodestreamsAreRefusedByName/SEC$"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
