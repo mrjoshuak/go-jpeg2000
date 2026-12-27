@@ -715,8 +715,8 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 // Lossless, an image none of these holds exactly is refused.
 //
 // A nil or an empty image is refused, and so are one too large to hold, as
-// an *image.Uniform is, an image of package image whose buffer or stride does
-// not hold its rectangle, and an *image.Paletted with a pixel that has no
+// an *image.Uniform is, an image of package image whose buffer does not
+// hold every pixel of its rectangle, and an *image.Paletted with a pixel that has no
 // entry in its palette.
 //
 // A JP2 file of an image with alpha carries a channel definition box that

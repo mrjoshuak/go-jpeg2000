@@ -544,8 +544,7 @@ func TestAnEncodeRefusesASizeItCannotHold(t *testing.T) {
 }
 
 // bufferedImage is an image of package image with what a caller can set wrong
-// in it: its rectangle, and each buffer with its stride. row is the bytes the
-// samples of a row take in the buffer.
+// in it: its rectangle, and each buffer with its stride.
 type bufferedImage struct {
 	image.Image
 	rect   *image.Rectangle
@@ -557,7 +556,6 @@ type imagePlane struct {
 	pix        *[]uint8
 	strideName string
 	stride     *int
-	row        int
 }
 
 // bufferedImages makes one of every type of package image that has a buffer,
@@ -571,10 +569,10 @@ func bufferedImages(r image.Rectangle) []bufferedImage {
 		palette[i] = color.RGBA{R: uint8(i), G: uint8(i * 7), B: uint8(i * 31), A: 255}
 	}
 	paletted := image.NewPaletted(r, palette)
-	pix := func(p *[]uint8, stride *int) []imagePlane { return []imagePlane{{"Pix", p, "Stride", stride, *stride}} }
+	pix := func(p *[]uint8, stride *int) []imagePlane { return []imagePlane{{"Pix", p, "Stride", stride}} }
 	ycbcr := func(m *image.YCbCr) []imagePlane {
-		return []imagePlane{{"Y", &m.Y, "YStride", &m.YStride, m.YStride},
-			{"Cb", &m.Cb, "CStride", &m.CStride, m.CStride}, {"Cr", &m.Cr, "CStride", &m.CStride, m.CStride}}
+		return []imagePlane{{"Y", &m.Y, "YStride", &m.YStride},
+			{"Cb", &m.Cb, "CStride", &m.CStride}, {"Cr", &m.Cr, "CStride", &m.CStride}}
 	}
 	all := []bufferedImage{
 		{gray, &gray.Rect, pix(&gray.Pix, &gray.Stride)},
@@ -587,7 +585,7 @@ func bufferedImages(r image.Rectangle) []bufferedImage {
 		{nrgba64, &nrgba64.Rect, pix(&nrgba64.Pix, &nrgba64.Stride)},
 		{cmyk, &cmyk.Rect, pix(&cmyk.Pix, &cmyk.Stride)},
 		{paletted, &paletted.Rect, pix(&paletted.Pix, &paletted.Stride)},
-		{nycbcra, &nycbcra.Rect, append(ycbcr(&nycbcra.YCbCr), imagePlane{"A", &nycbcra.A, "AStride", &nycbcra.AStride, nycbcra.AStride})},
+		{nycbcra, &nycbcra.Rect, append(ycbcr(&nycbcra.YCbCr), imagePlane{"A", &nycbcra.A, "AStride", &nycbcra.AStride})},
 	}
 	for _, ratio := range []image.YCbCrSubsampleRatio{image.YCbCrSubsampleRatio444, image.YCbCrSubsampleRatio422,
 		image.YCbCrSubsampleRatio420, image.YCbCrSubsampleRatio440, image.YCbCrSubsampleRatio411, image.YCbCrSubsampleRatio410} {
@@ -621,8 +619,8 @@ func storedColor(c color.Color) color.Color {
 }
 
 // TestEncodeHoldsAnImagesBufferToItsRectangle gives Encode, of every type of
-// package image that has a buffer, images whose buffer or stride does not
-// hold the rectangle, and the three planar encoders a component short of
+// package image that has a buffer, images whose buffer does not hold every
+// pixel of the rectangle, and the three planar encoders a component short of
 // theirs. Each is refused by name, with nothing written, and before the
 // planes are allocated: at 8192x8192 they are 256 MiB a component, and Encode
 // used to ask for them and then panic on the first pixel the buffer did not
@@ -671,11 +669,9 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 				*p.pix = nil
 				refused(t, "no "+p.name, encode, name+" is 11x7", "its "+p.name+" of 0 bytes")
 				*p.pix = pix
-				for _, bad := range []int{p.row - 1, 0, -stride} {
-					*p.stride = bad
-					refused(t, fmt.Sprintf("%s %d", p.strideName, bad), encode, name+" is 11x7",
-						fmt.Sprintf("its %s of %d does not hold a row of %d bytes", p.strideName, bad, p.row))
-				}
+				*p.stride = -stride
+				refused(t, "a negative "+p.strideName, encode, name+" is 11x7",
+					fmt.Sprintf("its %s of %d puts rows before the start of its ", p.strideName, -stride))
 				// The largest stride: times the rows it wraps.
 				*p.stride = int(^uint(0) >> 1)
 				refused(t, "the largest "+p.strideName, encode, name+" is 11x7", " bytes does not hold ")
@@ -684,7 +680,7 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 
 			// A rectangle that promises far more than the buffers have.
 			*m.rect = image.Rect(0, 0, large, large)
-			refused(t, "a large rectangle", encode, name+" is 8192x8192", "does not hold a row of")
+			refused(t, "a large rectangle", encode, name+" is 8192x8192", " bytes does not hold 8192 rows of")
 			for _, p := range m.planes {
 				*p.stride = 8 * large
 			}
@@ -719,10 +715,19 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 		})
 	}
 
-	// An image of one row never uses its stride.
-	row := &image.Gray{Pix: []uint8{1, 2, 3}, Rect: image.Rect(0, 0, 3, 1)}
-	if err := Encode(&bytes.Buffer{}, row, nil); err != nil {
-		t.Errorf("an image of one row with no stride is refused: %v", err)
+	// A Pix short in length and not in capacity. For the types of 4 and 8
+	// bytes a pixel At does not panic here: it slices Pix[i:i+4:i+4], which Go
+	// bounds by the capacity. So this is not the rule of the strides that
+	// TestEncodeTakesTheRowsAtReads has. What At returns is memory past the end
+	// of the slice, which the image does not claim, and it was encoded.
+	r := image.Rect(0, 0, 4, 4)
+	for _, m := range []image.Image{&image.RGBA{Pix: make([]uint8, 64)[:0], Stride: 16, Rect: r},
+		&image.NRGBA{Pix: make([]uint8, 64)[:63], Stride: 16, Rect: r},
+		&image.CMYK{Pix: make([]uint8, 64)[:63], Stride: 16, Rect: r},
+		&image.RGBA64{Pix: make([]uint8, 128)[:64], Stride: 32, Rect: r},
+		&image.NRGBA64{Pix: make([]uint8, 128)[:127], Stride: 32, Rect: r}} {
+		refused(t, fmt.Sprintf("%T with capacity past its length", m), func(b *bytes.Buffer) error { return Encode(b, m, nil) },
+			fmt.Sprintf("the %T is 4x4, and its Pix of ", m))
 	}
 
 	for _, n := range []int{0, 15} {
@@ -748,6 +753,68 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 	refused(t, "EncodeInt16 of 8192x8192", func(b *bytes.Buffer) error {
 		return EncodeInt16(b, &Int16Image{Width: large, Height: large, Components: [][]int16{make([]int16, 16)}}, nil)
 	}, "int16 "+says)
+}
+
+// atPanics reports whether At panics on a pixel of m.
+func atPanics(m image.Image) (panics bool) {
+	defer func() { panics = recover() != nil }()
+	b := m.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			m.At(x, y)
+		}
+	}
+	return false
+}
+
+// TestEncodeTakesTheRowsAtReads holds which images are refused for their
+// buffer to package image itself. For every type and each of its planes, every
+// stride from below 0 to past a row, with every length of buffer: checkBuffers
+// refuses the image exactly where At panics on one of its pixels. The buffers
+// have no capacity past their length. Rows that overlap, and one row repeated
+// by a stride of 0, are pixels At returns, and a lossless encode decodes to
+// them.
+func TestEncodeTakesTheRowsAtReads(t *testing.T) {
+	for _, rect := range []image.Rectangle{image.Rect(-1, 1, 2, 4), image.Rect(1, 3, 4, 4), image.Rect(2, -2, 3, 2)} {
+		for _, m := range bufferedImages(rect) {
+			for _, p := range m.planes {
+				pix, stride := *p.pix, *p.stride
+				for s := -2; s <= stride+1; s++ {
+					for n := 0; n <= len(pix); n++ {
+						*p.stride, *p.pix = s, pix[:n:n]
+						err, panics := checkBuffers(m.Image), atPanics(m.Image)
+						if (err != nil) != panics {
+							t.Fatalf("%T %v, %s %d and %d bytes of %s: At panics is %v, and the error is %v",
+								m.Image, rect, p.strideName, s, n, p.name, panics, err)
+						}
+					}
+				}
+				*p.stride, *p.pix = stride, pix
+			}
+		}
+	}
+
+	for _, short := range []string{"0", "less than a row"} {
+		for _, m := range bufferedImages(image.Rect(-3, 5, 14, 16)) {
+			for _, p := range m.planes {
+				*p.stride = map[string]int{"0": 0, "less than a row": 3}[short]
+			}
+			var buf bytes.Buffer
+			if err := Encode(&buf, m.Image, &Options{Format: FormatJP2, Lossless: true}); err != nil {
+				t.Errorf("%T with strides of %s: %v", m.Image, short, err)
+				continue
+			}
+			got := decodeBytes(t, buf.Bytes())
+			for y := 0; y < m.rect.Dy(); y++ {
+				for x := 0; x < m.rect.Dx(); x++ {
+					want := storedColor(m.At(m.rect.Min.X+x, m.rect.Min.Y+y))
+					if c := storedColor(got.At(x, y)); c != want {
+						t.Fatalf("%T with strides of %s: pixel (%d,%d) decodes as %#v, want %#v", m.Image, short, x, y, c, want)
+					}
+				}
+			}
+		}
+	}
 }
 
 // TestTheFirstRefusalThatAppliesIsReported gives Encode calls that two

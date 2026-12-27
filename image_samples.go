@@ -95,19 +95,20 @@ func checkYCbCrPlanes(m image.Image, p *image.YCbCr) error {
 	return checkPlane(m, "Cr", p.Cr, "CStride", p.CStride, width, 1, height)
 }
 
-// checkPlane holds one buffer to rows of width samples of size bytes, each a
-// stride after the last. The last row needs no more than its samples, and an
-// image of one row never uses its stride. The rows are counted by a division:
-// a stride may be anything, and its product with them may wrap.
+// checkPlane holds one buffer to height rows of width samples of size bytes,
+// each row a stride after the last. Every byte read has to lie in it, and no
+// more is asked: rows may overlap, or with a stride of 0 be one row repeated,
+// for At returns their pixels, and an image of one row never uses its stride.
+// The rows are counted by a division, since a stride may be anything and its
+// product with them may wrap.
 func checkPlane(m image.Image, name string, pix []uint8, strideName string, stride, width, size, height int) error {
 	b := m.Bounds()
-	row := int64(width) * int64(size)
-	if height > 1 && int64(stride) < row {
-		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d does not hold a row of %d bytes",
-			m, b.Dx(), b.Dy(), strideName, stride, row)
+	if height > 1 && stride < 0 {
+		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d puts rows before the start of its %s",
+			m, b.Dx(), b.Dy(), strideName, stride, name)
 	}
-	n := int64(len(pix))
-	if n < row || height > 1 && (n-row)/int64(stride) < int64(height-1) {
+	row, n := int64(width)*int64(size), int64(len(pix))
+	if n < row || height > 1 && stride > 0 && (n-row)/int64(stride) < int64(height-1) {
 		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d bytes does not hold %d rows of %d bytes with a %s of %d",
 			m, b.Dx(), b.Dy(), name, n, height, row, strideName, stride)
 	}
