@@ -378,10 +378,13 @@ func TestOneResolutionColorIsExactAtQuality100(t *testing.T) {
 }
 
 // losslessMatrixHash is the SHA-256 of every codestream of
-// TestLosslessFilesDoNotChange, as commit 527f4b3 wrote them, before the steps
-// of lossy files were chosen by measurement. The path is integers throughout,
-// so it is the same on every platform.
-const losslessMatrixHash = "6211426079485dcedf5a8281c4cdf8acefabeee00fca45845d9fcde0da7fae98"
+// TestLosslessFilesDoNotChange. The 126 integer files of the 162 are as commit
+// 527f4b3 wrote them, before the steps of lossy files were chosen by
+// measurement. The 36 float and half files differ from that commit's in one
+// byte each, the high byte of Rsiz, which has declared their NLT segment since
+// defect 154: 0xC2 where it was 0x40, and 0x82 where it was 0x00 without HT.
+// The path is integers throughout, so it is the same on every platform.
+const losslessMatrixHash = "c5f09642d5dc813c2bbd72050bc1a1298e31724700d377b6493f36d5dbb8443b"
 
 // TestLosslessFilesDoNotChange encodes a matrix of lossless files, by every
 // entry point, and holds them to losslessMatrixHash. Quality is set in half of

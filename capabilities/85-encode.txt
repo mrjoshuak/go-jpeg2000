@@ -197,7 +197,8 @@ read: -
 write-probe: go float3 ; via ojph ; expect siz.depth=32 main.NLT>=1
 write: verified
 write-note: OpenJPH decodes it exactly
-evidence: TestFloatImageBitDepthIsOutputOnly
+defect: 154
+evidence: TestAFileWithNLTDeclaresItInRsiz, TestFloatImageBitDepthIsOutputOnly
 
 id: encode.half
 what: Encode 16-bit half-float samples, bit for bit (EncodeHalf)
@@ -209,6 +210,8 @@ read: -
 write-probe: go half1 HighThroughput=true ; via ojph ; expect siz.depth=16 main.NLT>=1
 write: verified
 write-note: OpenJPH decodes it exactly
+defect: 154
+evidence: TestAFileWithNLTDeclaresItInRsiz
 
 id: encode.raw-geometry
 what: Describe raw input samples: size, component count, depth, sign, subsampling

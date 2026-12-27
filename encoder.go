@@ -1138,6 +1138,14 @@ func (e *encoder) generateSIZ() []byte {
 	if e.htCoder() {
 		rsiz |= 0x4000
 	}
+	// An NLT segment is "Present only if the non-linearity point transformation
+	// capability bit in the Rsiz parameter ... is a one value" (ISO/IEC 15444-2
+	// A.3.10): 0x0200, under the bit that says the file uses Part 2 (Table
+	// A.2). OpenJPH writes the two as well. A profile cannot be there with
+	// them: checkProfileMet refuses one for a file with NLT.
+	if e.isFloat {
+		rsiz |= 0x8200
+	}
 	binary.BigEndian.PutUint16(buf[4:6], rsiz)
 
 	// Image dimensions

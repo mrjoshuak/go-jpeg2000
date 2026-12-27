@@ -557,8 +557,8 @@ read-note: 2623 samples
 write-probe: go float1 ; via ojph ; expect main.NLT=1
 write: verified
 write-note: OpenJPH decodes it exactly
-defect: 113, 114
-evidence: TestNLTOverEachSignAndDepth, TestFloatFileOfFewBitPlanesIsExact, TestFloatFilesOfRelease1512AreExact
+defect: 113, 114, 154
+evidence: TestAFileWithNLTDeclaresItInRsiz, TestNLTOverEachSignAndDepth, TestFloatFileOfFewBitPlanesIsExact, TestFloatFilesOfRelease1512AreExact
 remark: OpenJPEG does not read this marker; OpenJPH is the only oracle for it. ojph_compress
     writes one form of it, for a .pfm input: one segment, type 3, for every component (Cnlt
     65535), with BDnlt equal to Ssiz. The records below reach the other values by changing one

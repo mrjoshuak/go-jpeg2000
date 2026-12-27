@@ -1,0 +1,31 @@
+{
+  "id": "nlt-not-declared-in-rsiz",
+  "codec": "NLT",
+  "description": "A float or half file carries an NLT segment and Rsiz does not say so, as every release before this one wrote it",
+  "spec": "ISO/IEC 15444-2 A.3.10 has the NLT segment \"Present only if the non-linearity point transformation capability bit in the Rsiz parameter ... is a one value\", which Table A.2 gives as 0x0200 under 0x8000, the bit of a codestream that uses Part 2. OpenJPH 0.33.0 writes both for a .pfm. Every decoder at hand reads the segment without looking at the field, so no round trip and no reference decode sees it missing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif e.isFloat {\n\t\trsiz |= 0x8200\n",
+      "new": "\tif false {\n\t\trsiz |= 0x8200\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileWithNLTDeclaresItInRsiz"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
