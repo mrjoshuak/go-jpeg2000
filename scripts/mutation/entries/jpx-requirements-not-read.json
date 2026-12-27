@@ -1,0 +1,39 @@
+{
+  "id": "jpx-requirements-not-read",
+  "codec": "JP2",
+  "description": "What a reader requirements box says it takes to display the file is not looked at",
+  "spec": "ISO/IEC 15444-2 M.6.3: the masks of what a reader supports have to cover the Display Contents mask.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_extended.go",
+      "count": 1,
+      "old": "\t\treturn f.checkRequirements(b.Contents)\n",
+      "new": "\t\treturn nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName/requirements"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName/a_vendor's_requirement"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "jp2-compatible-jpx-refused",
+  "codec": "JP2",
+  "description": "A file is judged by its brand alone and not by the formats it lists",
+  "spec": "ISO/IEC 15444-1 I.5.2: jp2 in the compatibility list indicates that a JP2 reader can interpret the file in the manner intended by its creator, and all conforming readers shall properly interpret it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "\t\tif c == brand {\n\t\t\treturn true\n",
+      "new": "\t\tif c == brand {\n\t\t\treturn false\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead/JPX_that_lists_jp2,_with_a_composition"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

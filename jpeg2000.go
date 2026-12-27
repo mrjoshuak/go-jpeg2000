@@ -603,7 +603,12 @@ func DefaultOptions() *Options {
 // image.Image cannot hold and DecodeFloat returns as they are, and signed
 // components, whose negative samples it has no place for: DecodeInt16 returns
 // those of up to 16 bits as they are, and DecodeFloat those of up to 24. The
-// refusal of a feature holds for every Decode function in this package.
+// refusal of a feature holds for every Decode function in this package. Samples
+// deeper than 31 bits are refused as well; those of 17 to 31 are scaled to 16.
+//
+// A file of the JP2 family that lists jp2 or jph in its file type box is read
+// as that format reads it: its image is its first codestream. A JPX file that
+// lists neither is refused unless its boxes describe a single image.
 //
 // The image of a JP2 file is what its header boxes say the components are
 // (ITU-T T.800 I.5.3): a palette is applied, the channels are put in the order
@@ -859,6 +864,8 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 }
 
 // DecodeMetadata reads only the header information without decoding the image.
+// It refuses a file whose image is not what its first codestream's header
+// describes; see ErrUnsupportedFeature.
 func DecodeMetadata(r io.Reader) (*Metadata, error) {
 	d := newDecoder(r)
 	return d.readMetadata()

@@ -247,6 +247,11 @@ func (d *decoder) readFormat() error {
 		return d.readJ2K()
 	}
 
+	// A file type box and no signature box in front of it.
+	if string(magic[4:8]) == "ftyp" {
+		return unsupportedf("an ISO base media file such as HEIF (brand %q, ISO/IEC 15444-16)", magic[8:12])
+	}
+
 	return fmt.Errorf("unrecognized file format")
 }
 
@@ -256,6 +261,7 @@ var jp2Signature = []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A
 // readJP2 reads a JP2 file.
 func (d *decoder) readJP2() error {
 	boxReader := box.NewReader(d.r)
+	var ext *extendedFile
 
 	for {
 		b, err := boxReader.ReadBox()
@@ -275,6 +281,11 @@ func (d *decoder) readJP2() error {
 		if err != nil {
 			return err
 		}
+		if b.Type != box.TypeContCodestream {
+			if err := ext.check(b); err != nil {
+				return err
+			}
+		}
 
 		switch b.Type {
 		case box.TypeJP2Signature:
@@ -291,6 +302,9 @@ func (d *decoder) readJP2() error {
 			if err := ftyp.Parse(b.Contents); err != nil {
 				return err
 			}
+			if ext, err = newExtendedFile(ftyp); err != nil {
+				return err
+			}
 
 		case box.TypeJP2Header:
 			// Parse JP2 header
@@ -303,7 +317,7 @@ func (d *decoder) readJP2() error {
 		case box.TypeContCodestream:
 			// Store codestream for later parsing
 			d.codestream = b.Contents
-			return nil
+			return ext.checkRest(boxReader)
 		}
 	}
 

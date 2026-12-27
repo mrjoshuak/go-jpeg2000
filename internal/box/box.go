@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 )
 
 // Box type codes
@@ -99,30 +100,68 @@ func NewReader(r io.Reader) *Reader {
 // A box whose contents end before its length says is returned with what
 // there is of them and an error that wraps io.ErrUnexpectedEOF.
 func (r *Reader) ReadBox() (*Box, error) {
-	// Read box length and type
+	boxType, length, headerLen, err := r.readHeader()
+	if err != nil {
+		return nil, err
+	}
+	return r.readContents(boxType, length, headerLen)
+}
+
+// ReadBoxIf returns the next box with its contents if want is true of its
+// type, and otherwise steps over them, whatever they hold and however many
+// there are, and returns the box without.
+func (r *Reader) ReadBoxIf(want func(Type) bool) (*Box, error) {
+	boxType, length, headerLen, err := r.readHeader()
+	if err != nil {
+		return nil, err
+	}
+	if want(boxType) {
+		return r.readContents(boxType, length, headerLen)
+	}
+	b := &Box{Type: boxType, Length: length}
+	if length == 0 {
+		_, err = io.Copy(io.Discard, r.r)
+		return b, err
+	}
+	if length < headerLen {
+		return nil, fmt.Errorf("invalid box length: %d", length)
+	}
+	_, err = io.CopyN(io.Discard, r.r, int64(min(length-headerLen, math.MaxInt64)))
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	return b, err
+}
+
+// readHeader reads a box's type and its length as declared, which is 0 for a
+// box that runs to the end of the file, and says how long the header was.
+func (r *Reader) readHeader() (boxType Type, length, headerLen uint64, err error) {
 	header := make([]byte, 8)
 	n, err := io.ReadFull(r.r, header)
 	if err != nil {
 		if err == io.EOF && n == 0 {
-			return nil, io.EOF
+			return 0, 0, 0, io.EOF
 		}
-		return nil, fmt.Errorf("reading box header: %w", err)
+		return 0, 0, 0, fmt.Errorf("reading box header: %w", err)
 	}
 
-	length := uint64(binary.BigEndian.Uint32(header[0:4]))
-	boxType := Type(binary.BigEndian.Uint32(header[4:8]))
+	length = uint64(binary.BigEndian.Uint32(header[0:4]))
+	boxType = Type(binary.BigEndian.Uint32(header[4:8]))
+	if length != 1 {
+		return boxType, length, 8, nil
+	}
+	extLen := make([]byte, 8)
+	if _, err := io.ReadFull(r.r, extLen); err != nil {
+		return 0, 0, 0, fmt.Errorf("reading extended length: %w", err)
+	}
+	// Only the four-byte length says "to the end of the file" with a zero;
+	// 1 is no length of a box, and is refused as one.
+	return boxType, max(binary.BigEndian.Uint64(extLen), 1), 16, nil
+}
 
-	headerLen := uint64(8)
-
-	// Handle extended length
-	if length == 1 {
-		extLen := make([]byte, 8)
-		if _, err := io.ReadFull(r.r, extLen); err != nil {
-			return nil, fmt.Errorf("reading extended length: %w", err)
-		}
-		length = binary.BigEndian.Uint64(extLen)
-		headerLen = 16
-	} else if length == 0 {
+// readContents reads what follows a box's header.
+func (r *Reader) readContents(boxType Type, length, headerLen uint64) (*Box, error) {
+	if length == 0 {
 		// Box extends to end of file — read all remaining data
 		contents, err := io.ReadAll(r.r)
 		if err != nil {

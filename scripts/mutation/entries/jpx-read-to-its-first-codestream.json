@@ -1,0 +1,39 @@
+{
+  "id": "jpx-read-to-its-first-codestream",
+  "codec": "JP2",
+  "description": "A JPX file is read no further than its first codestream",
+  "spec": "ISO/IEC 15444-2 M.5: a JPX file may hold several codestreams and compose its picture of them, and the boxes that say so may follow the first. The first was returned as the picture, with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\treturn ext.checkRest(boxReader)\n",
+      "new": "\t\t\treturn nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName/a_second_codestream$"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName/a_composition_behind_the_codestream"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
