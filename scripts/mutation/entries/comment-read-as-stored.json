@@ -1,0 +1,31 @@
+{
+  "id": "comment-read-as-stored",
+  "codec": "T2",
+  "description": "A comment labeled as ISO/IEC 8859-15 is returned as its bytes, not converted to UTF-8",
+  "spec": "ISO/IEC 15444-1 Table A.44.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "p.header.Comment = DecodeLatin9(data)",
+      "new": "p.header.Comment = string(data)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCommentIsStoredUnderATrueLabel"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -824,7 +824,7 @@ func TestParser_ReadCOM(t *testing.T) {
 	comment := "Test comment"
 	binary.Write(buf, binary.BigEndian, uint16(COM))
 	binary.Write(buf, binary.BigEndian, uint16(4+len(comment))) // Length
-	binary.Write(buf, binary.BigEndian, uint16(CommentLatin1))  // Rcom
+	binary.Write(buf, binary.BigEndian, uint16(CommentLatin9))  // Rcom
 	buf.WriteString(comment)
 
 	binary.Write(buf, binary.BigEndian, uint16(SOT))
@@ -838,8 +838,8 @@ func TestParser_ReadCOM(t *testing.T) {
 	if header.Comment != comment {
 		t.Errorf("Comment = %q, want %q", header.Comment, comment)
 	}
-	if header.CommentType != CommentLatin1 {
-		t.Errorf("CommentType = %d, want %d", header.CommentType, CommentLatin1)
+	if header.CommentType != CommentLatin9 {
+		t.Errorf("CommentType = %d, want %d", header.CommentType, CommentLatin9)
 	}
 }
 
@@ -848,11 +848,11 @@ func TestParser_ReadCOMBinary(t *testing.T) {
 	addCOD(buf, false)
 	addQCD(buf, QuantizationScalarDerived)
 
-	// Add COM marker with binary data
+	// Binary data that is not valid UTF-8, and so no comment.
 	binary.Write(buf, binary.BigEndian, uint16(COM))
 	binary.Write(buf, binary.BigEndian, uint16(8))             // Length
 	binary.Write(buf, binary.BigEndian, uint16(CommentBinary)) // Rcom
-	buf.Write([]byte{0x00, 0x01, 0x02, 0x03})
+	buf.Write([]byte{0x00, 0x01, 0x02, 0xFF})
 
 	binary.Write(buf, binary.BigEndian, uint16(SOT))
 
@@ -862,7 +862,6 @@ func TestParser_ReadCOMBinary(t *testing.T) {
 		t.Fatalf("ReadHeader() error: %v", err)
 	}
 
-	// Binary comments should not be stored as string
 	if header.Comment != "" {
 		t.Errorf("Binary comment should not be stored, got %q", header.Comment)
 	}

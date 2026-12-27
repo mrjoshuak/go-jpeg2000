@@ -133,7 +133,7 @@ func TestMainHeader_OpenJPEGLossy(t *testing.T) {
 	}
 
 	// COM, written with -C hand.
-	if h.Comment != "hand" || h.CommentType != CommentLatin1 {
+	if h.Comment != "hand" || h.CommentType != CommentLatin9 {
 		t.Errorf("COM = %q type %d, want %q type 1", h.Comment, h.CommentType, "hand")
 	}
 
@@ -191,7 +191,7 @@ func TestMainHeader_OpenJPEGReversibleROI(t *testing.T) {
 		t.Errorf("ROIShift = %v, want %v", h.ROIShift, want)
 	}
 
-	if want := "Created by OpenJPEG version 2.5.4"; h.Comment != want || h.CommentType != CommentLatin1 {
+	if want := "Created by OpenJPEG version 2.5.4"; h.Comment != want || h.CommentType != CommentLatin9 {
 		t.Errorf("COM = %q type %d, want %q type 1", h.Comment, h.CommentType, want)
 	}
 }
@@ -740,17 +740,24 @@ func TestPacketLengthEncoding(t *testing.T) {
 }
 
 func TestCOM_HandAssembled(t *testing.T) {
-	// A.9.2: Lcom, Rcom (0 binary, 1 Latin-1), then Lcom - 4 bytes.
+	// A.9.2: Lcom, Rcom (0 binary, 1 ISO/IEC 8859-15), then Lcom - 4 bytes.
 	cases := []struct {
 		name     string
 		com      string
 		wantText string
 		wantType uint16
 	}{
-		{"Latin-1", "ff64 0009 0001 4a 32 4b 21 e9", "J2K!\xe9", 1}, // Lcom = 4 + 5
-		{"empty Latin-1", "ff64 0004 0001", "", 1},
-		// A binary comment is not text and is not exposed as a string.
-		{"binary", "ff64 0006 0000 dead", "", 0},
+		{"8859-15", "ff64 0009 0001 4a 32 4b 21 e9", "J2K!é", 1}, // Lcom = 4 + 5
+		{"empty 8859-15", "ff64 0004 0001", "", 1},
+		// The eight codes that 8859-15 does not share with 8859-1.
+		{"8859-15 alone", "ff64 000c 0001 a4 a6 a8 b4 b8 bc bd be", "€ŠšŽžŒœŸ", 1},
+		// The label is what counts: these bytes are "é" in UTF-8.
+		{"UTF-8 under the 8859-15 label", "ff64 0006 0001 c3 a9", "Ã©", 1},
+		// Binary data is a comment only where it is valid UTF-8.
+		{"binary", "ff64 0006 0000 ffad", "", 0},
+		{"binary UTF-8", "ff64 0007 0000 e6 97 a5", "日", 0},
+		{"text before binary", "ff64 0005 0001 41 ff64 0005 0000 42", "A", 0},
+		{"binary before text", "ff64 0005 0000 42 ff64 0005 0001 41", "A", 1},
 	}
 	for _, c := range cases {
 		// A segment follows the comment: reading one byte too many or too few

@@ -171,8 +171,8 @@ const (
 const (
 	// CommentBinary indicates binary data.
 	CommentBinary uint16 = 0
-	// CommentLatin1 indicates Latin-1 (ISO 8859-1) text.
-	CommentLatin1 uint16 = 1
+	// CommentLatin9 indicates text in ISO/IEC 8859-15 (Table A.44).
+	CommentLatin9 uint16 = 1
 )
 
 // ProgressionOrder defines the order in which packets are encoded/decoded.

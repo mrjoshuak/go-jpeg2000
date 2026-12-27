@@ -1,0 +1,31 @@
+{
+  "id": "comment-utf8-under-the-8859-15-label",
+  "codec": "encode",
+  "description": "A comment is written as UTF-8 and labeled as ISO/IEC 8859-15",
+  "spec": "ISO/IEC 15444-1 Table A.44: Rcom 1 is \"General use (ISO/IEC 8859-15 (Latin) values)\". An ASCII comment is the same bytes in both, so tests of those do not notice.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "\t\ttext, rcom = latin, codestream.CommentLatin9\n",
+      "new": "\t\ttext, rcom = []byte(s), codestream.CommentLatin9\n\t\t_ = latin\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCommentIsStoredUnderATrueLabel"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

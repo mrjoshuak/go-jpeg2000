@@ -1108,7 +1108,10 @@ func (e *encoder) generateCodestream() ([]byte, error) {
 
 	// Comment marker (optional)
 	if e.options.Comment != "" {
-		com := e.generateCOM()
+		com, err := e.generateCOM()
+		if err != nil {
+			return nil, err
+		}
 		buf = append(buf, com...)
 	}
 
@@ -1384,17 +1387,20 @@ func (e *encoder) quantizationParameters() (int, []codestream.StepSize) {
 }
 
 // generateCOM generates the COM marker segment.
-func (e *encoder) generateCOM() []byte {
-	comment := []byte(e.options.Comment)
-	length := 4 + len(comment)
+func (e *encoder) generateCOM() ([]byte, error) {
+	text, rcom, err := comment(e.options.Comment)
+	if err != nil {
+		return nil, err
+	}
+	length := 4 + len(text)
 
 	buf := make([]byte, 2+length)
 	binary.BigEndian.PutUint16(buf[0:2], uint16(codestream.COM))
 	binary.BigEndian.PutUint16(buf[2:4], uint16(length))
-	binary.BigEndian.PutUint16(buf[4:6], codestream.CommentLatin1)
-	copy(buf[6:], comment)
+	binary.BigEndian.PutUint16(buf[4:6], rcom)
+	copy(buf[6:], text)
 
-	return buf
+	return buf, nil
 }
 
 // generateCAP generates the CAP (extended capabilities) marker segment.

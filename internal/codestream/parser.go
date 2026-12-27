@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 // Parser reads JPEG 2000 codestreams.
@@ -916,7 +917,12 @@ func (p *Parser) readCOM() error {
 		return err
 	}
 
-	if rcom == CommentLatin1 {
+	// Binary data is a comment only if it reads as text, and gives way to a
+	// segment that is labeled as text.
+	switch {
+	case rcom == CommentLatin9:
+		p.header.Comment = DecodeLatin9(data)
+	case rcom == CommentBinary && p.header.Comment == "" && utf8.Valid(data):
 		p.header.Comment = string(data)
 	}
 

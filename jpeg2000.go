@@ -447,7 +447,11 @@ type Options struct {
 	// ColorSpace labels the file.
 	ICCProfile []byte
 
-	// Comment specifies an optional comment string.
+	// Comment is a comment to store in the file, in UTF-8. Text that ISO/IEC
+	// 8859-15 can hold is stored in it and labeled so, and any other as UTF-8
+	// labeled as binary data, since the format has no label for UTF-8. It
+	// takes at most 65531 bytes as stored; a longer one, or one that is not
+	// valid UTF-8, is refused.
 	Comment string
 
 	// EnableSOP enables Start of Packet markers.
@@ -899,7 +903,9 @@ type Metadata struct {
 	// ICCProfile is the embedded ICC color profile, if any.
 	ICCProfile []byte
 
-	// Comment is the embedded comment string, if any.
+	// Comment is the comment of the main header, if any, as UTF-8: the last one
+	// labeled as text, which is ISO/IEC 8859-15, or, where there is none, the
+	// first one labeled as binary data whose bytes are valid UTF-8.
 	Comment string
 }
 

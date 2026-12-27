@@ -7,8 +7,10 @@ package jpeg2000
 // it to the width of its marker field, so the header says what was asked for.
 
 import (
+	"errors"
 	"fmt"
 	"image"
+	"unicode/utf8"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -73,7 +75,7 @@ func checkOptions(o *Options, ht bool) error {
 	if err := checkPrecinctSizes(o); err != nil {
 		return err
 	}
-	_, err := commentBytes(o.Comment)
+	_, _, err := comment(o.Comment)
 	return err
 }
 
@@ -167,13 +169,23 @@ func checkPrecinctSizes(o *Options) error {
 	return nil
 }
 
-// commentBytes returns the comment as the COM marker segment stores it.
-func commentBytes(s string) ([]byte, error) {
-	if len(s) > maxCommentBytes {
-		return nil, fmt.Errorf("jpeg2000: Options.Comment is %d bytes, and a COM marker segment holds at most %d "+
-			"(ISO/IEC 15444-1 Table A.43)", len(s), maxCommentBytes)
+// comment returns the comment as a COM marker segment stores it, and the
+// Rcom value that says what it is (ISO/IEC 15444-1 Table A.44): ISO/IEC
+// 8859-15 where that has every character of it, and otherwise UTF-8 under the
+// value for binary data, since the table has none for UTF-8.
+func comment(s string) ([]byte, uint16, error) {
+	if !utf8.ValidString(s) {
+		return nil, 0, errors.New("jpeg2000: Options.Comment is not valid UTF-8")
 	}
-	return []byte(s), nil
+	text, rcom := []byte(s), codestream.CommentBinary
+	if latin, ok := codestream.EncodeLatin9(s); ok {
+		text, rcom = latin, codestream.CommentLatin9
+	}
+	if len(text) > maxCommentBytes {
+		return nil, 0, fmt.Errorf("jpeg2000: Options.Comment takes %d bytes, and a COM marker segment holds at most %d "+
+			"(ISO/IEC 15444-1 Table A.43)", len(text), maxCommentBytes)
+	}
+	return text, rcom, nil
 }
 
 // checkFloatOptions refuses the options that change samples, for EncodeFloat

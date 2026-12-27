@@ -8,8 +8,8 @@
     {
       "file": "encode_options.go",
       "count": 1,
-      "old": "if len(s) > maxCommentBytes {",
-      "new": "if false && len(s) > maxCommentBytes {"
+      "old": "if len(text) > maxCommentBytes {",
+      "new": "if false && len(text) > maxCommentBytes {"
     }
   ],
   "existing_tests": [
@@ -22,6 +22,10 @@
     {
       "pkg": "./",
       "run": "TestEncodeRefusesOptionsPastTheirFields"
+    },
+    {
+      "pkg": "./",
+      "run": "TestCommentIsStoredUnderATrueLabel"
     }
   ],
   "expect": {
