@@ -1,0 +1,9 @@
+id: 161
+title: A damaged HT code-block whose Scup is below its least value decodes as zeros with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.814 7.3.5 gives Scup a least value of 2. With less the block is cleared and returned, with
+    no error and nothing in a tolerant Report, in both modes. OpenJPEG and OpenJPH refuse the
+    same bytes.

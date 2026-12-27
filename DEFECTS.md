@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**147 defects: 15 open, 107 fixed, 24 refused, 1 held. 132 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**149 defects: 17 open, 107 fixed, 24 refused, 1 held. 132 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -26,6 +26,8 @@ security defect found from now on is listed without its details until the releas
 | [151](defects/151.txt) | wrong-data | Color given by METH 3 or 5 in a JPH or JPX file is dropped, and YCbCr comes back as RGB                        | 2026-12-27  | v1.6.0      |
 | [152](defects/152.txt) | wrong-data | A COD segment that says 0 layers is read as 1 layer, and the image can be wrong                                | 2026-12-27  | v1.6.0      |
 | [153](defects/153.txt) | wrong-data | A lossy HT file whose coefficients need 33 bit-planes or more decodes wrong with no error                      | 2026-12-27  | v1.6.0      |
+| [160](defects/160.txt) | wrong-data | A QCD or POC segment with values the standard does not allow is read on to a wrong or blank image              | 2026-12-27  | v1.6.0      |
+| [161](defects/161.txt) | wrong-data | A damaged HT code-block whose Scup is below its least value decodes as zeros with no error                     | 2026-12-27  | v1.6.0      |
 | [157](defects/157.txt) | security   | Listing the packets of a small file can take a very long time (details follow with the fix)                    | 2026-12-27  | v1.6.0      |
 | [158](defects/158.txt) | security   | A small file can make BuildPacketIndex use far more memory than the stated bound (details follow with the fix) | 2026-12-27  | v1.6.0      |
 | [155](defects/155.txt) | refusal    | A decode area of an image of more than 2^28 samples is refused, however small the area                         | 2026-12-27  | v1.6.0      |
