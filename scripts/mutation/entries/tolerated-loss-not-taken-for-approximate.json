@@ -1,0 +1,31 @@
+{
+  "id": "tolerated-loss-not-taken-for-approximate",
+  "codec": "strictness",
+  "description": "A tolerant decode that went past a loss, at the end of a tile or at an SOP segment, is taken for one of the whole file",
+  "spec": "The words of a float file stay within the finite values only when nothing is left out of the decode: one without some of its packets returns a neighborhood of them, which holds infinities and NaNs (defects 109 and 110). TestHalfFileAtEachNumberOfLayers leaves layers out by asking, and nothing is lost.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "\treturn d.leftOut || d.resyncs > 0 || d.truncatedBlocks > 0\n",
+      "new": "\treturn d.truncatedBlocks > 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHalfFileAtEachNumberOfLayers"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestADamagedHalfFileDecodesToFiniteSamples"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

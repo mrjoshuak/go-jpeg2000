@@ -327,3 +327,74 @@ func TestHTRefinementPassesBehindSOPAreStillRefusedByName(t *testing.T) {
 		}
 	}
 }
+
+// TestADamagedHalfFileDecodesToFiniteSamples damages OpenJPEG's half-float
+// file of eight layers, with an SOP segment put in front of each packet, and
+// decodes it tolerantly: at every byte of a packet, changed, which the walk
+// goes on from at the next segment, stepping over the later packets of the
+// precinct; and cut at every byte, which ends the tile. Every sample of the
+// source is finite. A decode without some of its packets is an approximation,
+// whose words can pass the largest finite value, and one that did would come
+// back as an infinity, a NaN or a value of the other sign. Each way of leaving
+// a packet out has to make the decode one that is held to the finite values.
+//
+// Only decodes that report a loss are asked. Damage that moves no packet is
+// not seen, and what it gives is the file's as far as anything can tell.
+func TestADamagedHalfFileDecodesToFiniteSamples(t *testing.T) {
+	cs := asHalf(t, withSOPSegments(t, readOracle(t, "half-layers.j2k")))
+	lost, stepped := 0, 0
+	check := func(what string, bad []byte) {
+		t.Helper()
+		var report Report
+		d := newDecoderConfig(bytes.NewReader(bad), &Config{Tolerance: Tolerant, Report: &report})
+		img, err := d.decodeHalf(&Config{Tolerance: Tolerant, Report: &report})
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if len(report.Tolerated) == 0 {
+			return
+		}
+		lost++
+		if d.resyncs > 0 {
+			stepped++
+		}
+		if !d.partial(nil) || !d.leftOut {
+			t.Fatalf("%s: %v was tolerated, and the decode is not taken for an approximation", what, report.Tolerated)
+		}
+		for i, v := range img.Components[0] {
+			if v&0x7C00 == 0x7C00 {
+				t.Fatalf("%s: sample %d is %#04x, which is no finite value", what, i, v)
+			}
+		}
+	}
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := 0
+	for _, a := range idx.AllAddresses() {
+		r, _ := idx.Range(a)
+		if first == 0 {
+			first = r.Offset
+		}
+		for i := 0; i < r.Length; i++ {
+			if underRaceDetector && i%9 != 0 {
+				continue
+			}
+			bad := append([]byte(nil), cs...)
+			bad[r.Offset+i] ^= 0x80
+			check(fmt.Sprintf("byte %d of packet %+v changed", i, a), bad)
+		}
+	}
+	changed := lost
+	for n := first; n < len(cs)-2; n++ {
+		if underRaceDetector && n%9 != 0 {
+			continue
+		}
+		check(fmt.Sprintf("cut to %d bytes", n), cs[:n])
+	}
+	t.Logf("%d changes that lost a packet, %d of them gone on from at an SOP segment, and %d cuts", changed, stepped, lost-changed)
+	if stepped == 0 || lost == changed {
+		t.Error("no change was gone on from, or no cut was tolerated")
+	}
+}
