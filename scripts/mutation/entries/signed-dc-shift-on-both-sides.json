@@ -15,7 +15,7 @@
       "file": "decoder.go",
       "count": 1,
       "old": "mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())",
-      "new": "if info.IsSigned() {\n\t\t\t\tmct.DCLevelShiftInverse(componentData[c], info.Precision())\n\t\t\t} else {\n\t\t\t\tmct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())\n\t\t\t}"
+      "new": "if info.IsSigned() {\n\t\t\t\tfor i := range componentData[c] {\n\t\t\t\t\tcomponentData[c][i] += 1 << (info.Precision() - 1)\n\t\t\t\t}\n\t\t\t} else {\n\t\t\t\tmct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())\n\t\t\t}"
     }
   ],
   "existing_tests": [

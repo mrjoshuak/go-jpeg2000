@@ -819,9 +819,19 @@ func TestNLT_HandAssembled(t *testing.T) {
 	if !reflect.DeepEqual(h.NLTMarkers, want) {
 		t.Errorf("NLT = %+v, want %+v", h.NLTMarkers, want)
 	}
-	for c, wantHas := range []bool{false, true, true} {
-		if h.HasNLT(c) != wantHas {
-			t.Errorf("HasNLT(%d) = %v, want %v", c, h.HasNLT(c), wantHas)
+	// K.2.3: type 3 changes nothing of an unsigned component, which these are
+	// by SIZ until their Ssiz is given the sign bit.
+	for _, signed := range []bool{false, true} {
+		for c := range h.ComponentInfo {
+			h.ComponentInfo[c].BitDepth &= 0x7f
+			if signed {
+				h.ComponentInfo[c].BitDepth |= 0x80
+			}
+		}
+		for c, covered := range []bool{false, true, true} {
+			if want := covered && signed; h.HasNLT(c) != want {
+				t.Errorf("signed %v: HasNLT(%d) = %v, want %v", signed, c, h.HasNLT(c), want)
+			}
 		}
 	}
 }

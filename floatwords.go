@@ -72,12 +72,12 @@ func (w floatWords) hold(v int64) int64 {
 	return v
 }
 
-// holdFloatWords holds the words of every signed component with an NLT point
+// holdFloatWords holds the words of every component with an NLT point
 // transform to their range, after the color transform and before inverseNLT.
 func holdFloatWords(h *codestream.Header, componentData [][]int32, approx bool) {
 	for c := range componentData {
 		precision, ok := h.NLTPrecision(c)
-		if !ok || precision < 2 || precision > 32 || !h.ComponentInfo[c].IsSigned() {
+		if !ok || precision < 2 || precision > 32 {
 			continue
 		}
 		w := newFloatWords(precision, approx)

@@ -390,7 +390,7 @@ func (w *wideDecode) finish(h *codestream.Header, dst [][]int32, approx bool) er
 		src := w.planes[c]
 		precision := h.ComponentInfo[c].Precision()
 		words := newFloatWords(precision, approx)
-		float := h.HasNLT(c) && h.ComponentInfo[c].IsSigned() && precision <= 32
+		float := h.HasNLT(c) && precision <= 32
 		for i := range dst[c] {
 			if i >= len(src) {
 				continue

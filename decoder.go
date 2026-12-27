@@ -1844,16 +1844,13 @@ func (r *rctDecode) finish(dst [][]int32) {
 
 // levelShift undoes the DC level shift of the unsigned components, and holds
 // every integer sample to its component's range, as the references do. The
-// words of a signed component with an NLT point transform have a range of
-// their own; see holdFloatWords. Unsigned ones of 32 bits are left to wrap, as
-// the shift that made them did.
+// words of a component with an NLT point transform have a range of their own;
+// see holdFloatWords.
 func levelShift(h *codestream.Header, componentData [][]int32) {
 	for c := range componentData {
-		info := h.ComponentInfo[c]
-		if !h.HasNLT(c) || !info.IsSigned() && info.Precision() < 32 {
+		if !h.HasNLT(c) {
+			info := h.ComponentInfo[c]
 			mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())
-		} else if !info.IsSigned() {
-			mct.DCLevelShiftInverse(componentData[c], info.Precision())
 		}
 	}
 }
@@ -2006,6 +2003,9 @@ func (d *decoder) decodeHalf(cfg *Config) (*HalfImage, error) {
 	// Refuse anything that is not 16-bit half sample data. Decoding it as
 	// half anyway would produce silent garbage.
 	for c := 0; c < numComp; c++ {
+		if !h.ComponentInfo[c].IsSigned() {
+			return nil, fmt.Errorf("component %d is unsigned: not half float data", c)
+		}
 		nltPrecision, isNLT := h.NLTPrecision(c)
 		if !isNLT {
 			return nil, fmt.Errorf("component %d has no NLT marker: not half float data", c)
@@ -2015,9 +2015,6 @@ func (d *decoder) decodeHalf(cfg *Config) (*HalfImage, error) {
 		}
 		if p := h.ComponentInfo[c].Precision(); p != 16 {
 			return nil, fmt.Errorf("component %d has %d-bit precision, want 16", c, p)
-		}
-		if !h.ComponentInfo[c].IsSigned() {
-			return nil, fmt.Errorf("component %d is unsigned: not half float data", c)
 		}
 	}
 

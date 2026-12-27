@@ -305,21 +305,25 @@ func (n NLTMarker) Covers(component int) bool {
 	return n.ComponentIndex == NLTAllComponents || int(n.ComponentIndex) == component
 }
 
-// HasNLT returns true if the given component has an NLT marker.
+// HasNLT reports whether a component's samples go through the point transform of
+// an NLT marker segment: whether one covers the component and the component is
+// signed. ISO/IEC 15444-2 K.2.3 has type 3 change negative values only, and says
+// of an unsigned component that the segment is "intentionally the identity
+// transformation". Such a file is the one without the segment, and nothing here
+// says that its samples are floating point (defect 113).
 func (h *Header) HasNLT(component int) bool {
-	for _, nlt := range h.NLTMarkers {
-		if nlt.Covers(component) {
-			return true
-		}
-	}
-	return false
+	_, ok := h.NLTPrecision(component)
+	return ok
 }
 
 // NLTPrecision returns the sample precision declared by the NLT marker for
-// the given component, and whether that component has an NLT marker at all.
-// The point transform is defined over samples of this width, which is not
-// necessarily the same as the component precision in SIZ.
+// the given component, and whether the component has one that does anything; see
+// HasNLT. The point transform is defined over samples of this width, which is
+// not necessarily the same as the component precision in SIZ.
 func (h *Header) NLTPrecision(component int) (int, bool) {
+	if component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {
+		return 0, false
+	}
 	for _, nlt := range h.NLTMarkers {
 		if nlt.Covers(component) {
 			return int(nlt.BitDepth&0x7F) + 1, true
@@ -799,9 +803,9 @@ func (h *Header) MaxBandMb() int {
 	return m
 }
 
-// WideSamples reports whether this codestream's own magnitude budget exceeds
-// what a 32-bit sample word can carry, so that its coefficients have to be
-// decoded into 64-bit words.
+// WideSamples reports whether decoding this codestream passes what a 32-bit
+// sample word can carry, so that its coefficients have to be decoded into 64-bit
+// words. Its own magnitude budget says so.
 //
 // The HT block coder works on 2·|q|, and carries the sign in the top bit, so a
 // 32-bit word holds a magnitude of at most MaxBitPlanes bits. A binary32
@@ -815,6 +819,11 @@ func (h *Header) MaxBandMb() int {
 // Only the reversible path is considered: the irreversible path carries
 // quantisation indices, which this encoder keeps well inside 32 bits, and its
 // dequantisation is expressed in float64 regardless.
+//
+// A 32-bit component with a point transform is wide whatever the budget. Its
+// coefficients may all fit 31 bits, and the lowpass values its synthesis goes
+// through on the way back may still not: an image of 1e37 beside 1e30 passed
+// 2^31 there, and 2,036 of its 4,096 samples came back wrong (defect 114).
 func (h *Header) WideSamples() bool {
 	return h.CodingStyle.IsReversible() && h.MaxBandMb() > MaxBitPlanes
 }

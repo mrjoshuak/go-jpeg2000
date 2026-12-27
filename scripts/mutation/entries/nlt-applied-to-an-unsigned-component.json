@@ -1,0 +1,31 @@
+{
+  "id": "nlt-applied-to-an-unsigned-component",
+  "codec": "decoder",
+  "description": "an NLT segment over an unsigned component is taken for a point transform and its samples for floats",
+  "spec": "ISO/IEC 15444-2 K.2.3: type 3 changes a sample only where it is negative, which NOTE 2 calls intentionally the identity for unsigned components. DecodeFloat returned 65535 of a 16-bit component as a NaN.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {",
+      "new": "\tif false && component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTOverAnUnsignedComponentChangesNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
