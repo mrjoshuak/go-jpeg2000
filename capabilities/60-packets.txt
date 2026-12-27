@@ -167,7 +167,7 @@ covers: DecodeCost.Resyncs
 read: equivalent: DecodeCost.Resyncs
 write: -
 evidence: TestSOPResynchronisesAfterCorruption
-defect: 106
+defect: 106, 110
 remark: Held by this repository's own tests with damaged files; no oracle defines what a decoder
     should return for one. A decode that lost its place is refused with ErrTruncated; a tolerant one
     goes on at the next SOP, in the same tile-part or the next, and leaves out the damaged packet and
@@ -183,7 +183,7 @@ covers: ojph_expand -resilient, Tolerance, Tolerant, Config.Tolerance, SetDefaul
     Report.Tolerated, Config.Report
 read: equivalent: Config.Tolerance, SetDefaultTolerance
 write: -
-defect: 104, 106
+defect: 104, 106, 110
 evidence: TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode
 remark: A codestream cut short is the one deviation Tolerant goes past; Report lists it. Its decode of
     each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier
