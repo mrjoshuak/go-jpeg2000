@@ -283,14 +283,15 @@ func TestLayers(t *testing.T) {
 	if got := specReadHeader(t, opjReversibleROIHeader).CodingStyle.Layers(); got != 1 {
 		t.Errorf("OpenJPEG -r 1: Layers = %d, want 1", got)
 	}
-	// Table A.14 gives the layer count the range 1 to 65535. A zero, which
-	// only a damaged or hand-built header can hold, is read as one layer.
-	for _, c := range []struct {
-		field uint16
-		want  int
-	}{{0, 1}, {1, 1}, {2, 2}, {65535, 65535}} {
-		if got := (CodingStyleDefault{NumLayers: c.field}).Layers(); got != c.want {
-			t.Errorf("NumLayers field %d: Layers = %d, want %d", c.field, got, c.want)
+	// Table A.14 gives the layer count the range 1 to 65535, so a zero is
+	// refused and not read as anything.
+	for _, n := range []uint16{0, 1, 2, 65535} {
+		c := CodingStyleDefault{NumLayers: n}
+		if got := c.Layers(); got != int(n) {
+			t.Errorf("NumLayers field %d: Layers = %d", n, got)
+		}
+		if err := c.ValidateLayers(); (err != nil) != (n == 0) {
+			t.Errorf("NumLayers field %d: ValidateLayers: %v", n, err)
 		}
 	}
 }

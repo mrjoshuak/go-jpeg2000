@@ -235,6 +235,7 @@ func TestHeader_Validate(t *testing.T) {
 					{BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1},
 					{BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1},
 				},
+				CodingStyle: CodingStyleDefault{NumLayers: 1},
 			},
 			wantErr: false,
 		},

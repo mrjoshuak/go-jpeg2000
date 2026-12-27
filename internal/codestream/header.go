@@ -1,6 +1,7 @@
 package codestream
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -135,14 +136,20 @@ func (c CodingStyleDefault) CodeBlockHeight() int {
 	return codeBlockDim(c.CodeBlockHeightExp)
 }
 
-// Layers returns the number of quality layers, treating an unset (zero) SGcod
-// layer count as a single layer. Callers must never use the raw NumLayers as a
-// loop bound or an array size without this normalisation.
-func (c CodingStyleDefault) Layers() int {
+// Layers returns the number of quality layers, which ValidateLayers holds to at
+// least one in every header that is read.
+func (c CodingStyleDefault) Layers() int { return int(c.NumLayers) }
+
+// ValidateLayers refuses a layer count of zero, which ISO/IEC 15444-1 Table
+// A.14 does not have: it gives 1 to 65,535, all else the field can hold. Zero
+// was read as one layer, and a file of three came back with one of them
+// decoded and no error (defect 152). A COD in a tile-part header is checked
+// where it is applied to its tile.
+func (c CodingStyleDefault) ValidateLayers() error {
 	if c.NumLayers == 0 {
-		return 1
+		return errors.New("COD: 0 quality layers is outside the range 1 to 65535")
 	}
-	return int(c.NumLayers)
+	return nil
 }
 
 // UsesHT reports whether the code-blocks this coding style governs are coded
@@ -592,6 +599,10 @@ func (h *Header) validateCodingStyles() error {
 	if c.ProgressionOrder > MaxProgressionOrder {
 		return fmt.Errorf("COD: progression order %d is not defined (max %d)",
 			c.ProgressionOrder, MaxProgressionOrder)
+	}
+
+	if err := c.ValidateLayers(); err != nil {
+		return err
 	}
 
 	for idx, coc := range h.ComponentCodingStyles {

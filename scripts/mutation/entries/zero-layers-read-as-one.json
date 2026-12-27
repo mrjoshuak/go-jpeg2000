@@ -1,0 +1,37 @@
+{
+  "id": "zero-layers-read-as-one",
+  "codec": "codestream",
+  "description": "A COD of 0 quality layers is read as one layer: of a file of three the packets of two are passed over, and an image comes back with no error",
+  "spec": "ISO/IEC 15444-1 Table A.14 gives the number of layers in SGcod the range 1 to 65,535. 0 is outside it and has no reading.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "func (c CodingStyleDefault) Layers() int { return int(c.NumLayers) }",
+      "new": "func (c CodingStyleDefault) Layers() int { return max(1, int(c.NumLayers)) }"
+    },
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif c.NumLayers == 0 {\n\t\treturn errors.New(",
+      "new": "\tif c.NumLayers == 0 && c.ProgressionOrder > MaxProgressionOrder {\n\t\treturn errors.New("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestZeroQualityLayersAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

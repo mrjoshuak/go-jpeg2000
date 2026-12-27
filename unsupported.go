@@ -402,6 +402,11 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 	if err := codestream.ValidateProgressions(tph.ProgressionOrderChanges); err != nil {
 		return nil, fmt.Errorf("jpeg2000: tile %d: %w", tile, err)
 	}
+	if tph.CodingStyle != nil {
+		if err := tph.CodingStyle.ValidateLayers(); err != nil {
+			return nil, fmt.Errorf("jpeg2000: tile %d: %w", tile, err)
+		}
+	}
 	for c := range tph.ComponentCodingStyles {
 		if int(c) >= int(main.NumComponents) {
 			return nil, fmt.Errorf("jpeg2000: tile %d: COC names component %d of %d", tile, c, main.NumComponents)

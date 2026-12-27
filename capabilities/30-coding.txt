@@ -178,7 +178,8 @@ read-note: 7869 samples
 write-probe: go rgba8 Lossless=true *NumLayers=5 ; expect cod.layers=5
 write: verified
 write-note: OpenJPEG decodes it exactly
-evidence: TestTruncatedPassesMatchOpenJPEG
+defect: 152
+evidence: TestTruncatedPassesMatchOpenJPEG, TestZeroQualityLayersAreRefused
 
 id: layers.many
 what: Twenty quality layers
