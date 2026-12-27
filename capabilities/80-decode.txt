@@ -171,6 +171,7 @@ read-probe: ojph float1 -reversible true ; decode reduce=1
 read: exact
 read-note: 682 samples
 write: -
+defect: 109
 remark: Exact on this fixture. A reduced decode of float samples is a low-pass of their bit patterns
     in order of value, and a sample that passes the largest finite value is returned as that value
     with its sign, at 16 bits and at 32. ojph_expand returns the low bits of it, which are of an
@@ -186,6 +187,7 @@ read: refused by name
 read-note: jpeg2000: Config.ReduceResolution is 5, and the most this file allows is 2, its number of
     decomposition levels
 write: -
+defect: 111
 remark: opj_decompress and ojph_expand refuse the request too, which is what it is held to.
 
 id: decode.reduce.all.ht
@@ -198,6 +200,7 @@ read: refused by name
 read-note: jpeg2000: Config.ReduceResolution is 3, and the most this file allows is 2, its number of
     decomposition levels
 write: -
+defect: 111
 
 id: decode.reduce.split
 what: Read fewer resolutions than are reconstructed (the two-number form of -skip_res)
