@@ -218,10 +218,6 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		return nil, err
 	}
 
-	if err := componentAddressRefusal(header); err != nil {
-		return nil, err
-	}
-
 	idx := &PacketIndex{
 		header:  header,
 		headers: map[uint16]*codestream.Header{},
@@ -404,6 +400,11 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 		if short && strict {
 			return nil, tilePartCutError(cs, pos)
+		}
+		// After the header of the tile's part, so that a codestream that uses
+		// what is not implemented is refused for that.
+		if err := componentAddressRefusal(header); err != nil {
+			return nil, err
 		}
 		tpIdx, tpCount := int(cs[pos+10]), int(cs[pos+11])
 		w.finished = tpCount != 0 && tpIdx == tpCount-1

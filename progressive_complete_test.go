@@ -6,6 +6,8 @@ import (
 	"image"
 	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // completeFixtures are files whose packets are not one to each resolution of
@@ -286,4 +288,33 @@ func TestPacketsWithNoAddressAreRefusedByName(t *testing.T) {
 	refused("precincts of the first tile", s.codestream(), "(tile 0, component 0, resolution 1 has 250000")
 	s.xosiz, s.yosiz, s.xsiz, s.ysiz = 900, 900, 2000, 2000
 	refused("precincts of the last tile", s.codestream(), "(tile 3, component 0, resolution 1 has 250000")
+}
+
+// TestAnotherPartOfTheStandardIsNamedBeforeTheAddresses: OpenJPEG's file of a
+// Part 2 multiple component transform is refused for that by the index and the
+// progressive decoder, and so is a codestream of 300 components that has a Part
+// 2 marker segment in its main header or in a tile-part's: what it is comes
+// before how much of it there is.
+func TestAnotherPartOfTheStandardIsNamedBeforeTheAddresses(t *testing.T) {
+	many := readOracle(t, "components300.j2k")
+	dco := segment(codestream.DCO, 0, 0)
+	for _, f := range []struct {
+		name string
+		cs   []byte
+		want string
+	}{
+		{"mct-array.j2k", readOracle(t, "mct-array.j2k"), "a multiple component transform ("},
+		{"300 components, DCO in the main header", inMainHeader(t, many, dco), "a variable DC offset (DCO"},
+		{"300 components, DCO in a tile-part header", inTilePartHeader(t, many, 0, dco), "a variable DC offset (DCO"},
+		{"300 components", many, "more than 256 components"},
+	} {
+		_, indexErr := BuildPacketIndex(f.cs)
+		_, extractErr := ExtractPackets(f.cs)
+		_, progressiveErr := NewProgressiveDecoderFromCodestream(f.cs)
+		for entry, err := range map[string]error{"BuildPacketIndex": indexErr, "ExtractPackets": extractErr, "NewProgressiveDecoderFromCodestream": progressiveErr} {
+			if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), f.want) {
+				t.Errorf("%s: %s returned %v; want %q", f.name, entry, err, f.want)
+			}
+		}
+	}
 }

@@ -8,8 +8,8 @@
     {
       "file": "progressive.go",
       "count": 1,
-      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tpd.tileHeaders = d.tileHeaders",
-      "new": "\td.checkSupported()\n\tpd.tileHeaders = d.tileHeaders"
+      "old": "\tif err := d.checkSupported(); err != nil {\n\t\treturn nil, err\n\t}\n\tpd, err := NewProgressiveDecoder(header)\n",
+      "new": "\tif err := d.checkSupported(); err != nil && header == nil {\n\t\treturn nil, err\n\t}\n\tpd, err := NewProgressiveDecoder(header)\n"
     }
   ],
   "existing_tests": [

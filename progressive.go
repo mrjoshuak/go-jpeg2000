@@ -78,18 +78,17 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 	if err != nil {
 		return nil, fmt.Errorf("parsing codestream header: %w", err)
 	}
-	pd, err := NewProgressiveDecoder(header)
-	if err != nil {
-		return nil, err
-	}
-	pd.sampleLimit = maxDecodedSamples
-
 	// The tile-part headers, which may refuse the codestream on their own or
 	// replace the quantization or region of interest of single tiles.
 	d := &decoder{codestream: cs, header: header}
 	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
+	pd, err := NewProgressiveDecoder(header)
+	if err != nil {
+		return nil, err
+	}
+	pd.sampleLimit = maxDecodedSamples
 	pd.tileHeaders = d.tileHeaders
 	return pd, nil
 }
