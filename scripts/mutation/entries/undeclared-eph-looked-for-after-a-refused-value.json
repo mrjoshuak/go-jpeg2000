@@ -1,0 +1,31 @@
+{
+  "id": "undeclared-eph-looked-for-after-a-refused-value",
+  "codec": "T2",
+  "description": "An EPH marker is looked for after a packet header that was refused for a value, where the end of the header is not known, and the packet is refused for the marker and not for the value",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment shall not be used unless the COD allows it; A.8.2: an EPH marker shall be used if and only if the COD says so. B.10.1 and D.4 keep 0xFF91 from beginning a packet header and 0xFF92 from beginning what follows one, so a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\t\t\tif r.overrun || isPacketValue(h.err) {\n\t\t\t\t\tr.cut = h.parts\n\t\t\t\t}\n",
+      "new": "\t\t\t\tif r.overrun || isPacketValue(h.err) {\n\t\t\t\t\tr.cut = h.parts\n\t\t\t\t}\n\t\t\t\tif r.align(); isPacketValue(h.err) && r.marker(0x92) {\n\t\t\t\t\treturn errUndeclaredEPH\n\t\t\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUndeclaredPacketMarkersAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatComesFirstInAPacketIsWhatItIsRefusedFor"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

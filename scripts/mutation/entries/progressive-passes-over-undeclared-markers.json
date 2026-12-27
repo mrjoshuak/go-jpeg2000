@@ -1,0 +1,35 @@
+{
+  "id": "progressive-passes-over-undeclared-markers",
+  "codec": "T2",
+  "description": "The progressive decoder reads a packet, finds a marker the coding style does not declare, and says nothing, whether it goes on to decode the packet or not",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment shall not be used unless the COD allows it; A.8.2: an EPH marker shall be used if and only if the COD says so. B.10.1 and D.4 keep 0xFF91 from beginning a packet header and 0xFF92 from beginning what follows one, so a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "isPacketValue(err) || r.undeclared != nil {",
+      "new": "isPacketValue(err) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorResilienceMarkersAreWritten"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAWalkThatGoesOnPastAValueStillNamesTheMarker"
+    },
+    {
+      "pkg": "./",
+      "run": "TestUndeclaredPacketMarkersAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "damage-taken-for-an-undeclared-eph",
+  "codec": "T2",
+  "description": "Two damaged bytes that look like an EPH marker, in a file whose other headers have none, refuse a tolerant decode of the whole file",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment shall not be used unless the COD allows it; A.8.2: an EPH marker shall be used if and only if the COD says so. B.10.1 and D.4 keep 0xFF91 from beginning a packet header and 0xFF92 from beginning what follows one, so a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "r.undeclared == errUndeclaredEPH && r.eph != ephAbsent",
+      "new": "r.undeclared == errUndeclaredEPH"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorResilienceMarkersAreWritten"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnEPHMarkerAfterOneHeaderAndNotAnotherIsDamage"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

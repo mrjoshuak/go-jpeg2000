@@ -1,0 +1,31 @@
+{
+  "id": "undeclared-sop-read-as-a-packet-header",
+  "codec": "T2",
+  "description": "An SOP segment the coding style does not allow is read as the packet's header, and every sample after it is wrong with no error",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment shall not be used unless the COD allows it; A.8.2: an EPH marker shall be used if and only if the COD says so. B.10.1 and D.4 keep 0xFF91 from beginning a packet header and 0xFF92 from beginning what follows one, so a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif r.marker(0x91) {\n\t\t\tr.undeclared",
+      "new": "\t\tif false && r.marker(0x91) {\n\t\t\tr.undeclared"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorResilienceMarkersAreWritten"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUndeclaredPacketMarkersAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

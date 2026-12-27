@@ -1,0 +1,31 @@
+{
+  "id": "undeclared-markers-behind-plt-not-seen",
+  "codec": "T2",
+  "description": "The packet index lists the packets PLT places in a file that no decode reads, whose packets have markers it does not declare",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment shall not be used unless the COD allows it; A.8.2: an EPH marker shall be used if and only if the COD says so. B.10.1 and D.4 keep 0xFF91 from beginning a packet header and 0xFF92 from beginning what follows one, so a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\t\t\tif walk.done == 0 {\n\t\t\t\t\t\tpacketErr = undeclared",
+      "new": "\t\t\t\t\tif false && walk.done == 0 {\n\t\t\t\t\t\tpacketErr = undeclared"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorResilienceMarkersAreWritten"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestUndeclaredPacketMarkersAreRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
