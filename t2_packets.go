@@ -1578,7 +1578,14 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								d.skippedBytes += len(cb.data)
 								continue
 							}
-							d.regionBytes += len(cb.data)
+							// Nothing is decoded of a tile-component outside
+							// the region, and what its blocks are refused for
+							// or make of the decode is as for any other.
+							if tc.Outside {
+								d.skippedBytes += len(cb.data)
+							} else {
+								d.regionBytes += len(cb.data)
+							}
 							bx0 := max(sb.x0, (bg.firstX+cbx)*bg.cbW)
 							bx1 := endWithin((bg.firstX+cbx)*bg.cbW, bg.cbW, sb.x1)
 							w, hh := bx1-bx0, by1-by0
@@ -1607,6 +1614,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 							}
 							numbps := clampBitPlanes(mb-cb.zeroPlanes, wide)
 							if numbps < 1 {
+								continue
+							}
+							if !ht && cb.numPasses < entropy.NumPasses(numbps) {
+								d.truncatedBlocks++
+							}
+							if tc.Outside {
 								continue
 							}
 							var coeffs []int32
@@ -1650,9 +1663,6 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								t1 := entropy.NewT1(w, hh)
 								coeffs, truncated = t1.DecodePasses(cb.data, numbps, cb.numPasses, bg.bandType, cbStyle)
 								d.mqBlocks++
-								if cb.numPasses < entropy.NumPasses(numbps) {
-									d.truncatedBlocks++
-								}
 								if wide {
 									coeffs64 = make([]int64, len(coeffs))
 									for i, v := range coeffs {

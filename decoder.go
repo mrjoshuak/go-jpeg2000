@@ -434,7 +434,13 @@ func mainHeaderError(err error) error {
 //
 // maxDecodedSamples caps the total coefficient samples, summed over every
 // component, that one decode may allocate. At four bytes per sample this is
-// about 1 GiB of coefficient memory.
+// about 1 GiB of coefficient memory, and three times that for the 9-7
+// transform, which is computed in 64-bit floating point.
+//
+// For a decode of the whole image that is the image, at the resolution asked
+// for. For a decode area it is the tiles the area reaches, because a tile is
+// built and transformed whole however little of it the area takes: see
+// takeArea. An image within the limit has no area that is not.
 //
 // This is deliberately an ABSOLUTE cap rather than a ratio to the input length.
 // A ratio cannot separate the attack from the legitimate case, because they are
@@ -574,9 +580,10 @@ func fewestLevels(h *codestream.Header) int {
 
 // planeDimensions returns the output width and height at the requested
 // resolution reduction, after checking that the header's declared image area
-// is something this input could plausibly describe. It is the single place
-// every decode path sizes its output planes from.
-func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err error) {
+// is one a decode may hold. It is the single place every decode path sizes its
+// output planes from. With a decode area the size is the area's, and so is
+// what is held to the sample limit: see takeArea.
+func (d *decoder) planeDimensions(cfg *Config, reduce int) (width, height, numComp int, err error) {
 	h := d.header
 	if h.ImageXOffset >= h.ImageWidth || h.ImageYOffset >= h.ImageHeight {
 		return 0, 0, 0, fmt.Errorf("jpeg2000: SIZ image offset %dx%d is outside image %dx%d",
@@ -600,10 +607,10 @@ func (d *decoder) planeDimensions(reduce int) (width, height, numComp int, err e
 	}
 
 	limit := d.sampleLimit()
-	if height > limit/width || numComp > limit/(width*height) {
-		return 0, 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d need more than "+
-			"the %d samples a %d-byte codestream can justify",
-			numComp, width, height, limit, len(d.codestream))
+	whole := cfg == nil || cfg.DecodeArea == nil
+	if whole && (height > limit/width || numComp > limit/(width*height)) {
+		return 0, 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d are more than the %d samples "+
+			"a codestream of any length can justify; Config.ReduceResolution or Config.DecodeArea asks for fewer", numComp, width, height, limit)
 	}
 	if err := d.checkResolutions(); err != nil {
 		return 0, 0, 0, err
@@ -702,12 +709,19 @@ func (d *decoder) numTiles() (int, error) {
 }
 
 // newTileDecoder builds a tile decoder configured with this input's allocation
-// budget and the resolution reduction asked for.
+// budget, the resolution reduction asked for, and the decode area.
 func (d *decoder) newTileDecoder(h *codestream.Header, reduce int) *tcd.TileDecoder {
 	td := tcd.NewTileDecoder(h)
 	td.SetSampleLimit(d.sampleLimit())
 	if reduce > 0 {
 		td.SetReduceResolution(reduce)
+	}
+	if d.region != nil {
+		td.SetReach(func(tc *tcd.TileComponent) bool {
+			dx, dy := subsampling(d.header, tc.Index)
+			x, y := d.areaSpans(reduce)
+			return x.takes(tc.X0, tc.X1, dx) && y.takes(tc.Y0, tc.Y1, dy)
+		})
 	}
 	return td
 }
@@ -761,7 +775,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 
 	// Calculate output dimensions at reduced resolution, refusing anything the
 	// input length cannot justify.
-	width, height, numComp, err := d.planeDimensions(reduce)
+	width, height, numComp, err := d.planeDimensions(cfg, reduce)
 	if err != nil {
 		return nil, err
 	}
@@ -910,7 +924,7 @@ func (d *decoder) decodeTile(
 	// Apply inverse DWT and copy tile data to output
 	for c := 0; c < len(tile.Components) && c < len(componentData); c++ {
 		tc := tile.Components[c]
-		if tc == nil {
+		if tc == nil || tc.Outside {
 			continue
 		}
 
@@ -929,11 +943,7 @@ func (d *decoder) decodeTile(
 		//
 		// For an unsubsampled component both factors are 1 and this is the
 		// plain copy it has always been.
-		dx, dy := 1, 1
-		if c < len(d.header.ComponentInfo) {
-			dx = max(int(d.header.ComponentInfo[c].SubsamplingX), 1)
-			dy = max(int(d.header.ComponentInfo[c].SubsamplingY), 1)
-		}
+		dx, dy := subsampling(d.header, c)
 		at := placement{dx: dx, dy: dy, xOff: imgXOff, yOff: imgYOff, width: imgWidth, height: imgHeight}
 		if wide != nil {
 			placeSamples(wide.planes[c], tc.Data64, tc, at)
@@ -945,6 +955,15 @@ func (d *decoder) decodeTile(
 	}
 
 	return nil
+}
+
+// subsampling returns XRsiz and YRsiz of a component, and 1 for what the header
+// does not say.
+func subsampling(h *codestream.Header, c int) (dx, dy int) {
+	if c >= len(h.ComponentInfo) {
+		return 1, 1
+	}
+	return max(int(h.ComponentInfo[c].SubsamplingX), 1), max(int(h.ComponentInfo[c].SubsamplingY), 1)
 }
 
 // placement is where a tile-component's samples go in an output plane of
@@ -2084,7 +2103,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 
 	var numComp int
-	width, height, numComp, err = d.planeDimensions(reduce)
+	width, height, numComp, err = d.planeDimensions(cfg, reduce)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -2428,6 +2447,13 @@ func (d *decoder) createFloatImage(
 // at nothing: the image decodes divided by that size and panicked, for 192 of
 // the 256 one-sample areas of a 16x16 image one level down, and the others
 // returned an image of no samples (defect 116).
+//
+// It is also where an area is held to the sample limit, which counts two
+// things. One is the planes returned. The other is the tiles the area
+// reaches: a tile is built and transformed whole, so a corner of a tile of
+// 16384x16384 costs what all of it does, and an image in one tile costs an
+// area what it costs a decode of the image. The rest of the image is built
+// nowhere and is not counted (defect 155).
 func (d *decoder) takeArea(cfg *Config, reduce, width, height int) (int, int, error) {
 	r := decodeRegion(cfg, d.header, reduce)
 	if r == nil {
@@ -2439,7 +2465,84 @@ func (d *decoder) takeArea(cfg *Config, reduce, width, height int) (int, int, er
 			h.ImageWidth-h.ImageXOffset, h.ImageHeight-h.ImageYOffset, a.Min.X, a.Min.Y, a.Max.X, a.Max.Y, reduce)
 	}
 	d.region = r
+	numComp, limit := len(d.header.ComponentInfo), d.sampleLimit()
+	if r.Dy() > limit/r.Dx() || numComp > limit/(r.Dx()*r.Dy()) {
+		return 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d, the size of Config.DecodeArea with "+
+			"Config.ReduceResolution %d, are more than the %d samples a decode may hold", numComp, r.Dx(), r.Dy(), reduce, limit)
+	}
+	if n := d.reachedSamples(reduce); n > uint64(limit) {
+		return 0, 0, fmt.Errorf("jpeg2000: the tiles Config.DecodeArea reaches have %d samples between them with "+
+			"Config.ReduceResolution %d, more than the %d a decode may hold: a tile is decoded whole, and this image's are up to %dx%d",
+			n, reduce, limit, min(d.header.TileWidth, d.header.ImageWidth), min(d.header.TileHeight, d.header.ImageHeight))
+	}
 	return r.Dx(), r.Dy(), nil
+}
+
+// span is what a decode area takes of one axis of the reference grid at the
+// resolution decoded, from lo up to hi.
+type span struct{ lo, hi int64 }
+
+// areaSpans returns the two spans of the decode area in d.region, which is
+// counted from the image's corner.
+func (d *decoder) areaSpans(reduce int) (x, y span) {
+	ox := int64(codestream.CeilShift(int(d.header.ImageXOffset), reduce))
+	oy := int64(codestream.CeilShift(int(d.header.ImageYOffset), reduce))
+	return span{ox + int64(d.region.Min.X), ox + int64(d.region.Max.X)},
+		span{oy + int64(d.region.Min.Y), oy + int64(d.region.Max.Y)}
+}
+
+// takes reports whether any of the samples c0 up to c1 of a component is
+// written inside the span. Each covers sub samples of the reference grid from
+// its own coordinate times sub (see decodeTile), so the last can reach past
+// the end of its tile, into columns that are another's: it is the samples
+// that are asked about and not the tile.
+func (s span) takes(c0, c1, sub int) bool {
+	return c0 < c1 && int64(c0)*int64(sub) < s.hi && int64(c1)*int64(sub) > s.lo
+}
+
+// reachedSamples returns how many samples a decode of the area in d.region
+// builds: those of every tile-component that has one inside it, whole, at the
+// resolution decoded. It is held at the largest number 64 bits have.
+//
+// Whether a tile-component is reached is asked of its columns and of its rows
+// apart, so the samples of a component are the columns of the tiles that are
+// reached across by the rows of those reached down, and no product of tiles
+// and components is walked: a header may declare 65,535 of one and 16,384 of
+// the other. Components of one subsampling have one answer.
+func (d *decoder) reachedSamples(reduce int) uint64 {
+	h := d.header
+	x, y := d.areaSpans(reduce)
+	along := func(s span, tiles, sub int, bounds func(k int) (int, int)) uint64 {
+		n := uint64(0)
+		for k := 0; k < tiles; k++ {
+			t0, t1 := bounds(k)
+			c0 := codestream.CeilShift(ceilDivInt(t0, sub), reduce)
+			c1 := codestream.CeilShift(ceilDivInt(t1, sub), reduce)
+			if s.takes(c0, c1, sub) {
+				n += uint64(c1 - c0)
+			}
+		}
+		return n
+	}
+	columns, rows := map[int]uint64{}, map[int]uint64{}
+	total := uint64(0)
+	for c := range h.ComponentInfo {
+		dx, dy := subsampling(h, c)
+		if _, ok := columns[dx]; !ok {
+			columns[dx] = along(x, int(h.NumTilesX), dx, func(k int) (int, int) {
+				x0, _, x1, _ := h.TileBounds(k, 0)
+				return x0, x1
+			})
+		}
+		if _, ok := rows[dy]; !ok {
+			rows[dy] = along(y, int(h.NumTilesY), dy, func(k int) (int, int) {
+				_, y0, _, y1 := h.TileBounds(0, k)
+				return y0, y1
+			})
+		}
+		total = addSat(total, mulSat(columns[dx], rows[dy]))
+	}
+	return total
 }
 
 // decodeRegion returns the requested decode area in the coordinates of the

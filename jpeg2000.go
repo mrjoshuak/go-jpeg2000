@@ -260,11 +260,19 @@ type Config struct {
 	// opj_decompress -d counts from the reference grid's origin instead, so
 	// the two differ by the image's offset.
 	//
-	// The returned image covers the region and is allocated for it, so a band
-	// of a large image costs a band-sized buffer. Precincts that fall outside
-	// the region are not entropy-decoded. Their packets are still read, to find
-	// the ones after them. PacketIndex.PacketsForRegion takes the same rectangle
-	// and says which packets are enough to decode it, for a caller that fetches
+	// The returned image covers the region and is allocated for it. What the
+	// decode builds on the way is the tiles the region reaches, one at a time
+	// and each of them whole, at the resolution asked for: a small region of
+	// an image in one tile costs the memory of the image, and of one in tiles
+	// the memory of a tile. The tiles reached may have 2^28 samples between
+	// them, and a region that reaches more is refused, whatever the size of the
+	// image.
+	//
+	// Precincts that fall outside the region are not entropy-decoded. Their
+	// packets are still read, to find the ones after them, and so are those of
+	// the tiles outside it, so that damage there is refused or reported as in
+	// any decode. PacketIndex.PacketsForRegion takes the same rectangle and
+	// says which packets are enough to decode it, for a caller that fetches
 	// them by their ranges.
 	DecodeArea *image.Rectangle
 
@@ -274,6 +282,10 @@ type Config struct {
 	// and a decode that asks for more is refused with an error that gives the
 	// number. An encode with HighThroughput writes fewer resolutions than
 	// Options.NumResolutions for an image or tile too small to carry them.
+	//
+	// The decode builds the image at the reduced size, so each level brings
+	// an image four times as large under the limit of 2^28 samples: one of
+	// 65536x65536 is decoded from 2 on.
 	ReduceResolution int
 
 	// QualityLayers specifies the number of quality layers to decode.
@@ -660,9 +672,10 @@ func DefaultOptions() *Options {
 // function in this package.
 //
 // What a decode builds follows what it is given. The planes it returns may
-// hold 2^28 samples in all, and more is refused with an error that says so;
-// Config.ReduceResolution brings a larger image under it, and Config.DecodeArea
-// does not: the limit is on the whole image at the resolution decoded.
+// hold 2^28 samples in all, and more is refused with an error that says so.
+// Config.ReduceResolution brings a larger image under it, and so does
+// Config.DecodeArea where the image is in tiles: for an area the limit is on
+// the tiles it reaches, each counted whole, at the resolution decoded.
 // The precincts a header describes are set up as their packets are read, so
 // a header with little behind it costs little more than those planes. A
 // tile is set up when it has data, every resolution of every component of

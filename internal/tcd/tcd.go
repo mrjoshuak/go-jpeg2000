@@ -43,6 +43,11 @@ type TileComponent struct {
 	// still has to partition with them.
 	FullX0, FullY0, FullX1, FullY1 int
 
+	// Outside says that the caller has no use for the samples (SetReach). The
+	// bounds are all there is of such a component: it has no Data, and no
+	// transform is run for it.
+	Outside bool
+
 	// Coefficient data
 	Data []int32
 
@@ -88,8 +93,9 @@ const DefaultSampleLimit = 1 << 28 // 256M samples = 1 GiB of int32
 type TileDecoder struct {
 	header           *codestream.Header
 	tile             *Tile
-	reduceResolution int  // number of finest resolution levels to skip
-	sampleLimit      int  // ceiling on samples allocated for one tile
+	reduceResolution int // number of finest resolution levels to skip
+	sampleLimit      int // ceiling on samples allocated for one tile
+	reach            func(tc *TileComponent) bool
 	wide             bool // coefficients need 64-bit words; see Header.WideSamples
 }
 
@@ -119,6 +125,13 @@ func (d *TileDecoder) SampleLimit() int {
 		return DefaultSampleLimit
 	}
 	return d.sampleLimit
+}
+
+// SetReach has InitTile ask of each tile-component that holds samples, its
+// bounds set, whether the caller wants them. One it does not want gets no
+// planes and is not counted against the sample limit. Nil wants them all.
+func (d *TileDecoder) SetReach(reach func(tc *TileComponent) bool) {
+	d.reach = reach
 }
 
 // SetReduceResolution sets the number of finest resolution levels to skip.
@@ -246,8 +259,8 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 			FullY1: fy1,
 		}
 
-		// Allocate data.
-		//
+		tile.Components[c] = tc
+
 		// A tile-component may hold no samples, and that is not an error. Its
 		// corners are ceilings (Equations B-12 and B-14), and two ceilings can
 		// meet: a tile one sample wide at an odd position has nothing of a
@@ -259,7 +272,10 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 		width := cx1 - cx0
 		height := cy1 - cy0
 		if width <= 0 || height <= 0 {
-			tile.Components[c] = tc
+			continue
+		}
+		if d.reach != nil && !d.reach(tc) {
+			tc.Outside = true
 			continue
 		}
 		if height > limit/width {
@@ -272,12 +288,20 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 				tileIndex, limit)
 		}
 		total += samples
+	}
+
+	// Nothing is allocated until the whole tile is known to be within the
+	// limit. Allocated as they were counted, 16,384 components of 1024x1024
+	// came to 1 GiB before the one that passed it.
+	for _, tc := range tile.Components {
+		samples := (tc.X1 - tc.X0) * (tc.Y1 - tc.Y0)
+		if tc.Outside || samples == 0 {
+			continue
+		}
 		tc.Data = make([]int32, samples)
 		if d.wide {
 			tc.Data64 = make([]int64, samples)
 		}
-
-		tile.Components[c] = tc
 	}
 
 	d.tile = tile
@@ -300,7 +324,7 @@ func (d *TileDecoder) ApplyInverseDWT(tc *TileComponent) {
 	width := tc.X1 - tc.X0
 	height := tc.Y1 - tc.Y0
 
-	if width <= 0 || height <= 0 || width*height > len(tc.Data) {
+	if tc.Outside || width <= 0 || height <= 0 || width*height > len(tc.Data) {
 		return
 	}
 	if d.wide {

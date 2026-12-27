@@ -3,6 +3,7 @@ package tcd
 import (
 	"os"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -788,6 +789,49 @@ func TestInitTile_ComponentWithNoSamples(t *testing.T) {
 		tc := tl.Components[c]
 		if got := compRect(tc); got != w || len(tc.Data) != w.samples() {
 			t.Errorf("reduction: component %d is %+v with %d samples, want %+v with %d", c, got, len(tc.Data), w, w.samples())
+		}
+	}
+}
+
+// TestInitTileCountsBeforeItAllocates gives InitTile a tile past the default
+// limit whose first 256 components are within it: 257 of 1024x1024. It used
+// to allocate each as it counted, and came to 1 GiB before it refused.
+func TestInitTileCountsBeforeItAllocates(t *testing.T) {
+	h := &codestream.Header{
+		ImageWidth: 1024, ImageHeight: 1024, TileWidth: 1024, TileHeight: 1024,
+		NumTilesX: 1, NumTilesY: 1, NumComponents: 257,
+		ComponentInfo: make([]codestream.ComponentInfo, 257),
+	}
+	for c := range h.ComponentInfo {
+		h.ComponentInfo[c].SubsamplingX, h.ComponentInfo[c].SubsamplingY = 1, 1
+	}
+	d := NewTileDecoder(h)
+	// 2 MiB, where one component is 4.
+	const most = 2 << 20
+	allocates := func() (err error, grew uint64) {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err = d.InitTile(0)
+		runtime.ReadMemStats(&after)
+		return err, after.TotalAlloc - before.TotalAlloc
+	}
+	if err, grew := allocates(); err == nil || d.Tile() != nil || grew > most {
+		t.Errorf("InitTile = %v, after allocating %d bytes; it is to refuse the tile within %d", err, grew, most)
+	}
+
+	// With none of the components wanted there is nothing to count, and with
+	// one of them there is one to build.
+	d.SetReach(func(*TileComponent) bool { return false })
+	if err, grew := allocates(); err != nil || grew > most {
+		t.Errorf("no component wanted: InitTile = %v, after allocating %d bytes", err, grew)
+	}
+	d.SetReach(func(tc *TileComponent) bool { return tc.Index == 200 })
+	if err := d.InitTile(0); err != nil {
+		t.Fatalf("one component wanted: InitTile = %v", err)
+	}
+	for c, tc := range d.Tile().Components {
+		if tc.Outside != (c != 200) || (tc.Data == nil) != tc.Outside || tc.X1 != 1024 || tc.Y1 != 1024 {
+			t.Fatalf("component %d: Outside %v, %d samples, to (%d,%d)", c, tc.Outside, len(tc.Data), tc.X1, tc.Y1)
 		}
 	}
 }
