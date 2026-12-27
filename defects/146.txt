@@ -1,8 +1,12 @@
 id: 146
 title: A lossy HT file declares itself reversible in its capability marker
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: Ccap15 of a file written with HighThroughput and without Lossless says the transform is
-    reversible, and its magnitude bound is wrong. OpenJPH decodes the files all the same.
+fixed-by: f0b0d25
+fixed-in: unreleased
+tests: TestCAPSaysWhatAnHTFileHolds,
+    TestOpenJPHReadsTheHTFiles
+note: Ccap15 of a lossy HT file said the transform was reversible, and its magnitude bound was
+    wrong. Both are right now, by T.814. The bytes of lossy HT files differ in that field from
+    those of earlier releases; the samples do not.

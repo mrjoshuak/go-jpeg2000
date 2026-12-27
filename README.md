@@ -50,7 +50,7 @@ and [ROADMAP.md](ROADMAP.md) for what has not.
 - **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations
 - **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode; OpenJPEG converts none of the others, so those are held to their standards' own figures. See [Colorspace Support](#colorspace-support)
 - **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform
-- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
+- **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`; integer samples of 32 to 38 bits are refused by every decode. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float
 - **Standard Library Integration**: Implements `image.Image` interface
 - **Auto-registration**: Registers with Go's `image` package for transparent decode
 
@@ -281,10 +281,9 @@ addrs := index.AllAddresses()
 
 ```go
 opts := &jpeg2000.Options{
-    Format:           jpeg2000.FormatJP2,      // or FormatJ2K, FormatJPX
+    Format:           jpeg2000.FormatJP2,      // or FormatJ2K
     Lossless:         true,                     // Use 5-3 reversible wavelet
     Quality:          75,                       // 1-100, for lossy mode
-    CompressionRatio: 20,                       // Alternative to Quality (20:1)
     NumResolutions:   6,                        // Decomposition levels + 1
     NumLayers:        1,                        // Quality layers
     ProgressionOrder: jpeg2000.LRCP,           // Packet ordering
@@ -377,11 +376,16 @@ implementation to compare with:
 
 ## JPEG 2000 Profiles
 
-Profile constants (the Rsiz field). `Options.Profile` writes the number into the
-codestream and enforces none of the profile's limits, so a file can claim a
-profile it does not meet; reading reports the number in `Metadata.Profile`.
-There is no constant for the reversible IMF and broadcast profiles, and main
-level and sublevel have to be added to the value by hand:
+Profile constants (the Rsiz field). `Options.Profile` is written only on a file
+that meets every limit of the profile that the image and the options show, and
+`Encode` refuses the rest with an error that names the limit. The cinema
+profiles and `ProfilePart2` are always refused, and a color image can carry
+Profile-0 and Profile-1 only: the others want a tile-part for each component,
+which this encoder does not write. An HT file and half or float samples take
+no profile. Bit rates are not checked, since they depend on a frame rate
+`Encode` is not given. Reading reports the number in `Metadata.Profile`. There
+is no constant for the reversible IMF and broadcast profiles, and main level
+and sublevel have to be added to the value by hand:
 
 | Profile          | Constant                 | Description                 |
 | ---------------- | ------------------------ | --------------------------- |

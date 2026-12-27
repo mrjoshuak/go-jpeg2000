@@ -1,8 +1,11 @@
 id: 145
 title: JPSEC-protected data decodes to noise
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: A codestream with the security marker segments of ISO/IEC 15444-8 is decoded as though its
-    data were not protected, with no error.
+fixed-by: 94cd407
+fixed-in: unreleased
+tests: TestProtectedCodestreamsAreRefusedByName
+note: A codestream with a SEC segment of ISO/IEC 15444-8 is refused by name. JPWL's segments are
+    refused where they name another arithmetic coder or declare errors left in the data, and
+    passed over otherwise.

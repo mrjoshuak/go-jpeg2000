@@ -1,9 +1,11 @@
 id: 138
 title: A comment that is not ASCII is labeled with the wrong character set
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: Options.Comment is written as UTF-8 bytes under Rcom 1, which is ISO 8859-15: a conforming
-    reader shows C3 A9 as two characters. DecodeMetadata returns the bytes unchanged, so a round
-    trip through this library hides it.
+fixed-by: 562d574
+fixed-in: unreleased
+tests: TestCommentIsStoredUnderATrueLabel
+note: Options.Comment went out as UTF-8 under Rcom 1, which is ISO 8859-15. It is stored as 8859-15
+    where that holds it and as UTF-8 under Rcom 0 otherwise, and read back by its label. A
+    non-ASCII comment from an earlier release reads as its label says: C3 A9 as two characters.

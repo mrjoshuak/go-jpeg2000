@@ -94,6 +94,35 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **`Encode` refuses an option value it cannot honor** (defects 129, 130, 135), with an error that
+  names the field and nothing written; so do `EncodeFloat`, `EncodeHalf` and `EncodeInt16`. A value
+  too large for its field used to wrap, and the file held another image. A block size or
+  `Precision` out of range was replaced without a word. Ten kinds of file that no reader takes were
+  written, an image with no samples among them. `HTBlockWidth` and `HTBlockHeight` of 128 by 128,
+  which their comment called the default, are an error: leave them 0 for 64 by 64, which is what
+  was written.
+- **Five options that did nothing are an error when set** (defect 20): `CompressionRatio`,
+  `PrecinctSize`, `TileOffset`, `ImageOffset` and `ICCProfile`. Use `Quality`, `PrecinctSizes` and
+  `ColorSpace`.
+- **`EncodeFloat` and `EncodeHalf` refuse `Precision` and `ComponentSubsampling`** (defect 134),
+  which they ignored. `EncodeInt16` refuses `Precision`: its depth is `Int16Image.BitDepth`.
+- **A `Profile` is written only on a file that meets it** (defect 142). `Encode` refuses the rest.
+  The cinema profiles and `ProfilePart2` are always refused, and a color image can carry Profile-0
+  and Profile-1 only. Bit rates, which need a frame rate, are not checked.
+- **In RPCL and PCRL a subsampling factor must be a power of two**, as the format requires.
+- **A comment is stored under a label that is true of it** (defect 138): as ISO/IEC 8859-15 where
+  that holds it, and as UTF-8 marked as binary data otherwise, and it is read back by its label. A
+  non-ASCII comment from an earlier release reads as its label says, "é" as "Ã©".
+- **Lossy HTJ2K files declare the irreversible transform** in their CAP segment (defect 146). Their
+  bytes differ in that field from those of earlier releases; the samples do not.
+- **A file that uses another part of the standard is refused by name** (defects 140, 144, 145),
+  with an error that wraps `ErrUnsupportedFeature`: a Part 2 or JP3D codestream, JPSEC protection,
+  and a JPX, JPM or Motion JPEG 2000 file of more than one image. They were decoded as if plain: up
+  to 12,171 of 12,288 samples wrong. A JPX file that lists `jp2` or `jph` as compatible still
+  returns its first codestream. `DecodeMetadata` and `BuildPacketIndex` refuse them too.
+- **`Decode` refuses integer samples deeper than 31 bits** (defect 141). It returned them wrong:
+  234 of 1,024 at 33 bits, and one count off in 17 of 2,000,000 at 32. No call returns integers
+  that deep, so such a file is not read; 32-bit float files are not affected.
 - **A damaged file with SOP markers is an error** (defect 110). A decode that lost its place among
   the packets went on at the next marker and returned a damaged image with a nil error. It now
   returns an error that wraps `ErrTruncated`. A `Tolerant` decode still goes on, lists the loss in
@@ -482,6 +511,8 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **The color transform is signalled only over components on one grid** (defect 136). The encoder
+  compared the sizes of the planes, which agree by accident on an image one sample wide.
 - **`DecodeConfig` panicked on a small area with a resolution reduction** (defect 116), in
   v1.6.0-beta.3 and v1.6.0-beta.4 only: a divide by zero, for an area that falls between the
   samples of the reduced resolution. Such an area is refused by name.

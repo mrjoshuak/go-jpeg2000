@@ -1,8 +1,13 @@
 id: 144
 title: A JPX or JPM file with several images returns its first and says nothing
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: A composition, several codestreams, or a multi-page compound file is read as though it held
-    one image. No reference tool here reads these files, so nothing confirms even the first.
+fixed-by: f37ed1f
+fixed-in: unreleased
+tests: TestFilesOfMoreThanOneImageAreRefusedByName,
+    TestFilesOfOneImageAreRead,
+    TestMalformedJPXHeadersAreErrors
+note: A JPM or Motion JPEG 2000 file is refused by its brand, and a JPX file unless its boxes
+    describe one image. One that lists jp2 or jph as compatible still returns its first
+    codestream: its writer declares that a valid reading, and T.800 I.5.2 requires it.

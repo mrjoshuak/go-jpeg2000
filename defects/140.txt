@@ -1,9 +1,13 @@
 id: 140
 title: A codestream that uses Part 2 extensions is decoded as Part 1
 kind: wrong-data
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: Array-based component transforms (MCT, MCC, MCO), arbitrary wavelet kernels, a DC offset and
-    component collections are passed over: up to 12,171 of 12,288 samples wrong, with no error.
-    This library implements Part 1 and the HT block coder.
+fixed-by: 8c3e2a5
+fixed-in: unreleased
+tests: TestPart2CodestreamsAreRefusedByName,
+    TestSegmentsThatChangeNothingArePassedOver,
+    TestHeadersOnlyAnExtensionCanRead
+note: Array-based component transforms, other wavelet kernels, a DC offset and component collections
+    were passed over: up to 12,171 of 12,288 samples wrong. Such a codestream, and a JP3D one, is
+    refused by name in every decode and in the packet index, by marker, field, Rsiz or CAP.

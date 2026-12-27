@@ -1,9 +1,13 @@
 id: 142
 title: Options.Profile labels a file that does not meet the profile
 kind: other
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: The profile number is written and none of the profile's limits is enforced. No color file
-    this library writes can meet the cinema, broadcast or IMF profile it claims: among other
-    things there is no tile-part for each component.
+fixed-by: 2c2f760
+fixed-in: unreleased
+tests: TestEncodeRefusesAProfileTheFileDoesNotMeet,
+    TestEncodeLabelsAFileThatMeetsItsProfile,
+    TestCinemaProfilesAreRefusedForWhatTheyRequire
+note: A profile is written only on a file that meets every limit that can be checked from the
+    image and the options. The cinema profiles and ProfilePart2 are always refused; color can
+    meet Profile-0 and Profile-1 only. Bit-rate limits, which need a frame rate, are not checked.

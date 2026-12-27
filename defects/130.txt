@@ -1,9 +1,13 @@
 id: 130
 title: Encode writes files that it and the reference decoders refuse to read
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 820e03b
+fixed-in: unreleased
+tests: TestEncodeRefusesAnImageNoFileHolds,
+    TestEncodeRefusesOptionsPastTheirFields,
+    TestEncodeRefusesSubsamplingSIZCannotHold
 note: Ten kinds, each with a nil error: 34 or more resolutions, a precinct exponent of 0 above the
     lowest resolution, an undefined progression order, a comment of 65,532 bytes or more, more
     than 65,535 tiles, a tile size of 2^31 or 2^32, 65,536 layers, 16,385 components, no samples.

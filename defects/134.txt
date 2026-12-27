@@ -1,8 +1,10 @@
 id: 134
 title: EncodeFloat and EncodeHalf ignore ComponentSubsampling and Precision
 kind: other
-status: open
+status: refused
 found: 2026-12-27
-target: v1.6.0
-note: The bytes are the same with and without either, and a subsampling list of the wrong length,
-    which Encode refuses, is accepted. Nothing is lost: the file holds more than was asked for.
+fixed-by: d4f713c
+fixed-in: unreleased
+tests: TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples
+note: The bytes were the same with and without either. Both are refused by name now, since either
+    would change the samples of an encode that is exact.
