@@ -167,11 +167,13 @@ covers: DecodeCost.Resyncs
 read: equivalent: DecodeCost.Resyncs
 write: -
 evidence: TestSOPResynchronisesAfterCorruption
-remark: Held by this repository's own test with a damaged file; no oracle defines what a decoder
-    should return for one. Where a tile-part that is not
-    its tile's last lost its end, only a tolerant decode goes on, at the next one's SOP, and it
-    leaves out the later packets of a precinct that lost one
-    (TestACorruptLastPacketOfATilePartIsResynchronizedOnRequest; defect 106).
+defect: 106
+remark: Held by this repository's own tests with damaged files; no oracle defines what a decoder
+    should return for one. A decode that lost its place is refused with ErrTruncated; a tolerant one
+    goes on at the next SOP, in the same tile-part or the next, and leaves out the damaged packet and
+    the later ones of its precinct (TestDamageInAFileWithSOPIsRefusedOrLeftOut,
+    TestATilePartThatLostItsEndIsRefused). Damage that leaves every packet as long as it was is not
+    seen.
 
 id: resilience.tolerant
 what: Carry on past recoverable errors in a damaged codestream

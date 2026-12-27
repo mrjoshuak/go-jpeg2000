@@ -4845,8 +4845,9 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 		# damaged packet header parses into a different-but-readable header
 		# instead of failing, so waiting for an error recovers nothing. The Go
 		# test asserts the recovery count, not merely that the decode survived.
-		if named_tests TestSOPResynchronisesAfterCorruption TestErrorResilienceMarkersAreWritten; then
-			pass "error resilience markers: a corrupted packet header is recovered from by scanning to the next SOP marker, and an undamaged stream resynchronises zero times"
+		if named_tests TestSOPResynchronisesAfterCorruption TestErrorResilienceMarkersAreWritten \
+			TestDamageInAFileWithSOPIsRefusedOrLeftOut; then
+			pass "error resilience markers: a decode that loses its place is refused by default, a tolerant one goes on at the next SOP marker without the damaged packet and what depends on it, and an undamaged stream resynchronises zero times"
 		else
 			fail "error resilience markers: the resynchronisation test fails"
 		fi

@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"testing"
@@ -165,7 +166,8 @@ func TestSOPInFrontOfSomePacketsIsRead(t *testing.T) {
 // two packets are lost, and what follows is packet 9. That is what the same
 // tile says with packets 7 and 8 empty, which is a codestream with nothing
 // wrong in it, and the two have to decode alike, the first with one
-// resynchronization and the second with none.
+// resynchronization, asked to be tolerant, and the second with none. By
+// default the first is refused (defect 110).
 //
 // The file is OpenJPEG's with its length markers taken out, so that none
 // goes stale. The packets taken out are of the second layer, which no later
@@ -218,7 +220,16 @@ func TestSOPNumberShowsLostPackets(t *testing.T) {
 	if resyncs != 0 {
 		t.Errorf("packets 7 and 8 empty: %d resynchronizations in a codestream with nothing wrong in it", resyncs)
 	}
-	got, resyncs := everyDecode(t, "packets 7 and 8 gone", lost)
+	for name, err := range map[string]error{
+		"Decode":      func() error { _, err := Decode(bytes.NewReader(lost)); return err }(),
+		"DecodeFloat": func() error { _, err := DecodeFloat(bytes.NewReader(lost)); return err }(),
+	} {
+		if !errors.Is(err, ErrTruncated) {
+			t.Errorf("packets 7 and 8 gone: %s returned %v; want ErrTruncated", name, err)
+		}
+	}
+	var got map[string][]int
+	underTolerantDefault(func() { got, resyncs = everyDecode(t, "packets 7 and 8 gone", lost) })
 	if resyncs != 1 {
 		t.Errorf("packets 7 and 8 gone: %d resynchronizations, want 1: the segment of packet 9 where packet 7 was to be", resyncs)
 	}

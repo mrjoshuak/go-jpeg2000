@@ -8,7 +8,8 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// One deviation is tolerated today: a codestream cut short (ErrTruncated).
+// One kind of deviation is tolerated today, bytes that are not there or not
+// what they were, as far as the codestream shows it (ErrTruncated).
 
 import (
 	"errors"
@@ -30,9 +31,9 @@ const (
 	// Tolerant decodes what can be read of such input, and lists what it went
 	// past in Config.Report. What it could not read whole is left as if it
 	// were absent, as OpenJPH's resilient mode leaves it. A tile that lost
-	// packets with more of it after them ends there, or goes on at the next
-	// SOP segment where the file has them, without the later packets of the
-	// precincts that lost one.
+	// packets, or has a damaged one, with more of it after them ends there, or
+	// goes on at the next SOP segment where the file has them, without that
+	// packet and the later packets of the precincts that lost one.
 	Tolerant
 )
 
@@ -62,8 +63,10 @@ func SetDefaultTolerance(t Tolerance) {
 // the tile-part runs to an EOC marker that is not there or the tile has another
 // tile-part after it, packets missing before a tile-part by the count of its
 // SOP segment or the PLT of the one before, or a JP2 codestream box shorter
-// than its length. Test for it with errors.Is. A codestream that
-// ends inside its main header is refused with it whatever the tolerance, since
+// than its length. A decode also returns it for a tile whose SOP segments are
+// not where its packets end, which is what damage to a packet header or to a
+// segment looks like. Test for it with errors.Is. A codestream that ends
+// inside its main header is refused with it whatever the tolerance, since
 // nothing can be decoded without that header; so is its DecodeMetadata.
 //
 // A codestream truncated as ISO/IEC 15444-1 B.11 allows, with its tile-part
@@ -74,7 +77,9 @@ func SetDefaultTolerance(t Tolerance) {
 // Whole packets missing from the end of a tile-part, with more of its tile
 // after it, show only where the file has PLT or SOP marker segments: without
 // either, and with lengths that agree, it cannot be told from a file written
-// that way, and decodes to a wrong image with no error.
+// that way, and decodes to a wrong image with no error. So does a file whose
+// damage leaves every packet as long as it was, SOP or not: bytes of
+// code-blocks changed in place are not seen.
 var ErrTruncated = errors.New("jpeg2000: codestream is cut short")
 
 // Report is what a tolerant decode went past.

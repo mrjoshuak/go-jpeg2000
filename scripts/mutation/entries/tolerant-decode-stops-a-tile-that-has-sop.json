@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\tif !r.useSOP || !parts.resume() {\n",
-      "new": "\t\tif !r.useSOP || r.useSOP || !parts.resume() {\n"
+      "old": "\t\tif !lose(damage) || !r.useSOP || !parts.resume() {\n",
+      "new": "\t\tif !lose(damage) || !r.useSOP || r.useSOP || !parts.resume() {\n"
     }
   ],
   "existing_tests": [

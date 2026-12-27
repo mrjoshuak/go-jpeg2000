@@ -1,0 +1,35 @@
+{
+  "id": "decode-that-lost-its-place-says-nothing",
+  "codec": "strictness",
+  "description": "A default decode that finds its place lost at an SOP segment goes on and returns an image with no error",
+  "spec": "ISO/IEC 15444-1 A.8.1: an SOP segment is in front of the packet it numbers, so one that is not where the packets read so far end says that one of them was misread or is not there. The image is then not the file (defect 110). TestSOPInFrontOfSomePacketsIsRead has files with nothing wrong in them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tif perr = d.tolerate(damage); perr != nil {\n\t\t\treturn false\n\t\t}\n",
+      "new": "\t\tif perr = d.tolerate(damage); perr != nil {\n\t\t\tperr = nil\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSOPInFrontOfSomePacketsIsRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDamageInAFileWithSOPIsRefusedOrLeftOut"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSOPResynchronisesAfterCorruption"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

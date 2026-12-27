@@ -8,7 +8,7 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\t\tif r.cut != nil {\n\t\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t\t}\n",
+      "old": "\t\tif r.cut != nil {\n\t\t\ttakeCut(r, grid.set(c, res).at(prec), keep)\n\t\t}\n",
       "new": ""
     }
   ],

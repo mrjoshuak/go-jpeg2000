@@ -8,8 +8,8 @@
     {
       "file": "sop_walk.go",
       "count": 1,
-      "old": "\t\tw.limit = q\n\t\treturn true\n\t}\n\tif q != r.pos || later > 0 {\n",
-      "new": "\t\tw.jump(q, k)\n\t\treturn true\n\t}\n\tif q != r.pos || later > 0 {\n"
+      "old": "\t\tw.limit = q\n\t\treturn\n",
+      "new": "\t\tw.gone = true\n\t\tw.jump(q, k)\n\t\treturn\n"
     }
   ],
   "existing_tests": [

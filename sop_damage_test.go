@@ -1,0 +1,329 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"testing"
+)
+
+// Damage inside a tile whose packets have SOP segments (defect 110).
+
+// packetsEmptied returns cs with every packet drop picks made an empty one: its
+// SOP segment if it has one, a header of one zero bit (B.10.3), and an EPH
+// marker if the file has them. That is a codestream with nothing wrong in it,
+// which says what cs says without those packets. A PLT is taken out.
+func packetsEmptied(t *testing.T, cs []byte, whole *PacketIndex, drop func(PacketAddress) bool) []byte {
+	t.Helper()
+	parts, _ := walkCodestream(t, cs)
+	begins := map[int]PacketAddress{}
+	for _, a := range whole.AllAddresses() {
+		r, _ := whole.Range(a)
+		begins[r.Offset] = a
+	}
+	eph := bytes.Contains(cs[parts[0].start:], []byte{0xFF, 0x92})
+	out := append([]byte(nil), cs[:parts[0].start]...)
+	for _, p := range parts {
+		at := len(out)
+		data := partData(cs, p)
+		out = append(out, cs[p.start:p.start+12]...)
+		out = append(out, 0xFF, 0x93)
+		for i := data; i < p.start+p.length; {
+			a, ok := begins[i]
+			if !ok {
+				t.Fatalf("no packet begins at %d", i)
+			}
+			r, _ := whole.Range(a)
+			pkt := cs[i : i+r.Length]
+			i += r.Length
+			if !drop(a) {
+				out = append(out, pkt...)
+				continue
+			}
+			if bytes.HasPrefix(pkt, []byte{0xFF, 0x91}) {
+				out = append(out, pkt[:6]...)
+			}
+			out = append(out, 0)
+			if eph {
+				out = append(out, 0xFF, 0x92)
+			}
+		}
+		binary.BigEndian.PutUint32(out[at+6:], uint32(len(out)-at))
+	}
+	return append(out, 0xFF, 0xD9)
+}
+
+// TestDamageInAFileWithSOPIsRefusedOrLeftOut changes the bytes of files whose
+// packets each have an SOP segment, one at a time: its top bit turned, its
+// lowest bit, and every bit. Nothing is said to have been changed.
+//
+// By default a decode that finds its place lost is refused with ErrTruncated.
+// Where the change moves the end of a packet, which the packet index of the
+// changed file shows, since it reads the packets and does not look at SOP,
+// that is every time but one: a last packet of a tile that says it is longer
+// than it is looks like a tile truncated as ISO/IEC 15444-1 B.11 allows.
+//
+// A tolerant decode goes on at the next segment, says so in Report and Resyncs,
+// and returns the image of the file with nothing wrong in it in which the
+// changed packet and the later ones of its precinct are empty. Where it was
+// the segment that was changed, what is lost can be the packet before it or
+// some after it as well: it is what stood between them. So it can where the
+// packet is a tile-part's last, which no segment ends.
+//
+// Two kinds of change are not seen, or not where they were made, and are
+// counted. One that leaves every packet as long as it was loses no place: a
+// changed byte of a code-block is that. And one that leaves this packet as long
+// as it was, and changes what the next header of its precinct is read against,
+// is found there: the changed packet is in the image. So is one whose segment
+// was changed, where what is then read of it ends where it does.
+//
+// The files are OpenJPEG's, Part 1 in LRCP, in RPCL with tile-parts, and in two
+// tiles with tile-parts, and in PCRL and CPRL with segments put in; and
+// OpenJPH's, HT, with segments put in, and v1.5.12's. The first Part 1 file and
+// the first HT file are changed at every byte of every packet.
+func TestDamageInAFileWithSOPIsRefusedOrLeftOut(t *testing.T) {
+	for _, f := range []struct {
+		what  string
+		cs    []byte
+		every int
+		also  [2]int // a packet and a byte of it for underRace; none is 0, 0
+	}{
+		{"Part 1 in LRCP", readOracle(t, "layers-prec16-sop-eph.j2k"), 1, [2]int{69, 10}},
+		{"HT", withSOPSegments(t, readOracle(t, "ht-placement-rev.j2c")), 1, [2]int{}},
+		{"HT in 340 packets", withSOPSegments(t, readOracle(t, "smallest-precincts.j2c")), 11, [2]int{115, 11}},
+		{"HT of v1.5.12", stripLengthMarkers(t, readFixture(t, "releases", "v1.5.12-sop-plt-ht.j2c")), 2, [2]int{}},
+		{"Part 1 in two tiles and tile-parts", stripLengthMarkers(t, readOracle(t, "tpl-plt-sop-tiles.j2k")), 3, [2]int{}},
+		{"Part 1 in RPCL and tile-parts", readOracle(t, "layers-tpr-RPCL.j2k"), 5, [2]int{}},
+		{"Part 1 in PCRL", withSOPSegments(t, readOracle(t, "layers-c420-PCRL.j2k")), 7, [2]int{}},
+		{"Part 1 in CPRL", withSOPSegments(t, readOracle(t, "layers-c420-CPRL.j2k")), 7, [2]int{}},
+	} {
+		t.Run(f.what, func(t *testing.T) {
+			newSOPDamage(t, f.cs).sweep(t, f.every, f.also)
+		})
+	}
+}
+
+// sopDamage is a file to be changed: its packets in their order, and the
+// decodes of the file with some of them empty.
+type sopDamage struct {
+	cs      []byte
+	whole   *PacketIndex
+	addrs   []PacketAddress
+	emptied map[[2]int]*FloatImage
+}
+
+func newSOPDamage(t *testing.T, cs []byte) *sopDamage {
+	t.Helper()
+	whole, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &sopDamage{cs: cs, whole: whole, addrs: whole.AllAddresses(), emptied: map[[2]int]*FloatImage{}}
+}
+
+// without returns the decode of the file with packets first to last, and every
+// later one of their precincts, empty.
+func (s *sopDamage) without(t *testing.T, first, last int) *FloatImage {
+	t.Helper()
+	k := [2]int{first, last}
+	if s.emptied[k] == nil {
+		img, err := DecodeFloat(bytes.NewReader(packetsEmptied(t, s.cs, s.whole, func(b PacketAddress) bool {
+			for i := max(first, 0); i <= last && i < len(s.addrs); i++ {
+				if samePrecinct(s.addrs[i], b) && b.Layer >= s.addrs[i].Layer {
+					return true
+				}
+			}
+			return false
+		})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.emptied[k] = img
+	}
+	return s.emptied[k]
+}
+
+// moved returns the first packet that the index of the changed file does not
+// have where the file has it, or -1. known is false where the index refuses the
+// changed file for a feature its packets seem to use.
+func (s *sopDamage) moved(bad []byte) (first int, known bool) {
+	var idx *PacketIndex
+	var err error
+	underTolerantDefault(func() { idx, err = BuildPacketIndex(bad) })
+	if err != nil {
+		return -1, false
+	}
+	for i, a := range s.addrs {
+		want, _ := s.whole.Range(a)
+		if got, _ := idx.Range(a); got != want {
+			return i, true
+		}
+	}
+	return -1, true
+}
+
+// lastOfTile reports whether packet k is its tile's last.
+func (s *sopDamage) lastOfTile(k int) bool {
+	for _, a := range s.addrs[k+1:] {
+		if a.Tile == s.addrs[k].Tile {
+			return false
+		}
+	}
+	return true
+}
+
+// underRace picks the changes made under the race detector, which is some
+// twenty times slower. They are in the first packet, the second and three or
+// four more spread over the file, and the last of each tile-part in its first
+// half: the first byte of the segment, both of its number, and the nine after
+// it, where the header is. With the two named in the table, they reach every
+// statement of the package that the whole sweep does, which is how they were
+// chosen: the coverage profiles of the two were compared (go test
+// -coverprofile), and changes added until nothing was missing.
+func (s *sopDamage) underRace(k, i int) bool {
+	spread := max(2, len(s.addrs)/4)
+	return (k == 0 || k%spread == 1 || k < len(s.addrs)/2 && s.lastOfPart(k)) &&
+		(i == 0 || i >= 4 && i <= sopSegmentLen+8)
+}
+
+func (s *sopDamage) sweep(t *testing.T, every int, also [2]int) {
+	var changes, silent, truncated, found, late, inSegment, unsupported int
+	at := 0
+	for k, a := range s.addrs {
+		r, _ := s.whole.Range(a)
+		for i := 0; i < r.Length; i++ {
+			if at++; !underRaceDetector && at%every != 0 || underRaceDetector && !s.underRace(k, i) && also != [2]int{k, i} {
+				continue
+			}
+			for _, x := range []byte{0x80, 0x01, 0xFF} {
+				changes++
+				bad := append([]byte(nil), s.cs...)
+				bad[r.Offset+i] ^= x
+				what := fmt.Sprintf("byte %d of packet %d, %+v, ^%#02x", i, k, a, x)
+				strictImg, strictErr := DecodeFloat(bytes.NewReader(bad))
+				var report Report
+				img, err := DecodeFloatConfig(bytes.NewReader(bad), &Config{Tolerance: Tolerant, Report: &report})
+				first, known := s.moved(bad)
+
+				if strictErr == nil {
+					if err != nil || len(report.Tolerated) != 0 || !sameImage(img, strictImg) {
+						t.Fatalf("%s: a default decode returns no error, and a tolerant one %v, a report of %v, or another image", what, err, report.Tolerated)
+					}
+					if known && first >= 0 && i >= sopSegmentLen {
+						if !s.lastOfTile(first) {
+							t.Fatalf("%s: packet %d is not where it was, and Decode returned no error", what, first)
+						}
+						truncated++
+						continue
+					}
+					silent++
+					continue
+				}
+				if errors.Is(strictErr, ErrUnsupportedFeature) || errors.Is(err, ErrUnsupportedFeature) {
+					unsupported++
+					continue
+				}
+				if !errors.Is(strictErr, ErrTruncated) {
+					t.Fatalf("%s: a default decode returned %v; want ErrTruncated", what, strictErr)
+				}
+				if err != nil || len(report.Tolerated) == 0 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+					t.Fatalf("%s: a tolerant decode returned %v and reported %v", what, err, report.Tolerated)
+				}
+				if i < sopSegmentLen && s.lostAround(t, img, k, k-1, k, k+1) {
+					inSegment++
+					continue
+				}
+				if sameImage(img, s.without(t, k, k)) || s.lastOfPart(k) && s.lostAround(t, img, k, k) {
+					found++
+					continue
+				}
+				late++
+				if known && (first < 0 || first == k || !samePrecinct(a, s.addrs[first])) {
+					t.Fatalf("%s: packet %d is the first that is not where it was, and the image is not the one without packet %d and the later ones of its precinct", what, first, k)
+				}
+			}
+		}
+	}
+	t.Logf("%d changes. Refused by default: %d, tolerated as the file without the packet; %d in a segment; %d found at a later packet of the precinct; %d as a feature not implemented. "+
+		"Not seen: %d that moved no packet, and %d that look like a truncated tile",
+		changes, found, inSegment, late, unsupported, silent, truncated)
+	if found == 0 || inSegment == 0 {
+		t.Error("no change was found in a packet, or none in a segment")
+	}
+}
+
+// lostAround reports whether an image is the one without a run of packets, and
+// what depends on them, that begins at one of from and ends within a dozen
+// packets after k. What a segment or the end of a tile-part does not end can be
+// read as several packets.
+func (s *sopDamage) lostAround(t *testing.T, img *FloatImage, k int, from ...int) bool {
+	t.Helper()
+	for last := k; last <= k+12; last++ {
+		for _, first := range from {
+			if sameImage(img, s.without(t, first, last)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lastOfPart reports whether packet k is the last of its tile-part.
+func (s *sopDamage) lastOfPart(k int) bool {
+	r, _ := s.whole.Range(s.addrs[k])
+	end := r.Offset + r.Length
+	return binary.BigEndian.Uint16(s.cs[end:]) == 0xFF90 || end == len(s.cs)-2
+}
+
+// TestHTRefinementPassesBehindSOPAreStillRefusedByName tells an HT packet that
+// has refinement passes from one that says so because it is damaged, by where
+// it ends. Each file is one code-block in two layers with an SOP segment in
+// front of each packet, the second empty. The first header, by B.10 and with a
+// length for each codeword segment as in ojph_precinct.cpp of OpenJPH 0.33.0:
+//
+//	1, not empty; 1, included; 1, no zero bit-planes; the passes (Table B.4);
+//	0, Lblock stays 3; then the lengths
+//
+// Two passes, 10: a cleanup pass in 001, one byte, and one refinement pass in
+// 001. Three, 1100: 001 and, for two passes, four bits, 0001. Four, 1101: three
+// placeholder passes and a cleanup pass in five bits, 00001, one byte.
+//
+// Where the packet is as long as that, the feature is not implemented and both
+// decodes say so. A byte longer, it is damaged: a default decode returns
+// ErrTruncated, and a tolerant one goes on without it.
+func TestHTRefinementPassesBehindSOPAreStillRefusedByName(t *testing.T) {
+	for _, c := range []struct {
+		what   string
+		header []byte
+		body   int
+	}{
+		{"two passes", []byte{0xF0, 0x90}, 2},
+		{"three passes", []byte{0xF8, 0x22}, 2},
+		{"four passes", []byte{0xFA, 0x08}, 1},
+	} {
+		for _, extra := range []int{0, 1} {
+			s := baseHeader(4, 4)
+			s.levels, s.layers, s.style = 0, 2, 0x40
+			s.data = append([]byte{0xFF, 0x91, 0, 4, 0, 0}, c.header...)
+			s.data = append(s.data, make([]byte, c.body+extra)...)
+			s.data = append(s.data, 0xFF, 0x91, 0, 4, 0, 1, 0)
+			cs := s.codestream()
+			cs[bytes.Index(cs, []byte{0xFF, 0x52})+4] |= 0x02 // Scod: SOP
+
+			_, strictErr := DecodeFloat(bytes.NewReader(cs))
+			var report Report
+			_, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant, Report: &report})
+			if extra == 0 {
+				if !errors.Is(strictErr, ErrUnsupportedFeature) || !errors.Is(err, ErrUnsupportedFeature) {
+					t.Errorf("%s: a default decode returned %v and a tolerant one %v; want both to name the feature", c.what, strictErr, err)
+				}
+				continue
+			}
+			if !errors.Is(strictErr, ErrTruncated) || err != nil || len(report.Tolerated) != 1 {
+				t.Errorf("%s in a packet a byte too long: a default decode returned %v, and a tolerant one %v with a report of %v",
+					c.what, strictErr, err, report.Tolerated)
+			}
+		}
+	}
+}

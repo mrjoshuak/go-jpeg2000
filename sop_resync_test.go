@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"testing"
@@ -102,6 +103,9 @@ func TestErrorResilienceMarkersAreWritten(t *testing.T) {
 // its position in a bit stream that has no self-delimiting structure, and
 // finding the next boundary again is precisely what SOP is for.
 //
+// By default the decode is refused, since it has not read the file, and it is a
+// tolerant one that goes on.
+//
 // The assertion is comparative rather than absolute: with SOP the decode
 // recovers and returns an image, without it the same damage in the same place
 // does not. An absolute assertion about sample values would be measuring the
@@ -128,11 +132,18 @@ func TestSOPResynchronisesAfterCorruption(t *testing.T) {
 	damaged[hdr] ^= 0xFF
 	damaged[hdr+1] ^= 0xFF
 
-	_, cost, err := DecodeConfigCost(bytes.NewReader(damaged), nil)
+	if _, err := Decode(bytes.NewReader(damaged)); !errors.Is(err, ErrTruncated) {
+		t.Errorf("Decode of a stream that lost its place returned %v; want ErrTruncated", err)
+	}
+	var report Report
+	_, cost, err := DecodeConfigCost(bytes.NewReader(damaged), &Config{Tolerance: Tolerant, Report: &report})
 	if err != nil {
-		t.Fatalf("a stream with SOP markers failed to decode after its second "+
+		t.Fatalf("a stream with SOP markers failed to decode, tolerantly, after its second "+
 			"packet header was corrupted: %v; the whole point of SOP is that the "+
 			"following packet boundaries are still findable", err)
+	}
+	if len(report.Tolerated) != 1 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+		t.Errorf("the report holds %v; want the one loss", report.Tolerated)
 	}
 	// Surviving is not the claim. The claim is that the decoder lost its place
 	// and found it again, and the only direct evidence of that is the count.

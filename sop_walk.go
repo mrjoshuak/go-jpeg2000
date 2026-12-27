@@ -1,6 +1,9 @@
 package jpeg2000
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"fmt"
+)
 
 // sopWalk keeps a tile's packet walk in its place by the SOP marker segments
 // the tile's data holds.
@@ -44,41 +47,77 @@ type sopWalk struct {
 	// limit is where the next segment after the packet being read begins, or
 	// -1: the packet's bytes end at or before it.
 	limit int
-	// found is the last segment a search turned up, and none that a search
-	// ran to the end of the data and found nothing, after which there is
-	// nothing to find.
-	found    int
-	foundNum uint16
-	have     bool
-	none     bool
+	// total is how many packets the tile has.
+	total int
+	// found is the segments that searches have turned up and the walk has not
+	// gone past, two at the most, and none that a search ran to the end of the
+	// data, after which there is nothing more to find.
+	found []sopSegment
+	none  bool
 	// resyncs counts the places lost and found again.
 	resyncs int
+	// What place found for the packet it was last called for. known: the walk
+	// was on the packet's own segment. gone: the walk had lost its place, and
+	// is now on the next segment there is to go on at. onSegment: it stood on
+	// that segment, and the packets before it are not there. skipped: the packet is not there to be read.
+	known, gone, onSegment, skipped bool
+	// seen says some packet's own segment has been found.
+	seen bool
+}
+
+// sopSegment is an SOP marker segment: where it begins and its Nsop.
+type sopSegment struct {
+	pos int
+	num uint16
 }
 
 // next returns the first SOP segment that begins at or after from and is
 // wholly in the data, and its Nsop. Searches go forward, so the data is read
 // through once however many packets ask.
 func (w *sopWalk) next(from int) (pos int, num uint16, ok bool) {
-	if w.have && w.found >= from {
-		return w.found, w.foundNum, true
+	for len(w.found) > 0 && w.found[0].pos < from {
+		w.found = w.found[1:]
 	}
-	if w.none {
+	if len(w.found) == 0 && !w.search(from) {
 		return 0, 0, false
+	}
+	return w.found[0].pos, w.found[0].num, true
+}
+
+// search looks for one segment more from from on, and adds it to found.
+func (w *sopWalk) search(from int) bool {
+	if w.none {
+		return false
 	}
 	d := w.r.data
 	for p := from; p >= 0 && p <= len(d)-sopSegmentLen; p++ {
 		if d[p] == 0xFF && d[p+1] == 0x91 && d[p+2] == 0 && d[p+3] == 4 {
-			w.found, w.foundNum, w.have = p, binary.BigEndian.Uint16(d[p+4:]), true
-			return w.found, w.foundNum, true
+			w.found = append(w.found, sopSegment{p, binary.BigEndian.Uint16(d[p+4:])})
+			return true
 		}
 	}
-	w.have, w.none = false, true
-	return 0, 0, false
+	w.none = true
+	return false
+}
+
+// outOfOrder reports whether the segment next last returned has a number that
+// is not below that of the segment after it, as every number is (A.8.1). One of
+// the two is damaged, and it is taken to be the first: that costs one packet,
+// where going by a number too high costs every packet up to it.
+func (w *sopWalk) outOfOrder() bool {
+	first := w.found[0]
+	if len(w.found) == 1 && !w.search(first.pos+sopSegmentLen) {
+		return false
+	}
+	d := w.found[1].num - first.num
+	return d == 0 || d >= 1<<15
 }
 
 // ahead returns the first segment at or after from whose packet is number k
 // or a later one, and how many later: a segment of a packet the walk has
-// counted already is passed over. passed reports that one was.
+// counted already, or of one past the tile's last, is passed over, and so is
+// one of a later packet whose number is out of order. passed reports that one
+// was.
 func (w *sopWalk) ahead(from, k int) (pos, later int, passed, ok bool) {
 	for {
 		q, n, found := w.next(from)
@@ -88,7 +127,8 @@ func (w *sopWalk) ahead(from, k int) (pos, later int, passed, ok bool) {
 		// Nsop is the packet's number in sixteen bits, so the difference in
 		// sixteen bits is how far ahead the segment's packet is; more than
 		// half the range ahead is behind.
-		if d := int(n - uint16(k)); d < 1<<15 {
+		d := int(n - uint16(k))
+		if d == 0 || d < 1<<15 && d < w.total-k && !w.outOfOrder() {
 			return q, d, passed, true
 		}
 		passed = true
@@ -105,41 +145,45 @@ func (w *sopWalk) jump(pos, k int) {
 	w.resyncs++
 }
 
-// place is called for each packet of the tile in turn, before it is read. It
-// reports whether the packet is to be read where the reader then stands;
-// false is a packet lost with the place, which is not read.
-func (w *sopWalk) place() bool {
+// place is called for each packet of the tile in turn, before it is read, and
+// puts the reader where the packet is. It says what it found in known, gone,
+// onSegment and skipped.
+func (w *sopWalk) place() {
+	w.known, w.gone, w.onSegment, w.skipped = false, false, false, false
 	k := w.seq
 	w.seq++
 	if k < w.skipTo {
-		return false
+		w.skipped = true
+		return
 	}
 	r := w.r
 	w.limit = -1
 	q, later, passed, ok := w.ahead(r.pos, k)
 	if !ok {
-		return true // no segment to go by: the packet is read where the walk stands
+		return // no segment to go by: the packet is read where the walk stands
 	}
 	if q > r.pos && later > 0 && !passed {
 		// The next segment is a later packet's, so this packet has none, and
 		// it ends before that segment begins.
 		w.limit = q
-		return true
+		return
 	}
 	if q != r.pos || later > 0 {
 		// The segment is this packet's and the walk is not on it, or a later
 		// packet's and the walk has nothing before it for the packets
 		// between.
+		w.gone, w.onSegment = true, q == r.pos
 		w.jump(q, k+later)
 		if later > 0 {
-			return false
+			w.skipped = true
+			return
 		}
 	}
 	// On this packet's own segment. It ends before the next one begins.
+	w.known, w.seen = !w.gone, true
 	if q2, _, ok := w.next(q + sopSegmentLen); ok {
 		w.limit = q2
 	}
-	return true
 }
 
 // stepOver leaves the packet place put the reader on unread: the walk goes on
@@ -161,18 +205,100 @@ func (w *sopWalk) overran() bool {
 	return w.limit >= 0 && w.r.pos > w.limit
 }
 
-// recover is called when the packet that began at start could not be read,
-// or was read past the next segment. It puts the reader on the next segment
-// of a packet still to come and reports whether there is one.
-func (w *sopWalk) recover(start int) bool {
+// after is asked when the packet that began at start could not be read, or was
+// read past the next segment. It returns the next segment of a packet still to
+// come and that packet's number.
+func (w *sopWalk) after(start int) (pos, k int, ok bool) {
 	from := start + 1
-	if _, _, ok := w.next(start); ok && w.found == start {
+	if q, _, ok := w.next(start); ok && q == start {
 		from = start + sopSegmentLen
 	}
 	q, later, _, ok := w.ahead(from, w.seq)
-	if !ok {
+	return q, w.seq + later, ok
+}
+
+// endsElsewhere reports whether the packet that began at start, whose header
+// says something this decoder does not implement, is damaged, and says so for
+// that reason: it does not end where the next packet's segment begins, or the
+// next segment is of a packet before that one, or the data ends inside it and
+// there is a segment to go on at.
+func (w *sopWalk) endsElsewhere(start int) bool {
+	if w.overran() {
+		return true
+	}
+	if w.r.overrun || w.r.short {
+		_, _, ok := w.after(start)
+		return ok
+	}
+	q, n, ok := w.next(w.limit)
+	if w.limit < 0 || !ok || q != w.limit {
 		return false
 	}
-	w.jump(q, w.seq+later)
-	return true
+	behind := uint16(w.seq) - n
+	return behind == 0 && w.r.pos != w.limit || behind != 0 && behind < 1<<15
+}
+
+// placeLostError is the error for a tile whose SOP segments are not where its
+// packets, as they were read, end: bytes of them are damaged or not there. k
+// is the packet the walk had come to. It wraps ErrTruncated: damaged bytes
+// have no error of their own, and what a segment shows is a packet that is not
+// there, or whose header and data do not agree on where it ends.
+func placeLostError(tile, k int) error {
+	return fmt.Errorf("jpeg2000: tile %d: packets are damaged or missing at or before packet %d: "+
+		"the SOP marker segments are not where the packets end: %w", tile, k, ErrTruncated)
+}
+
+// endsInSOP reports whether data is the first bytes of an SOP segment and no
+// more: the packet before it ended where a packet does.
+func endsInSOP(data []byte) bool {
+	return len(data) == 1 && data[0] == 0xFF ||
+		len(data) > 1 && len(data) < sopSegmentLen && data[0] == 0xFF && data[1] == 0x91
+}
+
+// packetLog is the packets a walk has read since it last knew its place. When
+// the next SOP segment is not where the walk stands, one of them was misread:
+// a damaged header may say less than the packet holds, and then nothing is
+// wrong until the packet after it. Which one is not known, so all are given up.
+// With a segment in front of every packet there is one.
+type packetLog []loggedPacket
+
+// loggedPacket is one packet of a packetLog: its precinct and what it
+// contributed, which was kept or not.
+type loggedPacket struct {
+	key  precKey
+	got  []packetPart
+	keep bool
+}
+
+func (l *packetLog) add(key precKey, got []packetPart, keep bool) {
+	*l = append(*l, loggedPacket{key, got, keep})
+}
+
+// endsOnABoundary is told that the last packet read ended where a packet
+// does, though the next is not the one that follows it. If it is the only one
+// since the place was known, both its ends are where they should be, and it
+// was read right.
+func (l *packetLog) endsOnABoundary() {
+	if len(*l) == 1 {
+		*l = nil
+	}
+}
+
+// giveUp takes back what the packets contributed to their code-blocks, the
+// last first, adds their precincts to lost, and empties the log.
+func (l *packetLog) giveUp(grid *precinctGrid, lost map[precKey]bool) {
+	for i := len(*l) - 1; i >= 0; i-- {
+		p := (*l)[i]
+		lost[p.key] = true
+		if !p.keep || len(p.got) == 0 {
+			continue
+		}
+		bands := grid.set(p.key.c, p.key.r).at(p.key.p)
+		for _, ct := range p.got {
+			cb := &bands[ct.band].states[ct.state]
+			cb.data = cb.data[:len(cb.data)-ct.length]
+			cb.numPasses -= ct.passes
+		}
+	}
+	*l = nil
 }

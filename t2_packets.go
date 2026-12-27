@@ -13,7 +13,6 @@ package jpeg2000
 // directions are packets now, and the private container is gone.
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -45,8 +44,11 @@ type pktReader struct {
 	// named, when the data ends inside the header, and the one the data ends
 	// inside and those after it, when it ends inside the body. Only a
 	// decode's walk reads it (takeCut).
-	short bool
-	cut   []packetPart
+	//
+	// got is the contributions it did deliver, for a walk that finds out
+	// later that the packet was not what was read (packetLog).
+	short    bool
+	cut, got []packetPart
 	// unfinished says the data ends inside something that belongs to a
 	// packet and that a decode does without: the byte stuffed after a header
 	// that ends in 0xFF, or an EPH marker. Only the packet index, which hands
@@ -1347,15 +1349,21 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// The SOP segments the data holds keep the walk in its place: sopWalk
 	// says what is gone by.
 	sops := sopWalk{r: r, limit: -1}
+	if r.useSOP {
+		sops.total = packetsDescribed(h, numRes, len(tile.Components), numPrec)
+	}
 	parts := tilePartWalk{d: d, r: r, sops: &sops, tile: tileIdx, data: tileData}
-	// lost holds the precincts that lost a packet where a tile-part lost its
-	// end. The later packets of one continue what is not there, so they are
-	// stepped over. It is nil until then.
+	// log is the packets read since the walk last knew its place, any of
+	// which may have been misread when it finds the place lost.
+	var log packetLog
+	// lost holds the precincts that lost a packet, or had one misread. The
+	// later packets of one continue what is not there, so they are stepped
+	// over. It is nil until then.
 	var lost map[precKey]bool
-	// goOn is what follows the loss of packets at the end of a tile-part: a
-	// strict decode is refused, and a tolerant one goes on at the next SOP
-	// segment, if there is one, which says what packet it is in front of.
-	goOn := func(damage error) bool {
+	// lose is what follows damage: a strict decode is refused, and it returns
+	// false. A tolerant one lists the damage, gives up what the packets of
+	// the log contributed, and can go on where the next packet is known.
+	lose := func(damage error) bool {
 		if perr = d.tolerate(damage); perr != nil {
 			return false
 		}
@@ -1364,7 +1372,13 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		if lost == nil {
 			lost = map[precKey]bool{}
 		}
-		if !r.useSOP || !parts.resume() {
+		log.giveUp(grid, lost)
+		return true
+	}
+	// goOn is lose at the end of a tile-part, going on at the next SOP
+	// segment, if there is one, which says what packet it is in front of.
+	goOn := func(damage error) bool {
+		if !lose(damage) || !r.useSOP || !parts.resume() {
 			return false
 		}
 		sops.resyncs++
@@ -1387,8 +1401,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 				if !parts.resume() {
 					return false
 				}
-			} else if damage := parts.next(); damage != nil && !goOn(damage) {
-				return false
+			} else if damage := parts.next(); damage != nil {
+				// The tile-part ended where a packet did.
+				log.endsOnABoundary()
+				if !goOn(damage) {
+					return false
+				}
 			}
 		}
 		parts.read++
@@ -1398,11 +1416,23 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		}
 		// A packet lost with the walk's place is not read: the walk goes on
 		// at the packet the next SOP segment names.
-		if r.useSOP && !sops.place() {
-			if lost != nil {
-				lost[key] = true
+		if r.useSOP {
+			sops.place()
+			if sops.known {
+				log = nil
 			}
-			return true
+			if sops.gone {
+				if sops.onSegment {
+					log.endsOnABoundary()
+				}
+				if !lose(placeLostError(tileIdx, sops.seq-1)) {
+					return false
+				}
+			}
+			if sops.skipped {
+				lost[key] = true
+				return true
+			}
 		}
 		if lost[key] {
 			sops.stepOver()
@@ -1414,57 +1444,70 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// length state the packets between them are read against, and their
 		// bodies are what separates one packet from the next.
 		keep := qualityLimit <= 0 || layer < qualityLimit
-		err := readPacketInto(r, grid, c, res, prec, layer, keep)
 		// A packet this decoder cannot read is not a damaged one, and
-		// stepping over it would return the image without it.
-		if errors.Is(err, ErrUnsupportedFeature) {
+		// stepping over it would return the image without it. One that does
+		// not end where the next begins is damaged, and not what it says.
+		err := readPacketInto(r, grid, c, res, prec, layer, keep)
+		if err != nil && !(r.useSOP && sops.endsElsewhere(start)) {
 			perr = err
 			return false
 		}
-		if err != nil || r.overrun || r.short || (r.useSOP && sops.overran()) {
-			// With SOP the next packet boundary is findable, so a damaged
-			// packet costs its own contents rather than the rest of the tile.
-			// Without it there is nothing to look for and the error stands:
-			// guessing at a boundary in a bit stream with no self-delimiting
-			// structure would turn a reported failure into a silent one, which
-			// is the worse outcome of the two.
-			if r.useSOP && sops.recover(start) {
-				if lost != nil {
-					lost[key] = true
+		if r.cut != nil {
+			takeCut(r, grid.set(c, res).at(prec), keep)
+		}
+		if r.useSOP {
+			if r.overrun && endsInSOP(r.data[start:]) {
+				log.endsOnABoundary()
+			}
+			log.add(key, r.got, keep)
+		}
+		// With SOP the next packet boundary is findable, so a damaged packet
+		// costs itself and what depends on it rather than the rest of the
+		// tile. Without it there is nothing to look for: guessing at a
+		// boundary in a bit stream with no self-delimiting structure would
+		// turn a reported failure into a silent one, which is the worse
+		// outcome of the two.
+		if r.useSOP && (err != nil || r.overrun || r.short || sops.overran()) {
+			if q, k, ok := sops.after(start); ok {
+				if !lose(placeLostError(tileIdx, sops.seq-1)) {
+					return false
 				}
-				r.short, r.cut = false, nil
+				sops.jump(q, k)
 				return true
 			}
-			if err != nil {
-				perr = err
-				return false
+			// The segment it ran past is of no packet still to come.
+			if sops.overran() && !r.overrun && !r.short {
+				return goOn(placeLostError(tileIdx, sops.seq-1))
 			}
 		}
 		// A packet that runs past the end of the data is the last there is,
 		// and what follows its cut is not a packet.
 		if r.overrun || r.short {
-			if r.cut != nil {
-				takeCut(r, grid.set(c, res).at(prec), keep)
-			}
-			if parts.more() && goOn(tilePartShortError(tileIdx, parts.part-1)) {
-				lost[key] = true
-				return true
-			}
-			return false
+			return parts.more() && goOn(tilePartShortError(tileIdx, parts.part-1))
 		}
 		return true
 	}
-	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)),
-		func(layer, res, c, prec int) bool {
-			if visit(layer, res, c, prec) {
-				return true
-			}
-			d.leftOut = true // the walk stopped at a packet still to come
-			return false
-		}); err != nil {
+	stopped := false
+	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), func(layer, res, c, prec int) bool {
+		stopped = !visit(layer, res, c, prec)
+		return !stopped
+	}); err != nil {
 		return err
 	}
 	if perr != nil {
+		return perr
+	}
+	// It stopped at a packet still to come. Packets given up or stepped over
+	// after a loss were noted when that was tolerated.
+	d.leftOut = d.leftOut || stopped
+	// All the tile's packets have been read and there is more: in a file with
+	// SOP segments, that is a last packet read for less than it is.
+	// One byte of the EOC marker a cut left is not.
+	left := tileData[min(r.pos, len(tileData)):]
+	if tileIdx == d.openTile && len(left) == 1 && left[0] == 0xFF {
+		left = nil
+	}
+	if !stopped && sops.seen && len(left) > 0 && !lose(placeLostError(tileIdx, sops.seq-1)) {
 		return perr
 	}
 	d.resyncs += sops.resyncs
@@ -1669,6 +1712,7 @@ func takeCut(r *pktReader, bands []*bandGeometry, keep bool) {
 // either. So a precinct that has had only empty packets is exactly as it
 // would be built, at whatever layer the first other packet comes.
 func readPacketInto(r *pktReader, g *precinctGrid, comp, res, prec, layer int, keep bool) error {
+	r.got = nil
 	if !readPacketStart(r) {
 		return nil
 	}
@@ -1725,7 +1769,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 	// A header the data ends inside has no body after it.
 	if r.overrun {
 		r.cut = h.parts
-		return nil
+		return h.err
 	}
 
 	r.align()
@@ -1738,8 +1782,8 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		// the sum wrapped for one near 2^31, passed this test, and the slice
 		// below it stopped the program.
 		if ct.length < 0 || ct.length > len(r.data)-r.pos {
-			r.short, r.cut = true, h.parts[i:]
-			return nil
+			r.short, r.cut, r.got = true, h.parts[i:], h.parts[:i]
+			return h.err
 		}
 		if keep {
 			cb := &bands[ct.band].states[ct.state]
@@ -1747,7 +1791,8 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		}
 		r.pos += ct.length
 	}
-	return nil
+	r.got = h.parts
+	return h.err
 }
 
 // headerRead is the reading of one packet's header: what it says of each
@@ -1903,9 +1948,17 @@ func (h *headerRead) part(state int32) {
 	// The HT decoder here reads the cleanup pass only, so there is nothing to
 	// read the second one for. That holds whether or not this layer's bytes
 	// are kept, since the header has to be read either way.
-	if r.ht && cb.passesSeen > 1 && !r.overrun {
-		h.done, h.err = true, unsupportedf("an HT code-block with refinement passes "+
+	//
+	// With SOP segments the header is read on, by all of its lengths, because
+	// where the packet then ends says whether it has those passes or is
+	// damaged (sopWalk.endsElsewhere).
+	refined := r.ht && cb.passesSeen > 1 && !r.overrun
+	if refined && h.err == nil {
+		h.err = unsupportedf("an HT code-block with refinement passes "+
 			"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
+	}
+	if refined && !r.useSOP {
+		h.done = true
 		return
 	}
 
@@ -1916,12 +1969,43 @@ func (h *headerRead) part(state int32) {
 			break
 		}
 	}
-	nbits := uint(cb.lblock) + uint(log2Floor(passes))
-	length := int(r.readBits(nbits))
+	length := 0
+	if refined {
+		length = htLengths(r, uint(cb.lblock), cb.passesSeen-passes, passes)
+	} else {
+		length = int(r.readBits(uint(cb.lblock) + uint(log2Floor(passes))))
+	}
 	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length, passes: passes})
 	if r.overrun {
 		h.done = true
 	}
+}
+
+// htLengths reads the lengths of an HT code-block's contribution of passes
+// coding passes after seen earlier ones, and returns their sum, or -1 for more
+// than any packet holds. Each codeword segment has a length of its own: a
+// cleanup pass, with the placeholder passes before it, three for each bit-plane
+// it passes over, and then the one or two refinement passes that follow it
+// (ISO/IEC 15444-15, HT sets and their segments).
+func htLengths(r *pktReader, lblock uint, seen, passes int) int {
+	sum := 0
+	for passes > 0 && !r.overrun {
+		n := 1
+		switch {
+		case seen == 0:
+			n = 3*((passes-1)/3) + 1
+		case seen%3 == 1:
+			n = min(2, passes)
+		}
+		length := int(r.readBits(lblock + uint(log2Floor(n))))
+		if length < 0 || length > math.MaxInt32-sum {
+			return -1
+		}
+		sum += length
+		seen += n
+		passes -= n
+	}
+	return sum
 }
 
 // readNumPasses decodes the coding-pass count, per Table B.4.

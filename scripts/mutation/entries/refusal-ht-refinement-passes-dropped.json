@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "if r.ht && cb.passesSeen > 1 && !r.overrun {",
-      "new": "if r.ht && cb.passesSeen > 1000 && !r.overrun {"
+      "old": "refined := r.ht && cb.passesSeen > 1 && !r.overrun",
+      "new": "refined := r.ht && cb.passesSeen > 1000 && !r.overrun"
     }
   ],
   "existing_tests": [

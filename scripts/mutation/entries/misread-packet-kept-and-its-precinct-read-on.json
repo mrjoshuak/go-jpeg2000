@@ -1,0 +1,31 @@
+{
+  "id": "misread-packet-kept-and-its-precinct-read-on",
+  "codec": "strictness",
+  "description": "A tolerant decode that finds its place again keeps what a misread packet gave, and adds the later packets of its precinct to it",
+  "spec": "ISO/IEC 15444-1 B.10: a packet header is coded against those of its precinct's earlier layers and its bytes continue theirs. A header damaged to say less than the packet holds shows only at the next segment, so it is the packet before that one which was misread (defect 110). TestSOPNumberShowsLostPackets takes whole packets out, and none is misread.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\t\tlog.giveUp(grid, lost)\n",
+      "new": "\t\tlog = nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSOPNumberShowsLostPackets"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDamageInAFileWithSOPIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

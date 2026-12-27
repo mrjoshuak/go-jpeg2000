@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -111,10 +112,8 @@ func TestATilePartThatLostItsEndIsRefused(t *testing.T) {
 				}
 			}
 			t.Logf("%d cuts, %d of them the image of whole packets exactly, and %d between packets that nothing in the file tells of", cuts, exact, between)
-			// The rest are cuts that leave a code-block of the cut packet whole,
-			// and, where a packet has no segment, those after which it cannot be
-			// found because the one before it was stepped over.
-			if exact < cuts/2 {
+			// The rest are in the file where not every packet has a segment.
+			if everySOP := !strings.Contains(f.what, "every other"); everySOP && exact != cuts || exact < cuts/3 {
 				t.Errorf("%d of %d cuts are the image of whole packets", exact, cuts)
 			}
 			if cuts == 0 {
@@ -157,7 +156,7 @@ func requireLostPart(t *testing.T, what string, whole *PacketIndex, cs, lost, al
 	}
 	exact := true
 	if bytes.Contains(cs, []byte{0xFF, 0x91, 0, 4}) {
-		exact = requireResumed(t, what, whole, cs, lost, got, want, part, end)
+		exact = requireResumed(t, what, whole, cs, lost, got, part, end)
 	} else if !sameSamples(got.Components[0], want.Components[0]) {
 		t.Fatalf("%s: the tolerant decode is not that of the file whose tile ends there", what)
 	}
@@ -197,38 +196,41 @@ func fromSource(t *testing.T, f *FloatImage) float64 {
 // requireResumed holds a tolerant decode of a file with SOP that lost packets
 // from the end of a tile-part. It goes on at the next segment, which Resyncs
 // counts, and steps over the later packets of the precincts that lost one,
-// since each continues the one before. So the image is that of every packet
-// that is whole and does not follow a lost one of its precinct, which the
-// progressive decoder makes of them, and what the cut packet delivered whole
-// besides. It is never further from the source than the decode of the file
-// whose tile ends at the cut. It reports whether it is the first exactly.
+// since each continues the one before. Nothing of the packet the tile-part ends
+// inside is used, since it may have been misread. So the image is that of the
+// file with those packets empty, which has nothing wrong in it.
+//
+// Where not every packet has a segment, those since the last one are given up
+// too, and those after a packet that was stepped over cannot be found, so the
+// image has less in it. It reports whether it is the first exactly.
 //
 // With the later packets added across the gap, as a decode did, the furthest
 // was 69.7 from the source where stopping gave 25.2 (defect 106).
-func requireResumed(t *testing.T, what string, whole *PacketIndex, cs, lost []byte, got, alone *FloatImage, part wireTilePart, end int) bool {
+func requireResumed(t *testing.T, what string, whole *PacketIndex, cs, lost []byte, got *FloatImage, part wireTilePart, end int) bool {
 	t.Helper()
 	_, cost, err := DecodeConfigCost(bytes.NewReader(lost), &Config{Tolerance: Tolerant})
 	if err != nil || cost.Resyncs != 1 {
 		t.Fatalf("%s: %d resynchronizations and %v; the walk is to go on at the next tile-part's SOP", what, cost.Resyncs, err)
 	}
-	if g, a := fromSource(t, got), fromSource(t, alone); g > a {
-		t.Fatalf("%s: %.3f from the source, and %.3f with the tile ended at the cut", what, g, a)
-	}
-	var held []Packet
+	gone := map[PacketAddress]bool{}
 	for _, a := range whole.AllAddresses() {
 		r, _ := whole.Range(a)
 		if int(a.Tile) == part.tile && r.Offset+r.Length > end && r.Offset < part.start+part.length {
-			continue
+			gone[a] = true
 		}
-		held = append(held, Packet{Address: a, Data: cs[r.Offset : r.Offset+r.Length]})
 	}
-	img, err := feedInto(t, cs, held).Reconstruct()
+	want, err := DecodeFloat(bytes.NewReader(packetsEmptied(t, cs, whole, func(a PacketAddress) bool {
+		for b := range gone {
+			if samePrecinct(a, b) && a.Layer >= b.Layer {
+				return true
+			}
+		}
+		return false
+	})))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Without the first packet of a resolution the progressive decoder makes a
-	// smaller image, and there is nothing to compare.
-	return img.Width != got.Width || sameSamples(img.Components[0], got.Components[0])
+	return sameSamples(want.Components[0], got.Components[0])
 }
 
 // TestACorruptLastPacketOfATilePartIsResynchronizedOnRequest corrupts the

@@ -124,7 +124,8 @@ func newGridBand(cbX, cbY int) *gridBand {
 // down the tree: every code-block of every band in turn.
 func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) error {
 	var order []gridContrib
-	gridCut = nil
+	var refusal error
+	gridCut, gridGot = nil, nil
 
 	for band, bg := range bands {
 		for cby := 0; cby < bg.cbY; cby++ {
@@ -167,9 +168,13 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 				if keep {
 					cb.numPasses += passes
 				}
-				if r.ht && cb.passesSeen > 1 && !r.overrun {
-					return unsupportedf("an HT code-block with refinement passes "+
+				refined := r.ht && cb.passesSeen > 1 && !r.overrun
+				if refined && refusal == nil {
+					refusal = unsupportedf("an HT code-block with refinement passes "+
 						"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
+				}
+				if refined && !r.useSOP {
+					return refusal
 				}
 
 				// Lblock grows by the number of leading one bits.
@@ -179,12 +184,16 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 						break
 					}
 				}
-				nbits := uint(cb.lblock) + uint(log2Floor(passes))
-				length := int(r.readBits(nbits))
+				length := 0
+				if refined {
+					length = htLengths(r, uint(cb.lblock), cb.passesSeen-passes, passes)
+				} else {
+					length = int(r.readBits(uint(cb.lblock) + uint(log2Floor(passes))))
+				}
 				order = append(order, gridContrib{band: band, cb: cb, length: length, passes: passes})
 				if r.overrun {
 					gridCut = order
-					return nil
+					return refusal
 				}
 			}
 		}
@@ -192,7 +201,7 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 
 	if r.overrun {
 		gridCut = order
-		return nil
+		return refusal
 	}
 
 	r.align()
@@ -200,15 +209,16 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 
 	for i, ct := range order {
 		if ct.length < 0 || ct.length > len(r.data)-r.pos {
-			r.short, gridCut = true, order[i:]
-			return nil
+			r.short, gridCut, gridGot = true, order[i:], order[:i]
+			return refusal
 		}
 		if keep {
 			ct.cb.data = append(ct.cb.data, r.data[r.pos:r.pos+ct.length]...)
 		}
 		r.pos += ct.length
 	}
-	return nil
+	gridGot = order
+	return refusal
 }
 
 // gridContrib is one code-block's contribution to a packet read along the
@@ -222,7 +232,8 @@ type gridContrib struct {
 // gridCut is, after gridReadPacketBody, what it read of a packet the data
 // ends inside and did not deliver, which gridPacketBody gives the reader as
 // readPacketBody gives it (pktReader.cut).
-var gridCut []gridContrib
+// gridGot is what it did deliver (pktReader.got).
+var gridCut, gridGot []gridContrib
 
 // treeNodeAt returns node (nx, ny) of one level of a tag tree made on
 // descent, level 0 being the leaves, and whether anything has come down to
@@ -573,11 +584,16 @@ func gridPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 			s.numPasses, s.passesSeen = b.numPasses, b.passesSeen
 		}
 	}
-	if gridCut != nil {
-		r.cut = make([]packetPart, len(gridCut))
-		for i, ct := range gridCut {
-			r.cut[i] = packetPart{band: int32(ct.band), state: ct.cb.state, length: ct.length, passes: ct.passes}
+	parts := func(contribs []gridContrib) []packetPart {
+		var out []packetPart
+		for _, ct := range contribs {
+			out = append(out, packetPart{band: int32(ct.band), state: ct.cb.state, length: ct.length, passes: ct.passes})
 		}
+		return out
+	}
+	r.got = parts(gridGot)
+	if gridCut != nil {
+		r.cut = parts(gridCut)
 	}
 	return err
 }
