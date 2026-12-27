@@ -2,7 +2,7 @@
 """Check that the documents say things the repository can back.
 
     scripts/checkdocs.py [repo]
-    scripts/checkdocs.py --self-test    show that rule 6 fails on what is planted for it
+    scripts/checkdocs.py --self-test    show that rules 6 to 9 fail on what is planted for them
 
 A document here once listed a tile-offset case as "Exact" for an option
 nothing read, and a README claimed 91 to 100% coverage for packages nobody had
@@ -20,7 +20,30 @@ can be checked, and this checks them in every Markdown file git tracks:
      documented option is one that does something or is refused;
   6. a defect named in a section headed as limitations or known issues is one
      whose record under defects/ is open or held. In December 2026 the
-     changelog still listed two that were fixed, and work was planned by it.
+     changelog still listed two that were fixed, and work was planned by it;
+  7. README.md names by number only a defect whose record is open or held,
+     wherever it names it. What was fixed is the changelog's to tell;
+  8. a fenced Go block builds. A whole program is built as it stands. A
+     fragment has a comment on the line above its fence that gives the names
+     it uses, as Go parameters, and is built as the body of a function of
+     them:
+
+         <!-- checkdocs: fragment file io.Reader, codestream []byte -->
+
+     The one thing a fragment may do that a program may not is leave a
+     variable unused. Nothing is run. The first example of the README did not
+     compile until December 2026;
+  9. every bullet of the README's lists of what the library does, takes,
+     returns and refuses (LISTS, below) says what holds it:
+
+         <!-- held-by: TestName, internal/entropy.TestName -->
+         <!-- printed-by: scripts/validate.sh -->
+
+     The test exists, in the root package or in the one named, and the script
+     exists. That the test holds what the bullet says is for whoever writes
+     either to see to: the comment is how the one finds the other. A bullet in
+     a section neither in LISTS nor in OTHER_LISTS is a problem, so that a new
+     list is put in one of them.
 
 A file that records a past state is exempt from 1 to 3 if its first lines
 carry `<!-- checkdocs: historical -->`: a changelog entry naming a test that
@@ -34,6 +57,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -51,14 +75,34 @@ def first_entry(text):
     return text[:entries[1]] if len(entries) > 1 else text
 
 
+def settled(text, at, end, status):
+    """(how many defects text[at:end] names, [(line, number, what its record says)] for those not open or held)."""
+    named, wrong = 0, []
+    for m in NUMBERS.finditer(text, at, end):
+        group = 1 if m.group(1) else 2
+        found = [(int(x.group(0)), m.start(group) + x.start()) for x in re.finditer(r"\d+", m.group(group))]
+        for a, b in re.findall(r"(\d+)\s+to\s+(\d+)", m.group(group)):
+            found += [(n, m.start(group)) for n in range(int(a) + 1, int(b))]
+        for number, where in found:
+            named += 1
+            if status.get(number) not in PRESENT:
+                says = f"its record says {status[number]}" if number in status else "it has no record"
+                wrong.append((text.count("\n", 0, where) + 1, number, says))
+    return named, wrong
+
+
+def without_fences(text):
+    """text with the lines of its fenced blocks blanked, so that a comment in one is no heading."""
+    return re.sub(r"^```.*?^```", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.M | re.S)
+
+
 def limitations(doc, text, status):
     """(how many defects the limitations sections of text name, the problems with them).
 
     status is the status of each record by its number. A section runs to the
     next heading of its own level or above."""
     named, wrong = 0, []
-    # A fenced block's lines are blanked, so that a comment in one is no heading.
-    text = re.sub(r"^```.*?^```", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.M | re.S)
+    text = without_fences(text)
     heads = [(m.start(), len(m.group(1)), m.group(2)) for m in re.finditer(r"^(#+) (.*)$", text, re.M)]
     sections, end = [], 0
     for k, (at, level, title) in enumerate(heads):
@@ -67,23 +111,143 @@ def limitations(doc, text, status):
         end = next((a for a, other, _ in heads[k + 1:] if other <= level), len(text))
         sections.append((at, end))
     for at, end in sections:
-        for m in NUMBERS.finditer(text, at, end):
-            group = 1 if m.group(1) else 2
-            found = [(int(x.group(0)), m.start(group) + x.start()) for x in re.finditer(r"\d+", m.group(group))]
-            for a, b in re.findall(r"(\d+)\s+to\s+(\d+)", m.group(group)):
-                found += [(n, m.start(group)) for n in range(int(a) + 1, int(b))]
-            for number, where in found:
-                named += 1
-                if status.get(number) in PRESENT:
-                    continue
-                says = f"its record says {status[number]}" if number in status else "it has no record"
-                wrong.append(f"{doc}:{text.count(chr(10), 0, where) + 1}: presents defect {number} as a present limitation, "
-                             f"and {says} (defects/{number:03d}.txt)")
+        count, found = settled(text, at, end, status)
+        named += count
+        wrong += [f"{doc}:{line}: presents defect {number} as a present limitation, and {says} (defects/{number:03d}.txt)"
+                  for line, number, says in found]
     return named, wrong
 
 
+def named_by_number(doc, text, status):
+    """Rule 7: (how many defects text names, the problems with them)."""
+    named, found = settled(text, 0, len(text), status)
+    return named, [f"{doc}:{line}: names defect {number}, and {says} (defects/{number:03d}.txt): say what is so now, "
+                   "and leave the history to CHANGELOG.md" for line, number, says in found]
+
+
+FENCE = re.compile(r"^```(?:go|golang)[ \t]*\n(.*?)^```", re.M | re.S)
+FRAGMENT = re.compile(r"<!-- checkdocs: fragment\b\s*(.*?)\s*-->\n\Z")
+PACKAGES = {"bytes": "bytes", "color": "image/color", "errors": "errors", "fmt": "fmt", "image": "image", "io": "io", "os": "os"}
+MODULE = "github.com/mrjoshuak/go-jpeg2000"
+
+
+def build_blocks(texts, root, module=MODULE, name="jpeg2000"):
+    """Rule 8: (programs, fragments, problems) for the Go blocks of texts, {document: text}.
+
+    root is the module they import, by the path module and the name name. Each
+    block is a package of its own in one module made for the run, so that one
+    build answers for all of them."""
+    blocks, kinds, wrong = [], [0, 0], []
+    packages = dict(PACKAGES, **{name: module})
+    for doc, text in texts.items():
+        for m in FENCE.finditer(text):
+            line, body = text.count("\n", 0, m.start(1)) + 1, m.group(1)
+            fragment = FRAGMENT.search(text[:m.start()])
+            kinds[bool(fragment)] += 1
+            head = ""
+            if fragment:
+                code = fragment.group(1) + "\n" + re.sub(r"//.*", "", body)
+                used = [p for p in packages if re.search(rf"\b{p}\.[A-Z]", code)]
+                head = "package p\n" + "".join(f'import {p} "{packages[p]}"\n' for p in used)
+                head += f"func _({fragment.group(1)}) {{\n"
+                body += "}\n"
+            blocks.append((doc, line, bool(fragment), head, body))
+    if not blocks:
+        return kinds[0], kinds[1], wrong
+    with tempfile.TemporaryDirectory(prefix="checkdocs-") as tmp:
+        with open(os.path.join(tmp, "go.mod"), "w") as fh:
+            fh.write(f'module blocks\n\ngo 1.21\n\nrequire {module} v0.0.0\n\nreplace {module} => "{root}"\n')
+        for i, (_, _, _, head, body) in enumerate(blocks):
+            os.mkdir(os.path.join(tmp, f"b{i}"))
+            with open(os.path.join(tmp, f"b{i}", "b.go"), "w") as fh:
+                fh.write(head + body)
+        # A block that does not parse keeps the rest from being compiled, so what
+        # has answered is left out and the rest is built again.
+        left = list(range(len(blocks)))
+        while left:
+            try:
+                # -e for every error of a package and not the first ten: an unused variable is let
+                # pass in a fragment, and must not be what hides another.
+                r = subprocess.run(["go", "build", "-gcflags=-e", "-o", os.devnull] + [f"./b{i}" for i in left], cwd=tmp, text=True,
+                                   capture_output=True, env=dict(os.environ, GOWORK="off", GOFLAGS="-mod=mod"))
+                out, failed = r.stdout + r.stderr, r.returncode != 0
+            except OSError as err:
+                out, failed = str(err), True
+            if not failed:
+                break
+            answered = set()
+            for i, line, says in re.findall(r"^(?:\./)?b(\d+)/b\.go:(\d+)(?::\d+)?: (.*)$", out, re.M):
+                answered.add(int(i))
+                doc, start, fragment, head, _ = blocks[int(i)]
+                if fragment and says.startswith("declared and not used"):
+                    continue
+                at = max(start, start + int(line) - 1 - head.count("\n"))
+                wrong.append(f"{doc}:{at}: the Go block does not build: {says}")
+            if not answered:
+                wrong.append(f"the Go blocks could not be built: {' '.join(out.split())[:300]}")
+                break
+            left = [i for i in left if i not in answered]
+    return kinds[0], kinds[1], wrong
+
+
+# The README's lists whose every bullet is held to something, and those that
+# are not about what the library does.
+LISTS = ["Features", "Colorspace Handling", "Decoding Output", "Encoding Input", "Known Limitations"]
+OTHER_LISTS = ["Conformance", "Contributing", "References"]
+ANCHOR = re.compile(r"<!--\s*(held-by|printed-by):\s*(.*?)\s*-->", re.S)
+
+
+def anchors(doc, text, has_test, has_script, lists=LISTS, others=OTHER_LISTS):
+    """Rule 9: (how many bullets are held, the problems).
+
+    has_test(directory, name) and has_script(path) say what exists; the root
+    package's directory is ''."""
+    held, wrong, section, bullets, seen = 0, [], "", [], set()
+    open_bullet = False
+    for n, line in enumerate(without_fences(text).split("\n"), 1):
+        head = re.match(r"#+ (.*)$", line)
+        if head:
+            section, open_bullet = head.group(1).strip(), False
+            seen.add(section)
+        elif re.match(r"\s*[-*+] ", line):
+            bullets.append([section, n, line])
+            open_bullet = True
+        elif open_bullet and line.startswith(" ") and line.strip():
+            bullets[-1][2] += "\n" + line
+        else:
+            open_bullet = False
+    for name in lists:
+        if name not in seen:
+            wrong.append(f"{doc}: has no section {name!r}, which scripts/checkdocs.py holds: correct LISTS")
+    for section, n, body in bullets:
+        if section in others:
+            continue
+        if section not in lists:
+            wrong.append(f"{doc}:{n}: a list in the section {section!r}, which is neither in LISTS nor in OTHER_LISTS")
+            continue
+        found = ANCHOR.findall(body)
+        names = [(kind, x.strip()) for kind, value in found for x in value.split(",")]
+        if not names:
+            wrong.append(f"{doc}:{n}: nothing is said to hold this: add <!-- held-by: TestName --> or "
+                         "<!-- printed-by: scripts/NAME -->")
+            continue
+        bad = []
+        for kind, x in names:
+            if kind == "printed-by":
+                if not (x.startswith("scripts/") and has_script(x)):
+                    bad.append(f"{doc}:{n}: printed-by {x or 'nothing'}, which is no script here")
+                continue
+            m = re.fullmatch(r"(?:([\w./-]+)\.)?(Test\w+)", x)
+            if not m or not has_test(m.group(1) or "", m.group(2)):
+                bad.append(f"{doc}:{n}: held-by {x or 'nothing'}, which is no test of "
+                           f"{m.group(1) if m and m.group(1) else 'the root package'}")
+        held += not bad
+        wrong += bad
+    return held, wrong
+
+
 def self_test():
-    """Plant each kind of text rule 6 is about, and what it leaves alone."""
+    """Plant each kind of text rules 6 to 9 are about, and what they leave alone."""
     status = {1: "open", 2: "held", 3: "fixed", 4: "refused"}
     cases = [
         ("open and held", "## Known limitations\n- a (defect 1)\n- b, defects 1 and 2\n", []),
@@ -106,10 +270,79 @@ def self_test():
         if got != want:
             failed += 1
             print(f"FAIL: {name}: (line, defect) {got}, want {want}")
+    total = len(cases)
+
+    def expect(name, got, want):
+        """got is problems, and want a piece of each, in order."""
+        nonlocal failed, total
+        total += 1
+        if len(got) != len(want) or any(w not in g for g, w in zip(got, want)):
+            failed += 1
+            print(f"FAIL: {name}: {got}, want {want}")
+
+    # 7
+    for name, text, want in [
+        ("README, an open one", "defect 1, and defects 1 and 2\n", []),
+        ("README, history", "wrong\nuntil defects 1 and 3 were fixed\n", ["T:2: names defect 3, and its record says fixed"]),
+        ("README, refused, in any section", "## Reading\na (defect 4)\n", ["T:2: names defect 4, and its record says refused"]),
+    ]:
+        expect(name, named_by_number("T", text, status)[1], want)
+
+    # 8, against a module of one function
+    program = "```go\npackage main\n\nimport \"example.invalid/lib\"\n\nfunc main() {\n%s}\n```\n"
+    marker = "<!-- checkdocs: fragment %s -->\n```go\n%s```\n"
+    with tempfile.TemporaryDirectory(prefix="checkdocs-lib-") as lib:
+        for name, text in (("go.mod", "module example.invalid/lib\n\ngo 1.21\n"),
+                           ("lib.go", "package lib\n\nfunc Twice(n int) int { return 2 * n }\n")):
+            with open(os.path.join(lib, name), "w") as fh:
+                fh.write(text)
+        texts = {
+            "good": program % "\tprintln(lib.Twice(2))\n",
+            "unused": "one\n\n" + program % "\tn := lib.Twice(2)\n",
+            "unmarked": "```go\nn := lib.Twice(2)\n```\n",
+            "fragment": marker % ("n int", "m := lib.Twice(n)\n"),
+            "bare": marker % ("", "// io.Reader\nm := lib.Twice(1)\n"),
+            "undefined": marker % ("n int", "m := lib.Twice(n)\nk := lib.Thrice(n)\n"),
+            "undeclared": marker % ("n int", "m := lib.Twice(other)\n"),
+            "not Go": "```bash\ngo build\n```\n",
+        }
+        programs, fragments, wrong = build_blocks(texts, lib, "example.invalid/lib", "lib")
+        expect("Go blocks", sorted(wrong), ["undeclared:3: the Go block does not build: undefined: other",
+                                            "undefined:4: the Go block does not build: undefined: lib.Thrice",
+                                            "unmarked:2: the Go block does not build: ",
+                                            "unused:9: the Go block does not build: declared and not used"])
+        expect("Go blocks, counted", [f"{programs} {fragments}"], ["3 4"])
+        expect("Go blocks, all good", build_blocks({k: texts[k] for k in ("good", "fragment", "bare", "not Go")},
+                                                   lib, "example.invalid/lib", "lib")[2], [])
+        expect("Go blocks, no module", build_blocks({"good": texts["good"]}, os.path.join(lib, "none"),
+                                                    "example.invalid/lib", "lib")[2], ["does not exist"])
+
+    # 9
+    def has_test(where, name):
+        return (where, name) in {("", "TestRoot"), ("internal/x", "TestInner")}
+
+    for name, text, want in [
+        ("held", "- a <!-- held-by: TestRoot, internal/x.TestInner -->\n- b\n  c <!-- printed-by: scripts/x.sh -->\n", []),
+        ("bare", "- a <!-- held-by: TestRoot -->\n- b\n", ["T:3: nothing is said to hold this"]),
+        ("a bullet in a bullet", "- a <!-- held-by: TestRoot -->\n  - b\n    c\n", ["T:3: nothing is said"]),
+        ("a comment below the list", "- a\n\n<!-- held-by: TestRoot -->\n", ["T:2: nothing is said"]),
+        ("no such test", "- a <!-- held-by: TestRoot, TestGone -->\n", ["held-by TestGone, which is no test of the root"]),
+        ("another package's test", "- a <!-- held-by: TestInner -->\n", ["held-by TestInner, which is no test of the root"]),
+        ("the wrong package", "- a <!-- held-by: internal/x.TestRoot -->\n", ["which is no test of internal/x"]),
+        ("no such script", "- a <!-- printed-by: scripts/gone.sh -->\n", ["scripts/gone.sh, which is no script"]),
+        ("an empty one", "- a <!-- held-by: -->\n", ["held-by nothing"]),
+        ("a list not known", "- a <!-- held-by: TestRoot -->\n## New\n- b\n", ["T:4: a list in the section 'New'"]),
+        ("a list that is not held", "- a <!-- held-by: TestRoot -->\n## Other\n- b\n", []),
+        ("a fenced list", "- a <!-- held-by: TestRoot -->\n```\n- b\n```\n", []),
+    ]:
+        expect(name, anchors("T", "## List\n" + text, has_test, lambda p: p == "scripts/x.sh", ["List"], ["Other"])[1], want)
+    expect("a section gone", anchors("T", "## Else\n", has_test, bool, ["List"], [])[1], ["has no section 'List'"])
+
     if failed:
-        print(f"checkdocs: rule 6 is wrong on {failed} of {len(cases)} planted texts")
+        print(f"checkdocs: the rules are wrong on {failed} of {total} planted cases")
         return 1
-    print(f"checkdocs: rule 6 reports a settled defect among the limitations, and no other, in {len(cases)} planted texts")
+    print(f"checkdocs: rules 6 to 9 report a settled defect, a Go block that does not build and a bullet nothing holds, "
+          f"and nothing else, in {total} planted cases")
     return 0
 
 
@@ -275,9 +508,25 @@ for doc in docs:
         text = first_entry(text)
     elif os.path.basename(doc) in HISTORICAL or "<!-- checkdocs: historical -->" in text[:600]:
         continue
-    named, wrong = limitations(doc, text, register)
+    # In the README rule 7 covers these sections with the rest.
+    named, wrong = (named_by_number if doc == "README.md" else limitations)(doc, text, register)
     limits += named
     problems += wrong
+
+# 8. the Go blocks build
+programs, fragments, wrong = build_blocks(
+    {doc: read(doc) for doc in docs
+     if os.path.basename(doc) not in HISTORICAL and "<!-- checkdocs: historical -->" not in read(doc)[:600]}, repo)
+problems += wrong
+
+# 9. every bullet of the README's lists says what holds it
+where = {}
+for p in gofiles:
+    if p.endswith("_test.go"):
+        where.setdefault(os.path.dirname(p), set()).update(re.findall(r"^func (Test\w+)\(", read(p), re.M))
+held, wrong = anchors("README.md", read("README.md"), lambda d, name: name in where.get(d, ()),
+                      lambda p: p in tracked)
+problems += wrong
 
 for p in problems:
     print(p)
@@ -286,4 +535,5 @@ if problems:
     sys.exit(1)
 print(f"checkdocs: {len(docs)} documents; every test, path and API member they name exists, "
       f"the conformance count matches the test, {len(UNREAD_KNOWN)} options are not implemented and refused, "
-      f"and each of the {limits} defects named among the limitations is open or held")
+      f"each of the {limits} defects named as a limitation or in the README is open or held, "
+      f"{programs} Go programs and {fragments} fragments build, and {held} bullets of the README name what holds them")

@@ -469,12 +469,13 @@ else
 	fail "documents: $(echo "$out" | tail -1 | sed 's/^checkdocs: //')"
 	echo "$out" | head -20
 fi
-# Its rule on limitations, on texts planted for it: a fixed defect among them
-# is reported, and an open one is not.
+# Its rules on defects, Go blocks and what holds each bullet, on texts planted
+# for them: a fixed defect, a block that does not build and a bullet nothing
+# holds are reported, and what is right is not.
 if out=$(python3 scripts/checkdocs.py --self-test 2>&1); then
 	pass "$(echo "$out" | tail -1)"
 else
-	fail "documents: the check of limitations does not fail on a planted one"
+	fail "documents: their check does not fail on what is planted for it"
 	echo "$out" | head -20
 fi
 
