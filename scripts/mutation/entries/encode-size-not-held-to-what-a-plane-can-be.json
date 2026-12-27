@@ -1,0 +1,31 @@
+{
+  "id": "encode-size-not-held-to-what-a-plane-can-be",
+  "codec": "encode",
+  "description": "The size is held side by side and not as a product, so an image.Uniform panics in the allocation of its planes",
+  "spec": "ISO/IEC 15444-1 Table A.9 has 32 bits for each side, and nothing in it bounds the two together. An encode returns an error for a size it cannot hold.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "\tif uint64(width) > maxEncodeSamples/uint64(height) {",
+      "new": "\tif uint64(width) > maxEncodeSamples/uint64(height) && o == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16RoundTrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageWithoutSamples"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

@@ -1,8 +1,8 @@
 {
-  "id": "encode-image-without-samples-not-refused",
+  "id": "encode-nil-image-not-refused",
   "codec": "encode",
-  "description": "Encode does not look at the image before it allocates and reads: an image.Uniform, an empty palette and a nil image panic, and an empty image is written as a file no decoder reads",
-  "spec": "T.800 Table A.9: Xsiz and Ysiz are 1 to 2^32-1, so an image without samples has no codestream. image.Uniform has bounds of 2e9 on a side.",
+  "description": "Encode does not look for a nil image, and panics on one",
+  "spec": "An encode returns an error for an image it cannot read. image.Uniform and an empty image are checkGrid's to refuse.",
   "symmetric": false,
   "edits": [
     {

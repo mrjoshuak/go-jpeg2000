@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -357,16 +358,16 @@ func TestEncodeRefusesAnImageWithoutSamples(t *testing.T) {
 		m    image.Image
 		says string
 	}{
-		{"Uniform", image.NewUniform(color.White), "the *image.Uniform is 2000000000x2000000000, more samples than"},
+		{"Uniform", image.NewUniform(color.White), "the image is 2000000000x2000000000, more samples than"},
 		{"empty palette", image.NewPaletted(image.Rect(0, 0, 4, 4), nil), "the *image.Paletted has an empty palette"},
 		{"index past the palette", short, "pixel (1,1) of the *image.Paletted is index 2, and its palette has 2 colors"},
 		{"nil entry", image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{nil}), "the *image.Paletted has no color at (0,0)"},
 		{"nil", nil, "the image is nil"},
 		{"nil *image.Gray", (*image.Gray)(nil), "the image is a nil *image.Gray"},
 		{"nil *image.Uniform", (*image.Uniform)(nil), "the image is a nil *image.Uniform"},
-		{"0x0", image.NewGray(image.Rectangle{}), "the image is empty"},
-		{"0x5", image.NewRGBA(image.Rect(2, 2, 2, 7)), "the image is empty"},
-		{"5x0", image.NewCMYK(image.Rect(0, 0, 5, 0)), "the image is empty"},
+		{"0x0", image.NewGray(image.Rectangle{}), "the image is 0x0, and a file holds at least one sample"},
+		{"0x5", image.NewRGBA(image.Rect(2, 2, 2, 7)), "the image is 0x5, and"},
+		{"5x0", image.NewCMYK(image.Rect(0, 0, 5, 0)), "the image is 5x0, and"},
 	} {
 		for _, lossless := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/lossless=%v", c.name, lossless), func(t *testing.T) {
@@ -470,6 +471,74 @@ func TestEncodeRefusesInksWithoutTheirLabel(t *testing.T) {
 			if buf.Len() != 0 {
 				t.Errorf("%d bytes written with the refusal", buf.Len())
 			}
+		}
+	}
+}
+
+// TestAnEncodeRefusesASizeItCannotHold gives every entry point sizes with
+// nothing behind them: for EncodeFloat, EncodeHalf and EncodeInt16 ones whose
+// width times height wraps an int, with a plane of the length it wraps to
+// where that is one to have, and for Encode an image of the same bounds. The
+// plane lengths used to be held to the wrapped product, so an empty plane
+// passed for 2^64 samples, and the encode asked for 32 to 131 GB and then
+// panicked (defect 149). The refusal comes before any allocation the size
+// decides, and each call runs under a heap guard that would show one. The last
+// sizes are made from the platform's own int, so linux/386 has its own.
+func TestAnEncodeRefusesASizeItCannotHold(t *testing.T) {
+	const maxInt = int(^uint(0) >> 1)
+	type size struct{ w, h, n int }
+	half := 1 << (strconv.IntSize / 2) // half squared wraps to 0
+	sizes := []size{
+		{half, half, 0},
+		{maxInt, maxInt, 1},     // wraps to 1
+		{maxInt, 2, 0},          // to -2
+		{half, half / 2, 0},     // to the least int
+		{maxInt/2 + 1, 4, 0},    // to 0
+		{half + 1, half - 1, 1}, // to -1
+		{maxInt, 1, 0},          // does not wrap
+		{half / 2, half * 2, 0}, // 2^31 by 2^33, where int has 64 bits
+		{half * 2, half / 2, 0},
+	}
+	encoders := []struct {
+		name   string
+		encode func(b *bytes.Buffer, s size) error
+	}{
+		{"EncodeFloat", func(b *bytes.Buffer, s size) error {
+			return EncodeFloat(b, &FloatImage{Width: s.w, Height: s.h, Components: [][]float32{make([]float32, s.n)}}, nil)
+		}},
+		{"EncodeHalf", func(b *bytes.Buffer, s size) error {
+			return EncodeHalf(b, &HalfImage{Width: s.w, Height: s.h, Components: [][]uint16{make([]uint16, s.n)}}, nil)
+		}},
+		{"EncodeInt16", func(b *bytes.Buffer, s size) error {
+			return EncodeInt16(b, &Int16Image{Width: s.w, Height: s.h, Components: [][]int16{make([]int16, s.n)}}, nil)
+		}},
+		{"Encode of a gray image", func(b *bytes.Buffer, s size) error {
+			return Encode(b, &image.Gray{Rect: image.Rect(0, 0, s.w, s.h)}, nil)
+		}},
+		{"Encode of a type of its own", func(b *bytes.Buffer, s size) error {
+			at := func(x, y int) color.Color { return color.Gray{} }
+			return Encode(b, paintedImage{color.GrayModel, image.Rect(0, 0, s.w, s.h), at}, nil)
+		}},
+	}
+	for _, e := range encoders {
+		for _, s := range sizes {
+			call := fmt.Sprintf("%s of %dx%d", e.name, s.w, s.h)
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s panics: %v", call, r)
+					}
+				}()
+				var buf bytes.Buffer
+				var err error
+				underHeapGuard(call, 64<<20, func() { err = e.encode(&buf, s) })
+				if says := fmt.Sprintf("jpeg2000: the image is %dx%d, ", s.w, s.h); err == nil || !strings.Contains(err.Error(), says) {
+					t.Errorf("%s: error %v, want one that says %q", call, err, says)
+				}
+				if buf.Len() != 0 {
+					t.Errorf("%s: %d bytes written with the refusal", call, buf.Len())
+				}
+			}()
 		}
 	}
 }

@@ -1,0 +1,37 @@
+{
+  "id": "encode-size-checked-after-the-transform-allocates",
+  "codec": "encode",
+  "description": "EncodeHalf checks the size after the transform has allocated by it: 2^32 by 2^32 with an empty plane asks for 32 GB, then panics",
+  "spec": "Width times height wraps to 0, which is the length of an empty plane, so nothing but the size check stands before the allocations.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif err := checkGrid(e.halfImg.Width, e.halfImg.Height, len(e.halfImg.Components), e.options); err != nil {\n\t\treturn err\n\t}\n",
+      "new": ""
+    },
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif err := e.extractHalfData(); err != nil {\n\t\treturn fmt.Errorf(\"extracting half data: %w\", err)\n\t}\n\n\tif err := e.preprocess(); err != nil {\n\t\treturn fmt.Errorf(\"preprocessing: %w\", err)\n\t}\n",
+      "new": "\tif err := e.extractHalfData(); err != nil {\n\t\treturn fmt.Errorf(\"extracting half data: %w\", err)\n\t}\n\n\tif err := e.preprocess(); err != nil {\n\t\treturn fmt.Errorf(\"preprocessing: %w\", err)\n\t}\n\tif err := checkGrid(e.halfImg.Width, e.halfImg.Height, len(e.halfImg.Components), e.options); err != nil {\n\t\treturn err\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeHalfRGB"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnEncodeRefusesASizeItCannotHold"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

@@ -247,9 +247,19 @@ func checkSubsamplingCount(o *Options, components int) error {
 	return nil
 }
 
+// maxEncodeSamples bounds the samples of one component, whose plane of 32-bit
+// values is 1 TiB at the bound on a 64-bit platform and 1 GiB on a 32-bit one.
+// image.Uniform, whose bounds are 2e9 on a side, is far past it.
+const maxEncodeSamples = 1 << (28 + 10*(^uint(0)>>63))
+
 // checkGrid refuses an image that SIZ cannot describe or this package does
 // not read (ISO/IEC 15444-1 Table A.9), and a tile grid of more tiles than
 // Isot can number (A.4.2).
+//
+// Every entry point asks it before it multiplies the width by the height and
+// before anything is allocated by either. It divides instead of multiplying,
+// since the product may wrap an int, and a plane of the length it wraps to
+// would then pass for the image's.
 func checkGrid(width, height, components int, o *Options) error {
 	if width <= 0 || height <= 0 {
 		return fmt.Errorf("jpeg2000: the image is %dx%d, and a file holds at least one sample", width, height)
@@ -257,6 +267,9 @@ func checkGrid(width, height, components int, o *Options) error {
 	if int64(width) > codestream.MaxDimension || int64(height) > codestream.MaxDimension {
 		return fmt.Errorf("jpeg2000: the image is %dx%d, and the largest this package reads is %d each way",
 			width, height, codestream.MaxDimension)
+	}
+	if uint64(width) > maxEncodeSamples/uint64(height) {
+		return fmt.Errorf("jpeg2000: the image is %dx%d, more samples than an encode can hold", width, height)
 	}
 	if components > codestream.MaxComponents {
 		return fmt.Errorf("jpeg2000: the image has %d components, and a file holds at most %d (ISO/IEC 15444-1 Table A.9)",
