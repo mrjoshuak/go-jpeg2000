@@ -1,0 +1,31 @@
+{
+  "id": "option-not-implemented-ignored",
+  "codec": "encode",
+  "description": "A field of Options that nothing is built for is ignored, and the caller gets a file as if it had been honored",
+  "spec": "CompressionRatio, PrecinctSize, TileOffset, ImageOffset and ICCProfile change nothing in the file, so no decode of it can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "\t\tif f.set {",
+      "new": "\t\tif false && f.set {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesOptionsNotImplemented"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

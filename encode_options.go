@@ -31,6 +31,9 @@ const (
 // checkOptions refuses an option value the encoder cannot honor. ht says
 // that the code-blocks will be HT-coded, whoever asked for it.
 func checkOptions(o *Options, ht bool) error {
+	if err := checkUnimplementedOptions(o); err != nil {
+		return err
+	}
 	if o.Format != FormatJ2K && o.Format != FormatJP2 {
 		return fmt.Errorf("jpeg2000: writing Options.Format %d (%s) is not supported (FormatJ2K and FormatJP2 are)",
 			int(o.Format), o.Format)
@@ -72,6 +75,27 @@ func checkOptions(o *Options, ht bool) error {
 	}
 	_, err := commentBytes(o.Comment)
 	return err
+}
+
+// checkUnimplementedOptions refuses the fields nothing is built for. A caller
+// who asks for a compression ratio is not handed a file as if it had one.
+func checkUnimplementedOptions(o *Options) error {
+	for _, f := range []struct {
+		name string
+		set  bool
+		hint string
+	}{
+		{"CompressionRatio", o.CompressionRatio != 0, "set Quality"},
+		{"PrecinctSize", len(o.PrecinctSize) != 0, "set PrecinctSizes, in base-2 exponents"},
+		{"TileOffset", o.TileOffset != image.Point{}, "the tile grid starts at 0,0"},
+		{"ImageOffset", o.ImageOffset != image.Point{}, "the image starts at 0,0"},
+		{"ICCProfile", len(o.ICCProfile) != 0, "set ColorSpace"},
+	} {
+		if f.set {
+			return fmt.Errorf("jpeg2000: Options.%s is not implemented (%s)", f.name, f.hint)
+		}
+	}
+	return nil
 }
 
 // profileCAP is bit 14 of Rsiz: a CAP marker segment is present. The encoder

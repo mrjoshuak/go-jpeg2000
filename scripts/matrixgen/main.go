@@ -275,17 +275,6 @@ func main() {
 		})
 	}
 
-	// A tile grid whose origin is not the image origin. The tile rectangle is
-	// max(XTOsiz + i*XTsiz, XOsiz) .. min(XTOsiz + (i+1)*XTsiz, Xsiz), so an
-	// offset origin makes the first tile partial in a way a zero origin never
-	// does — every tile-boundary index is then computed from a different
-	// number than the one a zero-origin stream exercises.
-	run("gray8_tileorigin", "pgm", 1, 8, func(f *os.File) error {
-		o := options(3, true, 16)
-		o.TileOffset = image.Point{X: 4, Y: 6}
-		return jp2.Encode(f, gray(), o)
-	})
-
 	run("gray16", "pgm", 1, 16, func(f *os.File) error {
 		img := image.NewGray16(image.Rect(0, 0, size, size))
 		for y := 0; y < size; y++ {

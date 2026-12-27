@@ -16,7 +16,7 @@ can be checked, and this checks them in every Markdown file git tracks:
      codestreams") is the one the conformance test holds, and the README
      states one;
   5. every field of Options and Config is read by production code, so that a
-     documented option is one that does something.
+     documented option is one that does something or is refused.
 
 A file that records a past state is exempt from 1 to 3 if its first lines
 carry `<!-- checkdocs: historical -->`: a changelog entry naming a test that
@@ -140,18 +140,22 @@ else:
     if not stated:
         problems.append("README.md: no longer states the conformance count where scripts/checkdocs.py looks for it")
 
-# 5. every documented option does something
+# 5. every documented option does something, or is refused
 #
 # A field of Options or Config that no production code reads is documentation
 # for a feature that is not there: setting it changes nothing. Five were found
 # that way in December 2026, one of them recorded in the roadmap as measured
-# "Exact". They are listed here until each is implemented or removed, and the
-# list is held to the code in both directions.
+# "Exact". Encode refuses them by name now, in checkUnimplementedOptions. They
+# are listed here until each is implemented or removed, and the list is held to
+# the code in both directions. encode_options.go reads every field, to check
+# it, and is therefore not where a read counts.
 UNREAD_KNOWN = {
     "Options.TileOffset", "Options.ImageOffset", "Options.ICCProfile",
     "Options.CompressionRatio", "Options.PrecinctSize",
 }
-production = "\n".join(read(p) for p in gofiles if "/" not in p and not p.endswith("_test.go"))
+OPTION_CHECKS = "encode_options.go"
+production = "\n".join(read(p) for p in gofiles
+                       if "/" not in p and not p.endswith("_test.go") and p != OPTION_CHECKS)
 unread = set()
 for typ in ("Options", "Config"):
     m = re.search(rf"^type {typ} struct \{{\n(.*?)^\}}", production, re.M | re.S)
@@ -172,10 +176,15 @@ for f in sorted(unread - UNREAD_KNOWN):
 for f in sorted(UNREAD_KNOWN - unread):
     problems.append(f"{f} is listed in scripts/checkdocs.py as unread, and is read now or is gone: take it off the list")
 
+for f in sorted(UNREAD_KNOWN):
+    name = f.split(".")[1]
+    if f'{{"{name}", ' not in read(OPTION_CHECKS):
+        problems.append(f"{f} does nothing, and checkUnimplementedOptions in {OPTION_CHECKS} does not refuse it")
+
 for p in problems:
     print(p)
 if problems:
     print(f"checkdocs: {len(problems)} statement(s) the repository does not back")
     sys.exit(1)
 print(f"checkdocs: {len(docs)} documents; every test, path and API member they name exists, "
-      f"the conformance count matches the test, and {len(UNREAD_KNOWN)} options are listed as doing nothing")
+      f"the conformance count matches the test, and {len(UNREAD_KNOWN)} options are not implemented and refused")

@@ -181,6 +181,26 @@ func TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace(t *testing.T) {
 	})
 }
 
+// TestEncodeRefusesOptionsNotImplemented sets each field nothing is built
+// for, alone.
+func TestEncodeRefusesOptionsNotImplemented(t *testing.T) {
+	requireOptionRefusals(t, []optionRefusal{
+		{"ratio", "CompressionRatio is not implemented", func(o *Options) { o.CompressionRatio = 20 }},
+		{"ratio not a number", "CompressionRatio is not implemented", func(o *Options) { o.CompressionRatio = math.NaN() }},
+		{"precinct samples", "PrecinctSize is not implemented", func(o *Options) { o.PrecinctSize = []image.Point{{X: 128, Y: 128}} }},
+		{"tile offset", "TileOffset is not implemented", func(o *Options) { o.TileOffset = image.Pt(0, 1) }},
+		{"image offset", "ImageOffset is not implemented", func(o *Options) { o.ImageOffset = image.Pt(1, 0) }},
+		{"profile", "ICCProfile is not implemented", func(o *Options) { o.ICCProfile = []byte{0} }},
+	})
+	for entry, encode := range optionEntries() {
+		o := DefaultOptions()
+		o.PrecinctSize, o.ICCProfile = []image.Point{}, []byte{}
+		if err := encode(&bytes.Buffer{}, o); err != nil {
+			t.Errorf("%s refuses empty lists, which ask for nothing: %v", entry, err)
+		}
+	}
+}
+
 // TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples holds the two entry
 // points that store samples as they are to refusing Precision and a factor
 // other than 1, and to taking a list that leaves every component whole.
