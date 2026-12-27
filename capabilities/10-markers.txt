@@ -619,6 +619,7 @@ read-probe: opj rgb8 -mct 1 ; derive other rsiz=0x8100 cod=4:2 seg=ff78:800307 s
 read: refused by name
 read-note: jpeg2000: a multiple component transform (MCT, ISO/IEC 15444-2) is not supported
 write: not offered
+defect: 140
 evidence: TestPart2CodestreamsAreRefusedByName
 remark: The installed opj_compress takes -m for -mct and writes no array-based transform, but
     opj_set_MCT of the same library does: testdata/oracle/mct-array.j2k is a file of its own, which
@@ -634,6 +635,7 @@ read-probe: opj gray8 ; derive unknown 0xFF66 ; expect main.0xFF66=1
 read: exact
 read-note: 2623 samples
 write: not offered
+defect: 145
 evidence: TestSegmentsThatChangeNothingArePassedOver TestProtectedCodestreamsAreRefusedByName
 remark: EPB holds parity and ESD a measure of sensitivity, and both are passed over: the data beside
     them is as Part 1 has it. So is a RED that declares no error, and an EPC that names no technique
@@ -650,6 +652,7 @@ read-probe: opj gray8 ; derive other sizseg=ff65:0080000000 ; names JPSEC protec
 read: refused by name
 read-note: jpeg2000: JPSEC protection (SEC, ISO/IEC 15444-8) is not supported
 write: not offered
+defect: 145
 evidence: TestProtectedCodestreamsAreRefusedByName
 remark: Every codestream with a SEC segment is refused, one that is only authenticated among them.
     INSEC stands in the packet data and only in a codestream that has SEC. No installed tool writes

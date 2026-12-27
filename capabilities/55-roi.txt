@@ -53,6 +53,7 @@ read: refused by name
 read-note: parsing codestream: jpeg2000: a region of interest of arbitrary shape (RGN, ISO/IEC
     15444-2) is not supported
 write: not offered
+defect: 140
 evidence: TestPart2CodestreamsAreRefusedByName
 remark: No installed tool writes one, so the probe's file is OpenJPEG's with the segments and fields
     the text gives.

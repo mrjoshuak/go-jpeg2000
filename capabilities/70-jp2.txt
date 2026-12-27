@@ -568,6 +568,7 @@ read-probe: opj gray8 ; derive family two ; decode api=image ; names more than o
 read: refused by name
 read-note: reading format: jpeg2000: a JPX file with more than one codestream is not supported
 write: not offered
+defect: 144
 evidence: TestFilesOfMoreThanOneImageAreRefusedByName TestFilesOfOneImageAreRead
 remark: The first codestream used to be returned with no error. A file that lists jp2 or jph in its
     file type box says that a reader of that format reads it as its creator meant (T.800 I.5.2), and

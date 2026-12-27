@@ -141,6 +141,7 @@ read: refused by name
 read-note: decoding tile 0: decoding tile data: jpeg2000: a code-block of 36 magnitude bit-planes
     (the Part 1 block decoder holds 31) is not supported
 write: not offered
+defect: 141
 evidence: TestPart1BlocksPastTheCoefficientWordAreRefused
 remark: A block of up to 31 bit-planes is decoded whatever M_b is; one of more does not fit the
     coefficients and is refused where its packet header is read. OpenJPEG's Part 1 coder cannot go
