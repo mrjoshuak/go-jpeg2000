@@ -722,6 +722,12 @@ func DecodeInt16Config(r io.Reader, cfg *Config) (*Int16Image, error) {
 // exact binary16 bit patterns. It returns an error if the codestream does not
 // carry 16-bit NLT Type 3 samples, rather than silently reinterpreting data
 // that is not half float.
+//
+// Infinities and NaNs in a file are returned only by a full decode of a
+// lossless file. An approximate one, which is any at a reduced resolution, from
+// fewer quality layers, or of a lossy file or one with something missing,
+// returns finite values: a sample that comes out past the largest is returned
+// as 65504 or -65504.
 func DecodeHalf(r io.Reader) (*HalfImage, error) {
 	return DecodeHalfConfig(r, nil)
 }
@@ -744,8 +750,13 @@ func DecodeHalfConfig(r io.Reader, cfg *Config) (*HalfImage, error) {
 // integer component is refused with an error that wraps ErrUnsupportedFeature,
 // rather than returned with the low bits of its samples rounded off. Floating
 // point samples (an NLT segment of type 3, of 16 or 32 bits) are returned as
-// they are. An integer sample that a lossy file reconstructs outside its
-// component's range is returned as the nearest value in it.
+// they are by a full decode of a lossless file, infinities and NaNs included.
+// An approximate decode, which is any at a reduced resolution, from fewer
+// quality layers, or of a lossy file or one with something missing, returns
+// finite values: a sample that comes out past the largest its width has is
+// returned as that value with its sign. An integer sample that a lossy file
+// reconstructs outside its component's range is returned as the nearest value
+// in it.
 func DecodeFloat(r io.Reader) (*FloatImage, error) {
 	return DecodeFloatConfig(r, nil)
 }

@@ -601,8 +601,8 @@ for path, nc in ((sys.argv[1], 1), (sys.argv[2], 3)):
 # resolution the format defines an answer for, and comparing two decoders'
 # handling of it measures which way each overflows. Bounding the magnitudes
 # keeps every coefficient representable at every level, so the comparison is
-# about the decode. The unbounded fixture is still used, to check that the
-# non-representable case is reported rather than wrapped.
+# about the decode. The unbounded fixture is still used, to check that such a
+# coefficient comes back as the nearest finite value.
 out = [b'Pf\n', b'%d %d\n-1.0\n' % (N, N)]
 for row in range(N):
     y = N - 1 - row
@@ -1892,29 +1892,100 @@ GOEOF
 		done
 	fi
 
-	# A reduced decode of content that uses the extremes of the NLT word has no
-	# answer in the sample domain: the LL coefficient leaves the range the point
-	# transform maps from. It must say so. Before this it narrowed with a plain
-	# int32 conversion and returned the wrapped value — 9 of 256 samples wrong
-	# against OpenJPH, each by exactly the sign-magnitude complement, silently.
+	# A reduced decode of content that uses the extremes of the NLT word passes
+	# the largest finite value: its samples are a lowpass of the words. Each has
+	# to be the nearest finite value, at 32 bits and as halves. This row used to
+	# require an error at 32 bits, and halves came back with the low 16 bits of
+	# the word. ojph_expand returns the low bits at both widths, so what each
+	# sample has to be is worked out here from the source, by the lowpass of
+	# ISO/IEC 15444-1 F.4.8.1.
 	#
-	# The full decode of the same fixture must stay exact, or this has been
-	# "fixed" by refusing the content rather than the impossible request.
-	ovf="$WORK/rr_ovf.j2c"
+	# The full decode of each file has to be exact, infinities and NaNs
+	# included, or this has been "fixed" by changing the content.
+	ovf="$WORK/rr_ovf"
 	if ! command -v ojph_compress >/dev/null 2>&1; then
 		gap "reduced resolution overflow: ojph_compress is not installed"
-	elif ! ojph_compress -i "$WORK/src.pfm" -o "$ovf" -num_decomps 2 -reversible true >/dev/null 2>&1; then
+	elif ! ojph_compress -i "$WORK/src.pfm" -o "$ovf.32.j2c" -num_decomps 2 -reversible true >/dev/null 2>&1 ||
+		! ojph_compress -i "$WORK/src.pfm" -o "$ovf.16.j2c" -num_decomps 2 -reversible true -bit_depth 16 >/dev/null 2>&1; then
 		gap "reduced resolution overflow: no fixture"
-	elif ! go run ./scripts/floatpfm dec "$ovf" "$ovf.full.pfm" 0 >/dev/null 2>&1; then
-		fail "reduced resolution overflow: the full decode of the extreme fixture broke"
-	elif ! go run ./scripts/floatpfm cmp "$WORK/src.pfm" "$ovf.full.pfm" >/dev/null 2>&1; then
-		fail "reduced resolution overflow: the full decode of the extreme fixture is no longer exact"
-	elif out=$(go run ./scripts/floatpfm dec "$ovf" "$ovf.r1.pfm" 1 2>&1); then
-		fail "reduced resolution overflow: a non-representable reduced decode returned samples instead of reporting"
-	elif ! printf '%s\\n' "$out" | has "outside the range"; then
-		fail "reduced resolution overflow: it failed without naming the cause: $(printf '%s\\n' "$out" | head -1 | cut -c1-90)"
+	elif ! out=$(go build -o "$ovf.pfm" ./scripts/floatpfm 2>&1 && go build -o "$ovf.pgm" ./scripts/halfpgm 2>&1); then
+		fail "reduced resolution overflow: could not build the readers: $(printf '%s\n' "$out" | head -1)"
 	else
-		pass "reduced resolution overflow: a coefficient with no sample to map to is reported, not wrapped, and the full decode of the same fixture stays exact"
+		rr_bad=""
+		for r in 0 1 2; do
+			if ! out=$("$ovf.pfm" dec "$ovf.32.j2c" "$ovf.32.$r" "$r" 2>&1); then
+				rr_bad="32 bits, $r down: $out"
+			elif ! out=$("$ovf.pgm" dec "$ovf.16.j2c" "$ovf.16.$r" "$r" 2>&1); then
+				rr_bad="16 bits, $r down: $out"
+			fi
+			[ -z "$rr_bad" ] || break
+		done
+		if [ -n "$rr_bad" ]; then
+			fail "reduced resolution overflow: $(printf '%s\n' "$rr_bad" | head -1 | cut -c1-120)"
+		elif out=$(python3 - "$WORK/src.pfm" "$ovf" 2>&1 <<'PYEOF'
+import struct, sys
+
+
+def raster(path):
+    """(width, height, samples from the top) of a one-component PFM, as bits, or of a 16-bit PGM."""
+    data = open(path, 'rb').read()
+    head = data.split(b'\n', 3)
+    w, h = map(int, head[1].split())
+    if head[0] == b'Pf':
+        v = struct.unpack('<%dI' % (w * h), head[3])
+        return w, h, [v[(h - 1 - y) * w + x] for y in range(h) for x in range(w)]
+    # halfpgm writes a pattern as a signed number plus 2^15.
+    return w, h, [(v - 32768) & 0xFFFF for v in struct.unpack('>%dH' % (w * h), head[3])]
+
+
+def word(b, bits):
+    v = b - (1 << bits) if b >> (bits - 1) else b
+    return v ^ ((1 << (bits - 1)) - 1) if v < 0 else v
+
+
+def low(x):
+    n = len(x)
+    if n == 1:
+        return x
+    at = lambda i: x[-i if i < 0 else 2 * (n - 1) - i if i >= n else i]
+    high = lambda k: at(2 * k + 1) - ((at(2 * k) + at(2 * k + 2)) >> 1)
+    return [x[2 * k] + ((high(k - 1) + high(k) + 2) >> 2) for k in range((n + 1) // 2)]
+
+
+w, h, src = raster(sys.argv[1])
+said = []
+for bits, most in ((32, 0x7F7FFFFF), (16, 0x7BFF)):
+    # -bit_depth 16 keeps the high 16 bits of each pattern.
+    whole = [v >> (32 - bits) for v in src]
+    rows = [[word(v, bits) for v in whole[y * w:(y + 1) * w]] for y in range(h)]
+    over = 0
+    for r in range(3):
+        if r:
+            rows = list(zip(*[low(c) for c in zip(*rows)]))
+            rows = [low(row) for row in rows]
+        gw, gh, got = raster('%s.%d.%d' % (sys.argv[2], bits, r))
+        if (gw, gh) != (len(rows[0]), len(rows)):
+            sys.exit('%d bits, %d down: %dx%d' % (bits, r, gw, gh))
+        if r == 0:
+            if got != whole:
+                sys.exit('%d bits: the full decode is not exact' % bits)
+            continue
+        for i, (v, g) in enumerate(zip([v for row in rows for v in row], got)):
+            want = min(max(v, -most - 1), most)
+            over += want != v
+            if word(g, bits) != want:
+                sys.exit('%d bits, %d down: sample %d is the word %d, not %d (the lowpass is %d)'
+                         % (bits, r, i, word(g, bits), want, v))
+    if not over:
+        sys.exit('%d bits: no sample passes the largest finite value, so nothing was tested' % bits)
+    said.append('%d at %d bits' % (over, bits))
+print(' and '.join(said))
+PYEOF
+		); then
+			pass "reduced resolution overflow: every sample of the reduced decodes is finite, those past the largest finite value ($out) are that value with their sign, and the full decode of each file is exact"
+		else
+			fail "reduced resolution overflow: $(printf '%s\n' "$out" | tail -1 | cut -c1-140)"
+		fi
 	fi
 
 	# And it must cost less, or it is a full decode with a smaller output —

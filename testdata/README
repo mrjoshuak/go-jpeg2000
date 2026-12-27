@@ -230,6 +230,35 @@ oracle/
       Read by TestNLTTypesOtherThanThreeAreRefused, which holds both decodes
       to the source and then changes the segment a byte at a time.
 
+  float24x16-lossy.j2c                  float24x16.pfm with the 9/7 transform
+      ojph_compress -i oracle/float24x16.pfm -o oracle/float24x16-lossy.j2c -reversible false
+      Read by TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs.
+
+  half-layers.j2k                       32x32 signed 16-bit integers that are
+  half-lossy.j2c                        the words of half-float samples: lights
+  half-cutpasses.j2k                    of 65504 on black, a checkerboard of
+                                        65504 and -65504, a ramp, and bars of
+                                        about 6900 and -6900. In 8 layers, the
+                                        last lossless; 9/7, from OpenJPH; and
+                                        one layer with coding passes left out
+      python3 -c "import sys; f = lambda x, y: (31743 if x%8 in (3,4,5) and y%8 in (3,4,5) else 0) if y < 16 and x < 16 else (31743 if (x+y)%2 else -31744) if y < 16 else 15360 + (x*37 + y*53 + x*y*7)%4096 if x < 16 else 30000 if x*5%7 < 3 else y - 30000; sys.stdout.buffer.write(b''.join(f(x, y).to_bytes(2, 'little', signed=True) for y in range(32) for x in range(32)))" > w.rawl
+      opj_compress -i w.rawl -o oracle/half-layers.j2k -F 32,32,1,16,s -n 4 -b 16,16 -r 64,32,16,8,4,2,1.5,1
+      cp w.rawl w.raw; ojph_compress -i w.raw -o oracle/half-lossy.j2c -dims "{32,32}" -num_comps 1 -signed true -bit_depth 16 -downsamp "{1,1}" -reversible false -num_decomps 3 -block_size "{16,16}" -qstep 0.01
+      opj_compress -i w.rawl -o oracle/half-cutpasses.j2k -F 32,32,1,16,s -n 4 -b 16,16 -r 3
+  half-layers.opj.raw                   opj_decompress's decodes from 1 to 7
+                                        layers, one after the other
+      for l in 1 2 3 4 5 6 7; do opj_decompress -i oracle/half-layers.j2k -o l.rawl -l $l; cat l.rawl; done > oracle/half-layers.opj.raw
+  half-cutpasses.opj.raw                opj_decompress's decode of that file
+      opj_decompress -i oracle/half-cutpasses.j2k -o c.rawl; mv c.rawl oracle/half-cutpasses.opj.raw
+  half-lossy.ojph.raw                   ojph_expand's decode of that file
+      ojph_expand -i oracle/half-lossy.j2c -o oracle/half-lossy.ojph.raw
+      The words are little-endian. None of the three has an NLT marker
+      segment, so the tests put in the one ojph_compress writes, which makes
+      the integers floats. opj_decompress returns w.rawl from all 8 layers,
+      and both decoders hold a word outside 16 bits to their ends. Read by
+      TestHalfFileAtEachNumberOfLayers and
+      TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs.
+
   offset-97-61.j2k                      an image whose corner is at (97, 61)
                                         on the reference grid
       python3 -c "import sys; w, h = 64, 48; sys.stdout.buffer.write(b'P5\n%d %d\n255\n' % (w, h) + bytes((x*7 + y*13 + (x*y) % 11 * 17) % 256 for y in range(h) for x in range(w)))" > g.pgm

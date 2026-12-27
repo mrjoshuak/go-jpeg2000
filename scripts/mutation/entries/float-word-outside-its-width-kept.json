@@ -1,0 +1,35 @@
+{
+  "id": "float-word-outside-its-width-kept",
+  "codec": "decoder",
+  "description": "a float word outside its width is not held to the largest finite value, so a half keeps its low 16 bits",
+  "spec": "ISO/IEC 15444-2 maps a float's bit pattern to an integer in the order of the values, and an approximate decode returns integers near the coded ones. One can pass the width: the lowpass of -65504, -65504, 65504 begins with -47615, whose low 16 bits are the pattern of 0.749.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "\tif v > w.hi {\n\t\treturn w.maxFinite\n\t}\n\tif v < w.lo {",
+      "new": "\tif v > w.hi && v <= -w.lo-1 {\n\t\treturn w.maxFinite\n\t}\n\tif v < w.lo && v >= -w.hi-1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReducedFloatDecodeIsTheNearestFiniteValue"
+    },
+    {
+      "pkg": "./",
+      "run": "TestHalfWordOutsideTheWidthIsFiniteInAWholeDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

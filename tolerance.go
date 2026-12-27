@@ -101,6 +101,7 @@ func (d *decoder) tolerate(err error) error {
 	if !d.tolerant {
 		return err
 	}
+	d.leftOut = true
 	if d.report != nil {
 		d.report.Tolerated = append(d.report.Tolerated, err)
 	}

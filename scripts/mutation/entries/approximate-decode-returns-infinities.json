@@ -1,0 +1,35 @@
+{
+  "id": "approximate-decode-returns-infinities",
+  "codec": "decoder",
+  "description": "an approximate decode keeps a word that lands on the pattern of an infinity or a NaN",
+  "spec": "ISO/IEC 15444-2 maps a float's bit pattern to an integer in the order of the values, and an approximate decode returns integers near the coded ones. The words from the largest finite one to the end of the width are infinities and NaNs, which a lowpass of finite samples can reach: 65504, 65504, 60000 gave a NaN one level down.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "\tif approx {\n",
+      "new": "\tif false && approx {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs"
+    },
+    {
+      "pkg": "./",
+      "run": "TestReducedFloatDecodeIsTheNearestFiniteValue"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -80,6 +80,10 @@ type decoder struct {
 	report   *Report
 	cuts     []error
 	openTile int
+	// leftOut says the codestream did not have everything its headers
+	// describe: a tolerated deviation, a tile with no data, or a tile whose
+	// data ended before its last packet. See partial.
+	leftOut bool
 }
 
 // newDecoder creates a new decoder.
@@ -757,7 +761,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	// The wide planes carry the inverse colour transform themselves, because
 	// the chrominance differences it undoes are what needed the extra bits.
 	if wide != nil {
-		if err := wide.finish(h, componentData); err != nil {
+		if err := wide.finish(h, componentData, approximate(h, reduce, d.partial(cfg))); err != nil {
 			return nil, err
 		}
 	}
@@ -1438,6 +1442,7 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 		return err
 	}
 	if len(tileData) == 0 {
+		d.leftOut = true
 		return nil // No tile data
 	}
 	return d.decodeStandardTileData(h, tile, tileIdx, tileData, qualityLimit)
@@ -1837,13 +1842,14 @@ func (r *rctDecode) finish(dst [][]int32) {
 }
 
 // levelShift undoes the DC level shift of the unsigned components, and holds
-// every integer sample to its component's range, as the references do. A
-// component with an NLT point transform holds words that are not samples
-// until inverseNLT has run, so those are not bounded.
+// every integer sample to its component's range, as the references do. The
+// words of a signed component with an NLT point transform have a range of
+// their own; see holdFloatWords. Unsigned ones of 32 bits are left to wrap, as
+// the shift that made them did.
 func levelShift(h *codestream.Header, componentData [][]int32) {
 	for c := range componentData {
 		info := h.ComponentInfo[c]
-		if !h.HasNLT(c) {
+		if !h.HasNLT(c) || !info.IsSigned() && info.Precision() < 32 {
 			mct.LevelShiftSamples(componentData[c], info.Precision(), info.IsSigned())
 		} else if !info.IsSigned() {
 			mct.DCLevelShiftInverse(componentData[c], info.Precision())
@@ -1939,7 +1945,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 
 	if wide != nil {
-		if err := wide.finish(h, componentData); err != nil {
+		if err := wide.finish(h, componentData, approximate(h, reduce, d.partial(cfg))); err != nil {
 			return nil, 0, 0, err
 		}
 	}
@@ -1958,6 +1964,9 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 
 	levelShift(h, componentData)
+	if wide == nil { // wide.finish has held them
+		holdFloatWords(h, componentData, approximate(h, reduce, d.partial(cfg)))
+	}
 
 	// Apply inverse NLT after DC shift
 	if hasNLT {
@@ -2104,17 +2113,6 @@ func (d *decoder) decodeFloat(cfg *Config) (*FloatImage, error) {
 		return nil, fmt.Errorf("parsing codestream: %w", err)
 	}
 
-	// The same refusal the half path carries, and for the same reason, but
-	// only where it applies.
-	//
-	// A reduced-resolution decode stops the inverse wavelet at an LL subband.
-	// For ordinary integer samples those are still samples, and the result is
-	// correct to within a count or two. For a codestream carrying an NLT point
-	// transform they are wavelet coefficients in the sign-magnitude domain
-	// that NLT maps back from, and reinterpreting them as floats gives
-	// arbitrary values: measured on a smooth 0..2 ramp, samples came back off
-	// by 175 while the dimensions were right, which is what made it look like
-	// it worked.
 	return d.decodeTilesFloat(cfg)
 }
 

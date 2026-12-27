@@ -167,24 +167,24 @@ id: decode.reduce.float
 what: Reduced resolution from a float (NLT) file
 source: ojph_expand -skip_res on a .pfm codestream
 basis: tool
-covers: ErrSampleNotRepresentable
 read-probe: ojph float1 -reversible true ; decode reduce=1
 read: exact
 read-note: 682 samples
 write: -
-remark: Exact on this fixture. A reduced decode of float samples is a low-pass of bit patterns, and
-    where the result has no float to stand for this package returns ErrSampleNotRepresentable
-    instead of a wrapped value.
+remark: Exact on this fixture. A reduced decode of float samples is a low-pass of their bit patterns
+    in order of value, and a sample that passes the largest finite value is returned as that value
+    with its sign, at 16 bits and at 32. ojph_expand returns the low bits of it, which are of an
+    unrelated sample. The gate row "reduced resolution overflow" holds such samples to the source.
 
 id: decode.reduce.all
 what: Asking for more reduction than the file has levels
 source: opj_decompress -r ("limited by the smallest total number of decomposition levels among
     tiles")
 basis: source
-read-probe: opj gray8 -n 3 ; decode reduce=5 ; names number of decomposition levels in the file is 2
+read-probe: opj gray8 -n 3 ; decode reduce=5 ; names is 5, and the most this file allows is 2
 read: refused by name
-read-note: jpeg2000: Config.ReduceResolution is 5, and the number of decomposition levels in the
-    file is 2
+read-note: jpeg2000: Config.ReduceResolution is 5, and the most this file allows is 2, its number of
+    decomposition levels
 write: -
 remark: opj_decompress and ojph_expand refuse the request too, which is what it is held to.
 
@@ -192,11 +192,11 @@ id: decode.reduce.all.ht
 what: Asking for more reduction than an HT file has levels
 source: ojph_expand -skip_res ("must be smaller than the number of decomposition levels")
 basis: tool
-read-probe: ojph gray8 -reversible true -num_decomps 2 ; decode reduce=3 ; names number of
-    decomposition levels in the file is 2
+read-probe: ojph gray8 -reversible true -num_decomps 2 ; decode reduce=3 ; names is 3, and the most
+    this file allows is 2
 read: refused by name
-read-note: jpeg2000: Config.ReduceResolution is 3, and the number of decomposition levels in the
-    file is 2
+read-note: jpeg2000: Config.ReduceResolution is 3, and the most this file allows is 2, its number of
+    decomposition levels
 write: -
 
 id: decode.reduce.split

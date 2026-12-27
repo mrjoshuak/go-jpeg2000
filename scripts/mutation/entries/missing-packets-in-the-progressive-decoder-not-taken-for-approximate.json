@@ -1,0 +1,31 @@
+{
+  "id": "missing-packets-in-the-progressive-decoder-not-taken-for-approximate",
+  "codec": "decoder",
+  "description": "a reconstruction before every packet has been fed is not taken for approximate, and returns infinities and NaNs",
+  "spec": "ISO/IEC 15444-2 maps a float's bit pattern to an integer in the order of the values, and an approximate decode returns integers near the coded ones. Whether a decode is approximate follows from what it did, and this is one of the things that make it so.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "partial := !d.hasEveryPacket()",
+      "new": "partial := !d.Complete()"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveHalfWordsAreFiniteUntilEveryPacketHasArrived"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

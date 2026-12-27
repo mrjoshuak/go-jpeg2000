@@ -1,0 +1,31 @@
+{
+  "id": "half-synthesis-left-to-wrap",
+  "codec": "decoder",
+  "description": "the inverse 5/3 of a half component is left to wrap 32 bits, as that of 32-bit words has to be",
+  "spec": "Words of 16 bits are far from filling int32, so a synthesis that passes it is of a damaged file, and wrapping gives a word with no relation to it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "if nlt <= 16 && synthesis",
+      "new": "if nlt == 0 && synthesis"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHalfWordOutsideTheWidthIsFiniteInAWholeDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

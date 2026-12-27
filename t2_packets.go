@@ -1454,7 +1454,14 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		}
 		return true
 	}
-	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), visit); err != nil {
+	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)),
+		func(layer, res, c, prec int) bool {
+			if visit(layer, res, c, prec) {
+				return true
+			}
+			d.leftOut = true // the walk stopped at a packet still to come
+			return false
+		}); err != nil {
 		return err
 	}
 	if perr != nil {

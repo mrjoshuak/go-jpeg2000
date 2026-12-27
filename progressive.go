@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -35,13 +36,14 @@ type DecoderOption func(*ProgressiveDecoder)
 //
 // It reconstructs integer samples. A codestream carrying an NLT point
 // transform comes back as the integers that transform maps from, not as the
-// floating-point values DecodeFloat returns. It refuses, with an error wrapping
-// ErrUnsupportedFeature, everything the full decoder refuses, and two layouts
-// the full decoder reads: subsampled components, and coefficients wider than
-// 32 bits. Like DecodeFloat, it refuses samples deeper than the 24 bits
-// float32 holds exactly, and unlike it, it refuses them under an NLT too. A
-// sample reconstructed outside its component's range is returned as the
-// nearest value in it, as DecodeFloat returns it.
+// floating-point values DecodeFloat returns. Until every packet has been fed
+// those are integers of finite values, as in DecodeFloat. It refuses, with an
+// error wrapping ErrUnsupportedFeature, everything the full decoder refuses,
+// and two layouts the full decoder reads: subsampled components, and
+// coefficients wider than 32 bits. Like DecodeFloat, it refuses samples deeper
+// than the 24 bits float32 holds exactly, and unlike it, it refuses them under
+// an NLT too. A sample reconstructed outside its component's range is returned
+// as the nearest value in it, as DecodeFloat returns it.
 type ProgressiveDecoder struct {
 	header        *codestream.Header
 	receivedPkts  map[PacketAddress][]byte
@@ -300,6 +302,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	// in floating point until it has been undone; see ictDecode.
 	ict := newICTDecode(h, numComp, width*height)
 	rct := &rctDecode{}
+	partial := !d.hasEveryPacket()
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !d.hasTileData(uint16(tileIdx)) {
@@ -391,6 +394,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			}
 
 			tileDec.ApplyInverseDWT(tc)
+			partial = partial || tc.Truncated != nil
 
 			at := placement{dx: 1, dy: 1, xOff: imgXOff, yOff: imgYOff, width: width, height: height}
 			placeSamples(componentData[c], tc.Data, tc, at)
@@ -409,8 +413,37 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	}
 
 	levelShift(h, componentData)
+	holdFloatWords(h, componentData, approximate(h, reduce, partial))
 
 	return d.buildFloatImage(componentData, width, height, numComp, precision, signed)
+}
+
+// hasEveryPacket reports whether every packet the headers describe has been
+// fed. It stops at the first that has not, so it looks at no more packets than
+// have arrived. Complete counts them instead, one precinct to a resolution.
+func (d *ProgressiveDecoder) hasEveryPacket() bool {
+	nx, ny := int(d.header.NumTilesX), int(d.header.NumTilesY)
+	for t := 0; t < nx*ny; t++ {
+		h := d.headerOf(uint16(t))
+		tx0, ty0, tx1, ty1 := h.TileBounds(t%nx, t/nx)
+		for c := 0; c < int(h.NumComponents); c++ {
+			for r := 0; r < h.CodingStyle.NumResolutions(); r++ {
+				precincts := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
+				if precincts > 0 && (c > math.MaxUint8 || precincts > math.MaxUint16+1) {
+					return false // no address reaches them
+				}
+				for p := 0; p < int(precincts); p++ {
+					for l := 0; l < h.CodingStyle.Layers(); l++ {
+						addr := PacketAddress{Tile: uint16(t), Resolution: uint8(r), Layer: uint16(l), Component: uint8(c), Precinct: uint16(p)}
+						if _, ok := d.receivedPkts[addr]; !ok {
+							return false
+						}
+					}
+				}
+			}
+		}
+	}
+	return true
 }
 
 // withoutShortPackets reads the header of every packet that can be read and

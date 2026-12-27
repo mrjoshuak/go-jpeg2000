@@ -296,6 +296,16 @@ write: -
 remark: Every "refused by name" in this document is this error with the feature in its text. Neither
     reference has a counterpart: OpenJPEG reports through its message callbacks.
 
+id: api.unrepresentable
+what: An error a caller can test for when a decoded sample does not fit the type samples are held in
+source: wide.go ErrSampleNotRepresentable
+basis: library
+covers: ErrSampleNotRepresentable
+read: equivalent: ErrSampleNotRepresentable
+write: -
+remark: For integers of more than 32 bits, which decoded samples do not hold. A floating-point sample
+    is returned as the nearest finite value instead.
+
 id: api.progressive.header
 what: Build a progressive decoder from an already parsed header
 source: progressive.go NewProgressiveDecoder

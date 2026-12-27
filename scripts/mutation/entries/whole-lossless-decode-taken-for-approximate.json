@@ -1,0 +1,35 @@
+{
+  "id": "whole-lossless-decode-taken-for-approximate",
+  "codec": "decoder",
+  "description": "a whole lossless decode replaces the infinities and NaNs of the file with the largest finite value",
+  "spec": "A lossless codestream decodes to the samples it was made from, infinities and NaNs included. A file of finite samples does not show the difference.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "\tif approx {\n",
+      "new": "\tif true || approx {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReduceResolutionIsStableAcrossPaths"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFullLosslessFloatDecodeIsExact"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
