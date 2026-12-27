@@ -1,0 +1,35 @@
+{
+  "id": "absent-packets-gone-through-by-every-progression",
+  "codec": "index",
+  "description": "A tile whose packets are not there goes through every progression that names it, and not only those that add packets to it",
+  "spec": "ISO/IEC 15444-1 A.6.6: a progression order change stands for the packets of its range that no earlier one has produced, so one that repeats another adds nothing. A header may hold 9,000 of them in 64 KB over 65,535 tiles. Going through each of them for each tile lists the same packets in the same order, and takes minutes to hours (defect 157), so no test of what is listed can see it: the test counts what a tile goes through against its packets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets_absent.go",
+      "count": 1,
+      "old": "layers); to > reached {",
+      "new": "layers); to > 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnIndexListsThePacketsOfAMissingTile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestListingAbsentPacketsCostsWhatItLists"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

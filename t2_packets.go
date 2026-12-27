@@ -915,25 +915,44 @@ func (q *startQueue) pop() startEvent {
 // grid's row or no such grid's column was one where the test of a start
 // failed for every resolution of every component.
 func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) bool) bool {
-	type pair struct{ comp, res int }
-	var grids []startGrid
-	var pairs [][]pair // of each grid, components in order and resolutions within
-	index := map[startGrid]int{}
+	var of []compRes
 	for c := max(rg.compStart, 0); c < rg.compEnd && c < len(pi.dx); c++ {
 		for r := max(rg.resStart, 0); r < rg.resEnd && r < len(pi.ppx); r++ {
-			if pi.pw(r, c) <= 0 {
-				continue
+			if pi.pw(r, c) > 0 {
+				of = append(of, compRes{c, r})
 			}
-			g := pi.startGridOf(r, c)
-			i, ok := index[g]
-			if !ok {
-				i = len(grids)
-				index[g] = i
-				grids = append(grids, g)
-				pairs = append(pairs, nil)
-			}
-			pairs[i] = append(pairs[i], pair{c, r})
 		}
+	}
+	return pi.eachStartOf(of, visit)
+}
+
+// compRes is one resolution of one component.
+type compRes struct{ comp, res int }
+
+// order puts components in order and the resolutions of each in order.
+func (a compRes) order(b compRes) int {
+	if a.comp != b.comp {
+		return a.comp - b.comp
+	}
+	return a.res - b.res
+}
+
+// eachStartOf is eachStart for the resolutions it is given, which have
+// precincts in the tile and are in order.
+func (pi *posInfo) eachStartOf(of []compRes, visit func(res, comp, prec int) bool) bool {
+	var grids []startGrid
+	var pairs [][]compRes // of each grid, components in order and resolutions within
+	index := map[startGrid]int{}
+	for _, cr := range of {
+		g := pi.startGridOf(cr.res, cr.comp)
+		i, ok := index[g]
+		if !ok {
+			i = len(grids)
+			index[g] = i
+			grids = append(grids, g)
+			pairs = append(pairs, nil)
+		}
+		pairs[i] = append(pairs[i], cr)
 	}
 
 	var rows, cols startQueue
@@ -942,7 +961,7 @@ func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) boo
 			rows.push(startEvent{y, i})
 		}
 	}
-	var here []pair
+	var here []compRes
 	for len(rows) > 0 {
 		y := rows[0].at
 		cols = cols[:0]
@@ -969,12 +988,7 @@ func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) boo
 			}
 			if from > 1 {
 				// Each grid's are in order; two grids' are not.
-				slices.SortFunc(here, func(a, b pair) int {
-					if a.comp != b.comp {
-						return a.comp - b.comp
-					}
-					return a.res - b.res
-				})
+				slices.SortFunc(here, compRes.order)
 			}
 			for _, p := range here {
 				pn, ok := pi.precinctAt(x, y, p.res, p.comp)

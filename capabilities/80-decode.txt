@@ -537,7 +537,7 @@ read-probe: opj rgb8@128x128 -PLT -t 64,64 -n 3 -r 4,2,1 -c [32,32],[32,32],[32,
 read: exact
 read-note: 216 packets, each the length the file's PLT segments give
 write: -
-defect: 103, 106, 117, 122, 147, 150
+defect: 103, 106, 117, 122, 147, 150, 157
 evidence: TestPacketRangesAreTheRealBytes
 remark: Packets only, and in files of no more than 256 components and 65,536 precincts to a
     resolution, past which it refuses by name: the index has every packet's address and byte range, held here to the lengths

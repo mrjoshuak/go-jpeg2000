@@ -14,8 +14,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\tif int(addr.Tile) < gridTiles(idx.header) && idx.lacks(int(addr.Tile)) {",
-      "new": "\tif int(addr.Tile) < gridTiles(idx.header) && idx.lacks(int(addr.Tile)) && false {"
+      "old": "\tif !there {\n\t\th = idx.header\n",
+      "new": "\tif !there {\n\t\treturn false\n"
     }
   ],
   "existing_tests": [

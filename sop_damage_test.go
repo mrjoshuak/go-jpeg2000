@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // Damage inside a tile whose packets have SOP segments (defect 110).
@@ -470,4 +472,19 @@ func TestADamagedHalfFileDecodesToFiniteSamples(t *testing.T) {
 	if stepped == 0 || lost == changed {
 		t.Error("no change was gone on from, or no cut was tolerated")
 	}
+}
+
+// headerGrid is the precinct grid of one tile by its header alone, with
+// nothing built, and the tile's corners.
+func headerGrid(h *codestream.Header, tile uint16) (g *precinctGrid, tx0, ty0, tx1, ty1 int) {
+	tx0, ty0, tx1, ty1 = h.TileBounds(int(tile)%int(h.NumTilesX), int(tile)/int(h.NumTilesX))
+	g = newPrecinctGrid(int(h.NumComponents), h.CodingStyle.NumResolutions(),
+		h.CodingStyle.CodeBlockWidth(), h.CodingStyle.CodeBlockHeight(),
+		func(c int) (int, int, int, int, bool) {
+			ci := h.ComponentInfo[c]
+			return ceilDivInt(tx0, int(ci.SubsamplingX)), ceilDivInt(ty0, int(ci.SubsamplingY)),
+				ceilDivInt(tx1, int(ci.SubsamplingX)), ceilDivInt(ty1, int(ci.SubsamplingY)), true
+		},
+		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+	return g, tx0, ty0, tx1, ty1
 }
