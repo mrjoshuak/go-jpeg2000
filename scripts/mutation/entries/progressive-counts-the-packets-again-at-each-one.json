@@ -1,0 +1,31 @@
+{
+  "id": "progressive-counts-the-packets-again-at-each-one",
+  "codec": "decode",
+  "description": "ProgressiveDecoder goes through every tile, component, resolution and progression of the header at each packet it is fed, to say whether all have come",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.6: which packets there are is the header's to say and does not change as they arrive. Complete answers the same either way and only the cost differs (defect 159).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\td.complete = len(d.receivedPkts) == d.described.Len()\n",
+      "new": "\tcount, numRes, numComp := 0, d.header.CodingStyle.NumResolutions(), int(d.header.NumComponents)\n\tfor tile := 0; tile < gridTiles(d.header); tile++ {\n\t\th := d.headerOf(uint16(tile))\n\t\tx0, y0, x1, y1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))\n\t\tfor i := 0; i < numRes*numComp; i++ {\n\t\t\tcount += int(precinctCount(h, x0, y0, x1, y1, i/numRes, i%numRes)) * layersOf(h, numRes, numComp, i%numRes, i/numRes)\n\t\t}\n\t}\n\td.complete = len(d.receivedPkts) == count\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFeedingAPacketLooksForNoOther"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

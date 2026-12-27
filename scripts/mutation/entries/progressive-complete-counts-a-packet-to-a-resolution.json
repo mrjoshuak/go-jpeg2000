@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "progressive.go",
+      "file": "packets.go",
       "count": 1,
-      "old": "\t\tif n.prec++; n.prec < precincts {\n",
-      "new": "\t\tif n.prec++; n.prec < min(precincts, 1) {\n"
+      "old": "\t\t\tcounts[r] = int(min(n, uint64(math.MaxInt)))\n",
+      "new": "\t\t\tcounts[r] = int(min(n, 1))\n"
     }
   ],
   "existing_tests": [

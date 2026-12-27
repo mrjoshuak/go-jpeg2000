@@ -8,8 +8,8 @@
     {
       "file": "progressive.go",
       "count": 1,
-      "old": "\t\t\t\tif n, _ := d.extent(int(tile), c, res); n > 0 {\n",
-      "new": "\t\t\t\tif n, _ := d.extent(int(tile), c, res); n >= 0 {\n"
+      "old": "\t\t\t\tif precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n",
+      "new": "\t\t\t\tif precinctCount(h, x0, y0, x1, y1, c, res) >= 0 {\n"
     }
   ],
   "existing_tests": [

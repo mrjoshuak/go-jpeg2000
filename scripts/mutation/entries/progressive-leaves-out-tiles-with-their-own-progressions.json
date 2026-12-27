@@ -1,0 +1,31 @@
+{
+  "id": "progressive-leaves-out-tiles-with-their-own-progressions",
+  "codec": "decode",
+  "description": "ProgressiveDecoder does not count the packets of a tile that has progressions of its own, and so is never complete, or is before they have come",
+  "spec": "ISO/IEC 15444-1 A.6.6: a POC in a tile-part header is the tile's, and says which packets it has (defect 159).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tidx.missing = addInt(idx.missing, of)\n",
+      "new": "\t_ = of\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCompleteIsTrueAtTheLastPacketAndNotBefore"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatAHeaderDescribesIsWhatItsWalksVisit"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -48,12 +48,11 @@ type ProgressiveDecoder struct {
 	header       *codestream.Header
 	receivedPkts map[PacketAddress][]byte
 
-	// next is the first packet, in the order of nextPacket, that has not
-	// arrived, and complete says there is none. FeedPacket moves it on, so
-	// what Complete answers costs one look at each packet however often it is
-	// asked.
-	next     packetPlace
-	complete bool
+	// described is every packet the headers describe, none of them in a
+	// codestream. FeedPacket keeps an address only if it is one of them, so all
+	// have arrived when as many are held.
+	described *PacketIndex
+	complete  bool
 
 	// sampleLimit bounds the samples Reconstruct will allocate. When the
 	// decoder was built from a codestream it is derived from that
@@ -90,6 +89,9 @@ func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error)
 	}
 	pd.sampleLimit = maxDecodedSamples
 	pd.tileHeaders = d.tileHeaders
+	if pd.described, err = describedBy(pd.header, pd.tileHeaders); err != nil {
+		return nil, err
+	}
 	return pd, nil
 }
 
@@ -132,6 +134,9 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 		header:       header,
 		receivedPkts: make(map[PacketAddress][]byte),
 		sampleLimit:  tcd.DefaultSampleLimit,
+	}
+	if pd.described, err = describedBy(header, nil); err != nil {
+		return nil, err
 	}
 
 	for _, opt := range opts {
@@ -216,7 +221,7 @@ func checkProgressive(h *codestream.Header) error {
 // stays. A packet with no Data, which ExtractPackets has for one its
 // codestream does not hold, is one that has not arrived, and is not kept.
 func (d *ProgressiveDecoder) FeedPacket(p Packet) error {
-	if !d.describes(p.Address) {
+	if !d.described.describes(p.Address) {
 		a := p.Address
 		return fmt.Errorf("jpeg2000: the codestream has no packet of tile %d, resolution %d, layer %d, component %d, precinct %d",
 			a.Tile, a.Resolution, a.Layer, a.Component, a.Precinct)
@@ -227,70 +232,8 @@ func (d *ProgressiveDecoder) FeedPacket(p Packet) error {
 	data := make([]byte, len(p.Data))
 	copy(data, p.Data)
 	d.receivedPkts[p.Address] = data
-	d.moveOn()
+	d.complete = len(d.receivedPkts) == d.described.Len()
 	return nil
-}
-
-// packetPlace is a packet by the numbers that name it.
-type packetPlace struct {
-	tile, comp, res, prec, layer int
-}
-
-// extent returns how many precincts one resolution of one component of a tile
-// has, and how many layers of each are packets.
-func (d *ProgressiveDecoder) extent(tile, comp, res int) (precincts, layers int) {
-	h := d.headerOf(uint16(tile))
-	nx := int(h.NumTilesX)
-	tx0, ty0, tx1, ty1 := h.TileBounds(tile%nx, tile/nx)
-	return int(precinctCount(h, tx0, ty0, tx1, ty1, comp, res)),
-		layersOf(h, h.CodingStyle.NumResolutions(), int(h.NumComponents), res, comp)
-}
-
-// describes reports whether the headers give a packet an address.
-func (d *ProgressiveDecoder) describes(a PacketAddress) bool {
-	h := d.header
-	if int(a.Tile) >= int(h.NumTilesX)*int(h.NumTilesY) || int(a.Component) >= int(h.NumComponents) ||
-		int(a.Resolution) >= h.CodingStyle.NumResolutions() {
-		return false
-	}
-	precincts, layers := d.extent(int(a.Tile), int(a.Component), int(a.Resolution))
-	return int(a.Precinct) < precincts && int(a.Layer) < layers
-}
-
-// moveOn takes next past every packet that has arrived, to the first that has
-// not. Packets are only ever added, so it never has to go back.
-func (d *ProgressiveDecoder) moveOn() {
-	h, n := d.header, &d.next
-	for n.tile < int(h.NumTilesX)*int(h.NumTilesY) {
-		precincts, layers := d.extent(n.tile, n.comp, n.res)
-		if n.prec < precincts && n.layer < layers {
-			addr := PacketAddress{Tile: uint16(n.tile), Resolution: uint8(n.res), Layer: uint16(n.layer),
-				Component: uint8(n.comp), Precinct: uint16(n.prec)}
-			if _, ok := d.receivedPkts[addr]; !ok {
-				return
-			}
-		}
-		// The next layer, or precinct, or resolution, or component, or tile.
-		n.layer++
-		if n.layer < layers && n.prec < precincts {
-			continue
-		}
-		n.layer = 0
-		if n.prec++; n.prec < precincts {
-			continue
-		}
-		n.prec = 0
-		if n.res++; n.res < h.CodingStyle.NumResolutions() {
-			continue
-		}
-		n.res = 0
-		if n.comp++; n.comp < int(h.NumComponents) {
-			continue
-		}
-		n.comp = 0
-		n.tile++
-	}
-	d.complete = true
 }
 
 // ReceivedPackets returns the addresses of the packets held, by tile,
@@ -692,8 +635,9 @@ func (d *ProgressiveDecoder) bestReduction() int {
 	tiles := d.tilesWithData()
 	awaited := func(res int) bool {
 		for tile := range tiles {
+			x0, y0, x1, y1 := h.TileBounds(int(tile)%int(h.NumTilesX), int(tile)/int(h.NumTilesX))
 			for c := 0; c < int(h.NumComponents); c++ {
-				if n, _ := d.extent(int(tile), c, res); n > 0 {
+				if precinctCount(h, x0, y0, x1, y1, c, res) > 0 {
 					return true
 				}
 			}

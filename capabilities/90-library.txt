@@ -207,7 +207,7 @@ read-probe: opj rgb8 -n 3 -r 8,4,2,1 ; decode api=progressive ; lossy ; expect c
 read: exact
 read-note: 7869 samples
 write: -
-defect: 105, 112, 117, 121, 122
+defect: 105, 112, 117, 121, 122, 159
 evidence: TestTruncatedPassesThroughProgressiveDecoder
 remark: Neither reference has an equivalent. Every packet of an OpenJPEG file, extracted and fed,
     reconstructs what OpenJPEG decodes. A packet fed short is refused by Reconstruct with

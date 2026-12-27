@@ -91,6 +91,9 @@ type PacketIndex struct {
 
 	// layers is layersDescribed of header.
 	layers []int
+	// own is the same of the headers of tiles that have progressions of their
+	// own, where there are so many that a list is no larger than they are.
+	own map[*codestream.Header][]int
 
 	// pos is where the precincts of the tile being read start. One is made for
 	// all the tiles, whose headers cannot change what it is made from, and is
@@ -511,6 +514,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		idx.headers[t] = w.tailBy
 	}
 	idx.pos = nil
+	idx.listOwn()
 	if err := idx.countMissing(); err != nil {
 		return nil, err
 	}
@@ -995,8 +999,61 @@ func (idx *PacketIndex) describes(addr PacketAddress) bool {
 	if sameProgressions(h, idx.header) {
 		return int(addr.Layer) < idx.layers[comp*numRes+res]
 	}
+	if own := idx.own[h]; own != nil {
+		return int(addr.Layer) < own[comp*numRes+res]
+	}
 	return int(addr.Layer) < layersOf(h, numRes, numComp, res, comp)
 }
+
+// listOwn makes own. A tile's header may have 9,000 progressions and more, and
+// describes is asked of every packet a progressive decoder is fed. One with
+// few is looked through each time: a list for it would be 8,448 numbers for a
+// tile-part of 25 bytes.
+func (idx *PacketIndex) listOwn() {
+	numRes, numComp := idx.header.CodingStyle.NumResolutions(), int(idx.header.NumComponents)
+	for _, h := range idx.headers {
+		if sameProgressions(h, idx.header) || 4*len(h.ProgressionOrderChanges) < numRes*numComp || idx.own[h] != nil {
+			continue
+		}
+		if idx.own == nil {
+			idx.own = map[*codestream.Header][]int{}
+		}
+		idx.own[h] = layersDescribed(h, numRes, numComp)
+	}
+}
+
+// describedBy returns the index of a codestream that has none of its packets:
+// it says which there are and how many (Len, describes). own holds the headers
+// of the tiles that have one of their own. The packets of the others are
+// counted by countMissing, whatever the number of the tiles, and no tile is
+// gone through for them: a header of 1.6 KB has 65,535 tiles of 256 components
+// in 33 resolutions, and looking at each of those for the next packet to wait
+// for, through 100 progressions, kept one FeedPacket 50 s (defect 159).
+func describedBy(main *codestream.Header, own map[int]*codestream.Header) (*PacketIndex, error) {
+	idx := &PacketIndex{header: main, headers: map[uint16]*codestream.Header{}}
+	numRes, numComp := main.CodingStyle.NumResolutions(), int(main.NumComponents)
+	idx.layers = layersDescribed(main, numRes, numComp)
+	of := 0
+	for t, h := range own {
+		if sameProgressions(h, main) || t >= gridTiles(main) {
+			continue
+		}
+		idx.headers[uint16(t)] = h
+		x0, y0, x1, y1 := h.TileBounds(t%int(h.NumTilesX), t/int(h.NumTilesX))
+		of = addInt(of, packetsDescribed(h, numRes, numComp, func(res, comp int) int {
+			return int(precinctCount(h, x0, y0, x1, y1, comp, res))
+		}))
+	}
+	idx.listOwn()
+	if err := idx.countMissing(); err != nil {
+		return nil, err
+	}
+	idx.missing = addInt(idx.missing, of)
+	return idx, nil
+}
+
+// addInt adds two counts, held at the largest int.
+func addInt(a, b int) int { return int(min(addSat(uint64(a), uint64(b)), uint64(math.MaxInt))) }
 
 // parseMainHeader parses the main header from a raw J2K codestream byte slice.
 // Returns the parsed header and the byte offset where the first tile-part begins.

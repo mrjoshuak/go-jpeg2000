@@ -1,0 +1,31 @@
+{
+  "id": "progressive-looks-through-a-tiles-progressions-at-each-packet",
+  "codec": "decode",
+  "description": "ProgressiveDecoder goes through all of a tile's own progressions for each packet of it that it is fed",
+  "spec": "ISO/IEC 15444-1 A.6.6: a tile-part header may hold 9,361 progressions. The packets taken are the same either way and only the cost differs (defect 159).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "4*len(h.ProgressionOrderChanges) < numRes*numComp",
+      "new": "len(h.ProgressionOrderChanges) > 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCompleteIsTrueAtTheLastPacketAndNotBefore"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFeedingATileWithItsOwnProgressionsCostsAsMuch"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
