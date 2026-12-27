@@ -180,9 +180,11 @@ remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2
     the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
     unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"), and
     which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
-    refused by name, with the option too: no text this package follows defines its conversion,
-    OpenJPEG makes none, no image type holds its four components as what they are, and until defect
-    95 was fixed it came back with K as the alpha. Encode refuses the label too.
+    refused by name, with the option too. T.801 Table M.25 defines it, as the transformation of
+    YCbCr(2) applied to 2^n - 1 less each of C, M and Y, with K unmodified, and this package does
+    not implement the way back to CMYK. OpenJPEG converts none, no image type holds the four stored
+    components as what they are, and until defect 95 was fixed the file came back with K as the
+    alpha. Encode refuses the label too.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)

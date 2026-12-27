@@ -23,8 +23,8 @@
 // primaries and transfer characteristics the box names (convertCodePoints).
 //
 // CMYK (12) is not converted: Decode returns it as an image.CMYK
-// (jp2_channels.go). YCCK (13) is refused there, since no text this follows
-// defines its conversion. YCbCr(1) (1), PhotoYCC (9), CIELab (14), CIEJab
+// (jp2_channels.go). YCCK (13), which ISO/IEC 15444-2 Table M.25 defines by
+// the transformation of YCbCr(2), is refused there. YCbCr(1) (1), PhotoYCC (9), CIELab (14), CIEJab
 // (19) and ROMM-RGB (21) are refused by colorSpaceRefusal, which says why.
 //
 // # Color Conversion Pipeline
