@@ -2031,15 +2031,29 @@ PYEOF
 	elif named_tests TestOpenJPEGReadsTheLastValidValueOfEachOption TestOpenJPEGReadsComponentsOnUnequalGrids; then
 		pass "option limits: OpenJPEG returns the samples of a file at the last valid value of each option, and of components on unequal grids"
 	else
-		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_options_test' | head -1 | cut -c1-160)"
+		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_[a-z]+_test' | head -1 | cut -c1-160)"
 	fi
 	if named_tests TestEncodeWritesTheLastValidValueOfEachOption TestEncodeRefusesOptionsPastTheirFields \
 		TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace TestEncodeRefusesOptionsNotImplemented \
 		TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples TestEncodeRefusesSubsamplingSIZCannotHold \
-		TestEncodeRefusesAnImageNoFileHolds TestColorTransformNeedsOneGrid; then
+		TestEncodeRefusesAnImageNoFileHolds TestColorTransformNeedsOneGrid \
+		TestOptionsAreCheckedInEveryOrder TestPositionOrdersTakePowersOfTwoOnly \
+		TestCommentIsStoredUnderATrueLabel TestEncodeLabelsAFileThatMeetsItsProfile \
+		TestEncodeRefusesAProfileTheFileDoesNotMeet TestCinemaProfilesAreRefusedForWhatTheyRequire; then
 		pass "option limits: a value past a field's range, and a field that is not implemented, is an error that names it, with nothing written"
 	else
-		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_options_test' | head -1 | cut -c1-160)"
+		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_[a-z]+_test' | head -1 | cut -c1-160)"
+	fi
+
+	# What an HT file says of itself in Rsiz, CAP and COD (ISO/IEC 15444-15
+	# Annex A). No reference looks at Ccap15, so the value is worked out from
+	# the QCD beside it, and OpenJPH is asked to read the same files.
+	if ! command -v ojph_compress >/dev/null 2>&1 || ! command -v ojph_expand >/dev/null 2>&1; then
+		gap "HT capabilities: OpenJPH is not installed"
+	elif named_tests TestCAPSaysWhatAnHTFileHolds TestOpenJPHReadsTheHTFiles; then
+		pass "HT capabilities: Ccap15 names the transform and the magnitude bound the file has, lossless and lossy, and OpenJPH reads the files"
+	else
+		fail "HT capabilities: $(printf '%s\n' "$out" | grep -E '^\s+encode_ht_test' | head -1 | cut -c1-160)"
 	fi
 
 	# Component subsampling (XRsiz, YRsiz above 1).

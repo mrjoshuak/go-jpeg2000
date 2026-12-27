@@ -1,9 +1,11 @@
 #area: Profiles
 #about: The Rsiz field of SIZ names a profile: a set of limits a codestream promises to stay inside
 #about: (ISO/IEC 15444-1 A.5.1 and A.10, with the cinema, broadcast and IMF amendments). Reading a
-#about: profiled file is decoding it and reporting the profile. Writing one means meeting its limits,
-#about: and this encoder checks none of them: Options.Profile sets the number and nothing else, so a
-#about: file can claim a profile it does not meet. OpenJPEG's encoder does enforce them.
+#about: profiled file is decoding it and reporting the profile. Options.Profile labels a file only when
+#about: the image and the other options meet every limit that can be told from them; a limit on bit rate
+#about: or sampling rate cannot, since it depends on a frame rate. The cinema, broadcast and IMF profiles
+#about: want a tile-part for each component, which this encoder does not write, so of these an image of
+#about: one component meets the broadcast, IMF and long-term storage ones, and none meets the others.
 
 id: profile.none
 what: No profile (Rsiz 0), and HT codestreams (Rsiz bit 14)
@@ -26,10 +28,13 @@ covers: OPJ_PROFILE_0, OPJ_PROFILE_1
 read-probe: file p0_01.j2k ; decode api=meta ; meta Profile=1 ; expect siz.rsiz=1
 read: exact
 read-note: DecodeMetadata reports Profile=1
-write: not offered
-remark: There is no constant for either. The conformance suite's two halves are these two profiles;
-    TestISOConformanceClass1 holds which of its files decode, and the other sections say what the
-    rest carry.
+write-probe: go rgba8 Lossless=true *Profile=1 ; expect siz.rsiz=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
+remark: There is no constant for either: Options.Profile takes 1 and 2. The conformance suite's two
+    halves are these two profiles; TestISOConformanceClass1 holds which of its files decode, and the
+    other sections say what the rest carry.
 
 id: profile.cinema2k
 what: Digital cinema 2K profile
@@ -40,12 +45,14 @@ covers: opj_compress -cinema2K, ProfileCinema2K, OPJ_PROFILE_CINEMA_2K, OPJ_CINE
 read-probe: opj rgb12@128x96 -cinema2K 24 ; lossy ; expect siz.rsiz=3
 read: within 1
 read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
-write-probe: go rgba8 Lossless=true *Profile=ProfileCinema2K ; via none ; expect siz.rsiz=3
-write: offered, unverified
-write-note: 9860 bytes written; no oracle here reads it
-remark: Reading: a cinema file is 12-bit irreversible with the color transform. Writing: the probe's
-    file is lossless 8-bit with four components, none of which the profile allows, and it is written
-    with Rsiz 3 all the same.
+write-probe: go rgba8 Lossless=true *Profile=ProfileCinema2K
+write: not offered
+write-note: refused: jpeg2000: writing Options.Profile 0x0003 is not supported (ISO/IEC 15444-1
+    Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
+    divided by component)
+evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
+remark: Reading: a cinema file is 12-bit irreversible with the color transform. Writing is refused
+    by name: the profile requires three components, each in tile-parts of its own (Table A.46).
 
 id: profile.cinema4k
 what: Digital cinema 4K profile, which carries a POC
@@ -56,24 +63,44 @@ covers: opj_compress -cinema4K, ProfileCinema4K, OPJ_PROFILE_CINEMA_4K, OPJ_CINE
 read-probe: opj rgb12@128x96 -cinema4K ; lossy ; expect siz.rsiz=4
 read: within 1
 read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
-write-probe: go rgba8 Lossless=true *Profile=ProfileCinema4K ; via none ; expect siz.rsiz=4
-write: offered, unverified
-write-note: 9860 bytes written; no oracle here reads it
+write-probe: go rgba8 Lossless=true *Profile=ProfileCinema4K
+write: not offered
+write-note: refused: jpeg2000: writing Options.Profile 0x0004 is not supported (ISO/IEC 15444-1
+    Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
+    divided by component)
+evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: Reading: a cinema file is 12-bit irreversible with the color transform, and the 4K profile
-    carries a POC. Writing: the probe's file is lossless 8-bit with four components, none of which
-    the profile allows, and it is written with Rsiz 4 all the same.
+    carries a POC. Writing is refused by name: the profile requires three components, each in
+    tile-parts of its own (Table A.46).
 
 id: profile.cinema-scalable
-what: Scalable 2K and 4K cinema profiles, and the long-term storage profile
-source: T.800 Amendment 2; openjpeg.h OPJ_PROFILE_CINEMA_S2K, OPJ_PROFILE_CINEMA_S4K,
-    OPJ_PROFILE_CINEMA_LTS
+what: Scalable 2K and 4K cinema profiles
+source: T.800 Amendment 2; openjpeg.h OPJ_PROFILE_CINEMA_S2K, OPJ_PROFILE_CINEMA_S4K
 basis: source
-covers: ProfileCinemaS2K, ProfileCinemaS4K, ProfileCinemaSLTE, OPJ_PROFILE_CINEMA_S2K,
-    OPJ_PROFILE_CINEMA_S4K, OPJ_PROFILE_CINEMA_LTS, OPJ_IS_STORAGE
+covers: ProfileCinemaS2K, ProfileCinemaS4K, OPJ_PROFILE_CINEMA_S2K, OPJ_PROFILE_CINEMA_S4K
 read: untested: opj_compress refuses to write these profiles
-write-probe: go rgba8 Lossless=true *Profile=ProfileCinemaS2K ; via none ; expect siz.rsiz=5
-write: offered, unverified
-write-note: 9860 bytes written; no oracle here reads it
+write-probe: go rgba8 *Profile=ProfileCinemaS2K
+write: not offered
+write-note: refused: jpeg2000: writing Options.Profile 0x0005 is not supported (ISO/IEC 15444-1
+    Table A.46 requires three components, each in tile-parts of its own, and tile-parts are not
+    divided by component)
+evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
+remark: Writing is refused by name: the profile requires three components, each in tile-parts of its
+    own (Table A.46).
+
+id: profile.storage
+what: The long-term storage profile
+source: T.800 A.10.1 Table A.46; openjpeg.h OPJ_PROFILE_CINEMA_LTS
+basis: source
+covers: ProfileCinemaSLTE, OPJ_PROFILE_CINEMA_LTS, OPJ_IS_STORAGE
+read: untested: opj_compress refuses to write this profile
+write-probe: go gray8 Lossless=true *Profile=ProfileCinemaSLTE ProgressionOrder=CPRL
+    CodeBlockSize=5,5 PrecinctSizes=7,7/8,8 WriteTilePartLengths=true WritePacketLengths=true
+    EnableSOP=true EnableEPH=true ; expect siz.rsiz=7 main.TLM=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
+remark: For an image of one component; one of more is refused by name.
 
 id: profile.broadcast
 what: Broadcast profiles: single tile, multi tile, and multi tile reversible, with their levels
@@ -86,13 +113,16 @@ read-probe: ojph rgb8@256x256 -reversible true -profile BROADCAST -precincts {12
     -prog_order CPRL -block_size {32,32} ; expect main.TLM>=1 tileparts>=3
 read: exact
 read-note: 196608 samples
-write-probe: go rgba8 Lossless=true *Profile=ProfileBroadcastSingle ; via none ; expect
-    siz.rsiz=0x100
-write: offered, unverified
-write-note: 9860 bytes written; no oracle here reads it
+write-probe: go gray8 Quality=100 *Profile=ProfileBroadcastSingle ProgressionOrder=CPRL
+    CodeBlockSize=5,5 PrecinctSizes=7,7/8,8 WriteTilePartLengths=true ; expect siz.rsiz=0x100
+    main.TLM=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: OpenJPH's option checks the settings against the profile and turns on TLM and tile-parts by
-    component. This package has no constant for the reversible multi-tile profile, and none carries
-    a level.
+    component. Options.Profile checks them and turns on nothing, and takes an image of one
+    component: one of more is refused by name. This package has no constant for the reversible
+    multi-tile profile, and none carries a level.
 
 id: profile.imf
 what: IMF profiles: 2K, 4K and 8K, lossy and reversible, with main level and sublevel
@@ -104,8 +134,11 @@ covers: opj_compress -IMF, ProfileIMF2K, ProfileIMF4K, ProfileIMF8K, OPJ_PROFILE
 read-probe: opj rgb12@128x96 -IMF 2K_R ; expect siz.rsiz=0x700
 read: exact
 read-note: 36864 samples
-write-probe: go rgba8 Lossless=true *Profile=ProfileIMF2K ; via none ; expect siz.rsiz=0x400
-write: offered, unverified
-write-note: 9860 bytes written; no oracle here reads it
-remark: There are constants for the three lossy profiles and none for the three reversible ones;
-    main level and sublevel are the low bits of the same field and have to be added by hand.
+write-probe: go gray8 Quality=100 *Profile=ProfileIMF2K ProgressionOrder=CPRL CodeBlockSize=5,5
+    PrecinctSizes=7,7/8,8 WriteTilePartLengths=true ; expect siz.rsiz=0x400 main.TLM=1
+write: verified
+write-note: OpenJPEG decodes it exactly
+evidence: TestEncodeLabelsAFileThatMeetsItsProfile, TestEncodeRefusesAProfileTheFileDoesNotMeet
+remark: For an image of one component; one of more is refused by name. There are constants for the
+    three lossy profiles and none for the three reversible ones; main level and sublevel are the low
+    bits of the same field and have to be added by hand.

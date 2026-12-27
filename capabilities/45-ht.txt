@@ -194,13 +194,27 @@ write-note: OpenJPH decodes it exactly
 id: ht.capabilities
 what: The Ccap15 fields: HT-only or mixed, one HT set or several, region of interest, reversible or
     not, magnitude bound
-source: T.814 A.3 Table A.3
-basis: memory
+source: T.814 A.3 Table A.2, 8.7.3 Table 4
+basis: source
 read: untested: this decoder does not consult Ccap15, and no tool writes any value but the plain one
-write-probe: go gray8 Lossless=true HighThroughput=true ; via both ; expect main.CAP=1
+write-probe: go gray8 Lossless=true HighThroughput=true ; via both ; expect main.CAP=1 cap.pcap=0x20000 cap.ccap15=0x3
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
-remark: Verified in the sense that both references accept the value this encoder writes.
+evidence: TestCAPSaysWhatAnHTFileHolds, TestOpenJPHReadsTheHTFiles
+remark: Neither reference looks at the field, so what holds its value is the test, which works it out
+    from the QCD of the same file.
+
+id: ht.capabilities.irreversible
+what: Ccap15 of an irreversible HT file: bit 5, and the magnitude bound by decomposition level
+source: T.814 A.3.6, A.3.7, 8.7.3
+basis: source
+read: untested: this decoder does not consult Ccap15
+write-probe: go gray8 Quality=100 HighThroughput=true ; via both ; expect main.CAP=1
+    cap.pcap=0x20000
+write: verified
+write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+evidence: TestCAPSaysWhatAnHTFileHolds, TestOpenJPHReadsTheHTFiles
+remark: The value is held by the test, as in ht.capabilities.
 
 id: ht.qfactor
 what: HT quantization chosen by a quality factor
