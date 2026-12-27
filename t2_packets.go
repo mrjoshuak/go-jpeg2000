@@ -13,6 +13,7 @@ package jpeg2000
 // directions are packets now, and the private container is gone.
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -56,11 +57,19 @@ type pktReader struct {
 	// out the bytes, reads it.
 	unfinished bool
 	// eph is what is known of the EPH markers the coding style declares; a
-	// decode takes them where they are and does not ask.
-	eph    ephState
-	useSOP bool
-	useEPH bool
-	ht     bool
+	// decode takes them where they are and does not ask. Where it declares
+	// none, ephAbsent says a header has ended without one.
+	eph ephState
+	// undeclared is the marker the packet just read has and the coding style
+	// does not declare: errUndeclaredSOP or errUndeclaredEPH, or nil.
+	// A packet that has one and a value no codestream holds (packetValueError)
+	// is refused for what comes first in it, by every reader: an SOP marker
+	// before the header is read, and the value before an EPH marker, since where
+	// the header ends is then not known.
+	undeclared error
+	useSOP     bool
+	useEPH     bool
+	ht         bool
 	// roiShift is the largest RGN shift of any component (A.6.3).
 	roiShift uint8
 }
@@ -77,6 +86,34 @@ const (
 	ephSeen
 	ephAbsent
 )
+
+// An SOP segment "shall not be used unless indicated that it is allowed", and
+// an EPH marker "if and only if indicated" (ISO/IEC 15444-1 A.8.1, A.8.2), so a
+// file that has either undeclared is malformed. It can be told, and is refused
+// under either Tolerance: a packet header does not begin with 0xFF91, since a
+// zero bit is stuffed after 0xFF (B.10.1), and what follows one, a code-block's
+// data or the next header, does not begin with 0xFF92 (D.4; ISO/IEC 15444-15
+// 7.1.1). Read on, the marker is taken for packet data, and every sample after
+// it is wrong.
+var (
+	errUndeclaredSOP = errors.New("jpeg2000: malformed codestream: a packet has an SOP marker segment, " +
+		"and the coding style (Scod) does not allow one")
+	errUndeclaredEPH = errors.New("jpeg2000: malformed codestream: a packet header is followed by an EPH marker, " +
+		"and the coding style (Scod) does not declare one")
+)
+
+// malformed reports that the packet just read shows its file to be malformed,
+// and not itself to be damaged: it has a marker the file does not declare. An
+// EPH marker follows every header or none, so where a header has ended without
+// one, what looks like one later is damage.
+func (r *pktReader) malformed() bool {
+	return r.undeclared == errUndeclaredSOP || r.undeclared == errUndeclaredEPH && r.eph != ephAbsent
+}
+
+// marker reports whether the two bytes the reader stands on are 0xFF and code.
+func (r *pktReader) marker(code byte) bool {
+	return r.pos+2 <= len(r.data) && r.data[r.pos] == 0xFF && r.data[r.pos+1] == code
+}
 
 // newPktReader reads the packets of a tile coded as h describes.
 func newPktReader(data []byte, h *codestream.Header) *pktReader {
@@ -99,19 +136,27 @@ func packetMarkers(style uint8) (useSOP, useEPH bool) {
 // all. SOP is permitted rather than required before any given packet even when
 // the coding style allows it, so its absence is not an error and only an actual
 // marker is consumed.
+//
+// One the coding style does not allow is left where it is, and noted.
 func (r *pktReader) skipSOP() {
-	if !r.useSOP || r.bitCnt != 0 {
+	if !r.useSOP {
+		if r.marker(0x91) {
+			r.undeclared = errUndeclaredSOP
+		}
+		return
+	}
+	if r.bitCnt != 0 {
 		return
 	}
 	if r.pos+6 > len(r.data) {
 		// No packet header begins with these two bytes (B.10.1), so the data
 		// ends inside the segment and there is nothing of the packet to read.
-		if r.pos+2 <= len(r.data) && r.data[r.pos] == 0xFF && r.data[r.pos+1] == 0x91 {
+		if r.marker(0x91) {
 			r.pos, r.overrun = len(r.data), true
 		}
 		return
 	}
-	if r.data[r.pos] != 0xFF || r.data[r.pos+1] != 0x91 {
+	if !r.marker(0x91) {
 		return
 	}
 	r.pos += 6
@@ -120,9 +165,15 @@ func (r *pktReader) skipSOP() {
 
 // skipEPH steps over the end-of-packet-header marker (A.8.2), which follows
 // every packet header when the coding style declares it, including the single
-// zero bit that is an empty packet's whole header.
+// zero bit that is an empty packet's whole header. One the coding style does
+// not declare is left where it is, and noted.
 func (r *pktReader) skipEPH() {
 	if !r.useEPH {
+		if r.marker(0x92) {
+			r.undeclared = errUndeclaredEPH
+			return
+		}
+		r.eph = ephAbsent
 		return
 	}
 	if r.pos+2 > len(r.data) {
@@ -132,7 +183,7 @@ func (r *pktReader) skipEPH() {
 		r.unfinished = r.unfinished || r.eph != ephAbsent
 		return
 	}
-	if r.data[r.pos] != 0xFF || r.data[r.pos+1] != 0x92 {
+	if !r.marker(0x92) {
 		if r.eph != ephSeen {
 			r.eph = ephAbsent
 		}
@@ -1542,7 +1593,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// not end where the next begins is damaged, and not what it says.
 		err := readPacketInto(r, grid, c, res, prec, layer, keep)
 		refused := isPacketValue(err)
-		if err != nil && !refused && !(r.useSOP && sops.endsElsewhere(start)) {
+		if err != nil && !refused && (r.malformed() || !(r.useSOP && sops.endsElsewhere(start))) {
 			perr = err
 			return false
 		}
@@ -1891,7 +1942,7 @@ func takeCut(r *pktReader, bands []*bandGeometry, keep bool) {
 func readPacketInto(r *pktReader, g *precinctGrid, comp, res, prec, layer int, keep bool) error {
 	r.got = nil
 	if !readPacketStart(r) {
-		return nil
+		return r.undeclared
 	}
 	return readPacketBody(r, g.set(comp, res).at(prec), layer, keep)
 }
@@ -1899,12 +1950,17 @@ func readPacketInto(r *pktReader, g *precinctGrid, comp, res, prec, layer int, k
 // readPacketStart reads a packet as far as the bit that says whether it is
 // empty, and reports whether there is more of it to read. An absent packet,
 // which is one past the end of the data, and an empty one are both read in
-// full here.
+// full here. So is one with an undeclared marker, as far as the marker: see
+// pktReader.undeclared.
 func readPacketStart(r *pktReader) bool {
+	r.undeclared = nil
 	if r.pos >= len(r.data) {
 		return false
 	}
 	r.skipSOP()
+	if r.undeclared != nil {
+		return false
+	}
 	if r.readBit() == 0 {
 		r.align()
 		r.skipEPH()
@@ -1951,6 +2007,9 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 
 	r.align()
 	r.skipEPH()
+	if r.undeclared != nil {
+		return r.undeclared
+	}
 
 	for i, ct := range h.parts {
 		// A length that runs past the data is a codestream that ends early.

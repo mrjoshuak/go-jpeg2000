@@ -183,6 +183,9 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // have it indexed as far as it goes: the index then holds the packets that lie
 // wholly before the cut, and nothing reports that there was one.
 //
+// One whose packets have SOP or EPH markers its coding style does not declare is
+// malformed and refused, as a decode refuses it, whatever the tolerance.
+//
 // So is one with a tile-part that ends inside a packet, or short of the packets
 // its PLT lists or the next SOP segment counts, where the tile has another
 // after it: nothing says which packets those that follow are. A tolerant index
@@ -1157,6 +1160,9 @@ func (idx *PacketIndex) indexTilePackets(
 				// to the position: see readPacketBody, which had the same sum.
 				if want >= 0 && want <= len(tileData)-pltPos {
 					data = tileData[pltPos : pltPos+want]
+					if walk.done == 0 {
+						packetErr = undeclaredMarker(header, data, grid.set(c, r), p, l)
+					}
 					off = dataStart + pltPos
 					pltPos += want
 					if want > 0 {
@@ -1202,7 +1208,7 @@ func (idx *PacketIndex) indexTilePackets(
 				// every packet after it is unknown. One this reader does not
 				// implement is reported rather than indexed as absent.
 				reader.overrun = true
-				if errors.Is(err, ErrUnsupportedFeature) && packetErr == nil {
+				if (errors.Is(err, ErrUnsupportedFeature) || reader.undeclared != nil) && packetErr == nil {
 					packetErr = err
 				}
 			default:
@@ -1284,6 +1290,18 @@ func (idx *PacketIndex) indexTilePackets(
 		}
 	}
 	return nil
+}
+
+// undeclaredMarker reads a tile's first packet, which PLT placed, for a marker
+// the coding style does not declare, and returns the error that names it. The
+// packets PLT places are not read otherwise, and a decode refuses the file.
+func undeclaredMarker(h *codestream.Header, data []byte, set *precinctSet, prec, layer int) error {
+	r := newPktReader(data, h)
+	if prec < set.count() && readPacketStart(r) {
+		// Of a precinct of its own: catchUp may have to read the packet again.
+		_ = readPacketBody(r, set.build(prec), layer, false)
+	}
+	return r.undeclared
 }
 
 // componentAddressRefusal refuses, by name, a codestream with more components

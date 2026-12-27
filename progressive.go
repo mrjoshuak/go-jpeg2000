@@ -505,7 +505,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 // short. By default a short one is an error, and so is one whose header has a
 // value no codestream holds. Under a tolerant default it is
 // left out, with the later layers of its precinct, before anything is worked
-// out from which packets there are, the size of the image included.
+// out from which packets there are, the size of the image included. One with an
+// undeclared marker shows the file to be malformed and is an error under both.
 //
 // The packets' bytes are not kept here, and each precinct is let go before the
 // next is read.
@@ -530,7 +531,7 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 		if err == nil {
 			continue
 		}
-		if !tolerant(nil) && err != errPacketShort {
+		if err != errPacketShort && (!tolerant(nil) || !isPacketValue(err)) {
 			return nil, fmt.Errorf("jpeg2000: the packet of tile %d, resolution %d, layer %d, component %d, precinct %d "+
 				"cannot be read: %w", at.Tile, at.Resolution, at.Layer, at.Component, at.Precinct, err)
 		}
@@ -569,8 +570,9 @@ var errPacketShort = errors.New("the packet is not whole")
 
 // unusableLayer reads the packets of one precinct in layer order from the
 // first, as far as they have arrived without a gap, and returns the address of
-// the first that cannot be used, and why: it is not whole, or its header has a
-// value no codestream holds. addr is any packet of the precinct.
+// the first that cannot be used, and why: it is not whole, its header has a value
+// no codestream holds, or it has a marker the coding style does not declare. addr
+// is any packet of the precinct.
 func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, error) {
 	h := d.headerOf(addr.Tile)
 	nx := int(h.NumTilesX)
@@ -594,8 +596,10 @@ func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, e
 				bands = set.build(int(addr.Precinct))
 			}
 			err = readPacketBody(r, bands, l, false)
+		} else {
+			err = r.undeclared
 		}
-		if isPacketValue(err) {
+		if isPacketValue(err) || r.undeclared != nil {
 			return addr, err
 		}
 		if r.overrun || r.short {

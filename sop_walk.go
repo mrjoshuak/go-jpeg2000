@@ -222,7 +222,7 @@ func (w *sopWalk) after(start int) (pos, k int, ok bool) {
 // is not known yet: place finds the walk short of the next segment.
 func (w *sopWalk) misread(start int, err error) bool {
 	if err != nil {
-		return isPacketValue(err) || w.endsElsewhere(start)
+		return isPacketValue(err) || !w.r.malformed() && w.endsElsewhere(start)
 	}
 	if w.r.overrun || w.r.short {
 		_, _, ok := w.after(start)

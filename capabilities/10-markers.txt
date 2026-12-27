@@ -398,6 +398,8 @@ write-note: OpenJPEG decodes it exactly
 defect: 104, 110
 remark: A codestream that ends inside an SOP segment is read as one that ends where it begins
     (TestACutInsideAnSOPSegmentIsACutWhereItBegins; defect 104).
+    A segment that Scod does not allow is refused as malformed, by every reader and under either
+    tolerance (TestUndeclaredPacketMarkersAreRefusedByName).
 
 id: marker.sop.some
 what: SOP in front of some packets and not others: every other packet of a tile-part
@@ -460,6 +462,9 @@ read-note: 7869 samples
 write-probe: go gray8 Lossless=true *EnableEPH=true ; expect n.EPH>=6 cod.scod=4
 write: verified
 write-note: OpenJPEG decodes it exactly
+remark: A marker that Scod does not declare is refused as malformed, by every reader and under either
+    tolerance (TestUndeclaredPacketMarkersAreRefusedByName). One declared and not there is no error:
+    releases of this library before v1.5.9 wrote such files.
 
 id: marker.crg
 what: CRG: component registration offsets
