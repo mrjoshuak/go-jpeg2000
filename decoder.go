@@ -25,7 +25,11 @@ type decoder struct {
 	format     Format
 	header     *codestream.Header
 	jp2Header  *box.JP2Header
+	ftyp       *box.FileTypeBox // nil without one
 	codestream []byte
+	// jp2Colors has the color of a JPH or JPX file read as a JP2 file's is,
+	// which is how OpenJPEG reads it: Config.MatchOpenJPEG.
+	jp2Colors bool
 	// headersOnly says that only the headers are asked for, and opened is then
 	// the codestream, not read yet, in place of codestream; see readHeaders.
 	headersOnly bool
@@ -165,6 +169,9 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 	if d.jp2Header != nil && d.jp2Header.ColorSpec != nil {
 		m.ICCProfile = d.jp2Header.ColorSpec.ICCProfile
 	}
+	if cp := d.codePoints(); cp != nil {
+		m.CodePoints = &ColorCodePoints{Primaries: cp.Primaries, Transfer: cp.Transfer, Matrix: cp.Matrix, FullRange: cp.FullRange}
+	}
 
 	return m, nil
 }
@@ -174,10 +181,13 @@ func (d *decoder) getColorSpace() ColorSpace {
 	if d.jp2Header == nil || d.jp2Header.ColorSpec == nil {
 		return ColorSpaceUnspecified
 	}
-	// A color specification by ICC profile (METH 2, T.800 Table I.9) holds
-	// no EnumCS, and the field's zero is not a number the file gave. A box
-	// of any other method is ignored, as if absent (box.ParseJP2Header). OpenJPEG reports such a file as
-	// OPJ_CLRSPC_UNKNOWN; the profile is in Metadata.ICCProfile.
+	// A color specification by ICC profile (METH 2, T.800 Table I.9, and in
+	// a JPH or JPX file METH 3) holds no EnumCS, and the field's zero is not a
+	// number the file gave. OpenJPEG reports such a file as
+	// OPJ_CLRSPC_UNKNOWN; the profile is in Metadata.ICCProfile. One by the
+	// code points of H.273 (METH 5) holds none either, and has no constant:
+	// they are in Metadata.CodePoints. A box of any other method is ignored,
+	// as if absent (box.ParseJP2Header).
 	if d.jp2Header.ColorSpec.Method != 1 {
 		return ColorSpaceUnknown
 	}
@@ -336,11 +346,16 @@ func (d *decoder) readJP2() error {
 			if ext, err = newExtendedFile(ftyp); err != nil {
 				return err
 			}
+			d.ftyp = ftyp
 
 		case box.TypeJP2Header:
 			// Parse JP2 header
+			var methods []uint8
+			if !d.jp2Colors {
+				methods = d.ftyp.ColorMethods()
+			}
 			var err error
-			d.jp2Header, err = box.ParseJP2Header(b.Contents)
+			d.jp2Header, err = box.ParseJP2Header(b.Contents, methods...)
 			if err != nil {
 				return err
 			}

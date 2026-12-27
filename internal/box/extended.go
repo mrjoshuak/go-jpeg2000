@@ -39,6 +39,44 @@ func (t Type) String() string {
 	return string(b[:])
 }
 
+// Methods of a color specification box that a JP2 file does not have (ISO/IEC
+// 15444-15 Table D.1, ISO/IEC 15444-2 Table M.22). The vendor's, 4, is in the
+// second and is not read.
+const (
+	MethodAnyICC        = 3
+	MethodParameterized = 5
+)
+
+// Format returns the format whose rules the file is read by: BrandJPH,
+// BrandJPX, or BrandJP2 for any other. It is the file's own brand, which
+// "specifies the Recommendation | International Standard which completely
+// defines this file" (ISO/IEC 15444-1 I.5.2). A file of a brand that is none
+// of the three is read as one its compatibility list names.
+func (b *FileTypeBox) Format() Type {
+	switch {
+	case b == nil:
+		return BrandJP2
+	case b.Brand == BrandJP2, b.Brand == BrandJPH, b.Brand == BrandJPX:
+		return b.Brand
+	case b.Lists(BrandJP2):
+		return BrandJP2
+	case b.Lists(BrandJPH):
+		return BrandJPH
+	case b.Lists(BrandJPX):
+		return BrandJPX
+	}
+	return BrandJP2
+}
+
+// ColorMethods returns the methods of a color specification box, beyond 1 and
+// 2, that this package reads in a file of this type.
+func (b *FileTypeBox) ColorMethods() []uint8 {
+	if b.Format() == BrandJP2 {
+		return nil
+	}
+	return []uint8{MethodAnyICC, MethodParameterized}
+}
+
 // Lists reports whether the file type box says that a reader of the given
 // brand can read the file: by its own brand, or in its compatibility list,
 // where it "indicates that a JP2 reader can interpret the file in the manner

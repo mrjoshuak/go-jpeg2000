@@ -1,0 +1,35 @@
+{
+  "id": "jph-parameterized-color-ignored",
+  "codec": "JP2",
+  "description": "A color specification box of method 5 is ignored in a JPH or JPX file, and its YCbCr comes back as RGB, as before defect 151 was fixed",
+  "spec": "ITU-T T.814 (06/2019) Table D.1 and D.4.3, and T.801 (06/2021) Table M.22 and M.11.7.3.4: METH 5 gives the colorspace by the code points of ITU-T H.273. The rule to ignore a method other than 1 or 2 (T.800 Table I.9) is for a JP2 file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "return []uint8{MethodAnyICC, MethodParameterized}",
+      "new": "return []uint8{MethodAnyICC}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAColorSpecificationOfAnotherMethodIsIgnored"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    },
+    {
+      "pkg": "./internal/box/",
+      "run": "TestColorMethodsFollowTheFormat"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

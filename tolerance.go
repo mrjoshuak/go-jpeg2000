@@ -144,10 +144,12 @@ func (d *decoder) list(err error) {
 }
 
 // newDecoderConfig is newDecoder for a decode under cfg: it takes the
-// tolerance cfg chooses and empties the report cfg points at.
+// tolerance and the reading of color cfg chooses and empties the report cfg
+// points at.
 func newDecoderConfig(r io.Reader, cfg *Config) *decoder {
 	d := newDecoder(r)
 	d.tolerant = tolerant(cfg)
+	d.jp2Colors = cfg != nil && cfg.MatchOpenJPEG
 	if cfg != nil && cfg.Report != nil {
 		d.report = cfg.Report
 		*d.report = Report{}

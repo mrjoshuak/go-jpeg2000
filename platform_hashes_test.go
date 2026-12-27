@@ -10,6 +10,8 @@ import (
 	"image/color"
 	"runtime"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 )
 
 // platformCases are the encodes TestResultsAreTheSameOnEveryPlatform runs,
@@ -274,7 +276,8 @@ func TestResultsAreTheSameOnEveryPlatform(t *testing.T) {
 // that computes in floating point to a hash of what it returns for the same
 // 100,000 pixels at each depth. The hashes are what the amd64 build of commit
 // 527f4b3 returned, before the products were made explicit; arm64 differed
-// then in sYCC, YCbCr(2) and e-sYCC.
+// then in sYCC, YCbCr(2) and e-sYCC. Those of the H.273 rows are what arm64 and
+// amd64 builds both returned when the conversion was written.
 func TestColorConversionsAreTheSameOnEveryPlatform(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -288,6 +291,12 @@ func TestColorConversionsAreTheSameOnEveryPlatform(t *testing.T) {
 		{"e-sRGB", convertESRGBToRGB, "e02012800e68a93c7655ea5e927d2604"},
 		{"e-sYCC", convertEYCCToRGB, "7d7a0757bbed39f3b8007b7b7c0bdec8"},
 		{"e-sYCC as OpenJPEG", convertEYCCAsOpenJPEG, "5089f947e9e94dd39652aaebcf68843e"},
+		{"H.273 matrix 1, full range true", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: true}), "4002d61064292de5153b1b1e2d9ad5be"},
+		{"H.273 matrix 1, full range false", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: false}), "ea25e867cb1f8547c18d61cc49675e60"},
+		{"H.273 matrix 6, full range true", codePointsConversion(&box.CodePoints{Matrix: 6, FullRange: true}), "aa2e6e924fff596bc279917c88a656f7"},
+		{"H.273 matrix 6, full range false", codePointsConversion(&box.CodePoints{Matrix: 6, FullRange: false}), "23ab8a4c11d8780de6c84b80f386ce53"},
+		{"H.273 matrix 9, full range true", codePointsConversion(&box.CodePoints{Matrix: 9, FullRange: true}), "fb694ceb3fc8d326539e4c393d53d08e"},
+		{"H.273 matrix 9, full range false", codePointsConversion(&box.CodePoints{Matrix: 9, FullRange: false}), "916c0a33c049c0def6401257bb062932"},
 	} {
 		var out bytes.Buffer
 		for _, precision := range []int{8, 10, 12, 16} {

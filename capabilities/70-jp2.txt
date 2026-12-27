@@ -388,30 +388,65 @@ remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves th
     caller.
 
 id: jp2.colr.any-icc
-what: Color specification by any ICC profile (method 3) and by vendor color (method 4), from Part 2
-source: T.801 M.11.7.2
-basis: memory
+what: Color specification by any ICC profile (method 3), in a JPH or JPX file
+source: T.814 Table D.1, D.4.2; T.801 Table M.22, M.11.7.3.2
+basis: source
+read: untested: no installed tool writes one, and OpenJPEG ignores the box
+write: not offered
+defect: 93, 151
+evidence: TestColorMethodsOfJPHAndJPX TestAColorSpecificationOfAnotherMethodIsIgnored
+remark: Read as method 2 is: the profile is in Metadata.ICCProfile, ColorSpace is ColorSpaceUnknown
+    and the samples are returned as stored. Until defect 151 the box was ignored in a JPH or JPX
+    file as in a JP2 file. A JP2 reader ignores it entirely (T.800 Table I.9), and so do Decode and
+    DecodeMetadata for a file of brand jp2: a box after it is then the first, and a file with no
+    other reports ColorSpaceUnspecified and no profile. Until defect 93 was fixed method 3 was read
+    there as a profile and the file reported as bi-level. Config.MatchOpenJPEG ignores the box in
+    every file, as OpenJPEG does.
+
+id: jp2.colr.parameterized
+what: Color specification by the code points of ITU-T H.273 (method 5), in a JPH or JPX file
+source: T.814 Table D.1, D.4.3; T.801 Table M.22, M.11.7.3.4; H.273 8.3; colorspace.go
+    convertCodePoints
+basis: source
+covers: Metadata.CodePoints, ColorCodePoints, ColorCodePoints.*
+read: untested: no installed tool writes one, and OpenJPEG ignores the box
+write: not offered
+defect: 151
+evidence: TestColorMethodsOfJPHAndJPX TestCodePointsAreAppliedToTheChannels
+    TestAShortParameterizedColorIsAnError
+remark: The four fields are in Metadata.CodePoints, and ColorSpace is ColorSpaceUnknown. Decode
+    converts YCbCr of matrix 1 (BT.709), 5 and 6 (BT.601) and 9 (BT.2020 non-constant luminance),
+    full or narrow range, to full-range R'G'B' in the primaries and transfer characteristics the box
+    names. Samples of matrix 0, RGB, and of any other matrix are returned as stored. Narrow range of
+    fewer than 8 bits or fewer than three components is refused by name. Held to H.273's equations
+    computed in rational numbers at 8, 10, 12 and 16 bits. Until defect 151 the box was ignored and
+    YCbCr came back as RGB. A file of brand jp2 has no such method, and the box is ignored there; so
+    it is in every file with Config.MatchOpenJPEG, as OpenJPEG ignores it.
+
+id: jp2.colr.vendor
+what: Color specification by vendor color (method 4), from Part 2
+source: T.801 Table M.22, M.11.7.3.3
+basis: source
 read: untested: no installed tool writes one
 write: not offered
-defect: 93
-remark: A JP2 reader ignores such a box entirely (T.800 Table I.9), and so do Decode and
-    DecodeMetadata, as OpenJPEG does: a box after it is then the first, and a file with no other
-    reports ColorSpaceUnspecified and no profile. TestAColorSpecificationOfAnotherMethodIsIgnored
-    holds this for methods 0, 3, 4 and 255. Until defect 93 was fixed method 3 was read as a
-    profile and the file reported as bi-level. What a JPX reader makes of these methods is not
-    offered.
+evidence: TestColorMethodsOfJPHAndJPX TestAColorSpecificationOfAnotherMethodIsIgnored
+remark: The box is ignored in every file, as T.801 Table M.22 has a reader do with a method it does
+    not understand: a box after it is then the first, and a file with no other reports
+    ColorSpaceUnspecified.
 
 id: jp2.colr.several
 what: More than one color specification box: a reader uses the first and ignores the rest
-source: T.800 I.5.3.3; jp2.c opj_jp2_read_colr
+source: T.800 I.5.3.3; T.801 M.11.7.2; jp2.c opj_jp2_read_colr
 basis: source
 read-probe: opj rgb8 ; derive jp2 colr2=18 ; decode api=image ; expect box.colr=2
 read: exact
 read-note: 10492 samples
 write: not offered
-defect: 94
-remark: The second box names sYCC, so a reader that took it would convert the sRGB samples. Until
-    defect 94 was fixed the last box was used: the record's second box named gray, which converts
+defect: 94, 151
+remark: The box used is the first of a method the file's format has and this package reads: 1 or 2 in
+    a file of brand jp2, and 1, 2, 3 or 5 in a JPH or JPX file (TestColorMethodsOfJPHAndJPX), whose
+    PREC field is not consulted. The second box here names sYCC, so a reader that took it would
+    convert the sRGB samples. Until defect 94 was fixed the last box was used: the record's second box named gray, which converts
     nothing, and the grade was exact by accident. ISO/IEC 15444-4's file5.jp2 and file7.jp2 hold a
     profile and then a number; TestTheConformanceFilesUseTheirFirstColorSpecification reads them.
 
@@ -591,7 +626,7 @@ write: not offered
 evidence: TestFilesOfOneImageAreRead
 remark: Kakadu's JPH files in OpenJPH's test set (aous72/jp2k_test_codestreams) and byte.jph of
     openjpeg-data decode exactly or are refused by name. A color specification by METH 3 or 5 is
-    ignored, as OpenJPEG ignores it.
+    read (jp2.colr.any-icc, jp2.colr.parameterized).
 
 id: jp2.jpip-index
 what: JPIP codestream index boxes (cidx and its children)

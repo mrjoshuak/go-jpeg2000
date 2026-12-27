@@ -1,0 +1,35 @@
+{
+  "id": "jph-any-icc-ignored",
+  "codec": "JP2",
+  "description": "A color specification box of method 3 is ignored in a JPH or JPX file, and its profile is not in the metadata, as before defect 151 was fixed",
+  "spec": "ITU-T T.814 (06/2019) Table D.1 and D.4.2, and T.801 (06/2021) Table M.22 and M.11.7.3.2: METH 3 gives the colorspace by any ICC input profile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "return []uint8{MethodAnyICC, MethodParameterized}",
+      "new": "return []uint8{MethodParameterized}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAColorSpecificationOfAnotherMethodIsIgnored"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    },
+    {
+      "pkg": "./internal/box/",
+      "run": "TestColorMethodsFollowTheFormat"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

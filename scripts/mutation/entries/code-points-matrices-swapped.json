@@ -1,0 +1,37 @@
+{
+  "id": "code-points-matrices-swapped",
+  "codec": "JP2",
+  "description": "The BT.709 and BT.2020 luma coefficients of H.273 matrix 1 and 9 are swapped",
+  "spec": "ITU-T H.273 (07/2024) Table 4: MatrixCoefficients 1 has KR = 0.2126 and KB = 0.0722, and 9 has KR = 0.2627 and KB = 0.0593.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "return 0.2126, 0.0722, true",
+      "new": "return 0.2627, 0.0593, true //"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "return 0.2627, 0.0593, true\n",
+      "new": "return 0.2126, 0.0722, true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeIsConvertedAsTheITURTextsDefine"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

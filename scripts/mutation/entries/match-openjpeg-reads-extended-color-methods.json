@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-reads-extended-color-methods",
+  "codec": "JP2",
+  "description": "With Config.MatchOpenJPEG a color specification box of method 3 or 5 is used, where opj_decompress ignores it",
+  "spec": "Config.MatchOpenJPEG: the samples opj_decompress 2.5.4 returns. opj_jp2_read_colr passes over a box whose METH is not 1 or 2 in every file, so a METH 5 file comes back as stored, and one with an sYCC box behind it is converted by that.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tolerance.go",
+      "count": 1,
+      "old": "d.jp2Colors = cfg != nil && cfg.MatchOpenJPEG",
+      "new": "d.jp2Colors = cfg == nil && cfg != nil"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGListIsExact"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

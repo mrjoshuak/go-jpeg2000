@@ -1,0 +1,31 @@
+{
+  "id": "code-points-narrow-range-read-as-full",
+  "codec": "JP2",
+  "description": "Narrow-range YCbCr given by H.273 code points is converted as full range",
+  "spec": "ITU-T H.273 (07/2024) 8.3, equations 30 to 32: with VideoFullRangeFlag 0, Y = 2^(n-8) (219 E'Y + 16) and C = 2^(n-8) (224 E'C + 128).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif !fullRange {\n",
+      "new": "\tif !fullRange && fullRange {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeFilesDecodeAndRefuse"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

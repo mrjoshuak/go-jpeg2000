@@ -1,0 +1,44 @@
+{
+  "id": "code-points-products-fused",
+  "codec": "JP2",
+  "description": "The conversion of YCbCr given by H.273 code points lets the compiler fuse its products into its sums",
+  "spec": "The Go specification, Floating-point operators: an implementation may fuse x*y+z, and an explicit conversion prevents it. A result is sometimes exactly a half from the next integer, and one rounding or two decides which way it goes. The test that kills it is pinned to GOARCH arm64, whose compiler fuses, as for color-conversion-products-fused.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "r := y + float64(crToR*cr)",
+      "new": "r := y + crToR*cr"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "b := y + float64(cbToB*cb)",
+      "new": "b := y + cbToB*cb"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "g := (y - float64(kr*r) - float64(kb*b)) / kg",
+      "new": "g := (y - kr*r - kb*b) / kg"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorConversionsAreTheSameOnEveryPlatform",
+      "goarch": "arm64"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

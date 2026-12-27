@@ -337,6 +337,14 @@ type ColorSpecBox struct {
 	Approximation        uint8
 	EnumeratedColorspace uint32
 	ICCProfile           []byte
+	CodePoints           *CodePoints
+}
+
+// CodePoints is what a parameterized colorspace gives, METH 5 (ISO/IEC
+// 15444-15 Table D.3, ISO/IEC 15444-2 Table M.28bis): numbers of ITU-T H.273.
+type CodePoints struct {
+	Primaries, Transfer, Matrix uint16
+	FullRange                   bool
 }
 
 // Enumerated colorspace values: 16, 17 and 18 of ISO/IEC 15444-1 Table I.10,
@@ -382,7 +390,27 @@ func (b *ColorSpecBox) Parse(data []byte) error {
 		b.ICCProfile = data[3:]
 	}
 	// Any other method is not one a JP2 reader reads (T.800 Table I.9), and
-	// its fields are left unread.
+	// its fields are left unread; see parseExtended.
+	return nil
+}
+
+// parseExtended parses the fields of a method that a JP2 reader does not read
+// and that ISO/IEC 15444-15 Table D.1 and ISO/IEC 15444-2 Table M.22 define:
+// 3, any ICC profile, and 5, a parameterized colorspace.
+func (b *ColorSpecBox) parseExtended(data []byte) error {
+	if b.Method == MethodAnyICC {
+		b.ICCProfile = data[3:]
+		return nil
+	}
+	if len(data) < 10 {
+		return fmt.Errorf("color specification box of %d bytes, too short for a parameterized colorspace (METH 5), which takes 10", len(data))
+	}
+	b.CodePoints = &CodePoints{
+		Primaries: binary.BigEndian.Uint16(data[3:5]),
+		Transfer:  binary.BigEndian.Uint16(data[5:7]),
+		Matrix:    binary.BigEndian.Uint16(data[7:9]),
+		FullRange: data[9]&0x80 != 0,
+	}
 	return nil
 }
 
@@ -439,8 +467,10 @@ func (b *FileTypeBox) Bytes() []byte {
 	return data
 }
 
-// ParseJP2Header parses a JP2 header super-box.
-func ParseJP2Header(data []byte) (*JP2Header, error) {
+// ParseJP2Header parses a JP2 header super-box. extended is the methods of a
+// color specification box, beyond a JP2 file's 1 and 2, that the file's
+// format defines: FileTypeBox.ColorMethods.
+func ParseJP2Header(data []byte, extended ...uint8) (*JP2Header, error) {
 	h := &JP2Header{}
 	r := NewReader(&byteReader{data: data})
 
@@ -469,7 +499,9 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 			// Colour Specification boxes after the first." Table I.9: for a
 			// METH other than 1 or 2, "a conforming JP2 reader shall ignore
 			// the entire Colour Specification box", so such a box is not the
-			// first either, as OpenJPEG reads it (opj_jp2_read_colr).
+			// first either, as OpenJPEG reads it (opj_jp2_read_colr). That is
+			// the rule for a JP2 file. A JPH and a JPX file have more methods
+			// (extended), and the first box of a method the format has is used.
 			if h.ColorSpec != nil {
 				continue
 			}
@@ -478,7 +510,12 @@ func ParseJP2Header(data []byte) (*JP2Header, error) {
 				return nil, err
 			}
 			if cs.Method != 1 && cs.Method != 2 {
-				continue
+				if bytes.IndexByte(extended, cs.Method) < 0 {
+					continue
+				}
+				if err := cs.parseExtended(box.Contents); err != nil {
+					return nil, err
+				}
 			}
 			h.ColorSpec = cs
 		case TypePalette:

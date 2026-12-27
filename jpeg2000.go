@@ -138,7 +138,9 @@ const (
 	// ColorSpaceUnknown indicates the colorspace is not supported.
 	// This is returned when the JP2 file specifies an unrecognized enumcs value,
 	// and when it gives its colorspace by an ICC profile (Metadata.ICCProfile)
-	// rather than by a number, as OpenJPEG does for both.
+	// rather than by a number, as OpenJPEG does for both. It is returned too
+	// for a file of brand jph or jpx that gives it by code points of ITU-T H.273
+	// (Metadata.CodePoints), whether or not Decode converts it.
 	ColorSpaceUnknown ColorSpace = iota - 1 // -1 matches OPJ_CLRSPC_UNKNOWN
 
 	// ColorSpaceUnspecified indicates no colorspace was specified in the file.
@@ -304,6 +306,10 @@ type Config struct {
 	//     not converted, and e-sRGB at any depth.
 	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19) and ROMM-RGB (21) are
 	//     returned as stored, not refused.
+	//
+	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
+	// as OpenJPEG ignores it, where Decode uses it. The next box is used, or
+	// with none the samples are returned as stored.
 	//
 	// It does not change CIELab (14), which is refused with it as without
 	// it: OpenJPEG as it is usually built converts CIELab through a color
@@ -634,6 +640,15 @@ func DefaultOptions() *Options {
 // *image.CMYK holding its samples. What those boxes describe that no image
 // type of the standard library holds is refused with an error that wraps
 // ErrUnsupportedFeature, and a malformed box with an error that names it.
+//
+// A file of brand jph or jpx may give its color by code points of ITU-T H.273
+// (METH 5 of the color specification box; Metadata.CodePoints). YCbCr of
+// matrix coefficients 1, 5, 6 or 9, in full or narrow range, is converted to
+// full-range R'G'B' in the primaries and transfer characteristics the box
+// names, not to sRGB. Samples of any other matrix are returned as stored, those
+// of matrix 0, RGB, in the range the box names. Those of a file whose color is
+// given by an ICC profile are returned as stored too.
+//
 // The functions that return components, DecodeFloat, DecodeInt16 and
 // DecodeHalf, return the codestream's and read none of these boxes.
 //
@@ -975,10 +990,26 @@ type Metadata struct {
 	// ICCProfile is the embedded ICC color profile, if any.
 	ICCProfile []byte
 
+	// CodePoints is the color of a file of brand jph or jpx that gives it by the code
+	// points of ITU-T H.273 (METH 5 of the color specification box), and nil
+	// for any other file. ColorSpace is ColorSpaceUnknown then.
+	CodePoints *ColorCodePoints
+
 	// Comment is the comment of the main header, if any, as UTF-8: the last one
 	// labeled as text, which is ISO/IEC 8859-15, or, where there is none, the
 	// first one labeled as binary data whose bytes are valid UTF-8.
 	Comment string
+}
+
+// ColorCodePoints is a color given by the code points of ITU-T H.273 (ISO/IEC
+// 23091-2), as the file holds them. Matrix and FullRange describe the stored
+// samples. The image Decode returns for Matrix 1, 5, 6 or 9 is full-range RGB
+// of the same Primaries and Transfer.
+type ColorCodePoints struct {
+	Primaries uint16 // ColourPrimaries: 1 for BT.709, 9 for BT.2020
+	Transfer  uint16 // TransferCharacteristics: 13 for sRGB, 16 for PQ, 18 for HLG
+	Matrix    uint16 // MatrixCoefficients: 0 for RGB, 1 for BT.709, 9 for BT.2020
+	FullRange bool   // VideoFullRangeFlag
 }
 
 // init registers the JPEG 2000 format with the image package: JP2 files by

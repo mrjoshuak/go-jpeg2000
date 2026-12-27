@@ -123,3 +123,58 @@ func TestReadBoxIf(t *testing.T) {
 		t.Errorf("a box to the end of the file: %v, %v", b, err)
 	}
 }
+
+// TestColorMethodsFollowTheFormat holds which rules a file type box puts the
+// color specification boxes under, and what each reads: a JP2 file's box of
+// method 3 or 5 is ignored (ISO/IEC 15444-1 Table I.9), and a JPH or JPX
+// file's is read (ISO/IEC 15444-15 Table D.1, ISO/IEC 15444-2 Table M.22).
+func TestColorMethodsFollowTheFormat(t *testing.T) {
+	const other Type = 0x61626364
+	for _, c := range []struct {
+		name string
+		ftyp *FileTypeBox
+		want Type
+	}{
+		{"no file type box", nil, BrandJP2},
+		{"jp2", &FileTypeBox{Brand: BrandJP2, Compatibility: []Type{BrandJP2}}, BrandJP2},
+		{"jp2 that lists jph", &FileTypeBox{Brand: BrandJP2, Compatibility: []Type{BrandJPH, BrandJP2}}, BrandJP2},
+		{"jph", &FileTypeBox{Brand: BrandJPH, Compatibility: []Type{BrandJPH}}, BrandJPH},
+		{"jph that lists jp2", &FileTypeBox{Brand: BrandJPH, Compatibility: []Type{BrandJP2, BrandJPH}}, BrandJPH},
+		{"jpx that lists jp2", &FileTypeBox{Brand: BrandJPX, Compatibility: []Type{BrandJPX, BrandJP2}}, BrandJPX},
+		{"another that lists jph and jp2", &FileTypeBox{Brand: other, Compatibility: []Type{BrandJPH, BrandJP2}}, BrandJP2},
+		{"another that lists jpx and jph", &FileTypeBox{Brand: other, Compatibility: []Type{BrandJPX, BrandJPH}}, BrandJPH},
+		{"another that lists jpx", &FileTypeBox{Brand: other, Compatibility: []Type{BrandJPX}}, BrandJPX},
+		{"another", &FileTypeBox{Brand: other}, BrandJP2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.ftyp.Format(); got != c.want {
+				t.Errorf("Format is %q, want %q", got, c.want)
+			}
+			reads := c.want != BrandJP2
+			colr := func(body ...byte) []byte {
+				b := &Box{Type: TypeColorSpec, Length: uint64(8 + len(body)), Contents: body}
+				return b.Bytes()
+			}
+			h, err := ParseJP2Header(colr(5, 0, 1, 0, 9, 1, 2, 0, 10, 0x80), c.ftyp.ColorMethods()...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (h.ColorSpec != nil) != reads {
+				t.Fatalf("a box of method 5 is read: %v, want %v", h.ColorSpec != nil, reads)
+			}
+			if reads && *h.ColorSpec.CodePoints != (CodePoints{Primaries: 9, Transfer: 258, Matrix: 10, FullRange: true}) {
+				t.Errorf("the code points are %+v", *h.ColorSpec.CodePoints)
+			}
+			h, err = ParseJP2Header(colr(3, 0, 1, 'i', 'c', 'c'), c.ftyp.ColorMethods()...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (h.ColorSpec != nil) != reads || reads && string(h.ColorSpec.ICCProfile) != "icc" {
+				t.Errorf("a box of method 3 gives %+v, read: want %v", h.ColorSpec, reads)
+			}
+			if _, err := ParseJP2Header(colr(5, 0, 1, 0, 9, 1, 2, 0, 10), c.ftyp.ColorMethods()...); (err != nil) != reads {
+				t.Errorf("a box of method 5 without its last byte: %v", err)
+			}
+		})
+	}
+}
