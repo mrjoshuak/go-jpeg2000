@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -85,6 +86,11 @@ type decoder struct {
 	report   *Report
 	cuts     []error
 	openTile int
+	// partsDeclared is the number of tile-parts each tile says it has, for
+	// those that say (TNsot, A.4.2), and ended says that an EOC marker follows
+	// the last tile-part. indexTileParts finds both; see checkMissing.
+	partsDeclared map[int]int
+	ended         bool
 	// leftOut says the codestream did not have everything its headers
 	// describe: a tolerated deviation, a tile with no data, or a tile whose
 	// data ended before its last packet. See partial.
@@ -1037,7 +1043,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	// inside, or that claims more than the codestream holds, is the
 	// codestream cut short. -1 is nowhere: the main header could not be
 	// walked, and the scan is a search.
-	d.cuts, d.openTile = nil, -1
+	d.cuts, d.openTile, d.partsDeclared, d.ended = nil, -1, nil, false
 	expect := firstSOT(cs)
 	if expect == 0 {
 		expect = -1
@@ -1156,6 +1162,12 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		} else {
 			out[isot] = append(out[isot], [2]int{dataStart, dataEnd})
 			lastTile, lastEnd = isot, dataEnd
+			if n := int(cs[i+11]); n > 0 {
+				if d.partsDeclared == nil {
+					d.partsDeclared = map[int]int{}
+				}
+				d.partsDeclared[isot] = n
+			}
 			// A tile-part that runs to an EOC marker the codestream does not
 			// have may have lost its end, and only its packets can say.
 			if psot == 0 && dataEnd == len(cs) {
@@ -1194,6 +1206,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		cs[expect] == 0xFF && (expect+1 == len(cs) || cs[expect+1] == 0x90) {
 		d.cuts = append(d.cuts, tilePartCutError(cs, expect))
 	}
+	d.ended = lastEnd > 0 && lastEnd+2 <= len(cs) && cs[lastEnd] == 0xFF && cs[lastEnd+1] == 0xD9
 	return out
 }
 
@@ -1360,7 +1373,69 @@ func (d *decoder) checkCut() error {
 			return err
 		}
 	}
+	return d.checkMissing()
+}
+
+// checkMissing does the same for a codestream without all the tiles of its grid
+// or all the tile-parts its tiles declare. A tile that is not there used to
+// decode to the middle of the range, a flat gray, with no error (defect 120).
+//
+// Every tile has a tile-part (A.3), so one without is lost whatever else the
+// file says. Tile-parts are different. A file that stops after a whole one is
+// how a file of one tile-part a resolution is read early, so where no EOC marker
+// says that the codestream is complete they are listed in the Report, if there
+// is one, and are no error.
+func (d *decoder) checkMissing() error {
+	tiles, err := d.numTiles()
+	if err != nil {
+		return nil // the grid is refused for itself, where the tiles are decoded
+	}
+	var gone, short listed
+	for t := 0; t < tiles; t++ {
+		switch held, declared := len(d.tileParts[t]), d.partsDeclared[t]; {
+		case held == 0 && d.tilePartErr[t] == nil:
+			gone.add("%d", t)
+		case held < declared && d.tilePartErr[t] == nil:
+			short.add("%d of %d of tile %d", held, declared, t)
+		}
+	}
+	if gone.n > 0 {
+		if err := d.tolerate(fmt.Errorf("jpeg2000: %d of the %d tiles are not in the codestream (tile %s): %w",
+			gone.n, tiles, gone, ErrTruncated)); err != nil {
+			return err
+		}
+	}
+	if short.n == 0 {
+		return nil
+	}
+	err = fmt.Errorf("jpeg2000: the codestream does not have all the tile-parts its tiles declare (it has %s): %w",
+		short, ErrTruncated)
+	if d.ended {
+		return d.tolerate(err)
+	}
+	d.list(err)
 	return nil
+}
+
+// listed is a count of things with the first few of them in words.
+type listed struct {
+	n     int
+	first []string
+}
+
+func (l *listed) add(format string, args ...interface{}) {
+	const most = 8
+	if l.n++; l.n <= most {
+		l.first = append(l.first, fmt.Sprintf(format, args...))
+	}
+}
+
+func (l listed) String() string {
+	s := strings.Join(l.first, ", ")
+	if more := l.n - len(l.first); more > 0 {
+		s += fmt.Sprintf(" and %d more", more)
+	}
+	return s
 }
 
 // tilePartWalk hands a tile's data to its packet reader one tile-part at a

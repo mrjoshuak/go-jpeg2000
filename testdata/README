@@ -660,6 +660,17 @@ releases/
       the second; neither uses the lengths.
       Read by TestPLTOfReleases159To1512IsRead.
 
+  v1.5.12-float32-one-resolution.j2c    16x16 in 32-bit floats, by release
+  v1.5.12-float32-rgb.j2c               v1.5.12: one component with no wavelet,
+                                        whose header allows 31 bit-planes, and
+                                        three in 3 resolutions, which allows 35
+      A program built against the v1.5.12 tag encoded them with EncodeFloat and
+      Options{Format: FormatJ2K, NumResolutions: 1 or 3}. Component c at (x, y)
+      is, by (x/4 + y/4 + c) mod 3, the largest finite value, its negative, or
+      (x-y)/8, so that the coefficients reach the top bit-planes. ojph_expand
+      returns the source from both, bit for bit.
+      Read by TestFloatFilesOfRelease1512AreExact.
+
 lossy/
   Irreversible (9/7) codestreams written by OpenJPEG 2.5.4 and OpenJPH
   0.33.0, most of them tiled.

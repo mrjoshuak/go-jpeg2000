@@ -53,6 +53,44 @@ func TestFloatFileOfFewBitPlanesIsExact(t *testing.T) {
 	}
 }
 
+// TestFloatFilesOfRelease1512AreExact decodes two 32-bit float files that release
+// v1.5.12 wrote, of samples at both ends of the range. Their headers allow 31
+// bit-planes, with no wavelet, and 35, which are the least and the most that any
+// release from v1.4.0 on allowed. testdata/README has the source.
+func TestFloatFilesOfRelease1512AreExact(t *testing.T) {
+	const n = 16
+	for name, planesAllowed := range map[string]int{
+		"v1.5.12-float32-one-resolution.j2c": 31,
+		"v1.5.12-float32-rgb.j2c":            35,
+	} {
+		cs := readFixture(t, "releases", name)
+		h, _, err := parseMainHeader(cs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.MaxBandMb() != planesAllowed {
+			t.Fatalf("%s allows %d bit-planes, and is here for allowing %d", name, h.MaxBandMb(), planesAllowed)
+		}
+		got := planes(t, cs)
+		for c := range got.Components {
+			for i, v := range got.Components[c] {
+				x, y := i%n, i/n
+				want := float32(x-y) / 8
+				switch (x/4 + y/4 + c) % 3 {
+				case 0:
+					want = math.MaxFloat32
+				case 1:
+					want = -math.MaxFloat32
+				}
+				if math.Float32bits(v) != math.Float32bits(want) {
+					t.Errorf("%s: component %d sample %d is %v, want %v", name, c, i, v, want)
+					break
+				}
+			}
+		}
+	}
+}
+
 // TestFloatWordOutsideTheWidthIsFiniteInAWholeDecode is
 // TestHalfWordOutsideTheWidthIsFiniteInAWholeDecode at 32 bits, where the width
 // is int32's: made files with nothing left out, in 31 bit-planes and in 32,
