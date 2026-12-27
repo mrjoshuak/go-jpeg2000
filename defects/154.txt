@@ -1,9 +1,12 @@
 id: 154
 title: EncodeFloat and EncodeHalf write an NLT segment that Rsiz does not declare
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: Rsiz is 0x4000, and 0x0000 for a half file without HighThroughput. T.801 A.3.10 allows NLT
-    only with the bits 0x8200, so 0xC200 and 0x8200 are right; OpenJPH writes 0xC200. No reader
-    tried decodes the files differently for it.
+fixed-by: 111e8e4
+fixed-in: unreleased
+tests: TestAFileWithNLTDeclaresItInRsiz,
+    TestTheProfileOfAFileIsTakenForItsReEncode
+note: EncodeFloat and EncodeHalf wrote an NLT segment that Rsiz did not declare, which
+    ISO/IEC 15444-2 A.3.10 requires. Rsiz now has 0x8200 as well: one byte of the file. All
+    readers tried ignore it: v1.5.12 and OpenJPH return the same samples from old and new.

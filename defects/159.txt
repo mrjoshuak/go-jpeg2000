@@ -1,0 +1,7 @@
+id: 159
+title: Feeding one packet of a small file to the progressive decoder can take a very long time
+kind: security
+status: open
+embargo: until-release
+found: 2026-12-27
+target: v1.6.0

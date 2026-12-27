@@ -38,7 +38,7 @@ what has been measured, and [ROADMAP.md](ROADMAP.md) for what has not.
 
 ## Features
 
-- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and for linux/386, where an `int` is 32 bits, and the gate on linux/amd64 and linux/arm64; no 32-bit arm target is run <!-- printed-by: scripts/validate.sh -->
+- **Pure Go**: no cgo, no `unsafe` and no assembly. CI runs the tests on Linux, macOS and Windows and for linux/386, where an `int` is 32 bits, and the gate on linux/amd64 and linux/arm64; no 32-bit arm target is run <!-- printed-by: scripts/validate.sh, .github/workflows/ci.yml -->
 - **Format Support**: JP2 file format and raw J2K codestream <!-- held-by: TestEncode_JP2Format, TestEncode_J2KFormat -->
 - **HTJ2K Support**: High-Throughput JPEG 2000 (ISO/IEC 15444-15). The encoder emits the cleanup pass and the decoder reads it; a code-block that carries refinement passes as well is refused by name <!-- held-by: TestHTRefinementPassesAreRefused -->
 - **Interoperable Output**: Lossless HTJ2K codestreams are decoded bit-exactly by OpenJPH, and OpenJPH's and OpenJPEG's lossless codestreams are decoded bit-exactly by this library. Verified by `scripts/validate.sh` against both reference implementations on every release <!-- printed-by: scripts/validate.sh -->
@@ -47,7 +47,7 @@ what has been measured, and [ROADMAP.md](ROADMAP.md) for what has not.
 - **Float Image Output**: `FloatImage` type preserves HDR float precision through the decode pipeline <!-- held-by: TestFullLosslessFloatDecodeIsExact -->
 - **Packet Extraction**: `ExtractPackets` / `BuildPacketIndex` for server-side progressive streaming <!-- held-by: TestExtractPackets_MatchesIndex -->
 - **Lossless & Lossy**: Reversible 5/3 and irreversible 9/7, both verified against the reference implementations <!-- printed-by: scripts/validate.sh -->
-- **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode, the others to their standards' own figures. See [Colorspace Support](#colorspace-support) <!-- held-by: TestSYCCDecodeMatchesOpenJPEG, TestESYCCIsConvertedAsPIMA7667AnnexBDefines, TestESRGBIsConvertedAsPIMA7667Defines, TestVideoRangeIsConvertedAsTheITURTextsDefine, TestBilevelZeroIsDecodedWithTheStandardsPolarity, TestCMYKDecodesAsImageCMYK, TestPaletteIsApplied, TestChannelDefinitionOrderIsApplied, TestColorspacesWithoutAReadableDefinitionAreRefusedByName -->
+- **Colorspace Conversion**: `Decode` converts sYCC, e-sYCC, e-sRGB, YCbCr(2), YCbCr(3), both YPbPr forms, CMY and bi-level to sRGB as their standards define, returns 8-bit CMYK as `*image.CMYK`, and applies a JP2 file's palette and channel definition boxes. In a JPH or JPX file it also converts YCbCr given by the code points of ITU-T H.273 to RGB. It refuses by name the colorspaces it cannot convert rightly: YCbCr(1), PhotoYCC, YCCK, CIELab, CIEJab and ROMM-RGB. sYCC and CMYK are held to OpenJPEG's decode, the others to their standards' own figures. See [Colorspace Support](#colorspace-support) <!-- held-by: TestSYCCDecodeMatchesOpenJPEG, TestESYCCIsConvertedAsPIMA7667AnnexBDefines, TestESRGBIsConvertedAsPIMA7667Defines, TestVideoRangeIsConvertedAsTheITURTextsDefine, TestBilevelZeroIsDecodedWithTheStandardsPolarity, TestCMYKDecodesAsImageCMYK, TestColorMethodsOfJPHAndJPX, TestPaletteIsApplied, TestChannelDefinitionOrderIsApplied, TestColorspacesWithoutAReadableDefinitionAreRefusedByName -->
 - **32-bit Float Encoding**: `EncodeFloat` preserves IEEE 754 float32 values via NLT Type 3 markers (bitwise lossless), including infinities, NaN payloads, denormals and both zeros. The transform chain widens to 64 bits where the magnitude budget requires it, since a binary32 pattern fills the int32 range after the point transform <!-- held-by: TestFloatRoundTripHostileContent, TestEncodeFloatNaN, TestFloatSignalsWideMagnitudeBudget -->
 - **Precision**: integer samples decode exactly at every depth measured up to 24 bits (1, 4, 8, 10, 12, 16 and 24, signed and unsigned), and so does 32-bit float. Integer samples of 25 to 31 bits are refused by `DecodeFloat`, which cannot hold them exactly, and scaled to 16 bits by `Decode`; integer samples of 32 to 38 bits are refused by every decode. Encoding takes 8- and 16-bit unsigned samples (rescaled to 1 to 16 bits by `Options.Precision`), 1- to 16-bit signed, and 16- and 32-bit float <!-- held-by: TestSamplesDeeperThan24BitsAreRefusedAsFloat32, TestSamplesTooDeepAreRefused, TestPrecisionScalesBackWhatDecodeScaledUp, TestEncodeInt16DeclaresItsBitDepth, TestEncodeHalfAllPatterns --> <!-- printed-by: scripts/capabilities.py -->
 - **Auto-registration**: Registers with Go's `image` package for transparent decode <!-- held-by: TestImageDecode_JP2Registration, TestImageDecode_J2KRegistration -->
@@ -180,6 +180,11 @@ fmt.Printf("Components: %d\n", meta.NumComponents)
 fmt.Printf("ColorSpace: %v\n", meta.ColorSpace)
 fmt.Printf("Tiles: %dx%d\n", meta.NumTilesX, meta.NumTilesY)
 ```
+
+`Metadata` also has the ICC profile (`ICCProfile`) and, for a JPH or JPX file
+that gives its color by the code points of ITU-T H.273, those (`CodePoints`),
+with whether `Decode` converts the samples to RGB
+(`CodePoints.Converted`). <!-- held-by: TestColorMethodsOfJPHAndJPX, TestCodePointsAreAppliedToTheChannels -->
 
 ### Signed 16-bit Samples
 
@@ -343,7 +348,7 @@ measurement behind each row.
 | 9      | PhotoYCC    | `ColorSpacePhotoYCC` | Kodak Photo CD                       | refused                         |
 | 11     | CMY         | `ColorSpaceCMY`      | Cyan, magenta, yellow                | converted                       |
 | 12     | CMYK        | `ColorSpaceCMYK`     | CMY and black                        | `*image.CMYK` at 8 bits         |
-| 13     | YCCK        | `ColorSpaceYCCK`     | PhotoYCC and black                   | refused                         |
+| 13     | YCCK        | `ColorSpaceYCCK`     | YCbCr(2) and black                   | refused                         |
 | 14     | CIELab      | `ColorSpaceCIELab`   | CIE L\*a\*b\*                        | refused                         |
 | 15     | Bi-level(2) | `ColorSpaceBilevel`  | One bit, 1 is white                  | as stored                       |
 | 16     | sRGB        | `ColorSpaceSRGB`     | Standard RGB (IEC 61966-2-1)         | as stored                       |
@@ -356,14 +361,26 @@ measurement behind each row.
 | 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.709-3)    | converted at 8 bits             |
 | 24     | e-sYCC      | `ColorSpaceEYCC`     | Extended sYCC (PIMA 7667)            | converted                       |
 
+A file may give its color without a number. The method of its color
+specification box says how, and the file's brand which methods are read:
+
+| Method | Color given by                 | Brands        | `Metadata`   | `Decode`                                 |
+| ------ | ------------------------------ | ------------- | ------------ | ---------------------------------------- |
+| 2      | A restricted ICC profile       | jp2, jph, jpx | `ICCProfile` | as stored                                |
+| 3      | Any ICC profile                | jph, jpx      | `ICCProfile` | as stored                                |
+| 5      | The code points of ITU-T H.273 | jph, jpx      | `CodePoints` | converted for matrix 1, 4, 5, 6, 7 and 9 |
+
+The first box of a method read for the brand is the one used. A box of any
+other method is ignored. <!-- held-by: TestColorMethodsOfJPHAndJPX, TestAColorSpecificationOfAnotherMethodIsIgnored -->
+
 ### Colorspace Handling
 
-- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. `DecodeFloat` and the other planar decodes return the components as stored, for every row <!-- held-by: TestMatchOpenJPEGListIsExact, TestColorspacesWithoutAReadableDefinitionAreRefusedByName -->
-- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. It changes nothing for CIELab, CMYK or YCCK <!-- held-by: TestMatchOpenJPEGListIsExact, TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes -->
-- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15; releases through v1.5.12 wrote 1 and 0 for them. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written <!-- held-by: TestEncodeRefusesTheLabelsDecodeRefuses, TestColorSpaceOptionWritesTheStandardsEnumeration, TestBilevelZeroIsDecodedWithTheStandardsPolarity -->
-- **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum <!-- held-by: TestColorSpaceConstants, TestColorSpaceConstants_Extended -->
-- **`ColorSpaceUnspecified` (0)**: Returned for raw J2K codestreams without JP2 container, and for a JP2 file with no usable color specification box <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAColorSpecificationOfAnotherMethodIsIgnored -->
-- **`ColorSpaceUnknown` (-1)**: Returned for unrecognized enumcs values, and for a file whose color is given by an ICC profile <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAnICCProfiledFileIsOfUnknownColorSpace -->
+- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. YCbCr given by H.273 code points is converted where the image has three color components of 8 bits or more, to full-range RGB in the primaries and transfer characteristics the file names, not to sRGB; `Metadata.CodePoints.Converted` says whether it is. `DecodeFloat` and the other planar decodes return the components as stored, for every row <!-- held-by: TestMatchOpenJPEGListIsExact, TestColorspacesWithoutAReadableDefinitionAreRefusedByName, TestColorMethodsOfJPHAndJPX, TestCodePointsAreAppliedToTheChannels -->
+- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. A color specification box of method 3 or 5 is ignored, as OpenJPEG ignores it. It changes nothing for CIELab, CMYK or YCCK <!-- held-by: TestMatchOpenJPEGListIsExact, TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes, TestColorMethodsOfJPHAndJPX -->
+- **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written <!-- held-by: TestEncodeRefusesTheLabelsDecodeRefuses, TestColorSpaceOptionWritesTheStandardsEnumeration, TestEveryJP2FileIsOfTheJP2Brand -->
+- **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum <!-- held-by: TestColorSpacesAreOpenJPEGsEnumeration -->
+- **`ColorSpaceUnspecified` (0)**: Returned for raw J2K codestreams without JP2 container, and for a file with no color specification box of a method its brand may have and this library reads <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAColorSpecificationOfAnotherMethodIsIgnored, TestColorMethodsOfJPHAndJPX -->
+- **`ColorSpaceUnknown` (-1)**: Returned for unrecognized enumcs values, and for a file whose color is given by an ICC profile (`Metadata.ICCProfile`) or by H.273 code points (`Metadata.CodePoints`), whether or not `Decode` converts it <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAnICCProfiledFileIsOfUnknownColorSpace, TestColorMethodsOfJPHAndJPX -->
 
 ### Color Conversion Details
 
@@ -371,15 +388,16 @@ What each conversion follows and what it is held to. OpenJPEG converts sYCC
 and CMYK as here, so only those two have an outside implementation to compare
 with:
 
-| Colorspace      | Converted as                                    | Held to                        |
-| --------------- | ----------------------------------------------- | ------------------------------ |
-| sYCC            | IEC 61966-2-1 Amd 1 Annex F: BT.601, full range | OpenJPEG's decode, within 1    |
-| e-sYCC, e-sRGB  | PIMA 7667:2001                                  | The standard's own figures     |
-| YCbCr(2)        | ITU-R BT.601, full range                        | The standard's equations       |
-| YCbCr(3), YPbPr | ITU-R BT.601 and BT.709-3, video range          | The standards' equations       |
-| CMY             | The complement of each sample                   | The definition                 |
-| CMYK            | Not converted: returned as `*image.CMYK`        | OpenJPEG's RGB of it, within 1 |
-| Bi-level (0)    | 0 as white                                      | ISO/IEC 15444-2 Table M.25     |
+| Colorspace        | Converted as                                            | Held to                        |
+| ----------------- | ------------------------------------------------------- | ------------------------------ |
+| sYCC              | IEC 61966-2-1 Amd 1 Annex F: BT.601, full range         | OpenJPEG's decode, within 1    |
+| e-sYCC, e-sRGB    | PIMA 7667:2001                                          | The standard's own figures     |
+| YCbCr(2)          | ITU-R BT.601, full range                                | The standard's equations       |
+| YCbCr(3), YPbPr   | ITU-R BT.601 and BT.709-3, video range                  | The standards' equations       |
+| H.273 code points | ITU-T H.273 8.3, by its KR and KB, full or narrow range | The standard's equations       |
+| CMY               | The complement of each sample                           | The definition                 |
+| CMYK              | Not converted: returned as `*image.CMYK`                | OpenJPEG's RGB of it, within 1 |
+| Bi-level (0)      | 0 as white                                              | ISO/IEC 15444-2 Table M.25     |
 
 ## JPEG 2000 Profiles
 
@@ -451,10 +469,10 @@ tools and fails the build if any regresses.
 
 | Direction                              | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3; and irreversible 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and 8-bit RGB                                                                                                                                                                           |
+| HTJ2K write (`Options.HighThroughput`) | **Conforming.** OpenJPH decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit integer, binary32 float, 1 and 3 components, reversible 5/3; and irreversible 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and 8-bit RGB                                                                                                                                                                                                        |
 | HTJ2K read                             | **Conforming.** We decode OpenJPH's codestreams exactly, 0-5 decomposition levels, tiled and untiled, integer and float; its irreversible ones to within one count of OpenJPH's own decode, tiled and untiled, 8- and 16-bit, with and without the color transform                                                                                                                                                                                                                                                                                           |
 | Part 1 read (MQ / EBCOT)               | **Conforming at the settings the gate asks for.** We decode OpenJPEG's lossless codestreams exactly, including tiled streams and SOP/EPH packet markers, and its rate- and quality-limited ones as OpenJPEG itself decodes them, whole and at every prefix of their quality layers: exactly for 5/3 and within one count for 9/7. Its irreversible codestreams with every pass kept are within one count of OpenJPEG's own decode as well: tiled and untiled, at tile origins that are odd at some decomposition level, with and without the color transform |
-| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, color, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and 8-bit RGB                                                                                                                                                                                      |
+| Part 1 write (MQ / EBCOT)              | **Conforming.** OpenJPEG decodes our codestreams to the exact source samples: 17-200 px, 1-6 resolution levels, tiled and untiled, 8/16-bit, color, 2-8 quality layers, all five progression orders, 5/3; and 9/7 inside the error each file's own step sizes allow, tiled and untiled, exactly at Quality 100 on 8-bit gray and 8-bit RGB                                                                                                                                                                                                                   |
 
 
 The table is about the settings the gate asks for. Outside them
@@ -550,7 +568,7 @@ fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 - `image.NRGBA` / `image.NRGBA64` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
 - `image.Alpha` / `image.Alpha16` <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
 - `image.Paletted`, with the alpha its entries have <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
-- `image.YCbCr` / `image.NYCbCrA`, converted to RGB at 8 bits; no decode returns the Y, Cb and Cr <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
+- `image.YCbCr` / `image.NYCbCrA`, converted to RGB at 8 bits; no decode returns the Y, Cb and Cr <!-- held-by: TestEncodeStoresEveryImageTypeExactly, TestNoDecodeReturnsTheYCbCrAnImageHeld -->
 - `image.CMYK`, as its four inks, in a JP2 file <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
 - Any other `image.Image`, at the depth and with the channels its pixels have <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
 - `jpeg2000.FloatImage` - Planar float32 components (via `EncodeFloat`) <!-- held-by: TestFloatRoundTripHostileContent -->
@@ -601,6 +619,8 @@ This implementation aims to conform to:
   - an NLT segment of any type but 3, the one float samples use, or of type
     3 with a depth or sign that is not the component's
     <!-- held-by: TestNLTTypesOtherThanThreeAreRefused -->
+  - a lossy HT code-block whose coefficients need more than 31 magnitude bit-planes
+    <!-- held-by: TestHTBlocksPastTheCoefficientWordAreRefused -->
 - `Decode` returns an `image.Image`, whose channels share one depth, and
   refuses components of different precisions; `DecodeFloat` returns them
   <!-- held-by: TestDecodeRefusesMixedPrecisionAsAnImage -->
@@ -608,15 +628,15 @@ This implementation aims to conform to:
   reset, vertically causal and segmentation-symbol code-block styles are read
   <!-- held-by: TestPOCFromOpenJPEG, TestTilePartQuantizationIsApplied, TestCodeBlockStylesDecodeExactly -->
 - What a small or hostile file can make a reader build is bounded in the
-  samples of a decode (2^28), and in the tiles of a codestream that cannot
+  samples of a decode (2^28; for a decode area, those of the tiles it
+  reaches, each counted whole, so an area of one larger tile is refused
+  however small it is), and in the tiles of a codestream that cannot
   be complete (2^19 resolutions of their components); precincts are set up
   as their packets are read, code-blocks as packet headers include them,
   and the packet index does not store the packets a codestream does not
-  reach, so past those two bounds what a reader builds follows the bytes it
-  is given: 1.1 KiB for a byte at the most measured. `AllAddresses`
-  returns an address for every packet the headers describe, whatever the
-  codestream holds
-  <!-- held-by: TestDecodeRejectsOversizedImage, TestAnIncompleteCodestreamIsHeldToTheResolutionBudget, TestAPacketSetsUpItsOwnPrecinctAndNoOther, TestTheIndexAnswersForThePacketsACodestreamDoesNotReach -->
+  reach. `AllAddresses` returns an address for every packet the headers
+  describe, whatever the codestream holds
+  <!-- held-by: TestDecodeRejectsOversizedImage, TestAnIncompleteCodestreamIsHeldToTheResolutionBudget, TestAPacketSetsUpItsOwnPrecinctAndNoOther, TestTheIndexAnswersForThePacketsACodestreamDoesNotReach, TestAnAreaOfALargeHeaderCostsTheTilesItReaches -->
 - Some files decode, or are written, without an error and hold the wrong
   samples. Each is a numbered defect in [DEFECTS.md](DEFECTS.md)
   <!-- printed-by: scripts/defects.py -->

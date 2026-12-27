@@ -1,9 +1,11 @@
 id: 152
 title: A COD segment that says 0 layers is read as 1 layer, and the image can be wrong
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.800 Table A.14 allows 1 to 65,535. With 0 written over the 3 of a three-layer file, 5,690 of
-    5,760 samples are wrong and the index lists 9 of 27 packets, both with no error. A one-layer
-    file decodes right. OpenJPEG and OpenJPH refuse such a file.
+fixed-by: c5996ad
+fixed-in: unreleased
+tests: TestZeroQualityLayersAreRefused
+note: OpenJPEG's file of three layers with 0 written in its COD decoded one of them: 5,690 of
+    5,760 samples wrong and no error, and the packet index listed 9 of 27 packets. Table A.14
+    allows 1 to 65,535. Every reader refuses it now, and Tolerant does too.

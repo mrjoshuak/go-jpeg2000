@@ -12,6 +12,8 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   differs from this library's default: an e-sYCC file converted with sYCC's matrix, and the stored
   samples for the colorspaces OpenJPEG does not convert. The default follows the standards.
 - **`ColorSpaceYCbCr1`**, for colorspace 1, which was reported as `ColorSpaceSYCC`.
+- **`Metadata.CodePoints` and `ColorCodePoints`**: the ITU-T H.273 code points a JPH or JPX file
+  gives its color by (METH 5), and whether `Decode` converts the samples to RGB.
 - **`Tolerance`, `SetDefaultTolerance`, `Config.Tolerance` and `Config.Report`.** `Tolerant` decodes
   what a damaged file holds and lists in a `Report` what it went past; `Strict` refuses whatever the
   default. `ErrTruncated` names a codestream cut short.
@@ -540,6 +542,29 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **`Decode` converts the YCbCr of a JPH or JPX file whose color is given by H.273 code points**
+  (defect 151): METH 5 with matrix 1, 4, 5, 6, 7 or 9, where the image has three color components
+  of 8 bits or more. It returned the samples as RGB: 5,721 of 5,760 wrong for BT.2020. Any other
+  METH 5 file comes back as stored, and `Metadata.CodePoints` says which. `Metadata.ICCProfile`
+  has the profile of a METH 3 box. `Config.MatchOpenJPEG` ignores both boxes, as OpenJPEG does.
+- **A JPH file with several channels of one color, or with a channel of application-defined
+  color, is refused as unsupported** (defect 156). The error blamed the file. It wraps
+  `ErrUnsupportedFeature` and names `DecodeFloat`, which returns the components.
+- **A codestream whose COD gives 0 quality layers is refused** (defect 152). It was read as one
+  layer, and the rest of the image's data was passed over with no error: 5,690 of 5,760 samples
+  wrong for a three-layer file. `Tolerant` refuses it too.
+- **A lossy HT file with a code-block that needs more than 31 magnitude bit-planes is refused**
+  with `ErrUnsupportedFeature` (defect 153). It decoded to wrong samples with no error. A
+  `Tolerant` decode leaves the block out and lists it. No encoder here writes such a file.
+- **`EncodeFloat` and `EncodeHalf` declare in Rsiz the NLT segment they write** (defect 154), as
+  ISO/IEC 15444-2 A.3.10 requires. One byte of the file differs from what earlier versions wrote,
+  and `DecodeMetadata` reports `Profile` 0xC200 for these files, 0x8200 for a half file without
+  HighThroughput. Every reader tried returns the same samples from old and new files, and
+  `Options.Profile` takes the value a file reports.
+- **`Config.DecodeArea` reads an area of an image of more than 2^28 samples** (defect 155) where
+  the image is in tiles, and builds only the tiles the area reaches, so an area of any tiled image
+  costs less. The limit is on those tiles, each counted whole: an area of an image in one tile
+  larger than that is still refused, and the error says why.
 - **The color transform is signalled only over components on one grid** (defect 136). The encoder
   compared the sizes of the planes, which agree by accident on an image one sample wide.
 - **`Encode` stores an image of any type at the depth and with the channels it has** (defect 127).
@@ -2010,7 +2035,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   which Part 1 keeps for unsigned samples (T.800 Table I.10): it has no enumerated colorspace for
   signed ones. The samples are exact; a reader that goes by the label alone may not expect them.
 - **What a header alone can still make a reader build.** The planes a decode
-  returns may hold 2^28 samples. A precinct is set up when a packet names
+  returns may hold 2^28 samples, and so may the tiles a decode area reaches,
+  each counted whole. An area of an image in one tile larger than that is
+  refused, however small the area. A precinct is set up when a packet names
   it, and costs under a kilobyte where its bands are one code-block each. A
   tile is set up when it has data, every resolution of every component, and
   a codestream with fewer bytes than its headers describe packets, which

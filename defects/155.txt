@@ -1,9 +1,13 @@
 id: 155
 title: A decode area of an image of more than 2^28 samples is refused, however small the area
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: A 32x32 area of a 16,385x16,385 header is refused by the size of the whole image, and the
-    error blames the file's length. Decode's comment says so; DecodeArea's says a band of a large
-    image costs a band-sized buffer.
+fixed-by: 42fd6db
+fixed-in: unreleased
+tests: TestAnAreaOfAnImagePastTheLimitIsDecoded,
+    TestAnAreaOfALargeHeaderCostsTheTilesItReaches,
+    TestAnAreaInTilesIsThatPartOfTheFullDecode
+note: The limit was applied to the image before the area. It is on the tiles the area reaches,
+    each counted whole; the others are read and not built, which took 82 s for 61 KB. An area of
+    an image in one tile past the limit is still refused, and the error says why.

@@ -1,0 +1,9 @@
+id: 167
+title: A JP2 header box that is second, or behind the codestream, changes or loses the color silently
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.800 I.5.3 has one, before the codestream. Of two the last is used: 764 of 768 values differ
+    from OpenJPEG, which uses the first. One behind the codestream is not read, nor is its absence
+    noticed: an sYCC file comes back unconverted. OpenJPEG refuses those. T.801 M.11.5 differs.

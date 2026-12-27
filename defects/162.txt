@@ -1,0 +1,9 @@
+id: 162
+title: A legal channel definition box is refused as malformed, and a faulty one is called unsupported
+kind: refusal
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.800 I.5.3.6 allows a channel several descriptions, and a color channel tied to no color:
+    Decode gives a plain error. Two opacity channels of one type, and in a JPH file any second
+    opacity or one for a single color (T.814 D.6.1), are faults it calls unsupported.

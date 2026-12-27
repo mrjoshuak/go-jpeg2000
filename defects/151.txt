@@ -1,9 +1,12 @@
 id: 151
 title: Color given by METH 3 or 5 in a JPH or JPX file is dropped, and YCbCr comes back as RGB
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: With H.273 matrix 9 (METH 5), 5,721 of 5,760 samples are wrong, by up to 148, with no error.
-    The profile of METH 3 is not in the metadata either. T.814 D.4 and T.801 M.11.7.3 define both;
-    the rule to ignore them (T.800 Table I.9) is for JP2 files. OpenJPEG drops them too.
+fixed-by: 9fc1152
+fixed-in: unreleased
+tests: TestColorMethodsOfJPHAndJPX,
+    TestCodePointsAreAppliedToTheChannels
+note: Of 5,760 samples of BT.2020 YCbCr under METH 5, 5,721 were wrong, by up to 148. The profile
+    of METH 3 was not in the metadata. T.800 Table I.9 has a JP2 reader ignore both boxes, but
+    T.814 D.4 and T.801 M.11.7.3 define them for JPH and JPX files. OpenJPEG ignores them.
