@@ -1,0 +1,41 @@
+{
+  "id": "index-leaves-out-a-missing-tile",
+  "codec": "index",
+  "description": "The index lists and counts no packet of a tile the codestream has no tile-part of, and GetPacket does not know one",
+  "spec": "ISO/IEC 15444-1 B.10: a tile has a packet for each layer of each precinct of each resolution of each component, and the main header says how many tiles there are (A.5.1). A codestream without any tile-part of a tile is incomplete, and the index says so as it does of a missing tile-part: the packets are listed with no bytes. It used to leave them out, with nothing to tell such a file from a whole one (defect 150). It is invisible to every test that indexes a file with some of each tile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tif len(present) == nx*ny {",
+      "new": "\tif len(present) <= nx*ny {"
+    },
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\tif int(addr.Tile) < gridTiles(idx.header) && idx.lacks(int(addr.Tile)) {",
+      "new": "\tif int(addr.Tile) < gridTiles(idx.header) && idx.lacks(int(addr.Tile)) && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnIndexListsThePacketsOfAMissingTile"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
