@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "order = append(order, byColor[a])",
-      "new": "order = append(order, a-1)"
+      "old": "order[df.Assoc-1] = int(df.Channel)",
+      "new": "order[df.Assoc-1] = int(df.Assoc - 1)"
     }
   ],
   "existing_tests": [

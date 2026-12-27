@@ -9,7 +9,7 @@
       "file": "internal/box/extended.go",
       "count": 1,
       "old": "return format == BrandJPH || format == BrandJPX && !b.Lists(BrandJP2)",
-      "new": "return format == BrandJP2 && format == BrandJPX"
+      "new": "return format == 0"
     }
   ],
   "existing_tests": [

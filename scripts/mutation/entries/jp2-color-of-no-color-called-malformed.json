@@ -1,0 +1,35 @@
+{
+  "id": "jp2-color-of-no-color-called-malformed",
+  "codec": "JP2",
+  "description": "A color channel associated with no color is taken for a color of the colorspace, one too many",
+  "spec": "ITU-T T.800 (06/2019) Table I.17: 65535 is 'This channel is not associated with any particular colour.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\t\tif df.Assoc != box.AssocNone {\n\t\t\t\tgiven",
+      "new": "\t\t\tif df.Assoc != box.AssocWholeImage {\n\t\t\t\tgiven"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionsAreFaultsOrUnsupported"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

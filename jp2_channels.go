@@ -223,85 +223,189 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	seen := make([]bool, n)
-	byColor := make([]int, n+1) // the channel of each color, by association
-	for i := range byColor {
-		byColor[i] = -1
+	defs = distinctChannelDefs(defs)
+	if err := d.checkChannelDefs(defs, n); err != nil {
+		return nil, 0, 0, err
 	}
-	alpha := -1
+	if err := checkImageHoldsChannels(defs, n); err != nil {
+		return nil, 0, 0, err
+	}
+	// Each channel has one record now: a color of its own, 1 to the count of
+	// them, or the one opacity.
+	order = make([]int, n)
 	for _, df := range defs {
-		ch := int(df.Channel)
-		if ch >= n {
-			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) describes channel %d, "+
-				"and there are %d", ch, n)
+		if df.Type == box.ChannelColor {
+			order[df.Assoc-1] = int(df.Channel)
+			colors++
+			continue
 		}
-		if seen[ch] {
-			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) describes channel %d twice", ch)
+		order[n-1], opacity = int(df.Channel), df.Type
+	}
+	return order, colors, opacity, nil
+}
+
+// distinctChannelDefs returns defs without the records that repeat an earlier
+// one. A box "may specify multiple descriptions for a single channel" (T.800
+// I.5.3.6), and the same description twice says what it says once.
+func distinctChannelDefs(defs []box.ChannelDefinition) []box.ChannelDefinition {
+	seen := make(map[box.ChannelDefinition]bool, len(defs))
+	var distinct []box.ChannelDefinition
+	for _, df := range defs {
+		if seen[df] {
+			continue
 		}
-		seen[ch] = true
+		seen[df] = true
+		distinct = append(distinct, df)
+	}
+	return distinct
+}
+
+// checkChannelDefs holds the distinct records of a channel definition box over
+// n channels to what the format of the file requires of them (T.800 I.5.3.6,
+// T.801 M.11.7.5, T.814 D.6), and returns an error that names the fault. It
+// comes before checkImageHoldsChannels and says nothing of what a decode can
+// return: a box that passes is as the format allows, or reads as allowed one
+// way where the text can be read two. The two used to be one pass, in which
+// whichever record came first decided whether the file or the decode was at
+// fault.
+func (d *decoder) checkChannelDefs(defs []box.ChannelDefinition, n int) error {
+	described := make([]bool, n)
+	given := map[uint16]bool{} // the colors that have a channel
+	type pair struct{ typ, assoc uint16 }
+	channelOf := map[pair]uint16{}
+	opacities, application := 0, false
+	for _, df := range defs {
+		if int(df.Channel) >= n {
+			return fmt.Errorf("jpeg2000: the channel definition box (cdef) describes channel %d, "+
+				"and there are %d", df.Channel, n)
+		}
+		described[df.Channel] = true
 		switch df.Type {
 		case box.ChannelColor:
-			a := int(df.Assoc)
-			if a == box.AssocWholeImage || a > n {
-				return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) associates color "+
-					"channel %d with %d, which is no color of %d channels", ch, a, n)
+			if df.Assoc == box.AssocWholeImage {
+				return fmt.Errorf("jpeg2000: the channel definition box (cdef) associates color "+
+					"channel %d with 0, which is no color of %d channels", df.Channel, n)
 			}
-			if byColor[a] >= 0 {
-				if d.ftyp.SharesColors() {
-					return nil, 0, 0, unsupportedf("several channels of one color, such as those of a Bayer "+
-						"pattern, as an image.Image (the channel definition box gives color %d to channels %d and "+
-						"%d; DecodeFloat returns the components as stored)", a, byColor[a], ch)
-				}
-				return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) gives color %d to "+
-					"channels %d and %d", a, byColor[a], ch)
+			if df.Assoc != box.AssocNone {
+				given[df.Assoc] = true
 			}
-			byColor[a] = ch
-			colors++
 		case box.ChannelOpacity, box.ChannelPremultiplied:
+			opacities++
+			if !d.ftyp.SingleOpacity() {
+				break
+			}
+			if opacities > 1 {
+				return fmt.Errorf("jpeg2000: the channel definition box (cdef) of a JPH file has more than one " +
+					"description of an opacity; T.814 D.6.1 allows one")
+			}
 			if df.Assoc != box.AssocWholeImage {
-				return nil, 0, 0, unsupportedf("an opacity channel that applies to one color "+
-					"(channel %d, association %d in the channel definition box)", ch, df.Assoc)
+				return fmt.Errorf("jpeg2000: the channel definition box (cdef) of a JPH file associates opacity "+
+					"channel %d with %d; T.814 D.6.1 requires 0, the whole image", df.Channel, df.Assoc)
 			}
-			if alpha >= 0 {
-				return nil, 0, 0, unsupportedf("more than one opacity channel (channels %d and %d in the "+
-					"channel definition box)", alpha, ch)
-			}
-			alpha, opacity = ch, df.Type
 		case box.ChannelUnspecified:
-			return nil, 0, 0, unsupportedf("a channel of unspecified type as an image.Image "+
-				"(channel %d in the channel definition box)", ch)
 		default:
-			if df.Type == box.ChannelApplication && d.ftyp.HasApplicationColor() {
-				return nil, 0, 0, unsupportedf("a channel whose color the application defines, as an image.Image "+
-					"(the channel definition box gives channel %d type 3; DecodeFloat returns the components as "+
-					"stored)", ch)
+			if df.Type != box.ChannelApplication || !d.ftyp.HasApplicationColor() {
+				return fmt.Errorf("jpeg2000: the channel definition box (cdef) gives channel %d type %d, "+
+					"which T.800 Table I.16 reserves", df.Channel, df.Type)
 			}
-			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) gives channel %d type %d, "+
-				"which T.800 Table I.16 reserves", ch, df.Type)
+			application = true
 		}
+		// Not of a type or an association that is "not specified", which the
+		// rule excepts.
+		if d.ftyp.SharesColors() || df.Type == box.ChannelUnspecified || df.Assoc == box.AssocNone {
+			continue
+		}
+		p := pair{df.Type, df.Assoc}
+		other, ok := channelOf[p]
+		if ok && df.Type == box.ChannelColor {
+			return fmt.Errorf("jpeg2000: the channel definition box (cdef) gives color %d to "+
+				"channels %d and %d; T.800 I.5.3.6 allows one", df.Assoc, other, df.Channel)
+		}
+		if ok {
+			return fmt.Errorf("jpeg2000: the channel definition box (cdef) gives type %d and association %d to "+
+				"channels %d and %d; T.800 I.5.3.6 allows one", df.Type, df.Assoc, other, df.Channel)
+		}
+		channelOf[p] = df.Channel
 	}
-	for ch, ok := range seen {
+	for ch, ok := range described {
 		if !ok {
-			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) does not describe "+
+			return fmt.Errorf("jpeg2000: the channel definition box (cdef) does not describe "+
 				"channel %d; T.800 I.5.3.6 requires it to describe all %d", ch, n)
 		}
 	}
-	if want := d.boxColors(); want != 0 && colors != want {
-		return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) defines %d colors, and the "+
+	// "There shall be one channel definition in this box for every colour
+	// required by the colourspace specification." A channel whose color the
+	// application defines may be the one that looks to be missing.
+	if application {
+		return nil
+	}
+	if want := d.boxColors(); want != 0 && len(given) != want {
+		return fmt.Errorf("jpeg2000: the channel definition box (cdef) defines %d colors, and the "+
 			"colorspace the color specification box names (EnumCS %d) has %d",
-			colors, d.jp2Header.ColorSpec.EnumeratedColorspace, want)
+			len(given), d.jp2Header.ColorSpec.EnumeratedColorspace, want)
 	}
-	for a := 1; a <= colors; a++ {
-		if byColor[a] < 0 {
-			return nil, 0, 0, fmt.Errorf("jpeg2000: the channel definition box (cdef) gives no channel color %d "+
-				"of %d", a, colors)
+	for a := 1; a <= len(given); a++ {
+		if !given[uint16(a)] {
+			return fmt.Errorf("jpeg2000: the channel definition box (cdef) gives no channel color %d "+
+				"of %d", a, len(given))
 		}
-		order = append(order, byColor[a])
 	}
-	if alpha >= 0 {
-		order = append(order, alpha)
+	return nil
+}
+
+// checkImageHoldsChannels refuses, with an error that wraps
+// ErrUnsupportedFeature, the records of a channel definition box that is not
+// at fault (checkChannelDefs) and that no image.Image holds: each channel has
+// to be one color that no other is, or the only opacity, of the whole image.
+// How many colors there are is checkShape's to ask.
+func checkImageHoldsChannels(defs []box.ChannelDefinition, n int) error {
+	seen := make([]bool, n)
+	byColor := map[uint16]uint16{}
+	alpha := -1
+	for _, df := range defs {
+		if seen[df.Channel] {
+			return unsupportedf("a channel with several descriptions, as an image.Image (channel %d in the "+
+				"channel definition box; DecodeFloat returns the components as stored)", df.Channel)
+		}
+		seen[df.Channel] = true
+		switch df.Type {
+		case box.ChannelColor:
+			if df.Assoc == box.AssocNone {
+				return unsupportedf("a color channel associated with no color, as an image.Image (channel %d in the "+
+					"channel definition box; DecodeFloat returns the components as stored)", df.Channel)
+			}
+			if other, ok := byColor[df.Assoc]; ok {
+				return unsupportedf("several channels of one color, such as those of a Bayer "+
+					"pattern, as an image.Image (the channel definition box gives color %d to channels %d and "+
+					"%d; DecodeFloat returns the components as stored)", df.Assoc, other, df.Channel)
+			}
+			byColor[df.Assoc] = df.Channel
+		case box.ChannelOpacity, box.ChannelPremultiplied:
+			if df.Assoc == box.AssocNone {
+				return unsupportedf("an opacity channel associated with neither the image nor a color, as an "+
+					"image.Image (channel %d in the channel definition box; DecodeFloat returns the components as "+
+					"stored)", df.Channel)
+			}
+			if df.Assoc != box.AssocWholeImage {
+				return unsupportedf("an opacity channel that applies to one color, as an image.Image "+
+					"(channel %d, association %d in the channel definition box; DecodeFloat returns the components "+
+					"as stored)", df.Channel, df.Assoc)
+			}
+			if alpha >= 0 {
+				return unsupportedf("more than one opacity channel, as an image.Image (channels %d and %d in the "+
+					"channel definition box; DecodeFloat returns the components as stored)", alpha, df.Channel)
+			}
+			alpha = int(df.Channel)
+		case box.ChannelApplication:
+			return unsupportedf("a channel whose color the application defines, as an image.Image "+
+				"(the channel definition box gives channel %d type 3; DecodeFloat returns the components as "+
+				"stored)", df.Channel)
+		default:
+			return unsupportedf("a channel of unspecified type, as an image.Image (channel %d in the channel "+
+				"definition box; DecodeFloat returns the components as stored)", df.Channel)
+		}
 	}
-	return order, colors, opacity, nil
+	return nil
 }
 
 // boxColors is the number of colors of the colorspace the color
@@ -369,9 +473,10 @@ func (p *channelPlan) checkShape(colors int, defined bool) error {
 		return nil
 	}
 	if colors == 1 {
-		return unsupportedf("a gray image with an opacity channel as an image.Image")
+		return unsupportedf("a gray image with an opacity channel as an image.Image (DecodeFloat returns the " +
+			"components as stored)")
 	}
-	return unsupportedf("%d color channels as an image.Image", colors)
+	return unsupportedf("%d color channels as an image.Image (DecodeFloat returns the components as stored)", colors)
 }
 
 // channels returns the image's channels from the decoded components, in the

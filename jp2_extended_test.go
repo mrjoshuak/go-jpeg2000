@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"io"
 	"reflect"
 	"strings"
@@ -297,6 +298,178 @@ func TestAChannelOfApplicationColorIsRefusedByFormat(t *testing.T) {
 					t.Error("DecodeFloat does not return the stored samples")
 				}
 				if m, err := DecodeMetadata(bytes.NewReader(file)); err != nil || m.NumComponents != 3 {
+					t.Errorf("DecodeMetadata: %+v, %v", m, err)
+				}
+			})
+		}
+	}
+}
+
+// splicedComponents is an HT codestream of n unsigned 8-bit components of
+// 16x16, and its samples. Encode takes one, three or four, so this puts
+// together n codestreams of one component: with no decomposition each holds
+// one packet, and the packets of one with n are those in turn (T.800 B.12).
+func splicedComponents(t *testing.T, n int) (cs []byte, stored [][]uint8) {
+	t.Helper()
+	const headerEnd = 12 + 2 // SOT and SOD
+	var packets []byte
+	for c := 0; c < n; c++ {
+		g := image.NewGray(image.Rect(0, 0, 16, 16))
+		for i := range g.Pix {
+			g.Pix[i] = uint8(i*(7+2*c) + 31*c)
+		}
+		var b bytes.Buffer
+		if err := Encode(&b, g, &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, NumResolutions: 1}); err != nil {
+			t.Fatal(err)
+		}
+		one := b.Bytes()
+		sot := bytes.Index(one, []byte{0xFF, 0x90, 0, 10})
+		if c == 0 {
+			cs = append(cs, one[:sot+headerEnd]...)
+		}
+		packets = append(packets, one[sot+headerEnd:len(one)-2]...)
+		stored = append(stored, g.Pix)
+	}
+	sot := len(cs) - headerEnd
+	binary.BigEndian.PutUint32(cs[sot+6:], uint32(headerEnd+len(packets)))
+	// SIZ follows SOC: Lsiz at 4, Csiz at 40, and three bytes a component.
+	binary.BigEndian.PutUint16(cs[4:], uint16(38+3*n))
+	binary.BigEndian.PutUint16(cs[40:], uint16(n))
+	siz := append([]byte(nil), cs[:42]...)
+	for c := 0; c < n; c++ {
+		siz = append(siz, 7, 1, 1)
+	}
+	cs = append(append(siz, cs[45:]...), packets...)
+	return append(cs, 0xFF, 0xD9), stored
+}
+
+// TestChannelDefinitionsAreFaultsOrUnsupported holds the two questions asked of
+// a channel definition box apart: whether the format of the file allows it, and
+// whether an image.Image holds what it says. A box at fault gets an error that
+// does not wrap ErrUnsupportedFeature, and one that is only not returned gets
+// one that does and names DecodeFloat. They were one pass, and the answer was
+// whichever record came first: a JPH file with two opacities, which T.814
+// D.6.1 forbids, was called unsupported, and a second description of a channel,
+// which T.800 I.5.3.6 allows, malformed. DecodeFloat returns the components of
+// every file, and DecodeMetadata describes it.
+func TestChannelDefinitionsAreFaultsOrUnsupported(t *testing.T) {
+	const none = 65535
+	type def = [3]uint16
+	rgb := func(more ...def) []def { return append([]def{{0, 0, 1}, {1, 0, 2}, {2, 0, 3}}, more...) }
+	const (
+		returned = iota
+		unsupported
+		fault
+	)
+	type verdict struct {
+		kind int
+		says string
+	}
+	ok := verdict{}
+	missing := verdict{fault, "defines 2 colors"}
+	noColor := verdict{unsupported, "a color channel associated with no color"}
+	several := verdict{unsupported, "a channel with several descriptions"}
+	oneColor := verdict{unsupported, "an opacity channel that applies to one color"}
+	ofNothing := verdict{unsupported, "an opacity channel associated with neither the image nor a color"}
+	twoOpacities := verdict{unsupported, "more than one opacity channel"}
+	equalPair := verdict{fault, "gives type 1 and association 0 to channels 3 and 4; T.800 I.5.3.6"}
+	second := verdict{fault, "more than one description of an opacity; T.814 D.6.1"}
+	notWhole := verdict{fault, "T.814 D.6.1 requires 0, the whole image"}
+	bayer := verdict{unsupported, "several channels of one color"}
+	for _, c := range []struct {
+		name          string
+		n             int
+		enumCS        uint32
+		defs          []def
+		jp2, jph, jpx verdict // jpx: a JPX file that does not list jp2
+	}{
+		{"RGB and a color channel of no color", 4, 16, rgb(def{3, 0, none}), noColor, noColor, noColor},
+		{"the same, listed first", 4, 16, []def{{3, 0, none}, {0, 0, 1}, {1, 0, 2}, {2, 0, 3}}, noColor, noColor, noColor},
+		{"RGB and two color channels of no color", 5, 16, rgb(def{3, 0, none}, def{4, 0, none}), noColor, noColor, noColor},
+		{"gray and a color channel of no color", 2, 17, []def{{0, 0, 1}, {1, 0, none}}, noColor, noColor, noColor},
+		{"a color channel of no color for blue", 3, 16, []def{{0, 0, 1}, {1, 0, 2}, {2, 0, none}}, missing, missing, missing},
+
+		{"the example of T.800 I.5.3.6", 5, 16, rgb(def{3, 1, 1}, def{3, 1, 2}, def{4, 1, 3}), oneColor, notWhole, oneColor},
+		{"one opacity for R, G and B", 4, 16, rgb(def{3, 1, 1}, def{3, 1, 2}, def{3, 1, 3}), oneColor, notWhole, oneColor},
+		{"an opacity recorded twice", 4, 16, rgb(def{3, 1, 0}, def{3, 1, 0}), ok, ok, ok},
+		{"a color recorded twice", 3, 16, rgb(def{0, 0, 1}), ok, ok, ok},
+		{"one channel as R, G and B", 1, 16, []def{{0, 0, 1}, {0, 0, 2}, {0, 0, 3}}, several, several, several},
+		{"one channel as blue and as the opacity", 3, 16, rgb(def{2, 1, 0}), several, several, several},
+
+		{"two opacities of the image", 5, 16, rgb(def{3, 1, 0}, def{4, 1, 0}), equalPair, second, twoOpacities},
+		{"an opacity and a premultiplied one", 5, 16, rgb(def{3, 1, 0}, def{4, 2, 0}), twoOpacities, second, twoOpacities},
+		{"an opacity for red", 4, 16, rgb(def{3, 1, 1}), oneColor, notWhole, oneColor},
+		{"a premultiplied opacity for green", 4, 16, rgb(def{3, 2, 2}), oneColor, notWhole, oneColor},
+		{"opacities for red and for green", 5, 16, rgb(def{3, 1, 1}, def{4, 1, 2}), oneColor, notWhole, oneColor},
+		{"an opacity of nothing", 4, 16, rgb(def{3, 1, none}), ofNothing, notWhole, ofNothing},
+
+		{"RGB in order", 3, 16, rgb(), ok, ok, ok},
+		{"RGB and an opacity", 4, 16, rgb(def{3, 1, 0}), ok, ok, ok},
+		{"RGB and a channel of no stated type", 4, 16, rgb(def{3, none, none}),
+			verdict{unsupported, "a channel of unspecified type"}, verdict{unsupported, "a channel of unspecified type"}, verdict{unsupported, "a channel of unspecified type"}},
+		{"two greens", 4, 16, []def{{0, 0, 1}, {1, 0, 2}, {2, 0, 2}, {3, 0, 3}}, verdict{fault, "gives color 2 to channels 1 and 2"}, bayer, bayer},
+		{"two greens and no blue", 3, 16, []def{{0, 0, 1}, {1, 0, 2}, {2, 0, 2}}, verdict{fault, "gives color 2 to channels 1 and 2"}, missing, missing},
+		// The fault is the last record, behind one that is only unsupported.
+		{"an opacity for red, and a reserved type", 5, 16, rgb(def{3, 1, 1}, def{4, 9, 0}),
+			verdict{fault, "Table I.16 reserves"}, notWhole, verdict{fault, "Table I.16 reserves"}},
+	} {
+		cs, stored := splicedComponents(t, c.n)
+		for _, f := range []struct {
+			name string
+			ftyp jp2Child
+			want verdict
+		}{
+			{"jp2", ftypBox("jp2 ", "jp2 "), c.jp2},
+			{"jpx that lists jp2", ftypBox("jpx ", "jpx ", "jp2 "), c.jp2},
+			{"jph", ftypBox("jph ", "jph "), c.jph},
+			{"jpx", ftypBox("jpx ", "jpx "), c.jpx},
+		} {
+			t.Run(c.name+"/"+f.name, func(t *testing.T) {
+				hdr := jp2hBox(t, cs, jp2Child{"cdef", cdefBody(c.defs...)})
+				hdr.body = joinJP2(replacedBox("colr", enumColr(c.enumCS))(splitJP2(t, hdr.body)))
+				file := jp2File(f.ftyp, hdr, jp2Child{"jp2c", cs})
+				check := func(how string, err error) {
+					t.Helper()
+					switch {
+					case f.want.kind == returned && err == nil:
+					case f.want.kind == returned:
+						t.Errorf("%s: %v", how, err)
+					case err == nil:
+						t.Errorf("%s: no error, want %q", how, f.want.says)
+					case errors.Is(err, ErrUnsupportedFeature) != (f.want.kind == unsupported) || !strings.Contains(err.Error(), f.want.says):
+						t.Errorf("%s: wraps ErrUnsupportedFeature %v: %v; want %v and %q", how, errors.Is(err, ErrUnsupportedFeature), err, f.want.kind == unsupported, f.want.says)
+					case f.want.kind == unsupported && !strings.Contains(err.Error(), "DecodeFloat returns the components as stored"):
+						t.Errorf("%s: %v, and it does not say which decode reads the file", how, err)
+					}
+				}
+				img, err := Decode(bytes.NewReader(file))
+				check("Decode", err)
+				_, _, err = image.DecodeConfig(bytes.NewReader(file))
+				check("image.DecodeConfig", err)
+				if img != nil {
+					for i := range stored[0] {
+						at := color.NRGBAModel.Convert(img.At(i%16, i/16)).(color.NRGBA)
+						want := color.NRGBA{stored[0][i], stored[1][i], stored[2][i], 255}
+						if c.n == 4 {
+							want.A = stored[3][i]
+						}
+						if at != want {
+							t.Fatalf("pixel %d is %v, coded %v", i, at, want)
+						}
+					}
+				}
+				p, err := DecodeFloat(bytes.NewReader(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for k := range stored {
+					for i, v := range stored[k] {
+						if p.Components[k][i] != float32(v) {
+							t.Fatalf("DecodeFloat: component %d sample %d is %v, coded %d", k, i, p.Components[k][i], v)
+						}
+					}
+				}
+				if m, err := DecodeMetadata(bytes.NewReader(file)); err != nil || m.NumComponents != c.n {
 					t.Errorf("DecodeMetadata: %+v, %v", m, err)
 				}
 			})

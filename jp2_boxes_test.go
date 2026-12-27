@@ -496,7 +496,7 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		{"a palette column of 32 bits", pclrFile, replacedBox("pclr", pclrBody(256, []byte{31, 31, 31}, func(e, c int) uint64 { return uint64(e) })), "of 32 bits", true},
 		{"a palette indexed by signed samples", signedIndex, nil, "returning signed samples as an image.Image", true},
 
-		{"a channel described twice", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(0, 0, 2), rgb(2, 0, 3))), "describes channel 0 twice", false},
+		{"a channel described twice in the place of another", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(0, 0, 2), rgb(2, 0, 3))), "does not describe channel 1", false},
 		{"a channel left out", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2))), "does not describe channel 2", false},
 		{"a channel past the last", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(3, 0, 3))), "describes channel 3, and there are 3", false},
 		{"a reserved channel type", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 3, 3))), "Table I.16 reserves", false},
@@ -507,9 +507,9 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		{"a box of no channels", cdefFile, replacedBox("cdef", []byte{0, 0}), "defines no channels", false},
 		{"a box short of its records", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3))[:19]), "records need 20", false},
 		{"two channel definition boxes", cdefFile, withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3))), "2 channel definition boxes", false},
-		{"a channel of unspecified type", cdefFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 65535, 65535))), "unspecified type", true},
+		{"a channel of unspecified type", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3), rgb(3, 65535, 65535))), "unspecified type", true},
 		{"an opacity for one color", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3), rgb(3, 1, 1))), "applies to one color", true},
-		{"two opacity channels", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 1, 0), rgb(3, 2, 0))), "more than one opacity channel", true},
+		{"two opacity channels and no blue", alphaFile, replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 1, 0), rgb(3, 2, 0))), "defines 2 colors", false},
 		{"gray with an opacity", pclrFile, edits(
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1})),
 			replacedBox("colr", enumColr(17)),

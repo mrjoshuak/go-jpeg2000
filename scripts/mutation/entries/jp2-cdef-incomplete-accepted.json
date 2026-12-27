@@ -1,15 +1,15 @@
 {
   "id": "jp2-cdef-incomplete-accepted",
   "codec": "JP2",
-  "description": "A channel definition box that leaves a channel out, or describes one twice, is applied as if whole",
+  "description": "A channel definition box that leaves a channel out is applied as if whole",
   "spec": "ITU-T T.800 I.5.3.6: the box describes every channel; OpenJPEG refuses one that does not (opj_jp2_check_color, 'Incomplete channel definitions').",
   "symmetric": false,
   "edits": [
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\t\tif seen[ch] {\n",
-      "new": "\t\tif seen[ch] && ch < 0 {\n"
+      "old": "\t\tif !ok {\n\t\t\treturn fmt.Errorf(\"jpeg2000: the channel definition box (cdef) does not describe \"+\n",
+      "new": "\t\tif !ok && ch < 0 {\n\t\t\treturn fmt.Errorf(\"jpeg2000: the channel definition box (cdef) does not describe \"+\n"
     }
   ],
   "existing_tests": [
@@ -25,7 +25,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestJP2ColorBoxesAreRefusedByName/a_channel_described_twice"
+      "run": "TestJP2ColorBoxesAreRefusedByName"
     }
   ],
   "expect": {

@@ -135,7 +135,7 @@ func TestImageDecodeConfigRefusesWhatDecodeRefuses(t *testing.T) {
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1})), replacedBox("colr", enumColr(17)),
 			withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 1, 0)))))},
 		{"e-sRGB through an 8-bit palette", "e-sRGB of 8 bits", editJP2(t, pclr, replacedBox("colr", enumColr(20)))},
-		{"a channel described twice", "describes channel 0 twice", editJP2(t, readOracle(t, "cdef-order.jp2"),
+		{"a channel described twice in the place of another", "does not describe channel 1", editJP2(t, readOracle(t, "cdef-order.jp2"),
 			replacedBox("cdef", cdefBody(rgb(0, 0, 1), rgb(0, 0, 2), rgb(2, 0, 3))))},
 	}
 	for _, f := range files {

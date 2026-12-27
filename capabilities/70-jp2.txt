@@ -508,14 +508,18 @@ read-note: 10492 samples
 write: not offered
 defect: 156
 evidence: TestSeveralChannelsOfOneColorAreRefusedByFormat
-    TestAChannelOfApplicationColorIsRefusedByFormat
+    TestAChannelOfApplicationColorIsRefusedByFormat TestChannelDefinitionsAreFaultsOrUnsupported
 remark: Decode returns each channel as the color the box associates it with, as OpenJPEG's
     opj_jp2_apply_cdef does; until defect 49 was fixed it returned them in stored order. A box that
-    leaves a channel out, or that no image type holds, is refused by name. Several channels of one
-    color, which T.814 D.6.2 allows in a JPH file for a Bayer pattern and T.801 M.11.7.5 in a JPX
-    file that does not list jp2, are among those, and so is a channel of type 3 in a JPH file, a
-    color the application defines (T.814 D.6.3). DecodeFloat returns the components of both. Until
-    defect 156 those errors called the box wrong, as it is in a JP2 file.
+    the format of the file does not allow gets an error that names the fault: a channel or a color of
+    the colorspace left out, two channels with one type and association in a JP2 file (T.800
+    I.5.3.6), or more than one opacity, or one that is not of the whole image, in a JPH file (T.814
+    D.6.1). One that is allowed and no image type holds is refused as unsupported, and DecodeFloat
+    returns the components: several channels of one color, which T.814 D.6.2 allows in a JPH file for
+    a Bayer pattern and T.801 M.11.7.5 in a JPX file that does not list jp2; a channel of type 3 in a
+    JPH file, a color the application defines (T.814 D.6.3); a channel with several descriptions; a
+    color channel of no color; and in a JP2 file an opacity for one color or for none, or two of
+    different types. Until defect 156 the first two were called faults of the box.
 
 id: jp2.res
 what: Resolution box: capture and default display resolution

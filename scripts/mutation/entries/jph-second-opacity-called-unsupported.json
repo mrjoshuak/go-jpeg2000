@@ -1,0 +1,35 @@
+{
+  "id": "jph-second-opacity-called-unsupported",
+  "codec": "JP2",
+  "description": "A JPH file with several opacity channels, or one for a single color, is called unsupported and not malformed",
+  "spec": "ITU-T T.814 (06/2019) D.6.1: 'at most one Typi field shall be equal to 1 or 2, and the corresponding Asoci field shall be equal to 0.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if !d.ftyp.SingleOpacity() {",
+      "new": "if d.ftyp != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionsAreFaultsOrUnsupported"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

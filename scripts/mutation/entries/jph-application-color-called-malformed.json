@@ -8,8 +8,8 @@
     {
       "file": "internal/box/extended.go",
       "count": 1,
-      "old": "\treturn b.Format() == BrandJPH\n",
-      "new": "\treturn b.Format() == BrandJPX\n"
+      "old": "func (b *FileTypeBox) HasApplicationColor() bool {\n\treturn b.Format() == BrandJPH\n",
+      "new": "func (b *FileTypeBox) HasApplicationColor() bool {\n\treturn b.Format() == BrandJPX\n"
     }
   ],
   "existing_tests": [

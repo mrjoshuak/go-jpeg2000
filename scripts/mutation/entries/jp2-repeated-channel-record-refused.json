@@ -1,0 +1,35 @@
+{
+  "id": "jp2-repeated-channel-record-refused",
+  "codec": "JP2",
+  "description": "A channel definition box with the same record twice is refused",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6: 'This box may specify multiple descriptions for a single channel.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\tif seen[df] {\n",
+      "new": "\t\tif seen[df] && len(defs) == 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionsAreFaultsOrUnsupported"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

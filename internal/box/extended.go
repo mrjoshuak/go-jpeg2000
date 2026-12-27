@@ -85,6 +85,14 @@ func (b *FileTypeBox) HasApplicationColor() bool {
 	return b.Format() == BrandJPH
 }
 
+// SingleOpacity reports whether a file of this type may have one opacity
+// channel and no more, which has to apply to the whole image: a JPH file
+// (ISO/IEC 15444-15 D.6.1), "in contrast to the JP2 file format, which supports
+// multiple alpha channels".
+func (b *FileTypeBox) SingleOpacity() bool {
+	return b.Format() == BrandJPH
+}
+
 // SharesColors reports whether several channels of a file of this type may be
 // of one color, as those of a Bayer pattern are: in a JPH file (ISO/IEC
 // 15444-15 D.6.2), and in a JPX file that a JP2 reader is not said to read

@@ -1,0 +1,35 @@
+{
+  "id": "jp2-equal-opacities-called-unsupported",
+  "codec": "JP2",
+  "description": "A JP2 file with two channels of one type and association is not held to the rule against them",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6: 'There shall not be more than one channel in a JP2 file with a the same Typi and Asoci value pair'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\tif ok {\n\t\t\treturn fmt.Errorf(\"jpeg2000: the channel definition box (cdef) gives type",
+      "new": "\t\tif ok && n < 0 {\n\t\t\treturn fmt.Errorf(\"jpeg2000: the channel definition box (cdef) gives type"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionsAreFaultsOrUnsupported"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

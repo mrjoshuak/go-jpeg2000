@@ -9,7 +9,7 @@
       "file": "jp2_channels.go",
       "count": 1,
       "old": "\tif p.cmyk {\n\t\treturn color.CMYKModel\n\t}\n\tm := imageColorModel(len(p.sources), p.precision)\n",
-      "new": "\tm := imageColorModel(len(p.sources), p.precision)\n\treturn m\n"
+      "new": "\tif p.cmyk || p.opacity == box.ChannelOpacity {\n\t\treturn imageColorModel(len(p.sources), p.precision)\n\t}\n\tm := imageColorModel(len(p.sources), p.precision)\n"
     }
   ],
   "existing_tests": [
