@@ -438,11 +438,12 @@ type Options struct {
 	// write a file it refuses to read: ColorSpaceYCbCr1, ColorSpacePhotoYCC,
 	// ColorSpaceCIELab, ColorSpaceCIEJab and ColorSpaceROMMRGB at any shape;
 	// ColorSpaceYCbCr3, ColorSpaceYPbPr60 and ColorSpaceYPbPr50 with fewer than
-	// three components or at a depth their standards do not define; and
+	// three components or at a depth their standards do not define;
 	// ColorSpaceESRGB on three or four components at a depth other than 10,
-	// 12 or 16 bits. Two labels are not checked: Decode refuses every file
-	// labeled ColorSpaceYCCK, and one labeled ColorSpaceCMYK unless it has
-	// four components of 8 bits.
+	// 12 or 16 bits; ColorSpaceYCCK at any shape; and ColorSpaceCMYK on
+	// anything but four components of 8 bits. An *image.CMYK is labeled CMYK
+	// with ColorSpaceUnspecified or ColorSpaceUnknown, and refused with any
+	// label but ColorSpaceCMYK.
 	ColorSpace ColorSpace
 
 	// ICCProfile is not implemented: a profile with anything in it is refused.
@@ -690,6 +691,8 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 //   - gray of 8 or 16 bits is one component of that depth;
 //   - RGBA, NRGBA and Alpha of 8 or 16 bits are four, an Alpha being white
 //     premultiplied by it;
+//   - CMYK is its four inks, labeled CMYK in a JP2 file. A raw codestream has
+//     no label, and Decode returns the inks from one as an *image.RGBA;
 //   - YCbCr is converted to three components of 8-bit RGB, and NYCbCrA to
 //     those and its straight alpha, by color.YCbCrToRGB. This is the one
 //     conversion made, and Lossless does not undo it;

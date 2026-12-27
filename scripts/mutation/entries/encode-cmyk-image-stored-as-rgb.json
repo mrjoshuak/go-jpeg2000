@@ -1,0 +1,31 @@
+{
+  "id": "encode-cmyk-image-stored-as-rgb",
+  "codec": "encode",
+  "description": "An image.CMYK is converted to RGB and stored as three components",
+  "spec": "The four samples of an image.CMYK do not come back from its RGB. T.800 I.5.3.3 as amended gives CMYK EnumCS 12, and OpenJPEG reads such a file as four components (color_cmyk_to_rgb).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "image_samples.go",
+      "count": 1,
+      "old": "\t\treturn append([]sampleLayout{cmykLayout()}, others...)",
+      "new": "\t\treturn others"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCMYKDecodesAsImageCMYK"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesAnImageCMYKAsItsInks"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

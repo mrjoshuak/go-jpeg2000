@@ -4987,7 +4987,11 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 	# component at a time, which converts nothing, and so do the files this
 	# library wrote. Without the first, nothing is concluded.
 	#
-	# The other constants write numbers OpenJPEG does not know. That is a
+	# The CMYK file is coded from an image.CMYK, so its row holds the four inks
+	# as stored as well as the label.
+	#
+	# The other constants write numbers OpenJPEG does not know. YCCK is not
+	# among them: Decode refuses it, and so Encode does. That is a
 	# statement about the file and not a failure of either: the last write
 	# row holds what OpenJPEG does with each, so a change to any shows.
 	# ColorSpaceCIELab is left out of it: OpenJPEG converts 14 only where it
@@ -5139,7 +5143,6 @@ ColorSpaceBilevel|15
 ColorSpaceYCbCr2|3
 ColorSpaceYCbCr3|4
 ColorSpaceCMY|11
-ColorSpaceYCCK|13
 ColorSpaceYPbPr60|22
 ColorSpaceYPbPr50|23
 CLREOF

@@ -12,8 +12,9 @@
 // components and the path. The planes are written out so that the other
 // implementation can be given the same samples to label for itself.
 //
-// PhotoYCC, CIELab, CIEJab, ROMM-RGB and YCbCr(1) are not written: Encode
-// refuses them at every shape, as Decode refuses to convert them.
+// PhotoYCC, YCCK, CIELab, CIEJab, ROMM-RGB and YCbCr(1) are not written:
+// Encode refuses them at every shape, as Decode refuses to convert them. CMYK
+// is written with four components only, from an image.CMYK.
 //
 // e-sRGB is the exception. PIMA 7667 defines it at 10, 12 and 16 bits only,
 // and Encode refuses to label an image of three or four components e-sRGB at
@@ -68,12 +69,23 @@ func (three) At(x, y int) color.Color {
 // colorspace here: NRGBA so that Encode stores the samples as they are given.
 // Where the colorspace has three colors Encode labels the fourth a straight
 // opacity in a channel definition box, which leaves the stored planes as
-// they are; where it has four, CMYK and YCCK, it writes no such box.
+// they are. CMYK, which has four, is coded from inks.
 func four() image.Image {
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			img.SetNRGBA(x, y, color.NRGBA{R: sample(0, x, y), G: sample(1, x, y), B: sample(2, x, y), A: sample(3, x, y)})
+		}
+	}
+	return img
+}
+
+// inks is the four planes as an image.CMYK.
+func inks() image.Image {
+	img := image.NewCMYK(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetCMYK(x, y, color.CMYK{C: sample(0, x, y), M: sample(1, x, y), Y: sample(2, x, y), K: sample(3, x, y)})
 		}
 	}
 	return img
@@ -153,6 +165,7 @@ func esrgb16(out string) {
 var refused = map[jp2.ColorSpace]bool{
 	jp2.ColorSpaceYCbCr1:   true,
 	jp2.ColorSpacePhotoYCC: true,
+	jp2.ColorSpaceYCCK:     true,
 	jp2.ColorSpaceCIELab:   true,
 	jp2.ColorSpaceCIEJab:   true,
 	jp2.ColorSpaceROMMRGB:  true,
@@ -214,12 +227,19 @@ func main() {
 			if refused[s.cs] {
 				continue
 			}
+			src := img
+			if s.cs == jp2.ColorSpaceCMYK {
+				if comps != 4 {
+					continue // CMYK has four, and Encode refuses three
+				}
+				src = inks()
+			}
 			path := filepath.Join(out, fmt.Sprintf("%s_%d.jp2", s.name, comps))
 			f, err := os.Create(path)
 			if err != nil {
 				fail("%v", err)
 			}
-			err = jp2.Encode(f, img, &jp2.Options{Format: jp2.FormatJP2, Lossless: true, ColorSpace: s.cs})
+			err = jp2.Encode(f, src, &jp2.Options{Format: jp2.FormatJP2, Lossless: true, ColorSpace: s.cs})
 			if cerr := f.Close(); err == nil {
 				err = cerr
 			}

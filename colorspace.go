@@ -400,11 +400,44 @@ func (e *encoder) checkColorSpaceLabel() error {
 	if e.options.Format != FormatJP2 {
 		return nil
 	}
-	what, why := colorSpaceRefusal(colrEnum(e.options.ColorSpace, e.numComponents), e.numComponents, e.maxPrecision())
+	enumcs := e.enumCS()
+	what, why := colorSpaceRefusal(enumcs, e.numComponents, e.maxPrecision())
+	if what == "" {
+		what, why = e.inkRefusal(enumcs)
+	}
 	if what == "" {
 		return nil
 	}
 	return fmt.Errorf("jpeg2000: writing %s is not supported (%s)", what, why)
+}
+
+// inkRefusal is colorSpaceRefusal for the colorspaces of four inks, which
+// Decode returns unconverted or not at all (planChannels and checkShape in
+// jp2_channels.go), and for an image.CMYK under the label of another, whose
+// fourth component would be read as an alpha.
+func (e *encoder) inkRefusal(enumcs uint32) (what, why string) {
+	switch {
+	case enumcs == box.CSYCCK:
+		return "YCCK (EnumCS 13)", "neither ISO/IEC 15444-1 nor OpenJPEG defines its conversion to RGB, and Decode refuses it"
+	case enumcs == box.CSCMYK && e.numComponents != 4:
+		return fmt.Sprintf("CMYK (EnumCS 12) of %d component(s)", e.numComponents), "CMYK has four, and Decode refuses another count"
+	case enumcs == box.CSCMYK && e.maxPrecision() != 8:
+		return fmt.Sprintf("CMYK (EnumCS 12) of %d bits", e.maxPrecision()), "Decode returns an image.CMYK, which holds 8"
+	case enumcs != box.CSCMYK && e.cmyk:
+		return fmt.Sprintf("the inks of an image.CMYK as EnumCS %d", enumcs),
+			"it is stored as its four samples and labeled CMYK; convert it to an RGB image to label it so"
+	}
+	return "", ""
+}
+
+// enumCS is the enumerated colorspace a JP2 file of this image is written
+// with: Options.ColorSpace, or where that names none, CMYK for an image.CMYK
+// and what colrEnum gives any other.
+func (e *encoder) enumCS() uint32 {
+	if e.cmyk && (e.options.ColorSpace == ColorSpaceUnspecified || e.options.ColorSpace == ColorSpaceUnknown) {
+		return box.CSCMYK
+	}
+	return colrEnum(e.options.ColorSpace, e.numComponents)
 }
 
 // colrEnum is the enumerated colorspace a JP2 file is written with for

@@ -112,11 +112,12 @@ func TestImageDecodeConfigRefusesWhatDecodeRefuses(t *testing.T) {
 	mixed[siz+4+2+32+2+3*3] = 11 // component 3 declared 12 bits
 	two := baseHeader(64, 64)
 	two.comps = 2
-	var cmyk16 bytes.Buffer
-	if err := Encode(&cmyk16, image.NewRGBA64(image.Rect(0, 0, 8, 8)),
-		&Options{Format: FormatJP2, Lossless: true, ColorSpace: ColorSpaceCMYK}); err != nil {
+	// Encode does not label 16 bits CMYK, so the label is put on afterward.
+	var deep bytes.Buffer
+	if err := Encode(&deep, image.NewRGBA64(image.Rect(0, 0, 8, 8)), &Options{Format: FormatJP2, Lossless: true}); err != nil {
 		t.Fatal(err)
 	}
+	cmyk16 := editJP2(t, deep.Bytes(), edits(withoutBox("cdef"), replacedBox("colr", enumColr(12))))
 	pclr := readOracle(t, "pclr.jp2")
 	rgb := func(c, t, a uint16) [3]uint16 { return [3]uint16{c, t, a} }
 
@@ -129,7 +130,7 @@ func TestImageDecodeConfigRefusesWhatDecodeRefuses(t *testing.T) {
 		{"two components", "unsupported number of components: 2", two.codestream()},
 		{"8-bit e-sRGB", "e-sRGB of 8 bits", encodeESRGB(t, false, 200)},
 		{"YCCK", "YCCK (EnumCS 13)", editJP2(t, readOracle(t, "cmyk.jp2"), replacedBox("colr", enumColr(13)))},
-		{"16-bit CMYK", "CMYK of 16 bits", cmyk16.Bytes()},
+		{"16-bit CMYK", "CMYK of 16 bits", cmyk16},
 		{"gray with an opacity", "gray image with an opacity", editJP2(t, pclr, edits(
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1})), replacedBox("colr", enumColr(17)),
 			withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 1, 0)))))},

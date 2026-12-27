@@ -455,16 +455,13 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 	setPal := func(f func(b []byte) []byte) []byte { return f(append([]byte(nil), pal...)) }
 	rgb := func(c, t, a uint16) [3]uint16 { return [3]uint16{c, t, a} }
 
-	var cmyk16 bytes.Buffer
-	if err := Encode(&cmyk16, image.NewRGBA64(image.Rect(0, 0, 8, 8)),
-		&Options{Format: FormatJP2, Lossless: true, ColorSpace: ColorSpaceCMYK}); err != nil {
+	// Encode does not label 16 bits CMYK, nor anything YCCK, so the label is put on afterward.
+	var deep bytes.Buffer
+	if err := Encode(&deep, image.NewRGBA64(image.Rect(0, 0, 8, 8)), &Options{Format: FormatJP2, Lossless: true}); err != nil {
 		t.Fatal(err)
 	}
-	var ycck16 bytes.Buffer
-	if err := Encode(&ycck16, image.NewRGBA64(image.Rect(0, 0, 8, 8)),
-		&Options{Format: FormatJP2, Lossless: true, ColorSpace: ColorSpaceYCCK}); err != nil {
-		t.Fatal(err)
-	}
+	cmyk16 := editJP2(t, deep.Bytes(), edits(withoutBox("cdef"), replacedBox("colr", enumColr(12))))
+	ycck16 := editJP2(t, deep.Bytes(), edits(withoutBox("cdef"), replacedBox("colr", enumColr(13))))
 	signedIndex := append([]byte(nil), pclrFile...)
 	if at := bytes.Index(signedIndex, []byte{0xFF, 0x51}); at < 0 {
 		t.Fatal("no SIZ in the palette fixture")
@@ -522,7 +519,7 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		{"CMYK with a fifth channel", pclrFile, edits(
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2}, [3]int{0, 1, 0}, [3]int{0, 1, 1})),
 			replacedBox("colr", enumColr(12))), "CMYK with 5 channels", true},
-		{"CMYK of 16 bits", cmyk16.Bytes(), nil, "CMYK of 16 bits", true},
+		{"CMYK of 16 bits", cmyk16, nil, "CMYK of 16 bits", true},
 		{"CMYK with an opacity", cmykFile, withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 0, 2), rgb(2, 0, 3), rgb(3, 1, 0))), "defines 3 colors", false},
 
 		{"YCCK of four channels", cmykFile, replacedBox("colr", enumColr(13)), "YCCK (EnumCS 13)", true},
@@ -532,7 +529,7 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 		{"YCCK through a palette", pclrFile, edits(
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2}, [3]int{0, 1, 0})),
 			replacedBox("colr", enumColr(13))), "YCCK (EnumCS 13)", true},
-		{"YCCK of 16 bits", ycck16.Bytes(), nil, "YCCK (EnumCS 13)", true},
+		{"YCCK of 16 bits", ycck16, nil, "YCCK (EnumCS 13)", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

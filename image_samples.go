@@ -75,6 +75,7 @@ type sampleLayout struct {
 	components int
 	precision  int
 	opacity    uint16 // encoder.opacity
+	cmyk       bool   // encoder.cmyk
 	// read returns the samples of a color, and false where they would not
 	// be the color exactly.
 	read func(c color.Color) ([4]int32, bool)
@@ -196,6 +197,14 @@ func roundedLayout() sampleLayout {
 	return l
 }
 
+// cmykLayout holds the four inks of a color.CMYK as they are.
+func cmykLayout() sampleLayout {
+	return sampleLayout{components: 4, precision: 8, cmyk: true, read: func(c color.Color) (s [4]int32, ok bool) {
+		k, ok := c.(color.CMYK)
+		return [4]int32{int32(k.C), int32(k.M), int32(k.Y), int32(k.K)}, ok
+	}}
+}
+
 // ycbcrLayout holds the 8-bit RGB of a color.YCbCr, as color.YCbCrToRGB
 // defines it.
 func ycbcrLayout() sampleLayout {
@@ -238,6 +247,8 @@ func sampleLayouts(model color.Model) []sampleLayout {
 		return append([]sampleLayout{straightLayout(8)}, others...)
 	case color.NRGBA64Model:
 		return append([]sampleLayout{straightLayout(16)}, others...)
+	case color.CMYKModel:
+		return append([]sampleLayout{cmykLayout()}, others...)
 	case color.YCbCrModel:
 		return append([]sampleLayout{ycbcrLayout()}, others...)
 	case color.NYCbCrAModel:
@@ -342,6 +353,7 @@ func (e *encoder) extractColors() error {
 		}
 		e.numComponents = l.components
 		e.opacity = l.opacity
+		e.cmyk = l.cmyk
 		e.componentPrecision = make([]int, l.components)
 		e.componentSigned = make([]bool, l.components)
 		for c := range e.componentPrecision {

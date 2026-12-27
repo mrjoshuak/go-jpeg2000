@@ -89,7 +89,7 @@ func storedSamples(t *testing.T, m image.Image) (depth int, pixels [][]int) {
 // a single pixel.
 //
 // Every type but the first six used to be stored in 8 bits, an image of
-// 16-bit grays as three components (defect 127).
+// 16-bit grays as three components (defect 127), and an image.CMYK as RGB.
 func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 	const w, h = 9, 7
 	rect := image.Rect(-3, 5, -3+w, 5+h)
@@ -105,7 +105,7 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 	gray, gray16 := image.NewGray(rect), image.NewGray16(rect)
 	rgba, rgba64 := image.NewRGBA(rect), image.NewRGBA64(rect)
 	nrgba, nrgba64 := image.NewNRGBA(rect), image.NewNRGBA64(rect)
-	alpha, alpha16 := image.NewAlpha(rect), image.NewAlpha16(rect)
+	alpha, alpha16, cmyk := image.NewAlpha(rect), image.NewAlpha16(rect), image.NewCMYK(rect)
 	nycbcra := image.NewNYCbCrA(rect, image.YCbCrSubsampleRatio444)
 	each(func(x, y int) {
 		gray.SetGray(x, y, color.Gray{Y: hi(x, y, 0)})
@@ -117,6 +117,7 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 		nrgba64.SetNRGBA64(x, y, color.NRGBA64{R: stirred(x, y, 0), G: stirred(x, y, 1), B: stirred(x, y, 2), A: a16})
 		alpha.SetAlpha(x, y, color.Alpha{A: a})
 		alpha16.SetAlpha16(x, y, color.Alpha16{A: a16})
+		cmyk.SetCMYK(x, y, color.CMYK{C: hi(x, y, 0), M: hi(x, y, 1), Y: hi(x, y, 2), K: a})
 		i := nycbcra.YOffset(x, y)
 		nycbcra.Y[i], nycbcra.Cb[i], nycbcra.Cr[i] = hi(x, y, 0), hi(x, y, 1), hi(x, y, 2)
 		nycbcra.A[nycbcra.AOffset(x, y)] = a
@@ -174,6 +175,9 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 			a := int(stirred(x, y, 3))
 			return []int{a, a, a, a}
 		}, "*image.RGBA64"},
+		{"CMYK", cmyk, 8, func(x, y int) []int {
+			return []int{int(hi(x, y, 0)), int(hi(x, y, 1)), int(hi(x, y, 2)), int(hi(x, y, 3))}
+		}, "*image.CMYK"},
 		{"NYCbCrA", nycbcra, 8, func(x, y int) []int {
 			r, g, b := color.YCbCrToRGB(hi(x, y, 0), hi(x, y, 1), hi(x, y, 2))
 			return []int{int(r), int(g), int(b), int(hi(x, y, 3))}
@@ -187,6 +191,10 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 				c := nrgba64.NRGBA64At(x, y)
 				return []int{int(c.R), int(c.G), int(c.B), int(c.A)}
 			}, "*image.NRGBA64"},
+		{"a type of inks", own(color.CMYKModel, func(x, y int) color.Color { return cmyk.CMYKAt(x, y) }),
+			8, func(x, y int) []int {
+				return []int{int(hi(x, y, 0)), int(hi(x, y, 1)), int(hi(x, y, 2)), int(hi(x, y, 3))}
+			}, "*image.CMYK"},
 		{"a gray color and model of its own", own(gray12Model, func(x, y int) color.Color { return gray12(stirred(x, y, 0) >> 4) }),
 			16, one(func(x, y int) int { v := int(stirred(x, y, 0) >> 4); return v<<4 | v>>8 }), "*image.Gray16"},
 		{"an opaque color and model of its own", own(rgb565Model, func(x, y int) color.Color { return rgb565(stirred(x, y, 0)) }),
@@ -374,5 +382,92 @@ func TestEncodeRefusesAnImageWithoutSamples(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestEncodeWritesAnImageCMYKAsItsInks encodes the image.CMYK of the planes
+// OpenJPEG's cmyk.jp2 was made from. The file names CMYK as that one does,
+// has no channel definition box, and decodes to the same *image.CMYK, whose
+// RGB TestCMYKDecodesAsImageCMYK holds to OpenJPEG's. The image used to be
+// converted to RGB, and with ColorSpaceCMYK labeled CMYK over it (defect 131).
+func TestEncodeWritesAnImageCMYKAsItsInks(t *testing.T) {
+	m := image.NewCMYK(image.Rect(0, 0, 24, 16))
+	for c := 0; c < 4; c++ {
+		for i, v := range fixturePlane(c) {
+			m.Pix[4*i+c] = v
+		}
+	}
+	for _, cs := range []ColorSpace{ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceCMYK} {
+		var buf bytes.Buffer
+		if err := Encode(&buf, m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: cs}); err != nil {
+			t.Fatalf("ColorSpace %d: %v", cs, err)
+		}
+		if enum, _ := colrEnumeration(buf.Bytes()); enum != 12 {
+			t.Errorf("ColorSpace %d: the file holds EnumCS %d, want 12", cs, enum)
+		}
+		if _, ok := headerBox(t, buf.Bytes(), "cdef"); ok {
+			t.Errorf("ColorSpace %d: a channel definition box was written, and K is no alpha", cs)
+		}
+		back, ok := decodeBytes(t, buf.Bytes()).(*image.CMYK)
+		if !ok || !bytes.Equal(back.Pix, m.Pix) {
+			t.Errorf("ColorSpace %d: the file does not decode to the *image.CMYK it was made from", cs)
+		}
+	}
+	for _, cs := range []ColorSpace{ColorSpaceSRGB, ColorSpaceGray, ColorSpaceSYCC, ColorSpaceCMY, ColorSpaceYCCK} {
+		err := Encode(&bytes.Buffer{}, m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: cs})
+		if err == nil || !strings.Contains(err.Error(), "jpeg2000: writing ") {
+			t.Errorf("an image.CMYK under ColorSpace %d is not refused by name: %v", cs, err)
+		}
+	}
+}
+
+// TestEncodeRefusesExactlyTheInkLabelsDecodeRefuses holds Encode and Decode
+// to each other for the two labels of four inks, over every count of
+// components an image has and four depths. The file Encode refuses is made by
+// changing the label of one it writes, and Decode has to refuse it.
+func TestEncodeRefusesExactlyTheInkLabelsDecodeRefuses(t *testing.T) {
+	rect := image.Rect(0, 0, 8, 8)
+	images := map[string]image.Image{
+		"gray": image.NewGray(rect), "gray16": image.NewGray16(rect), "rgb": image.NewYCbCr(rect, image.YCbCrSubsampleRatio444),
+		"rgba": image.NewRGBA(rect), "nrgba": image.NewNRGBA(rect), "rgba64": image.NewRGBA64(rect), "cmyk": image.NewCMYK(rect),
+	}
+	enumCS := map[ColorSpace]uint32{ColorSpaceCMYK: 12, ColorSpaceYCCK: 13}
+	written := 0
+	for name, m := range images {
+		for _, precision := range []int{0, 1, 8, 12} {
+			for cs, enum := range enumCS {
+				var labeled, raw bytes.Buffer
+				err := Encode(&labeled, m, &Options{Format: FormatJP2, Lossless: true, ColorSpace: cs, Precision: precision})
+				plain := &Options{Format: FormatJP2, Lossless: true, Precision: precision}
+				if _, ok := m.(*image.CMYK); ok && precision%8 != 0 {
+					// Not to be had from an image.CMYK, whose own label is
+					// the one under test.
+					plain = nil
+				}
+				if plain == nil {
+					if err == nil {
+						t.Errorf("%s at %d bits is written as ColorSpace %d", name, precision, cs)
+					}
+					continue
+				}
+				if err := Encode(&raw, m, plain); err != nil {
+					t.Fatal(err)
+				}
+				_, derr := Decode(bytes.NewReader(editJP2(t, raw.Bytes(),
+					edits(withoutBox("cdef"), replacedBox("colr", enumColr(enum))))))
+				if (err == nil) != (derr == nil) {
+					t.Errorf("%s at %d bits as ColorSpace %d: Encode says %v, Decode %v", name, precision, cs, err, derr)
+				}
+				if err != nil && (labeled.Len() != 0 || !strings.Contains(err.Error(), "jpeg2000: writing ")) {
+					t.Errorf("%s at %d bits as ColorSpace %d: %d bytes written with the error %v", name, precision, cs, labeled.Len(), err)
+				}
+				if err == nil {
+					written++
+				}
+			}
+		}
+	}
+	if written == 0 {
+		t.Error("no shape was written with either label")
 	}
 }

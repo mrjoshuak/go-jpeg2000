@@ -42,6 +42,10 @@ type encoder struct {
 	// samples come premultiplied, and 0 where there is none.
 	opacity uint16
 
+	// cmyk is an image whose four components are the inks of image.CMYK. A
+	// JP2 file of it is labeled CMYK.
+	cmyk bool
+
 	// Per-component subsampling and the plane dimensions that follow from it.
 	// compW and compH are the size of componentData[c]; for an unsubsampled
 	// component they are the image's own width and height.
@@ -1836,7 +1840,7 @@ func (e *encoder) writeJP2(codestream []byte) error {
 	}
 
 	// The colorspace from the options, or by the number of components.
-	colorspace := colrEnum(e.options.ColorSpace, e.numComponents)
+	colorspace := e.enumCS()
 
 	// Write JP2 header. BPC is Ssiz's encoding: precision minus one, with
 	// bit 7 for signed samples (ISO/IEC 15444-1 I.5.3.1). Leaving the sign
