@@ -54,7 +54,6 @@ held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC:
 # Held: read by a test on purpose. The tests are not the library, so the
 # third pass reports a field only they read.
 held decoder.go: decoder.mqBlocks  # TestTruncatedFixturesAreTruncated reads it to prove each fixture reaches Part 1 code-blocks at all
-held decoder.go: decoder.truncatedBlocks  # TestTruncatedFixturesAreTruncated reads it to prove each fixture holds a code-block with passes left out, and each control none
 
 # Held: a slice that is another's memory. Storing through it is the effect,
 # and the third pass counts a store as a write.

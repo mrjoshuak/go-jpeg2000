@@ -58,8 +58,9 @@ type decoder struct {
 	resyncs int
 	// mqBlocks counts the Part 1 code-blocks entropy-decoded, and
 	// truncatedBlocks those of them the packets gave fewer coding passes than
-	// their bit-planes allow. They are how a test knows that a fixture meant
-	// to exercise truncation does.
+	// their bit-planes allow, which makes the decode approximate (partial).
+	// They are also how a test knows that a fixture meant to exercise
+	// truncation does.
 	mqBlocks        int
 	truncatedBlocks int
 
