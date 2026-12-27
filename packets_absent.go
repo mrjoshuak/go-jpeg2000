@@ -89,10 +89,10 @@ func (w *absentWalk) addedTo(at compRes) []addition {
 
 // moveTo makes a tile the one that is walked.
 func (w *absentWalk) moveTo(h *codestream.Header, tile int) {
-	if h != w.header {
+	if !sameProgressions(h, w.header) {
 		clear(w.added)
-		w.header = h
 	}
+	w.header = h
 	pi, numRes := &w.pos, len(w.pos.ppx)
 	pi.tx0, pi.ty0, pi.tx1, pi.ty1 = h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))
 	w.here = w.here[:0]

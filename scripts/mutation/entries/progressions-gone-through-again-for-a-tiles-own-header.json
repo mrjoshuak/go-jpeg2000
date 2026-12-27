@@ -1,0 +1,35 @@
+{
+  "id": "progressions-gone-through-again-for-a-tiles-own-header",
+  "codec": "index",
+  "description": "A tile with a header of its own is taken to have progressions of its own, and the main header's are gone through again for it",
+  "spec": "ISO/IEC 15444-1 A.6.6: a tile has the main header's progression order changes unless a tile-part header gives it others. An RGN segment of seven bytes gives a tile another header with the same ones. The packets are the same either way and only the cost differs (defect 157).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\treturn len(p) == len(q) && (len(p) == 0 || &p[0] == &q[0])\n",
+      "new": "\treturn a == b && len(p) == len(q)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexAnswersForThePacketsACodestreamDoesNotReach"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnIndexListsThePacketsOfAMissingTile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressionsAreGoneThroughOnceForAllTiles"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

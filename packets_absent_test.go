@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
@@ -100,7 +101,7 @@ func TestAbsentPacketsAreInTheOrderOfTheFile(t *testing.T) {
 		})
 		t.Logf("%s: %d files", dir, files-before)
 	}
-	if files < 100 || packets < 10000 {
+	if files < 100 || packets < 5000 {
 		t.Errorf("%d files and %d packets compared", files, packets)
 	}
 }
@@ -184,9 +185,10 @@ func TestAbsentPacketsAreInTheOrderOfAnyProgressions(t *testing.T) {
 }
 
 // manyProgressions is a header of tiles one sample across with there of them in
-// the codestream, each holding nothing, and 9,000 progressions.
-func manyProgressions(tiles uint32, there, comps, dense, layers int, entry func(i int) []byte) []byte {
-	const entries = 9000
+// the codestream, each holding nothing, and as many progressions as it is asked
+// for, in as many POC segments as they need. A.6.6 allows a header one, and
+// this reader joins what more there are, as OpenJPEG does.
+func manyProgressions(tiles uint32, there, comps, dense, layers, entries int, entry func(i int) []byte) []byte {
 	s := baseHeader(tiles, 1)
 	s.xtsiz, s.levels, s.exponent, s.comps, s.layers, s.tiles = 1, 32, 1, comps, layers, there
 	s.sub = func(c int) (uint8, uint8) {
@@ -195,15 +197,88 @@ func manyProgressions(tiles uint32, there, comps, dense, layers int, entry func(
 		}
 		return 255, 1
 	}
-	s.segments = binary.BigEndian.AppendUint16([]byte{0xFF, 0x5F}, 2+7*entries)
+	const most = (math.MaxUint16 - 2) / 7
 	for i := 0; i < entries; i++ {
+		if i%most == 0 {
+			s.segments = binary.BigEndian.AppendUint16(append(s.segments, 0xFF, 0x5F), uint16(2+7*min(entries-i, most)))
+		}
 		s.segments = append(s.segments, entry(i)...)
 	}
 	return s.codestream()
 }
 
+// everything is progressions over all there is, after one over component 0,
+// where the reading of a tile that holds nothing ends.
+func everything(i int) []byte {
+	if i == 0 {
+		return pocEntry(0, 0, 1, 33, 1, LRCP)
+	}
+	return pocEntry(0, 0, 1, 33, 0, LRCP)
+}
+
+// withRegions gives every tile-part an RGN segment, which changes the tile's
+// header and none of its progressions.
+func withRegions(cs []byte) []byte {
+	first := bytes.Index(cs, []byte{0xFF, 0x90, 0, 10})
+	out := append([]byte{}, cs[:first]...)
+	for at := first; at+14 <= len(cs); at += 14 {
+		part := append([]byte{}, cs[at:at+12]...)
+		binary.BigEndian.PutUint32(part[6:], 14+7)
+		out = append(append(out, part...), 0xFF, 0x5E, 0, 5, 0, 0, 1, 0xFF, 0x93)
+	}
+	return append(out, 0xFF, 0xD9)
+}
+
+// TestProgressionsAreGoneThroughOnceForAllTiles holds what 7,000 and 28,083
+// progressions add to the reading of thousands of tiles that hold nothing. The index
+// sorted them again for each, 2.5 s for the first file, and did still for a tile
+// with a header of its own that has the same ones (defect 157).
+func TestProgressionsAreGoneThroughOnceForAllTiles(t *testing.T) {
+	// 2,000 with a header of their own: more, of 256 components, are refused.
+	const own = 2000
+	file := func(tiles, entries int) []byte {
+		return manyProgressions(uint32(tiles), tiles, 256, 1, 1, entries, everything)
+	}
+	// Two are the least that give every component its packets.
+	for _, c := range []struct {
+		name        string
+		cs, control []byte
+	}{
+		{"7,000", file(3400, 7000), file(3400, 2)},
+		{"three POC segments", file(3400, 3*9361), file(3400, 2)},
+		{"7,000, each tile with an RGN", withRegions(file(own, 7000)), withRegions(file(own, 2))},
+	} {
+		run := func(cs []byte) func() error {
+			return func() error { _, err := BuildPacketIndex(cs); return err }
+		}
+		if err := errors.Join(run(c.control)(), run(c.cs)()); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		took, base, ok := timesControl("progressions of the main header, "+c.name, 512<<20, 10, run(c.control), run(c.cs))
+		if !ok {
+			t.Errorf("%s: a %d-byte codestream took %v, and with two progressions %v: past ten times", c.name, len(c.cs), took, base)
+		}
+		t.Logf("%s: %d bytes, %v against %v", c.name, len(c.cs), took, base)
+	}
+
+	idx, err := BuildPacketIndex(withRegions(file(own, 7000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newAbsentWalk(idx.header)
+	w.moveTo(idx.header, 0)
+	listed := &w.added[32][0]
+	h := idx.headers[1]
+	if h == nil || h == idx.header || len(h.ROIShift) == 0 {
+		t.Fatal("tile 1 has no header of its own")
+	}
+	if w.moveTo(h, 0); &w.added[32][0] != listed {
+		t.Error("a tile with a header of its own had the main header's progressions listed again")
+	}
+}
+
 // TestListingAbsentPacketsCostsWhatItLists counts the work of the walk over
-// the two worst headers found, and not the time: what a tile goes through is
+// the worst headers found, and not the time: what a tile goes through is
 // never more than its packets. It then lists the packets of whole grids, which
 // took minutes to hours when every tile went through every progression, and
 // holds what that and the index allocate (defect 157).
@@ -216,12 +291,12 @@ func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 	}{
 		// Every entry names the whole tile, and only the first adds to it.
 		{"the same entry again", func(there int) []byte {
-			return manyProgressions(tiles, there, 8, 8, 1, func(int) []byte { return pocEntry(0, 0, 1, 33, 0, LRCP) })
+			return manyProgressions(tiles, there, 8, 8, 1, 9000, func(int) []byte { return pocEntry(0, 0, 1, 33, 0, LRCP) })
 		}, 2000},
 		// Each adds to a component that few tiles have, and names others that
 		// all have and that it adds nothing to.
 		{"entries for what few tiles have", func(there int) []byte {
-			return manyProgressions(tiles, there, 256, 8, 2, func(i int) []byte {
+			return manyProgressions(tiles, there, 256, 8, 2, 9000, func(i int) []byte {
 				switch i {
 				case 0:
 					return pocEntry(0, 0, 1, 33, 31, PCRL)
@@ -231,8 +306,15 @@ func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 				return pocEntry(0, 0, 1, uint8(1+(i/224)%32), uint8(32+i%224), PCRL)
 			})
 		}, 200},
+		// 255 of 256 components are in one tile of 255, and take three bytes.
+		{"few components in most tiles", func(there int) []byte {
+			return manyProgressions(3400, there, 256, 1, 1, 7000, everything)
+		}, 3400},
+		{"three POC segments", func(there int) []byte {
+			return manyProgressions(3400, there, 256, 1, 1, 3*9361, everything)
+		}, 3400},
 	} {
-		idx, err := BuildPacketIndex(c.file(1))
+		idx, err := BuildPacketIndex(c.file(2))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

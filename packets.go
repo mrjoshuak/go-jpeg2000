@@ -770,6 +770,17 @@ func (idx *PacketIndex) countMissing() error {
 			down[at.dy] = precinctsAlong(rows, scratch, int(at.dy), numRes,
 				func(r int) int { _, ppy := precinctExps(h.CodingStyle, r); return ppy })
 		}
+		there := make([]uint64, numRes)
+		for _, t := range present {
+			tx0, ty0, tx1, ty1 := h.TileBounds(t%nx, t/nx)
+			for r := numRes - 1; r >= 0; r-- {
+				n := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
+				if n == 0 {
+					break // nor has any below it a sample (B-14)
+				}
+				there[r] += n
+			}
+		}
 		counts := make([]int, numRes)
 		for r := range counts {
 			x, y := across[at.dx][r], down[at.dy][r]
@@ -778,10 +789,7 @@ func (idx *PacketIndex) countMissing() error {
 					"resolution %d of a tile that is not in the codestream has %d: PacketAddress.Precinct is 16 bits)", c, r, most)
 			}
 			n := x.total * y.total
-			for _, t := range present {
-				tx0, ty0, tx1, ty1 := h.TileBounds(t%nx, t/nx)
-				n -= precinctCount(h, tx0, ty0, tx1, ty1, c, r)
-			}
+			n -= there[r]
 			counts[r] = int(min(n, uint64(math.MaxInt)))
 		}
 		precincts[at] = counts
@@ -934,16 +942,26 @@ func eachLayers(h *codestream.Header, numRes, numComp int, visit func(res int, l
 	}
 }
 
+// sameProgressions reports whether two headers of one codestream, the main one
+// or a tile's, have the same progressions: a tile's header holds the main one's
+// own list unless a tile-part header gives it another (Header.ForTile). Being
+// another header is not enough to go through 9,000 progressions again. A
+// quantization of its own costs a tile six bytes.
+func sameProgressions(a, b *codestream.Header) bool {
+	p, q := a.ProgressionOrderChanges, b.ProgressionOrderChanges
+	return len(p) == len(q) && (len(p) == 0 || &p[0] == &q[0])
+}
+
 // packetsOf is packetsDescribed for a tile that is there. It is worked out once
-// for each header the tile has, and its layers once for all the tiles whose
-// header is the main one: a tile-part is 14 bytes, and 9,000 progressions were
-// sorted again for each.
+// for each list of progressions the tile has, and its layers once for all the
+// tiles that have the main header's: a tile-part is 14 bytes, and 9,000
+// progressions were sorted again for each.
 func (idx *PacketIndex) packetsOf(walk *tileWalk, h *codestream.Header, numRes, numComp int) int {
-	if walk.countedBy == h {
+	if walk.countedBy != nil && sameProgressions(walk.countedBy, h) {
 		return walk.counted
 	}
 	walk.countedBy = h
-	if h != idx.header {
+	if !sameProgressions(h, idx.header) {
 		walk.counted = packetsDescribed(h, numRes, numComp, walk.grid.count)
 		return walk.counted
 	}
@@ -974,7 +992,7 @@ func (idx *PacketIndex) describes(addr PacketAddress) bool {
 	if uint64(addr.Precinct) >= precinctCount(h, x0, y0, x1, y1, comp, res) {
 		return false
 	}
-	if h == idx.header {
+	if sameProgressions(h, idx.header) {
 		return int(addr.Layer) < idx.layers[comp*numRes+res]
 	}
 	return int(addr.Layer) < layersOf(h, numRes, numComp, res, comp)
