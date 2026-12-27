@@ -1,0 +1,35 @@
+{
+  "id": "code-points-converted-under-eight-bits",
+  "codec": "JP2",
+  "description": "YCbCr given by H.273 code points is converted at fewer than 8 bits, where Decode is documented to return the stored samples",
+  "spec": "ITU-T H.273 (07/2024) 8.3, equations 30 to 32: narrow range is scaled by 2^(BitDepth - 8), which is defined from 8 bits. ColorCodePoints documents that fewer bits are returned as stored, the only way a caller can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "if len(componentData) < 3 || precision < 8 {",
+      "new": "if len(componentData) < 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestVideoRangeFilesDecodeAndRefuse"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    },
+    {
+      "pkg": "./",
+      "run": "TestCodePointsAreAppliedToTheChannels"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

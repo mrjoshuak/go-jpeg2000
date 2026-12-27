@@ -192,13 +192,12 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 	}
 	vendor := append([]byte{4, 0, 1}, make([]byte, 16)...)
 	type result struct {
-		space   ColorSpace
-		icc     bool
-		points  *ColorCodePoints
-		k       *lumaWeights
-		full    bool
-		sycc    bool // converted by METH 1, which other tests hold
-		refused bool
+		space  ColorSpace
+		icc    bool
+		points *ColorCodePoints
+		k      *lumaWeights
+		full   bool
+		sycc   bool // converted by METH 1, which other tests hold
 	}
 	type tcase struct {
 		name  string
@@ -229,7 +228,9 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 			result{space: ColorSpaceUnknown, points: points(1, 1, 1, true), k: bt709, full: true}, unspecified},
 		{"sRGB, then a METH 5 box cut short", 8, [][]byte{enumColr(16), {5, 0, 1, 0, 1}}, srgb, srgb},
 		{"narrow range at 7 bits", 7, [][]byte{param(1, 1, 1, false)},
-			result{space: ColorSpaceUnknown, points: points(1, 1, 1, false), refused: true}, unspecified},
+			result{space: ColorSpaceUnknown, points: points(1, 1, 1, false)}, unspecified},
+		{"full range at 7 bits", 7, [][]byte{param(1, 1, 1, true)},
+			result{space: ColorSpaceUnknown, points: points(1, 1, 1, true)}, unspecified},
 		{"narrow range of no conversion at 7 bits", 7, [][]byte{param(1, 1, 8, false)},
 			result{space: ColorSpaceUnknown, points: points(1, 1, 8, false)}, unspecified},
 	}
@@ -290,11 +291,6 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 
 					img, err := Decode(bytes.NewReader(file))
 					cfg, _, cerr := image.DecodeConfig(bytes.NewReader(file))
-					if want.refused {
-						checkRefusal(t, "Decode", err, "narrow-range YCbCr (METH 5, H.273 matrix 1) of 7 bits")
-						checkRefusal(t, "image.DecodeConfig", cerr, "narrow-range YCbCr (METH 5, H.273 matrix 1) of 7 bits")
-						return
-					}
 					if err != nil || cerr != nil {
 						t.Fatalf("Decode: %v; image.DecodeConfig: %v", err, cerr)
 					}
@@ -308,8 +304,11 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 						}
 						return
 					}
-					if c.depth == 7 {
-						return // scaled to 8 bits; the samples are held at the other depths
+					if c.depth < 8 { // scaled to 8 bits, so held to a file that names no color
+						if !reflect.DeepEqual(img, decodeBytes(t, colorFile(t, "jp2 ", streams[k]))) {
+							t.Error("the image is not the stored samples")
+						}
+						return
 					}
 					checkColors(t, img, stored, c.depth, want.k, want.full)
 				})
@@ -320,6 +319,7 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 
 // TestCodePointsAreAppliedToTheChannels holds METH 5 where the components are
 // not simply three of one size: one component, which has no color to convert;
+// one of which a palette makes three colors;
 // the three stored in another order, which the channel definition box gives;
 // a straight opacity beside them; and chroma on a grid of half the size, whose
 // samples are repeated over the pixels each covers before the conversion, as
@@ -346,15 +346,44 @@ func TestCodePointsAreAppliedToTheChannels(t *testing.T) {
 		if err := Encode(&b, g, &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, NumResolutions: 2}); err != nil {
 			t.Fatal(err)
 		}
-		if m, ok := decodeBytes(t, colorFile(t, "jph ", b.Bytes(), full)).(*image.Gray); !ok || !bytes.Equal(m.Pix, g.Pix) {
-			t.Error("full range: not the gray image coded")
+		for _, colr := range [][]byte{full, narrow} {
+			file := colorFile(t, "jph ", b.Bytes(), colr)
+			if m, ok := decodeBytes(t, file).(*image.Gray); !ok || !bytes.Equal(m.Pix, g.Pix) {
+				t.Errorf("flag %#x: not the gray image coded", colr[len(colr)-1])
+			}
+			if cfg, _, err := image.DecodeConfig(bytes.NewReader(file)); err != nil || cfg.ColorModel != color.GrayModel {
+				t.Errorf("flag %#x: image.DecodeConfig: %v, or not the gray model", colr[len(colr)-1], err)
+			}
 		}
-		file := colorFile(t, "jph ", b.Bytes(), narrow)
-		_, err := Decode(bytes.NewReader(file))
-		checkRefusal(t, "Decode", err, "of 1 component(s) to RGB")
-		_, _, err = image.DecodeConfig(bytes.NewReader(file))
-		checkRefusal(t, "image.DecodeConfig", err, "of 1 component(s) to RGB")
 	})
+
+	// The rule is about the image's colors, which a palette makes of one
+	// component: three columns of 8 bits are converted, and of 7 bits are not.
+	for _, depth := range []int{8, 7} {
+		t.Run(fmt.Sprintf("a palette of %d bits", depth), func(t *testing.T) {
+			entry := func(e, c int) uint64 { return uint64((e*(97+31*c) + 11*c) % (1 << depth)) }
+			bi := byte(depth - 1)
+			indexed := editJP2(t, readOracle(t, "pclr.jp2"), replacedBox("pclr", pclrBody(256, []byte{bi, bi, bi}, entry)))
+			parts := splitJP2(t, indexed)
+			for i := range parts {
+				if parts[i].typ == "ftyp" {
+					parts[i] = ftypBox("jph ", "jph ")
+				}
+			}
+			file := editJP2(t, joinJP2(parts), replacedBox("colr", narrow))
+			if depth < 8 {
+				if !reflect.DeepEqual(decodeBytes(t, file), decodeBytes(t, indexed)) {
+					t.Error("the image is not the stored samples")
+				}
+				return
+			}
+			var want []int64
+			for _, v := range componentSamples(t, indexed) {
+				want = append(want, int64(entry(int(v), 0)), int64(entry(int(v), 1)), int64(entry(int(v), 2)))
+			}
+			checkColors(t, decodeBytes(t, file), want, 8, bt709, false)
+		})
+	}
 
 	for _, subsampled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("with an opacity, subsampled %v", subsampled), func(t *testing.T) {

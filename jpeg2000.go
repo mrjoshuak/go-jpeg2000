@@ -642,12 +642,14 @@ func DefaultOptions() *Options {
 // ErrUnsupportedFeature, and a malformed box with an error that names it.
 //
 // A file of brand jph or jpx may give its color by code points of ITU-T H.273
-// (METH 5 of the color specification box; Metadata.CodePoints). YCbCr of
-// matrix coefficients 1, 5, 6 or 9, in full or narrow range, is converted to
+// (METH 5 of the color specification box). Decode converts when the matrix is
+// 1, 5, 6 or 9, the image has three color components and they are of 8 bits or
+// more; in every other case the samples are returned as stored. Either way
+// the colorspace is ColorSpaceUnknown and the code points are in
+// Metadata.CodePoints. The conversion is from YCbCr in full or narrow range to
 // full-range R'G'B' in the primaries and transfer characteristics the box
-// names, not to sRGB. Samples of any other matrix are returned as stored, those
-// of matrix 0, RGB, in the range the box names. Those of a file whose color is
-// given by an ICC profile are returned as stored too.
+// names, not to sRGB. The samples of a file whose color is given by an ICC
+// profile are returned as stored.
 //
 // The functions that return components, DecodeFloat, DecodeInt16 and
 // DecodeHalf, return the codestream's and read none of these boxes.
@@ -1003,8 +1005,20 @@ type Metadata struct {
 
 // ColorCodePoints is a color given by the code points of ITU-T H.273 (ISO/IEC
 // 23091-2), as the file holds them. Matrix and FullRange describe the stored
-// samples. The image Decode returns for Matrix 1, 5, 6 or 9 is full-range RGB
-// of the same Primaries and Transfer.
+// samples.
+//
+// Decode converts when the matrix is 1, 5, 6 or 9, the image has three color
+// components and they are of 8 bits or more; in every other case the samples
+// are returned as stored, with ColorSpaceUnknown and the code points in
+// Metadata.CodePoints. ColorSpace is the same for both, so this rule is what
+// tells them apart. The color components are the image's, after a palette is
+// applied. A converted image is full-range RGB of the same Primaries and
+// Transfer. With Config.MatchOpenJPEG nothing is converted by code points.
+//
+// Matrix 0 is RGB, returned as stored and in the range FullRange says. Its
+// channels are taken in the order of the file's channels, R, G and B (ISO/IEC
+// 15444-1 Table I.18), and not in that of H.273, which names G, B and R as Y,
+// Cb and Cr. No other writer's file was to hand to check that order against.
 type ColorCodePoints struct {
 	Primaries uint16 // ColourPrimaries: 1 for BT.709, 9 for BT.2020
 	Transfer  uint16 // TransferCharacteristics: 13 for sRGB, 16 for PQ, 18 for HLG

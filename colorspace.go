@@ -24,8 +24,8 @@
 //
 // CMYK (12) is not converted: Decode returns it as an image.CMYK
 // (jp2_channels.go). YCCK (13), which ISO/IEC 15444-2 Table M.25 defines by
-// the transformation of YCbCr(2), is refused there. YCbCr(1) (1), PhotoYCC (9), CIELab (14), CIEJab
-// (19) and ROMM-RGB (21) are refused by colorSpaceRefusal, which says why.
+// the transformation of YCbCr(2), is refused there. YCbCr(1) (1), PhotoYCC
+// (9), CIELab (14), CIEJab (19) and ROMM-RGB (21) are refused by colorSpaceRefusal, which says why.
 //
 // # Color Conversion Pipeline
 //
@@ -109,9 +109,6 @@ func (d *decoder) enumCS() (uint32, bool) {
 // cannot convert at its shape (colorSpaceRefusal), unless Config.MatchOpenJPEG
 // asks for the stored samples OpenJPEG returns for it.
 func (d *decoder) checkConversion(numComp, precision int, matchOpenJPEG bool) error {
-	if cp := d.codePoints(); cp != nil {
-		return checkCodePoints(cp, numComp, precision)
-	}
 	cs, ok := d.enumCS()
 	if !ok || (matchOpenJPEG && openjpegStores(cs)) {
 		return nil
@@ -167,31 +164,12 @@ func lumaCoefficients(matrix uint16) (kr, kb float64, ok bool) {
 	return 0, 0, false
 }
 
-// checkCodePoints refuses, as videoRefusal does for the enumerated
-// video-range colorspaces, narrow-range YCbCr that has no conversion: with
-// fewer components than Y and both color differences, or of fewer than 8
-// bits, for which H.273 8.3 gives no scale (its note 2).
-func checkCodePoints(cp *box.CodePoints, numComp, precision int) error {
-	if _, _, ok := lumaCoefficients(cp.Matrix); !ok || cp.FullRange {
-		return nil
-	}
-	why := ""
-	switch {
-	case numComp < 3:
-		why = fmt.Sprintf("of %d component(s) to RGB (its conversion needs Y and both color differences", numComp)
-	case precision < 8:
-		why = fmt.Sprintf("of %d bits to RGB (ITU-T H.273 defines the range at 8 bits and more", precision)
-	default:
-		return nil
-	}
-	return unsupportedf("converting narrow-range YCbCr (METH 5, H.273 matrix %d) %s; DecodeFloat returns the "+
-		"stored samples, and so does DecodeConfig with Config.MatchOpenJPEG)", cp.Matrix, why)
-}
-
 // codePointsConversion returns the conversion to R'G'B' of a file whose color
 // is given by H.273 code points, and nil where the samples are returned as
 // stored: matrix 0, whose channels are R, G and B already, and every matrix
-// lumaCoefficients does not have. H.273 calls G, B and R of matrix 0 by the
+// lumaCoefficients does not have. The conversion leaves as stored what is not
+// three colors of 8 bits or more: a matrix does not apply to one component,
+// and H.273 8.3 defines narrow range from 8 bits. H.273 calls G, B and R of matrix 0 by the
 // names Y, Cb and Cr (equations 48 to 50), but the channels of a file are in
 // the order of ISO/IEC 15444-1 Table I.18: R, G and B.
 func codePointsConversion(cp *box.CodePoints) colorConversion {
@@ -200,6 +178,9 @@ func codePointsConversion(cp *box.CodePoints) colorConversion {
 		return nil
 	}
 	return func(componentData [][]int32, precision int) {
+		if len(componentData) < 3 || precision < 8 {
+			return
+		}
 		convertCodePoints(componentData, precision, kr, kb, cp.FullRange)
 	}
 }
@@ -213,9 +194,6 @@ func codePointsConversion(cp *box.CodePoints) colorConversion {
 // The products are converted to float64 so that no compiler fuses them; see
 // convertYCCMatrix.
 func convertCodePoints(componentData [][]int32, precision int, kr, kb float64, fullRange bool) {
-	if len(componentData) < 3 {
-		return
-	}
 	maxVal := math.Ldexp(1, precision) - 1
 	yZero, yRange, cZero, cRange := 0.0, maxVal, math.Ldexp(1, precision-1), maxVal
 	if !fullRange {

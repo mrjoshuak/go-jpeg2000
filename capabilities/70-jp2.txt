@@ -419,8 +419,8 @@ evidence: TestColorMethodsOfJPHAndJPX TestCodePointsAreAppliedToTheChannels
 remark: The four fields are in Metadata.CodePoints, and ColorSpace is ColorSpaceUnknown. Decode
     converts YCbCr of matrix 1 (BT.709), 5 and 6 (BT.601) and 9 (BT.2020 non-constant luminance),
     full or narrow range, to full-range R'G'B' in the primaries and transfer characteristics the box
-    names. Samples of matrix 0, RGB, and of any other matrix are returned as stored. Narrow range of
-    fewer than 8 bits or fewer than three components is refused by name. Held to H.273's equations
+    names, where the image has three color components of 8 bits or more. In every other case, matrix 0
+    (RGB) and one component included, the samples are returned as stored. Held to H.273's equations
     computed in rational numbers at 8, 10, 12 and 16 bits. Until defect 151 the box was ignored and
     YCbCr came back as RGB. A file of brand jp2 has no such method, and the box is ignored there; so
     it is in every file with Config.MatchOpenJPEG, as OpenJPEG ignores it.
