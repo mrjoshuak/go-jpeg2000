@@ -37,10 +37,10 @@ can be checked, and this checks them in every Markdown file git tracks:
      returns and refuses (LISTS, below) says what holds it:
 
          <!-- held-by: TestName, internal/entropy.TestName -->
-         <!-- printed-by: scripts/validate.sh -->
+         <!-- printed-by: scripts/validate.sh, .github/workflows/ci.yml -->
 
      The test exists, in the root package or in the one named, and the script
-     exists. That the test holds what the bullet says is for whoever writes
+     or workflow exists. That the test holds what the bullet says is for whoever writes
      either to see to: the comment is how the one finds the other. A bullet in
      a section neither in LISTS nor in OTHER_LISTS is a problem, so that a new
      list is put in one of them.
@@ -234,8 +234,8 @@ def anchors(doc, text, has_test, has_script, lists=LISTS, others=OTHER_LISTS):
         bad = []
         for kind, x in names:
             if kind == "printed-by":
-                if not (x.startswith("scripts/") and has_script(x)):
-                    bad.append(f"{doc}:{n}: printed-by {x or 'nothing'}, which is no script here")
+                if not (x.startswith(("scripts/", ".github/workflows/")) and has_script(x)):
+                    bad.append(f"{doc}:{n}: printed-by {x or 'nothing'}, which is no script or workflow here")
                 continue
             m = re.fullmatch(r"(?:([\w./-]+)\.)?(Test\w+)", x)
             if not m or not has_test(m.group(1) or "", m.group(2)):
@@ -318,6 +318,8 @@ def self_test():
                                                     "example.invalid/lib", "lib")[2], ["does not exist"])
 
     # 9
+    FILES = {"scripts/x.sh", ".github/workflows/x.yml", "x.go"}
+
     def has_test(where, name):
         return (where, name) in {("", "TestRoot"), ("internal/x", "TestInner")}
 
@@ -330,12 +332,15 @@ def self_test():
         ("another package's test", "- a <!-- held-by: TestInner -->\n", ["held-by TestInner, which is no test of the root"]),
         ("the wrong package", "- a <!-- held-by: internal/x.TestRoot -->\n", ["which is no test of internal/x"]),
         ("no such script", "- a <!-- printed-by: scripts/gone.sh -->\n", ["scripts/gone.sh, which is no script"]),
+        ("a workflow", "- a <!-- printed-by: scripts/x.sh, .github/workflows/x.yml -->\n", []),
+        ("no such workflow", "- a <!-- printed-by: .github/workflows/gone.yml -->\n", ["gone.yml, which is no script or workflow"]),
+        ("a file that is neither", "- a <!-- printed-by: x.go -->\n", ["x.go, which is no script or workflow"]),
         ("an empty one", "- a <!-- held-by: -->\n", ["held-by nothing"]),
         ("a list not known", "- a <!-- held-by: TestRoot -->\n## New\n- b\n", ["T:4: a list in the section 'New'"]),
         ("a list that is not held", "- a <!-- held-by: TestRoot -->\n## Other\n- b\n", []),
         ("a fenced list", "- a <!-- held-by: TestRoot -->\n```\n- b\n```\n", []),
     ]:
-        expect(name, anchors("T", "## List\n" + text, has_test, lambda p: p == "scripts/x.sh", ["List"], ["Other"])[1], want)
+        expect(name, anchors("T", "## List\n" + text, has_test, FILES.__contains__, ["List"], ["Other"])[1], want)
     expect("a section gone", anchors("T", "## Else\n", has_test, bool, ["List"], [])[1], ["has no section 'List'"])
 
     if failed:
