@@ -241,3 +241,32 @@ func TestWhatFollowsAPacketSettlesWhatADecodeNeeds(t *testing.T) {
 		}
 	}
 }
+
+// TestATilePartsPrefixAskedForMoreThanItHoldsIsRefused cuts a file of a tile-part
+// a resolution after each one but the last, closes it with an EOC marker, and asks
+// for more than is there: a resolution up, the whole image, and an area of it. Each
+// is refused by default. TestTilePartsPrefixIsLowResolution asks for what is there.
+func TestATilePartsPrefixAskedForMoreThanItHoldsIsRefused(t *testing.T) {
+	const numRes = 5
+	opts := DefaultOptions()
+	opts.Format, opts.Lossless, opts.HighThroughput = FormatJ2K, true, true
+	opts.ProgressionOrder, opts.NumResolutions, opts.TilePartsPerResolution = RPCL, numRes, true
+	var buf bytes.Buffer
+	if err := Encode(&buf, tilePartTestImage(128, 128), opts); err != nil {
+		t.Fatal(err)
+	}
+	cs := buf.Bytes()
+	parts, _ := walkCodestream(t, cs)
+	if len(parts) != numRes {
+		t.Fatalf("%d tile-parts, want %d", len(parts), numRes)
+	}
+	area := image.Rect(0, 0, 32, 32)
+	for k := 0; k < numRes-1; k++ {
+		prefix := withoutParts(cs, parts, true, func(p wireTilePart) bool { return p.part > k })
+		for _, cfg := range []*Config{{ReduceResolution: numRes - 2 - k}, nil, {DecodeArea: &area}} {
+			if _, err := DecodeConfig(bytes.NewReader(prefix), cfg); !errors.Is(err, ErrTruncated) {
+				t.Errorf("up to resolution %d, asked for more with %+v: %v, want ErrTruncated", k, cfg, err)
+			}
+		}
+	}
+}
