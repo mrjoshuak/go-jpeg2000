@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+#
+# Print what a failed `go test` run says about its failures, and nothing else.
+#
+#   echo "$out" | scripts/failing-tests
+#   scripts/failing-tests --self-test
+#
+# It reads the output of go test, with -v or without, and prints for each test
+# that failed its "--- FAIL" line and the lines the test wrote, and whatever
+# ends a run without one: a panic with the tests that were running, a fuse or
+# heap guard, a data race, a package that does not build. It prints 60 lines
+# at the most, cut at 240 characters, with 12 from any one test, and says when
+# there were more. With -v, where a test may log at length before it fails, they
+# are its last 12.
+#
+# A row that says only that the tests do not pass is no use for a test that
+# fails one time in a hundred: the coverage row failed once, passed when it was
+# run again, and which test it had been was gone.
+
+set -euo pipefail
+
+report() {
+	# With -v a test's lines come before its verdict, under the "=== RUN" or
+	# "=== NAME" line that names it, so they are held until the verdict. Without
+	# -v they come after it, indented.
+	awk '
+		function put(s) {
+			if (++n <= 60) print substr(s, 1, 240)
+		}
+		/^=== (RUN|NAME|CONT|PAUSE)/ { now = $3; after = ""; next }
+		/^ *--- FAIL: / {
+			put($0)
+			name = $3
+			if (held[name] > 12) put("        (" held[name] - 12 " lines before these)")
+			for (i = held[name] > 12 ? held[name] - 11 : 1; i <= held[name]; i++) put(line[name, i])
+			after = name; count = 0; now = ""
+			next
+		}
+		/^ *--- (PASS|SKIP|BENCH): / { after = ""; now = ""; next }
+		/^(FAIL[ \t]|panic: |test fuse: |heap guard: |WARNING: DATA RACE|fatal error: )/ { put($0); after = ""; now = ""; next }
+		/^[^ \t]+\.go:[0-9]+:[0-9]+: / { put($0); next }
+		/^running tests:/ { running = 1; put($0); next }
+		running && /^\t/ { put($0); next }
+		{ running = 0 }
+		now != "" { line[now, ++held[now]] = $0; next }
+		after != "" && /^[ \t]/ {
+			if (++count <= 12) put($0)
+			else if (count == 13) put("        (more lines)")
+		}
+		END { if (n > 60) print "(" n - 60 " more lines)" }
+	'
+}
+
+if [ "${1:-}" != "--self-test" ]; then
+	report
+	exit
+fi
+
+# A module of its own with tests that fail in each way, run both ways.
+dir=$(mktemp -d "${TMPDIR:-/tmp}/go-jpeg2000-failing.XXXXXX")
+printf 'module planted\n\ngo 1.21\n' >"$dir/go.mod"
+printf '%s\n' 'package planted' '' 'import "testing"' '' \
+	'func TestGood(t *testing.T) { t.Log("good says this") }' \
+	'func TestBad(t *testing.T) { t.Error("bad says this") }' \
+	'func TestLong(t *testing.T) { for i := 0; i < 30; i++ { t.Error("long says this") } }' \
+	'func TestSubs(t *testing.T) {' \
+	'	t.Run("good", func(t *testing.T) { t.Log("good sub says this") })' \
+	'	t.Run("bad", func(t *testing.T) { t.Error("bad sub says this") })' \
+	'}' >"$dir/planted_test.go"
+mkdir "$dir/panics"
+printf '%s\n' 'package panics' '' 'import "testing"' '' \
+	'func TestPanics(t *testing.T) { panic("panics says this") }' >"$dir/panics/panics_test.go"
+for flag in -count=1 -v; do
+	if out=$(cd "$dir" && GOFLAGS='' GOWORK=off go test "$flag" ./... 2>&1); then
+		echo "failing-tests: self-test: the planted tests passed"
+		exit 1
+	fi
+	said=$(printf '%s\n' "$out" | report)
+	for want in '--- FAIL: TestBad' 'bad says this' '--- FAIL: TestSubs/bad' 'bad sub says this' 'panics says this'; do
+		if ! printf '%s\n' "$said" | grep -F -e "$want" >/dev/null; then
+			echo "failing-tests: self-test: with $flag the report does not say \"$want\""
+			exit 1
+		fi
+	done
+	if printf '%s\n' "$said" | grep -F -e 'good' >/dev/null; then
+		echo "failing-tests: self-test: with $flag the report has a line of a test that passed"
+		exit 1
+	fi
+	long=$(printf '%s\n' "$said" | grep -c 'long says this' || true)
+	if [ "$long" -ne 12 ]; then
+		echo "failing-tests: self-test: with $flag the report has $long of the 30 lines of one test, not 12"
+		exit 1
+	fi
+done
+echo "failing-tests: a planted run's failures are named with their own lines, with -v and without, and no test that passed is"

@@ -210,7 +210,8 @@ fi
 # named_tests PREFIX...: run the root package's tests whose names begin with
 # any of the prefixes, leaving the verbose output in $out. It succeeds only if
 # the run passed and every prefix has at least one top-level test that printed
-# its own "--- PASS" line.
+# its own "--- PASS" line. Where the run failed it prints the failing tests and
+# what they said, above the row that calls it.
 #
 # The second condition is the point. `go test -run` of a name that matches
 # nothing prints "no tests to run" and exits 0, so a row that trusted the exit
@@ -221,7 +222,10 @@ named_tests() {
 	out=$(go test ./ -v -run "^($(
 		IFS='|'
 		echo "$*"
-	))" 2>&1) || return 1
+	))" 2>&1) || {
+		echo "$out" | bash scripts/failing-tests
+		return 1
+	}
 	for prefix in "$@"; do
 		if ! printf '%s\n' "$out" | has "^--- PASS: $prefix"; then
 			missing="$missing $prefix"
@@ -268,13 +272,21 @@ else
 	pass "no script decides on a grep -q at the end of a pipe, and the matcher finds one that is planted"
 fi
 
+# Every row that runs tests names the ones that failed, with what they said, so
+# that a test that fails one run in a hundred is known the first time.
+if out=$(bash scripts/failing-tests --self-test 2>&1); then
+	pass "$out"
+else
+	fail "${out:-failing-tests: the self-test said nothing}"
+fi
+
 echo
 echo "=== test suite ==="
 if out=$(go test ./... 2>&1); then
 	pass "go test ./... ($(echo "$out" | grep -c '^ok') packages)"
 else
 	fail "go test ./..."
-	echo "$out" | grep -E '^(---|FAIL)' | head -20
+	echo "$out" | bash scripts/failing-tests
 fi
 # -race also turns on the poisoning of pooled buffers (poison_on.go in
 # internal/entropy and internal/dwt), so a read after a Put fails here in one
@@ -286,7 +298,7 @@ if out=$(go test -race -timeout 20m ./... 2>&1); then
 	pass "go test -race ./... ($(echo "$out" | grep -c '^ok') packages)"
 else
 	fail "go test -race ./..."
-	echo "$out" | grep -E '^(---|FAIL|WARNING)' | head -20
+	echo "$out" | bash scripts/failing-tests
 fi
 
 echo
@@ -316,9 +328,11 @@ if printf '%s\n' "$out" | has '^ok' && [ "$(printf '%s\n' "$out" | grep -c '^---
 		pass "fuse, test binaries: a planted runaway in a test binary is ended at its ceiling with the test's name, and the binary of each of the $tested packages that have tests is under it"
 	else
 		fail "fuse, test binaries: $tested packages have tests and $armed of their binaries are under the fuse: $(printf '%s\n' "$out" | grep -E '^(FAIL|ok .*no tests to run)' | head -3 | tr '\n\t' '  ' | cut -c1-200)"
+		printf '%s\n' "$out" | bash scripts/failing-tests
 	fi
 else
-	fail "fuse, test binaries: $(printf '%s\n' "$out" | grep -E '_test\.go|^FAIL' | head -1 | cut -c1-120)"
+	fail "fuse, test binaries: a planted runaway was not ended as it should be, or what is within the ceiling was"
+	printf '%s\n' "$out" | bash scripts/failing-tests
 fi
 
 # What is not a test binary is run under scripts/fused: it runs a command in
@@ -424,7 +438,7 @@ if out=$(bash scripts/coverage.sh 2>&1); then
 	pass "coverage: $(echo "$out" | tail -1 | sed 's/^coverage: //')"
 else
 	fail "coverage floor"
-	echo "$out" | grep -E 'below the floor|do not pass' | head -10
+	echo "$out" | grep -vE '^(package|[^ ]+) +(coverage|[0-9.]+%)$' | head -70
 fi
 
 echo
@@ -4580,7 +4594,7 @@ PYEOF
 			pass "codestream features: every unimplemented one is refused by name at every entry point, and every implemented neighbor decodes to the unedited samples ($feature_ran tests)"
 		else
 			fail "codestream features: $feature_ran of the $feature_want refusal and neighbor tests ran and passed"
-			echo "$out" | grep -E '^\s*(--- FAIL|[a-z_]+_test\.go)' | head -10
+			echo "$out" | bash scripts/failing-tests
 		fi
 	fi
 
@@ -5387,6 +5401,7 @@ if [ -f "$CONF/input/conformance/p0_01.j2k" ]; then
 	else
 		fail "ISO conformance: the known-failure list no longer matches what the decoder does"
 		echo "$out" | grep -E 'does not conform|now conforms|conformance data' | head -20
+		echo "$out" | bash scripts/failing-tests
 	fi
 else
 	gap "ISO conformance: the codestreams are not here; run scripts/fetch-conformance.sh"

@@ -37,7 +37,7 @@ fi
 out=$(go test -count=1 -cover . ./internal/... ./cmd/... 2>&1)
 status=$?
 if [ $status -ne 0 ]; then
-	echo "$out" | grep -E '^(---|FAIL|ok)' | head -20
+	echo "$out" | bash "$REPO/scripts/failing-tests"
 	echo "coverage: the tests do not pass, so there is nothing to measure"
 	exit 1
 fi
