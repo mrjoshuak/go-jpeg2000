@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"runtime"
@@ -265,8 +266,14 @@ func TestDecodeRefusesTilePartsOutOfOrder(t *testing.T) {
 	// A codestream that simply stops early is not out of order: that is the
 	// prefix a per-resolution split exists to allow.
 	t.Run("prefix", func(t *testing.T) {
-		if _, err := tpWrong(t, tpJoin(mainHeader, pick(0, 1)), src); err != nil {
+		prefix := tpJoin(mainHeader, pick(0, 1))
+		if _, err := tpWrong(t, prefix[:len(prefix)-2], src); err != nil {
 			t.Errorf("a prefix of the tile-parts was refused: %v", err)
+		}
+		// Closed with an EOC marker it says that it is complete, and it is cut
+		// short, not out of order.
+		if _, err := tpWrong(t, prefix, src); !errors.Is(err, ErrTruncated) {
+			t.Errorf("a prefix closed with EOC: %v, want ErrTruncated", err)
 		}
 	})
 }

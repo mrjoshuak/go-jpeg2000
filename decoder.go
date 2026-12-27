@@ -88,9 +88,11 @@ type decoder struct {
 	openTile int
 	// partsDeclared is the number of tile-parts each tile says it has, for
 	// those that say (TNsot, A.4.2), and ended says that an EOC marker follows
-	// the last tile-part. indexTileParts finds both; see checkMissing.
+	// the last tile-part. indexTileParts finds both. short is the tiles without
+	// all of theirs; see checkParts.
 	partsDeclared map[int]int
 	ended         bool
+	short         listed
 	// leftOut says the codestream did not have everything its headers
 	// describe: a tolerated deviation, a tile with no data, or a tile whose
 	// data ended before its last packet. See partial.
@@ -792,6 +794,7 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 			return nil, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
+	d.listShort()
 
 	// The wide planes carry the inverse colour transform themselves, because
 	// the chrominance differences it undoes are what needed the extra bits.
@@ -1376,45 +1379,85 @@ func (d *decoder) checkCut() error {
 	return d.checkMissing()
 }
 
-// checkMissing does the same for a codestream without all the tiles of its grid
-// or all the tile-parts its tiles declare. A tile that is not there used to
-// decode to the middle of the range, a flat gray, with no error (defect 120).
-//
-// Every tile has a tile-part (A.3), so one without is lost whatever else the
-// file says. Tile-parts are different. A file that stops after a whole one is
-// how a file of one tile-part a resolution is read early, so where no EOC marker
-// says that the codestream is complete they are listed in the Report, if there
-// is one, and are no error.
+// checkMissing does the same for a codestream with no tile-part of a tile of its
+// grid. Every tile has one (A.3), so the tile is lost whatever else the file says.
+// It used to decode to the middle of the range, a flat gray, with no error
+// (defect 120).
 func (d *decoder) checkMissing() error {
 	tiles, err := d.numTiles()
 	if err != nil {
 		return nil // the grid is refused for itself, where the tiles are decoded
 	}
-	var gone, short listed
+	var gone listed
 	for t := 0; t < tiles; t++ {
-		switch held, declared := len(d.tileParts[t]), d.partsDeclared[t]; {
-		case held == 0 && d.tilePartErr[t] == nil:
+		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil {
 			gone.add("%d", t)
-		case held < declared && d.tilePartErr[t] == nil:
-			short.add("%d of %d of tile %d", held, declared, t)
 		}
 	}
-	if gone.n > 0 {
-		if err := d.tolerate(fmt.Errorf("jpeg2000: %d of the %d tiles are not in the codestream (tile %s): %w",
-			gone.n, tiles, gone, ErrTruncated)); err != nil {
-			return err
-		}
-	}
-	if short.n == 0 {
+	if gone.n == 0 {
 		return nil
 	}
-	err = fmt.Errorf("jpeg2000: the codestream does not have all the tile-parts its tiles declare (it has %s): %w",
-		short, ErrTruncated)
-	if d.ended {
-		return d.tolerate(err)
+	return d.tolerate(fmt.Errorf("jpeg2000: %d of the %d tiles are not in the codestream (tile %s): %w",
+		gone.n, tiles, gone, ErrTruncated))
+}
+
+// packetAt is a place in the packets of a tile, by its layer and resolution.
+type packetAt struct{ layer, res int }
+
+// checkParts looks for tile-parts that a tile declares and the codestream does
+// not have, once the packets of those it has are read. next is the first packet
+// that was not there, or nil where they all were.
+//
+// They are an error where an EOC marker says that the codestream is complete and
+// the decode asked for needs a packet from them. Without the marker the
+// codestream is one that stops early, which a file of a tile-part a resolution
+// is written for. And one that has every packet the decode needs returns every
+// sample asked for: a server cuts such a file after a resolution, closes it with
+// an EOC marker, and has a thumbnail. Those are listed in the Report, by
+// listShort.
+func (d *decoder) checkParts(h *codestream.Header, tile, layers int, next *packetAt) error {
+	held, declared := len(d.tileParts[tile]), d.partsDeclared[tile]
+	if held == 0 || held >= declared {
+		return nil
 	}
-	d.list(err)
-	return nil
+	d.short.add("%d of %d of tile %d", held, declared, tile)
+	if !d.ended || d.tolerant || next == nil || !mayNeed(h, *next, d.reduceRes, layers) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: tile %d: the codestream has %d of the %d tile-parts it declares, and what is asked for needs more: %w",
+		tile, held, declared, ErrTruncated)
+}
+
+// mayNeed reports whether a decode reduced by reduce, from the first layers of
+// the quality layers or all where that is 0, may need a packet from next on. It
+// says no only where the progression order settles it (B.12.1): under one with
+// the layer or the resolution outermost, what follows is at that place or later.
+// A decode area is not looked at.
+func mayNeed(h *codestream.Header, next packetAt, reduce, layers int) bool {
+	lastLayer, lastRes := h.CodingStyle.Layers()-1, int(h.CodingStyle.NumDecompositions)-reduce
+	if layers > 0 {
+		lastLayer = min(lastLayer, layers-1)
+	}
+	if len(h.ProgressionOrderChanges) > 0 {
+		return true
+	}
+	switch codestream.ProgressionOrder(h.CodingStyle.ProgressionOrder) {
+	case codestream.LRCP:
+		return next.layer < lastLayer || next.layer == lastLayer && next.res <= lastRes
+	case codestream.RLCP:
+		return next.res < lastRes || next.res == lastRes && next.layer <= lastLayer
+	case codestream.RPCL:
+		return next.res <= lastRes
+	}
+	return true
+}
+
+// listShort lists the tiles that checkParts found short of tile-parts.
+func (d *decoder) listShort() {
+	if d.short.n > 0 {
+		d.list(fmt.Errorf("jpeg2000: the codestream does not have all the tile-parts its tiles declare (it has %s): %w",
+			d.short, ErrTruncated))
+	}
 }
 
 // listed is a count of things with the first few of them in words.
@@ -1543,7 +1586,7 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 	}
 	if len(tileData) == 0 {
 		d.leftOut = true
-		return nil // No tile data
+		return d.checkParts(h, tileIdx, qualityLimit, &packetAt{}) // No tile data
 	}
 	return d.decodeStandardTileData(h, tile, tileIdx, tileData, qualityLimit)
 }
@@ -2037,6 +2080,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 			return nil, 0, 0, fmt.Errorf("decoding tile %d: %w", tileIdx, err)
 		}
 	}
+	d.listShort()
 
 	if wide != nil {
 		if err := wide.finish(h, componentData, approximate(h, reduce, d.partial(cfg))); err != nil {

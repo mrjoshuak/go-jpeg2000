@@ -30,6 +30,9 @@ func shortenPart(cs []byte, parts []wireTilePart, i, keep int, alone bool) []byt
 		}
 		out = append(out, cs[p.start:end]...)
 		binary.BigEndian.PutUint32(out[at+6:], uint32(len(out)-at))
+		if alone && p.tile == parts[i].tile {
+			out[at+11] = byte(parts[i].part + 1) // TNsot, as a file written so has it
+		}
 	}
 	return append(out, 0xFF, 0xD9)
 }

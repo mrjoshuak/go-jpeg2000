@@ -1488,8 +1488,11 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		return true
 	}
 	stopped := false
+	var next *packetAt // the packet it stopped at
 	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), func(layer, res, c, prec int) bool {
-		stopped = !visit(layer, res, c, prec)
+		if stopped = !visit(layer, res, c, prec); stopped {
+			next = &packetAt{layer, res}
+		}
 		return !stopped
 	}); err != nil {
 		return err
@@ -1500,6 +1503,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// It stopped at a packet still to come. Packets given up or stepped over
 	// after a loss were noted when that was tolerated.
 	d.leftOut = d.leftOut || stopped
+	if err := d.checkParts(h, tileIdx, qualityLimit, next); err != nil {
+		return err
+	}
 	// All the tile's packets have been read and there is more: in a file with
 	// SOP segments, that is a last packet read for less than it is.
 	// One byte of the EOC marker a cut left is not.

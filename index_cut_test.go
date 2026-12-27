@@ -156,7 +156,10 @@ func sweepIndexCuts(t *testing.T, cs []byte, whole *PacketIndex, lengths bool) {
 			t.Fatalf("%s: BuildPacketIndex returned %v and ExtractPackets %v", what, err, extractErr)
 		}
 		_, decodeErr := DecodeFloat(bytes.NewReader(c))
-		if errors.Is(decodeErr, ErrTruncated) && !errors.Is(err, ErrTruncated) {
+		// A decode refuses one with no tile-part of a tile, which has no packet
+		// of it for an index to leave out.
+		gone := decodeErr != nil && strings.Contains(decodeErr.Error(), "tiles are not in the codestream")
+		if errors.Is(decodeErr, ErrTruncated) && !gone && !errors.Is(err, ErrTruncated) {
 			t.Fatalf("%s: BuildPacketIndex returned %v; a decode refuses it: %v", what, err, decodeErr)
 		}
 		switch {

@@ -1,0 +1,35 @@
+{
+  "id": "missing-tile-parts-not-an-error",
+  "codec": "decoder",
+  "description": "a complete codestream without the tile-parts a tile declares decodes without them, with no error",
+  "spec": "ISO/IEC 15444-1 A.4.2: TNsot is the number of tile-parts of the tile. The samples that need the packets of a missing one are wrong.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif !d.ended || d.tolerant || next == nil",
+      "new": "\tif true || !d.ended || d.tolerant || next == nil"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMissingTilePartsAreAnErrorWhereTheyAreNeeded"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

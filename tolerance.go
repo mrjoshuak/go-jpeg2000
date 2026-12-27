@@ -65,18 +65,23 @@ func SetDefaultTolerance(t Tolerance) {
 // SOP segment or the PLT of the one before, or a JP2 codestream box shorter
 // than its length. A decode also returns it for a tile whose SOP segments are
 // not where its packets end, which is what damage to a packet header or to a
-// segment looks like; for a codestream with no tile-part of one of its tiles,
-// with an EOC marker or without; and for one that ends with an EOC marker and
-// does not have all the tile-parts a tile declares. Test for it with errors.Is. A codestream that ends
-// inside its main header is refused with it whatever the tolerance, since
-// nothing can be decoded without that header; so is its DecodeMetadata.
+// segment looks like, and for a codestream with no tile-part of one of its
+// tiles. A codestream that ends with an EOC marker is also cut short where a
+// tile has fewer tile-parts than it declares and the decode needs a packet from
+// one that is not there. Where it needs none, as at a ReduceResolution whose
+// resolutions are all there, every sample is right and there is no error.
 //
-// A codestream truncated as ISO/IEC 15444-1 B.11 allows, with its tile-part
-// lengths corrected to what remains, is not cut short and decodes. So does one
-// that ends after a whole tile-part without an EOC marker, as a prefix of a
-// file written with Options.TilePartsPerResolution does, if it has some of every
-// tile. The tile-parts such a file declares and does not have are listed in the
-// Report of a decode that is given one, whatever its Tolerance.
+// Test for it with errors.Is. A codestream that ends inside its main header is
+// refused with it whatever the tolerance, since nothing can be decoded without
+// that header; so is its DecodeMetadata.
+//
+// A codestream truncated as ISO/IEC 15444-1 B.11 allows, with the lengths and
+// the number of its tile-parts corrected to what remains, is not cut short and
+// decodes. So does one that ends after a whole tile-part without an EOC
+// marker, as a prefix of a file written with Options.TilePartsPerResolution
+// does, if it has some of every tile. The tile-parts such a file declares and
+// does not have are listed in the Report of a decode that is given one,
+// whatever its Tolerance.
 //
 // Whole packets missing from the end of a tile-part, with more of its tile
 // after it, show only where the file has PLT or SOP marker segments: without
@@ -92,8 +97,8 @@ type Report struct {
 	// have returned for each deviation a tolerant one went past. Each wraps
 	// the error that names its kind, today always ErrTruncated. It is empty
 	// after a decode that went past nothing. After a strict one it has at most
-	// one entry, for a codestream that stops before the last of its tile-parts,
-	// which is not an error; see ErrTruncated.
+	// one entry, for a codestream without all the tile-parts its tiles declare,
+	// which is not always an error; see ErrTruncated.
 	Tolerated []error
 }
 

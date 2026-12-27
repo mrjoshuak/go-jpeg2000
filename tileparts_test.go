@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"testing"
@@ -324,6 +325,16 @@ func TestTilePartsPrefixIsLowResolution(t *testing.T) {
 		got, err := DecodeConfig(bytes.NewReader(prefix), &Config{ReduceResolution: reduce})
 		if err != nil {
 			t.Fatalf("resolution %d, %d-byte prefix: %v", k, len(prefix), err)
+		}
+		if k < numRes-1 {
+			// The same prefix asked for more than it holds: a resolution up,
+			// all of it, and a part of all of it.
+			area := image.Rect(0, 0, 64, 64)
+			for _, cfg := range []*Config{{ReduceResolution: reduce - 1}, nil, {DecodeArea: &area}} {
+				if _, err := DecodeConfig(bytes.NewReader(prefix), cfg); !errors.Is(err, ErrTruncated) {
+					t.Errorf("resolution %d, %d-byte prefix asked for more with %+v: %v, want ErrTruncated", k, len(prefix), cfg, err)
+				}
+			}
 		}
 		wg, gg := want.(*image.Gray16), got.(*image.Gray16)
 		if wg.Bounds() != gg.Bounds() || !bytes.Equal(wg.Pix, gg.Pix) {

@@ -400,9 +400,9 @@ func TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs(t *testing.T) {
 		{"one of three layers", base, nil, &Config{QualityLayers: 1}},
 		{"two of three layers", base, nil, &Config{QualityLayers: 2}},
 		{"a tolerant decode of a file cut short", base, func(cs []byte) []byte { return cs[:len(cs)*3/4] }, &Config{Tolerance: Tolerant}},
-		// Neither is damage: each ends after a whole tile-part.
+		// Not damage: it ends after a whole tile-part, and has every tile.
 		{"the last tile-part not there", perLevel, func(cs []byte) []byte { return cs[:lastPart(cs)] }, nil},
-		{"a tile not there", tiled, func(cs []byte) []byte { return cs[:lastPart(cs)] }, nil},
+		{"a tile not there", tiled, func(cs []byte) []byte { return cs[:lastPart(cs)] }, &Config{Tolerance: Tolerant}},
 		{"a packet lost, found again by SOP", sop, func(cs []byte) []byte {
 			out := append([]byte(nil), cs...)
 			at := bytes.Index(out, []byte{0xFF, 0x91, 0, 4, 0, 5})

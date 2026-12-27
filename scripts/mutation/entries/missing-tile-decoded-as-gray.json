@@ -1,0 +1,31 @@
+{
+  "id": "missing-tile-decoded-as-gray",
+  "codec": "decoder",
+  "description": "a tile with no tile-part in the codestream decodes to the middle of the range, with no error",
+  "spec": "ISO/IEC 15444-1 A.3: every tile of the grid has at least one tile-part, so one without is lost.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif gone.n == 0 {\n",
+      "new": "\tif true || gone.n == 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMissingTilePartsAreAnErrorWhereTheyAreNeeded"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

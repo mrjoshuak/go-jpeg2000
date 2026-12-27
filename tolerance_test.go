@@ -166,8 +166,13 @@ func TestACodestreamCutShortIsRefusedAtEachPlaceItCanEnd(t *testing.T) {
 		if _, err := DecodeConfig(bytes.NewReader(c), &Config{Tolerance: Tolerant, Report: &report}); err != nil {
 			t.Errorf("%s: tolerant DecodeConfig: %v", what, err)
 		}
-		if len(report.Tolerated) != 1 || !errors.Is(report.Tolerated[0], ErrTruncated) {
-			t.Errorf("%s: the report holds %v; want one ErrTruncated", what, report.Tolerated)
+		// Inside the first tile-part's header, there is no tile-part either.
+		want := 2
+		if what == "inside a packet, with a Psot of 0" {
+			want = 1
+		}
+		if len(report.Tolerated) != want || !errors.Is(report.Tolerated[0], ErrTruncated) {
+			t.Errorf("%s: the report holds %v; want %d, each ErrTruncated", what, report.Tolerated, want)
 		}
 	}
 	// The open tile-part ends where a packet does: nothing says it was cut.
@@ -284,7 +289,11 @@ func TestEveryCutIsRefusedByDefaultAndDecodedOnRequest(t *testing.T) {
 			if _, err := DecodeConfig(bytes.NewReader(c), &Config{Tolerance: Tolerant, Report: &report}); err != nil {
 				t.Fatalf("%s cut to %d bytes: tolerant DecodeConfig: %v", name, n, err)
 			}
-			if len(report.Tolerated) != 1 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+			want := 1
+			if n < sot+14 {
+				want = 2 // the cut, and the tile, which has no tile-part yet
+			}
+			if len(report.Tolerated) != want || !errors.Is(report.Tolerated[0], ErrTruncated) {
 				t.Fatalf("%s cut to %d bytes: the report holds %v", name, n, report.Tolerated)
 			}
 		}

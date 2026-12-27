@@ -1,0 +1,35 @@
+{
+  "id": "missing-tile-parts-refused-though-not-needed",
+  "codec": "decoder",
+  "description": "a decode that needs no packet of the missing tile-parts is refused for them",
+  "spec": "Every sample asked for is there and right: a file of a tile-part a resolution, cut after one and closed with an EOC marker, is how a server makes a thumbnail.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "next == nil || !mayNeed(h, *next, d.reduceRes, layers) {",
+      "new": "next == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMissingTilePartsAreAnErrorWhereTheyAreNeeded"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPrefixIsLowResolution"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

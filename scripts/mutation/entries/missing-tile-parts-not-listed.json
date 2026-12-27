@@ -1,0 +1,31 @@
+{
+  "id": "missing-tile-parts-not-listed",
+  "codec": "decoder",
+  "description": "the tile-parts a decode did without are not in its Report",
+  "spec": "Not a rule of the standard. Where they are no error the Report is the only thing that says the file declares more than it has.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif d.short.n > 0 {\n",
+      "new": "\tif false && d.short.n > 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMissingTilePartsAreAnErrorWhereTheyAreNeeded"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
