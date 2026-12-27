@@ -559,6 +559,50 @@ func palette() color.Palette {
 	return p
 }
 
+// clearPalette is palette with an alpha that is never 0, stored straight, for
+// every other entry: what image/png returns for a tRNS chunk with no zero.
+func clearPalette() color.Palette {
+	p := palette()
+	for i := 0; i < len(p); i += 2 {
+		c := p[i].(color.RGBA)
+		p[i] = color.NRGBA{R: c.R, G: c.G, B: c.B, A: uint8(i/2 + 1)}
+	}
+	return p
+}
+
+// deepPalette is a palette of 16-bit colors.
+func deepPalette() color.Palette {
+	p := make(color.Palette, 256)
+	for i := range p {
+		p[i] = color.RGBA64{R: uint16(i * 251), G: uint16(i * 13), B: uint16(65535 - i), A: 65535}
+	}
+	return p
+}
+
+// ownImage is an image of a type the package under test does not know, which
+// it can read only through ColorModel, Bounds and At.
+type ownImage struct {
+	model color.Model
+	rect  image.Rectangle
+	at    func(i int) color.Color
+}
+
+func (m ownImage) ColorModel() color.Model { return m.model }
+func (m ownImage) Bounds() image.Rectangle { return m.rect }
+func (m ownImage) At(x, y int) color.Color { return m.at(y*m.rect.Dx() + x) }
+
+// opaqueDeep is a 16-bit color with no alpha, and opaqueDeepModel its model.
+type opaqueDeep [3]uint16
+
+func (c opaqueDeep) RGBA() (r, g, b, a uint32) {
+	return uint32(c[0]), uint32(c[1]), uint32(c[2]), 65535
+}
+
+var opaqueDeepModel = color.ModelFunc(func(c color.Color) color.Color {
+	r, g, b, _ := c.RGBA()
+	return opaqueDeep{uint16(r), uint16(g), uint16(b)}
+})
+
 // encode builds an image of the named kind from the runner's sample files and
 // writes it with the entry point that kind belongs to.
 func encode(out, kind, ws, hs, stem string, args []string) result {
@@ -671,8 +715,43 @@ func encode(out, kind, ws, hs, stem string, args []string) result {
 		if err == nil {
 			err = jp2.Encode(&buf, img, opts)
 		}
-	case "paletted":
+	case "owngray16", "ownrgb16":
+		p := [][]int32{plane(0, n)}
+		img := ownImage{color.Gray16Model, rect, func(i int) color.Color { return color.Gray16{Y: uint16(p[0][i])} }}
+		if kind == "ownrgb16" {
+			p = append(p, plane(1, n), plane(2, n))
+			img.model = opaqueDeepModel
+			img.at = func(i int) color.Color { return opaqueDeep{uint16(p[0][i]), uint16(p[1][i]), uint16(p[2][i])} }
+		}
+		if err == nil {
+			err = jp2.Encode(&buf, img, opts)
+		}
+	case "alpha16":
+		img := image.NewAlpha16(rect)
+		for i, v := range plane(0, n) {
+			img.Pix[2*i], img.Pix[2*i+1] = uint8(v>>8), uint8(v)
+		}
+		if err == nil {
+			err = jp2.Encode(&buf, img, opts)
+		}
+	case "cmyk":
+		img := image.NewCMYK(rect)
+		for c := 0; c < 4; c++ {
+			for i, v := range plane(c, n) {
+				img.Pix[4*i+c] = uint8(v)
+			}
+		}
+		if err == nil {
+			err = jp2.Encode(&buf, img, opts)
+		}
+	case "paletted", "palettedalpha", "paletted16":
 		img := image.NewPaletted(rect, palette())
+		switch kind {
+		case "palettedalpha":
+			img.Palette = clearPalette()
+		case "paletted16":
+			img.Palette = deepPalette()
+		}
 		for i, v := range plane(0, n) {
 			img.Pix[i] = uint8(v)
 		}

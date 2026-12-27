@@ -243,8 +243,9 @@ read-note: 7869 samples
 write-probe: go ycbcr444 Lossless=true ; expect siz.ncomp=3
 write: verified
 write-note: OpenJPEG decodes it exactly
-remark: Written from an image.YCbCr or an image.Paletted, which are converted to RGB first. There is
-    no way to write three 16-bit components: image.RGBA64 is always written as four.
+remark: Written from an image.YCbCr or an image.Paletted, which are converted to RGB first, and from
+    an image type of the caller's own whose color model has no alpha, at 8 or 16 bits
+    (encode.other). image.RGBA64 is always written as four.
 
 id: components.four
 what: Four components

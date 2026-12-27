@@ -150,15 +150,16 @@ read-probe: opj rgba8 -mct 0 ; derive jp2 enumcs=12 ; decode api=image ; out con
     expect colr.enumcs=12
 read: within 1
 read-note: 2116 of 10492 samples differ from the oracle's decode, none by more than 1
-write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMYK ; out converted ;
-    expect colr.enumcs=12
+write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect colr.enumcs=12
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb. Decode returns an
     image.CMYK holding the four samples as stored, and the RGB of its color model is graded against
     OpenJPEG's, which truncates where the standard library rounds. CMYK of other than 8 bits, or
     with a fifth channel, is refused by name: image.CMYK holds neither. Until defect 47 was fixed
-    the file came back as an image.RGBA whose alpha was the K channel.
+    the file came back as an image.RGBA whose alpha was the K channel. Writing: an image.CMYK is
+    labeled CMYK without being asked, and ColorSpaceCMYK labels any other image of four 8-bit
+    components; on another shape it is refused, as Decode refuses the file.
 
 id: jp2.colr.other
 what: The other enumerated colorspaces: YCbCr(2), CMY, YCCK, and numbers with no conversion
@@ -180,7 +181,7 @@ remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2
     which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
     refused by name, with the option too: no text this package follows defines its conversion,
     OpenJPEG makes none, no image type holds its four components as what they are, and until defect
-    95 was fixed it came back with K as the alpha.
+    95 was fixed it came back with K as the alpha. Encode refuses the label too.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)

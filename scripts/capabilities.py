@@ -1872,7 +1872,8 @@ def measure_read(tools, probe, stem):
 GO_KINDS = {"gray8": "gray8", "gray16": "gray16", "check8": "check8", "check16": "check16",
             "adv8": "adv8", "adv16": "adv16", "advrgba8": "adv4x8", "advint16": "sadv16", "rgba8": "rgba8", "nrgba8": "rgba8",
             "rgba64": "rgba16", "nrgba64": "rgba16", "ycbcr444": "rgb8", "ycbcr420": "c420",
-            "paletted": "pal", "float1": "float1", "float3": "float3", "half1": "half1", "half3": "half3",
+            "owngray16": "gray16", "ownrgb16": "rgb16", "alpha16": "gray16", "cmyk": "rgba8",
+            "paletted": "pal", "palettedalpha": "pal", "paletted16": "pal", "float1": "float1", "float3": "float3", "half1": "half1", "half3": "half3",
             "int16x1": "sgray16", "int16x3": "srgb16"}
 
 
@@ -1899,11 +1900,21 @@ def written_planes(kind, raster, options):
                 for k, v in enumerate(ycbcr_to_rgb(ys.data[y * w + x], cbs.data[ci], crs.data[ci])):
                     out[k].append(v)
         planes = [Plane(w, h, 8, False, d) for d in out]
-    elif kind == "paletted":
+    elif kind == "alpha16":
+        # White premultiplied by the alpha, which is the alpha four times.
+        planes = [Plane(w, h, 16, False, list(comps[0].data)) for _ in range(4)]
+    elif kind == "paletted16":
+        idx = comps[0].data
+        planes = [Plane(w, h, 16, False, [i * 251 for i in idx]),
+                  Plane(w, h, 16, False, [i * 13 for i in idx]),
+                  Plane(w, h, 16, False, [65535 - i for i in idx])]
+    elif kind in ("paletted", "palettedalpha"):
         idx = comps[0].data
         planes = [Plane(w, h, 8, False, [(i * 7) & 255 for i in idx]),
                   Plane(w, h, 8, False, [(i * 13) & 255 for i in idx]),
                   Plane(w, h, 8, False, [255 - i for i in idx])]
+        if kind == "palettedalpha":
+            planes.append(Plane(w, h, 8, False, [255 if i & 1 else i // 2 + 1 for i in idx]))
     else:
         planes = [Plane(p.w, p.h, p.depth, p.signed, list(p.data)) for p in comps]
     prec = int(options.get("Precision", 0) or 0)
