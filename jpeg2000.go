@@ -322,11 +322,25 @@ type PrecinctSize struct {
 }
 
 // Options holds the encoding options.
+//
+// A field left at its zero value takes the default its comment gives. A value
+// outside the range the comment gives is refused with an error that names the
+// field, before anything is written, and so is any value of a field that is
+// not implemented. Every field is checked, whether or not the others leave it
+// a use.
 type Options struct {
-	// Format specifies the output format (J2K, JP2, or JPX).
+	// Format is FormatJ2K, a raw codestream, or FormatJP2. FormatJPX is not
+	// written.
 	Format Format
 
-	// Profile specifies the JPEG 2000 profile to use.
+	// Profile is the number written in Rsiz, which says what limits the file
+	// keeps to. It changes nothing else: the encoder does not check the image
+	// or the other options against the profile's limits.
+	//
+	// It is one of the Profile constants, with the level in the low bits for a
+	// broadcast or IMF profile, or another number ISO/IEC 15444-1 Table A.10
+	// defines. The bit that announces a CAP marker segment, 0x4000, is set for
+	// an HT file and refused for any other.
 	Profile Profile
 
 	// Lossless specifies whether to use lossless compression.
@@ -334,7 +348,7 @@ type Options struct {
 	// If false, the 9-7 irreversible wavelet transform is used.
 	Lossless bool
 
-	// Quality specifies the compression quality (1-100).
+	// Quality specifies the compression quality, from 1 to 100.
 	// Only used when Lossless is false. Zero means 100.
 	//
 	// Quality sets the largest difference between a decoded sample and the
@@ -364,51 +378,66 @@ type Options struct {
 	// ceiling the block coder imposes.
 	Quality int
 
-	// CompressionRatio specifies the target compression ratio.
-	// Only used when Lossless is false and Quality is 0.
-	// For example, 20 means 20:1 compression.
+	// CompressionRatio is not implemented: any value but 0 is refused. Quality
+	// sets how far a lossy file is compressed.
 	CompressionRatio float64
 
-	// NumResolutions specifies the number of resolution levels.
-	// Default is 6 (5 decomposition levels + 1).
+	// NumResolutions is the number of resolution levels, one more than the
+	// number of decomposition levels, from 1 to 33. Zero means 6.
+	//
+	// With HighThroughput it is a maximum: the file has no more levels than
+	// halve the largest tile down to one row or column, which for 16x16 is 5.
 	NumResolutions int
 
-	// CodeBlockSize specifies the code block dimensions (log2).
-	// Default is (6, 6) for 64x64 code blocks.
+	// CodeBlockSize is the code-block width and height as base-2 exponents,
+	// each from 2 to 10 and together at most 12, which is 4096 samples. Zero
+	// means 6, for 64 samples.
+	//
+	// HT code-blocks are sized by HTBlockWidth and HTBlockHeight instead, so
+	// it has no effect with HighThroughput or in EncodeFloat.
 	CodeBlockSize image.Point
 
-	// PrecinctSize specifies the precinct dimensions per resolution level.
-	// If nil, default sizes are used.
+	// PrecinctSize is not implemented: a list with anything in it is refused.
+	// PrecinctSizes sets the precincts.
 	PrecinctSize []image.Point
 
 	// ProgressionOrder specifies the packet ordering.
 	ProgressionOrder ProgressionOrder
 
-	// NumLayers specifies the number of quality layers.
+	// NumLayers is the number of quality layers, from 1 to 65535. Zero means 1.
 	NumLayers int
 
-	// TileSize specifies the tile dimensions.
-	// If zero, the entire image is one tile.
+	// TileSize is the tile width and height, each from 1 to 2^31-1. Zero means
+	// the image's own width or height. The image may have at most 65535 tiles.
 	TileSize image.Point
 
-	// TileOffset specifies the tile grid origin offset.
+	// TileOffset is not implemented: anything but the zero point is refused.
+	// The tile grid starts at the origin.
 	TileOffset image.Point
 
-	// ImageOffset specifies the image area offset.
+	// ImageOffset is not implemented: anything but the zero point is refused.
+	// The image starts at the origin of the reference grid.
 	ImageOffset image.Point
 
-	// ColorSpace specifies the color space a JP2 file is labelled with. The
-	// samples are stored as given, not converted. A label Decode would refuse
+	// ColorSpace specifies the color space a JP2 file is labeled with; a
+	// FormatJ2K file has no label, and it has no effect there.
+	// ColorSpaceUnspecified and ColorSpaceUnknown label an image of one
+	// component ColorSpaceGray and any other ColorSpaceSRGB.
+	//
+	// The samples are stored as given, not converted. A label Decode would refuse
 	// to convert at the image's shape is refused, since the library does not
 	// write a file it refuses to read: ColorSpaceYCbCr1, ColorSpacePhotoYCC,
 	// ColorSpaceCIELab, ColorSpaceCIEJab and ColorSpaceROMMRGB at any shape;
 	// ColorSpaceYCbCr3, ColorSpaceYPbPr60 and ColorSpaceYPbPr50 with fewer than
 	// three components or at a depth their standards do not define; and
 	// ColorSpaceESRGB on three or four components at a depth other than 10,
-	// 12 or 16 bits.
+	// 12 or 16 bits. Two labels are not checked: Decode refuses every file
+	// labeled ColorSpaceYCCK, and one labeled ColorSpaceCMYK unless it has
+	// four components of 8 bits.
 	ColorSpace ColorSpace
 
-	// ICCProfile specifies an optional ICC color profile.
+	// ICCProfile is not implemented: a profile with anything in it is refused.
+	// ColorSpace labels the file.
 	ICCProfile []byte
 
 	// Comment specifies an optional comment string.
@@ -422,8 +451,8 @@ type Options struct {
 
 	// ComponentSubsampling gives each component's XRsiz and YRsiz, the factors
 	// by which its grid is coarser than the image's reference grid. One entry
-	// per component; an empty list, or any entry of {0,0} or {1,1}, leaves that
-	// component at full resolution.
+	// per component, each factor from 1 to 255; zero means 1, and an empty list
+	// leaves every component at full resolution.
 	//
 	// {{1,1},{2,2},{2,2}} is 4:2:0 and {{1,1},{2,1},{2,1}} is 4:2:2. The
 	// samples of a subsampled component are taken by decimation — every
@@ -431,12 +460,14 @@ type Options struct {
 	// the format specifies no filter and decimation is the one choice a
 	// decoder can invert exactly.
 	//
-	// The multi-component transform requires every component to share a grid,
-	// so it is not applied when the factors differ.
+	// The color transform needs the first three components on one grid, so it
+	// is not applied when the factors of those three differ.
+	//
+	// EncodeFloat and EncodeHalf do not subsample, and refuse any factor but 1.
 	ComponentSubsampling []image.Point
 
-	// WritePacketLengths writes the packet length markers: PLT in every
-	// tile-part header and TLM in the main header.
+	// WritePacketLengths writes the packet length markers: PLT in the header of
+	// every tile-part that holds packets, and TLM in the main header.
 	//
 	// They change nothing about the image. What they change is the cost of
 	// finding a packet: without them a reader learns where packet N begins
@@ -474,7 +505,8 @@ type Options struct {
 	//
 	// Tile-part k of a tile always holds resolution k. A small tile can have
 	// no samples at its lowest resolutions; those get an empty tile-part, so
-	// every tile has exactly NumResolutions of them.
+	// every tile has as many of them as the file has resolution levels, which
+	// with HighThroughput can be fewer than NumResolutions.
 	//
 	// For an image of one tile, a prefix of the codestream ending on one of
 	// those offsets decodes to the whole image at that resolution. With
@@ -499,14 +531,17 @@ type Options struct {
 	// packet covers one rectangle, and a packet index resolves a viewport to
 	// byte ranges.
 	//
-	// Each exponent must be in [1, 15], except that the lowest resolution may
-	// use 0. A precinct smaller than the code-block clips the code-block
+	// Each exponent is from 1 to 15, or 0 at the lowest resolution, and the
+	// list is no longer than NumResolutions. A precinct smaller than the code-block clips the code-block
 	// partition to it, which is legal and is how small precincts behave.
 	PrecinctSizes []PrecinctSize
 
-	// Precision overrides the bit depth for encoding.
-	// If 0, uses the natural precision of the input image (8 or 16).
-	// Valid values are 1-16.
+	// Precision overrides the bit depth Encode codes an image at, from 1 to 16.
+	// Zero means the image's own, 8 or 16.
+	//
+	// EncodeInt16 takes the depth from Int16Image.BitDepth and does not use
+	// this. EncodeFloat and EncodeHalf store samples at their own width, and
+	// refuse any value but 0.
 	//
 	// A depth below the image's keeps the top bits of each sample, v >> (n -
 	// p). That is the inverse of the scaling Decode applies to a file of that
@@ -516,21 +551,19 @@ type Options struct {
 	// truncated.
 	Precision int
 
-	// HighThroughput enables HTJ2K (High-Throughput JPEG 2000) mode.
-	// When enabled, the FBCS (Fast Block Coding Stream) entropy coder
-	// is used instead of the standard MQ arithmetic coder.
-	// This provides significantly higher encoding/decoding throughput
-	// at a modest cost in compression efficiency.
+	// HighThroughput codes the image with the HT block coder of ISO/IEC
+	// 15444-15 (HTJ2K) in place of the MQ coder of Part 1. It is much faster
+	// to encode and decode, and the file is somewhat larger. EncodeFloat
+	// always uses it, whatever this says.
 	HighThroughput bool
 
-	// HTBlockWidth specifies the code block width for HTJ2K mode.
-	// Valid values are 32 and 128. Default is 128.
-	// Only used when HighThroughput is true.
+	// HTBlockWidth and HTBlockHeight are the size of an HT code-block in
+	// samples: each a power of two from 4 to 1024, and at most 4096 samples
+	// together. Zero means 64. They have an effect with HighThroughput, and
+	// always in EncodeFloat.
 	HTBlockWidth int
 
-	// HTBlockHeight specifies the code block height for HTJ2K mode.
-	// Valid values are 32 and 128. Default is 128.
-	// Only used when HighThroughput is true.
+	// HTBlockHeight is the height of an HT code-block; see HTBlockWidth.
 	HTBlockHeight int
 }
 
@@ -627,6 +660,15 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 // A JP2 file of an image with alpha carries a channel definition box that
 // says which the alpha is: straight for an *image.NRGBA or *image.NRGBA64,
 // and premultiplied for any other image, whose colors come premultiplied.
+//
+// The samples of an *image.Gray, *image.Gray16, *image.RGBA, *image.RGBA64,
+// *image.NRGBA or *image.NRGBA64 are coded as they are. Any other image is
+// read through its At method as RGB or RGBA of 8 bits, so Lossless brings back
+// those and not, for instance, the Y, Cb and Cr of an *image.YCbCr.
+//
+// A nil o means DefaultOptions. An option out of its range, an image with no
+// samples, and one of more tiles than a file can number are refused before
+// anything is written.
 func Encode(w io.Writer, m image.Image, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
@@ -642,6 +684,10 @@ func Encode(w io.Writer, m image.Image, o *Options) error {
 // Float encoding is always lossless (5/3 reversible wavelet).
 // IEEE 754 float bits are reinterpreted as int32 and an NLT Type 3
 // marker signals the codec to apply a sign-magnitude transform.
+//
+// The block coder is always the HT one, with code-blocks of o.HTBlockWidth by
+// o.HTBlockHeight. o.Lossless and o.Quality do not apply; o.Precision and
+// o.ComponentSubsampling, which would change the samples, are refused.
 func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
@@ -666,6 +712,9 @@ func EncodeFloat(w io.Writer, img *FloatImage, o *Options) error {
 // binary16 bit patterns are reinterpreted as signed 16-bit samples and an NLT
 // Type 3 marker with a 16-bit depth signals the decoder to apply the
 // sign-magnitude transform at that width.
+//
+// o.Lossless and o.Quality do not apply; o.Precision and
+// o.ComponentSubsampling, which would change the samples, are refused.
 func EncodeHalf(w io.Writer, img *HalfImage, o *Options) error {
 	if o == nil {
 		o = DefaultOptions()
