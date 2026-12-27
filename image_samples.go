@@ -35,14 +35,19 @@ func checkImage(m image.Image) error {
 	return nil
 }
 
-// checkBuffers refuses an image of package image whose buffer does not hold its
-// rectangle, on which At panics. It is asked before the planes, which the
+// checkBuffers refuses an image of package image exactly where its At panics on
+// a pixel of the rectangle, for want of a buffer that holds it. It is asked before the planes, which the
 // rectangle sizes, are allocated (defect 139). A type of a caller's own has only
 // At, and cannot be asked. The rectangle is one checkGrid has passed.
 //
 // The offsets are those of the types' PixOffset, YOffset, COffset and AOffset.
 // Each is 0 at Rect.Min wherever that is, so a SubImage, which cuts the front
 // off its buffer and keeps the stride, is held to its own pixels only.
+//
+// The bound is the length of the buffer, but for the types of 4 and 8 bytes a
+// pixel it is the capacity, because that is what At reads: it takes a pixel as
+// Pix[i:i+4:i+4], which Go bounds by the capacity. An image of those types
+// whose Pix is short in length alone has pixels, and is encoded.
 func checkBuffers(m image.Image) error {
 	switch p := m.(type) {
 	case *image.Gray:
@@ -54,15 +59,15 @@ func checkBuffers(m image.Image) error {
 	case *image.Alpha16:
 		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 2, p.Rect.Dy())
 	case *image.RGBA:
-		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+		return checkPlane(m, "Pix capacity", p.Pix[:cap(p.Pix)], "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
 	case *image.RGBA64:
-		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
+		return checkPlane(m, "Pix capacity", p.Pix[:cap(p.Pix)], "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
 	case *image.NRGBA:
-		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+		return checkPlane(m, "Pix capacity", p.Pix[:cap(p.Pix)], "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
 	case *image.NRGBA64:
-		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
+		return checkPlane(m, "Pix capacity", p.Pix[:cap(p.Pix)], "Stride", p.Stride, p.Rect.Dx(), 8, p.Rect.Dy())
 	case *image.CMYK:
-		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
+		return checkPlane(m, "Pix capacity", p.Pix[:cap(p.Pix)], "Stride", p.Stride, p.Rect.Dx(), 4, p.Rect.Dy())
 	case *image.Paletted:
 		return checkPlane(m, "Pix", p.Pix, "Stride", p.Stride, p.Rect.Dx(), 1, p.Rect.Dy())
 	case *image.YCbCr:
@@ -104,8 +109,8 @@ func checkYCbCrPlanes(m image.Image, p *image.YCbCr) error {
 func checkPlane(m image.Image, name string, pix []uint8, strideName string, stride, width, size, height int) error {
 	b := m.Bounds()
 	if height > 1 && stride < 0 {
-		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d puts rows before the start of its %s",
-			m, b.Dx(), b.Dy(), strideName, stride, name)
+		return fmt.Errorf("jpeg2000: the %T is %dx%d, and its %s of %d puts rows before the start of its buffer",
+			m, b.Dx(), b.Dy(), strideName, stride)
 	}
 	row, n := int64(width)*int64(size), int64(len(pix))
 	if n < row || height > 1 && stride > 0 && (n-row)/int64(stride) < int64(height-1) {

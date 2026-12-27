@@ -570,6 +570,8 @@ func bufferedImages(r image.Rectangle) []bufferedImage {
 	}
 	paletted := image.NewPaletted(r, palette)
 	pix := func(p *[]uint8, stride *int) []imagePlane { return []imagePlane{{"Pix", p, "Stride", stride}} }
+	// At slices a pixel out of these, which the capacity bounds.
+	sliced := func(p *[]uint8, stride *int) []imagePlane { return []imagePlane{{"Pix capacity", p, "Stride", stride}} }
 	ycbcr := func(m *image.YCbCr) []imagePlane {
 		return []imagePlane{{"Y", &m.Y, "YStride", &m.YStride},
 			{"Cb", &m.Cb, "CStride", &m.CStride}, {"Cr", &m.Cr, "CStride", &m.CStride}}
@@ -579,11 +581,11 @@ func bufferedImages(r image.Rectangle) []bufferedImage {
 		{gray16, &gray16.Rect, pix(&gray16.Pix, &gray16.Stride)},
 		{alpha, &alpha.Rect, pix(&alpha.Pix, &alpha.Stride)},
 		{alpha16, &alpha16.Rect, pix(&alpha16.Pix, &alpha16.Stride)},
-		{rgba, &rgba.Rect, pix(&rgba.Pix, &rgba.Stride)},
-		{rgba64, &rgba64.Rect, pix(&rgba64.Pix, &rgba64.Stride)},
-		{nrgba, &nrgba.Rect, pix(&nrgba.Pix, &nrgba.Stride)},
-		{nrgba64, &nrgba64.Rect, pix(&nrgba64.Pix, &nrgba64.Stride)},
-		{cmyk, &cmyk.Rect, pix(&cmyk.Pix, &cmyk.Stride)},
+		{rgba, &rgba.Rect, sliced(&rgba.Pix, &rgba.Stride)},
+		{rgba64, &rgba64.Rect, sliced(&rgba64.Pix, &rgba64.Stride)},
+		{nrgba, &nrgba.Rect, sliced(&nrgba.Pix, &nrgba.Stride)},
+		{nrgba64, &nrgba64.Rect, sliced(&nrgba64.Pix, &nrgba64.Stride)},
+		{cmyk, &cmyk.Rect, sliced(&cmyk.Pix, &cmyk.Stride)},
 		{paletted, &paletted.Rect, pix(&paletted.Pix, &paletted.Stride)},
 		{nycbcra, &nycbcra.Rect, append(ycbcr(&nycbcra.YCbCr), imagePlane{"A", &nycbcra.A, "AStride", &nycbcra.AStride})},
 	}
@@ -664,7 +666,7 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 			encode := func(b *bytes.Buffer) error { return Encode(b, m.Image, &Options{Lossless: true}) }
 			for _, p := range m.planes {
 				pix, stride := *p.pix, *p.stride
-				*p.pix = pix[:len(pix)-1]
+				*p.pix = pix[: len(pix)-1 : len(pix)-1]
 				refused(t, p.name+" a byte short", encode, name+" is 11x7", fmt.Sprintf("its %s of %d bytes", p.name, len(pix)-1))
 				*p.pix = nil
 				refused(t, "no "+p.name, encode, name+" is 11x7", "its "+p.name+" of 0 bytes")
@@ -715,21 +717,6 @@ func TestEncodeHoldsAnImagesBufferToItsRectangle(t *testing.T) {
 		})
 	}
 
-	// A Pix short in length and not in capacity. For the types of 4 and 8
-	// bytes a pixel At does not panic here: it slices Pix[i:i+4:i+4], which Go
-	// bounds by the capacity. So this is not the rule of the strides that
-	// TestEncodeTakesTheRowsAtReads has. What At returns is memory past the end
-	// of the slice, which the image does not claim, and it was encoded.
-	r := image.Rect(0, 0, 4, 4)
-	for _, m := range []image.Image{&image.RGBA{Pix: make([]uint8, 64)[:0], Stride: 16, Rect: r},
-		&image.NRGBA{Pix: make([]uint8, 64)[:63], Stride: 16, Rect: r},
-		&image.CMYK{Pix: make([]uint8, 64)[:63], Stride: 16, Rect: r},
-		&image.RGBA64{Pix: make([]uint8, 128)[:64], Stride: 32, Rect: r},
-		&image.NRGBA64{Pix: make([]uint8, 128)[:127], Stride: 32, Rect: r}} {
-		refused(t, fmt.Sprintf("%T with capacity past its length", m), func(b *bytes.Buffer) error { return Encode(b, m, nil) },
-			fmt.Sprintf("the %T is 4x4, and its Pix of ", m))
-	}
-
 	for _, n := range []int{0, 15} {
 		what := fmt.Sprintf("a second component of %d samples", n)
 		says := fmt.Sprintf("component 1 has %d samples, want 16", n)
@@ -767,25 +754,29 @@ func atPanics(m image.Image) (panics bool) {
 	return false
 }
 
-// TestEncodeTakesTheRowsAtReads holds which images are refused for their
-// buffer to package image itself. For every type and each of its planes, every
-// stride from below 0 to past a row, with every length of buffer: checkBuffers
-// refuses the image exactly where At panics on one of its pixels. The buffers
-// have no capacity past their length. Rows that overlap, and one row repeated
-// by a stride of 0, are pixels At returns, and a lossless encode decodes to
-// them.
-func TestEncodeTakesTheRowsAtReads(t *testing.T) {
+// TestEncodeRefusesABufferExactlyWhereAtPanics holds which images are refused
+// for their buffer to package image itself. For every type and each of its
+// planes, every stride from below 0 to past a row, with every length of
+// buffer, with and without capacity past the length: checkBuffers refuses the
+// image exactly where At panics on one of its pixels. Then Encode is given
+// larger images of the shapes no constructor makes: one row repeated, rows
+// that overlap, rows that run backward, and buffers short in length alone.
+// Where At panics it refuses, and where At returns a lossless encode decodes
+// to what it returns.
+func TestEncodeRefusesABufferExactlyWhereAtPanics(t *testing.T) {
 	for _, rect := range []image.Rectangle{image.Rect(-1, 1, 2, 4), image.Rect(1, 3, 4, 4), image.Rect(2, -2, 3, 2)} {
 		for _, m := range bufferedImages(rect) {
 			for _, p := range m.planes {
 				pix, stride := *p.pix, *p.stride
 				for s := -2; s <= stride+1; s++ {
 					for n := 0; n <= len(pix); n++ {
-						*p.stride, *p.pix = s, pix[:n:n]
-						err, panics := checkBuffers(m.Image), atPanics(m.Image)
-						if (err != nil) != panics {
-							t.Fatalf("%T %v, %s %d and %d bytes of %s: At panics is %v, and the error is %v",
-								m.Image, rect, p.strideName, s, n, p.name, panics, err)
+						for _, buffer := range [][]uint8{pix[:n:n], pix[:n], pix[:0:n]} {
+							*p.stride, *p.pix = s, buffer
+							err, panics := checkBuffers(m.Image), atPanics(m.Image)
+							if (err != nil) != panics {
+								t.Fatalf("%T %v, %s %d and %d bytes of %s with a capacity of %d: At panics is %v, and the error is %v",
+									m.Image, rect, p.strideName, s, len(buffer), p.name, cap(buffer), panics, err)
+							}
 						}
 					}
 				}
@@ -794,22 +785,37 @@ func TestEncodeTakesTheRowsAtReads(t *testing.T) {
 		}
 	}
 
-	for _, short := range []string{"0", "less than a row"} {
-		for _, m := range bufferedImages(image.Rect(-3, 5, 14, 16)) {
-			for _, p := range m.planes {
-				*p.stride = map[string]int{"0": 0, "less than a row": 3}[short]
-			}
-			var buf bytes.Buffer
-			if err := Encode(&buf, m.Image, &Options{Format: FormatJP2, Lossless: true}); err != nil {
-				t.Errorf("%T with strides of %s: %v", m.Image, short, err)
-				continue
-			}
-			got := decodeBytes(t, buf.Bytes())
-			for y := 0; y < m.rect.Dy(); y++ {
-				for x := 0; x < m.rect.Dx(); x++ {
-					want := storedColor(m.At(m.rect.Min.X+x, m.rect.Min.Y+y))
-					if c := storedColor(got.At(x, y)); c != want {
-						t.Fatalf("%T with strides of %s: pixel (%d,%d) decodes as %#v, want %#v", m.Image, short, x, y, c, want)
+	for _, shape := range []struct {
+		name string
+		set  func(p imagePlane)
+	}{
+		{"a stride of 0", func(p imagePlane) { *p.stride = 0 }},
+		{"a stride less than a row", func(p imagePlane) { *p.stride = 3 }},
+		{"a negative stride", func(p imagePlane) { *p.stride = -3 }},
+		{"no length and all the capacity", func(p imagePlane) { *p.pix = (*p.pix)[:0] }},
+		{"a length one short and all the capacity", func(p imagePlane) { *p.pix = (*p.pix)[:len(*p.pix)-1] }},
+	} {
+		for _, rect := range []image.Rectangle{image.Rect(-3, 5, 14, 16), image.Rect(3, 4, 14, 5)} {
+			for _, m := range bufferedImages(rect) {
+				for _, p := range m.planes {
+					shape.set(p)
+				}
+				what := fmt.Sprintf("%T %v with %s", m.Image, rect, shape.name)
+				var buf bytes.Buffer
+				err := Encode(&buf, m.Image, &Options{Format: FormatJP2, Lossless: true})
+				if panics := atPanics(m.Image); panics || err != nil {
+					if !panics || err == nil || buf.Len() != 0 {
+						t.Errorf("%s: At panics is %v, the error is %v, and %d bytes are written", what, panics, err, buf.Len())
+					}
+					continue
+				}
+				got := decodeBytes(t, buf.Bytes())
+				for y := 0; y < rect.Dy(); y++ {
+					for x := 0; x < rect.Dx(); x++ {
+						want := storedColor(m.At(rect.Min.X+x, rect.Min.Y+y))
+						if c := storedColor(got.At(x, y)); c != want {
+							t.Fatalf("%s: pixel (%d,%d) decodes as %#v, want %#v", what, x, y, c, want)
+						}
 					}
 				}
 			}
