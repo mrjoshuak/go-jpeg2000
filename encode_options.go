@@ -190,6 +190,25 @@ func commentBytes(s string) ([]byte, error) {
 	return []byte(s), nil
 }
 
+// checkFloatOptions refuses the options that change samples, for EncodeFloat
+// and EncodeHalf, which store them as they are.
+func checkFloatOptions(o *Options, components int, entry string) error {
+	if err := checkSubsamplingCount(o, components); err != nil {
+		return err
+	}
+	if o.Precision != 0 {
+		return fmt.Errorf("jpeg2000: Options.Precision is %d, and %s stores samples at their own width: leave it 0",
+			o.Precision, entry)
+	}
+	for c, p := range o.ComponentSubsampling {
+		if (p.X != 0 && p.X != 1) || (p.Y != 0 && p.Y != 1) {
+			return fmt.Errorf("jpeg2000: Options.ComponentSubsampling asks for %dx%d for component %d, and %s does not subsample",
+				p.X, p.Y, c, entry)
+		}
+	}
+	return nil
+}
+
 // checkSubsamplingCount refuses a list that is not one entry a component.
 func checkSubsamplingCount(o *Options, components int) error {
 	if n := len(o.ComponentSubsampling); n != 0 && n != components {

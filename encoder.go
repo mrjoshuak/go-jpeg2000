@@ -512,6 +512,9 @@ func (e *encoder) extractFloatData() error {
 	if err := checkGrid(e.floatImg.Width, e.floatImg.Height, len(e.floatImg.Components), e.options); err != nil {
 		return err
 	}
+	if err := checkFloatOptions(e.options, len(e.floatImg.Components), "EncodeFloat"); err != nil {
+		return err
+	}
 	want := e.floatImg.Width * e.floatImg.Height
 	for c, comp := range e.floatImg.Components {
 		if len(comp) != want {
@@ -572,6 +575,9 @@ func (e *encoder) extractHalfData() error {
 		return fmt.Errorf("invalid half image size %dx%d", e.halfImg.Width, e.halfImg.Height)
 	}
 	if err := checkGrid(e.halfImg.Width, e.halfImg.Height, len(e.halfImg.Components), e.options); err != nil {
+		return err
+	}
+	if err := checkFloatOptions(e.options, len(e.halfImg.Components), "EncodeHalf"); err != nil {
 		return err
 	}
 	want := e.halfImg.Width * e.halfImg.Height

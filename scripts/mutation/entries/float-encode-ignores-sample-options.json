@@ -1,0 +1,31 @@
+{
+  "id": "float-encode-ignores-sample-options",
+  "codec": "encode",
+  "description": "EncodeFloat and EncodeHalf take Precision and ComponentSubsampling and do nothing with them",
+  "spec": "The file holds every sample at its own width whatever was asked, so a round trip is exact with the option and without.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "func checkFloatOptions(o *Options, components int, entry string) error {\n",
+      "new": "func checkFloatOptions(o *Options, components int, entry string) error {\n\tif o != nil {\n\t\treturn nil\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCodeBlockSizeSignalledMatchesEncoding"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

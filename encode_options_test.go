@@ -181,6 +181,40 @@ func TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace(t *testing.T) {
 	})
 }
 
+// TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples holds the two entry
+// points that store samples as they are to refusing Precision and a factor
+// other than 1, and to taking a list that leaves every component whole.
+func TestEncodeFloatAndHalfRefuseWhatWouldChangeSamples(t *testing.T) {
+	for _, entry := range []string{"EncodeFloat", "EncodeHalf"} {
+		encode := optionEntries()[entry]
+		for name, c := range map[string]struct {
+			field string
+			o     Options
+		}{
+			"precision":    {"Options.Precision", Options{Precision: 16}},
+			"columns":      {"Options.ComponentSubsampling", Options{ComponentSubsampling: []image.Point{{X: 2, Y: 1}}}},
+			"rows":         {"Options.ComponentSubsampling", Options{ComponentSubsampling: []image.Point{{X: 1, Y: 2}}}},
+			"wrong length": {"ComponentSubsampling", Options{ComponentSubsampling: []image.Point{{X: 1, Y: 1}, {X: 1, Y: 1}}}},
+		} {
+			t.Run(entry+"/"+name, func(t *testing.T) {
+				var w bytes.Buffer
+				err := encode(&w, &c.o)
+				requireRefused(t, err, &w, c.field)
+			})
+		}
+		var plain, whole bytes.Buffer
+		if err := encode(&plain, &Options{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := encode(&whole, &Options{ComponentSubsampling: []image.Point{{X: 1, Y: 1}}}); err != nil {
+			t.Fatalf("%s refuses a factor of 1x1, which is what it writes: %v", entry, err)
+		}
+		if !bytes.Equal(plain.Bytes(), whole.Bytes()) {
+			t.Errorf("%s: a factor of 1x1 changes the file", entry)
+		}
+	}
+}
+
 // TestEncodeRefusesSubsamplingSIZCannotHold is XRsiz and YRsiz past 1 to 255
 // (ISO/IEC 15444-1 Table A.9).
 func TestEncodeRefusesSubsamplingSIZCannotHold(t *testing.T) {
