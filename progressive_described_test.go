@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -62,6 +63,34 @@ func TestFeedingAPacketLooksForNoOther(t *testing.T) {
 		}
 		t.Logf("%+v: %d bytes, %v against %v", c, len(cs), took, base)
 	}
+}
+
+// TestReconstructingLooksThroughNoProgressions is the same for Reconstruct, which
+// asks of each resolution below what has arrived whether any tile has it: 16
+// packets, of 16 tiles that have samples of the highest only, kept it 1.6 s with
+// 9,000 progressions (defect 159).
+func TestReconstructingLooksThroughNoProgressions(t *testing.T) {
+	reconstruct := func(entries int) func() error {
+		d, err := NewProgressiveDecoderFromCodestream(manyProgressions(64, 1, 256, 256, 1, entries, everything))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for tile := 1; tile <= 16; tile++ {
+			if err := d.FeedPacket(Packet{Address: PacketAddress{Tile: uint16(tile), Resolution: 32}, Data: []byte{0}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return func() error { _, err := d.Reconstruct(); return err }
+	}
+	many, few := reconstruct(9000), reconstruct(2)
+	if err := errors.Join(many(), few()); err != nil {
+		t.Fatal(err)
+	}
+	took, base, ok := timesControl("an image of 16 packets", 256<<20, 10, few, many)
+	if !ok {
+		t.Errorf("reconstructed in %v with 9,000 progressions and in %v with two: past ten times", took, base)
+	}
+	t.Logf("%v against %v", took, base)
 }
 
 // TestFeedingATileWithItsOwnProgressionsCostsAsMuch is the same for 9,361 of

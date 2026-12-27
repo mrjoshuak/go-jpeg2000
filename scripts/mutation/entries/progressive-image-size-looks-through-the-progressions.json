@@ -1,0 +1,31 @@
+{
+  "id": "progressive-image-size-looks-through-the-progressions",
+  "codec": "decode",
+  "description": "ProgressiveDecoder.Reconstruct goes through every progression for each resolution of each component of each tile when it works out how large an image to make",
+  "spec": "ISO/IEC 15444-1 B.6 and A.6.6: whether a resolution has a precinct is its geometry's to say, whatever the progressions. The image is the same either way and only the cost differs (defect 159).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\t\t\tif precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n",
+      "new": "\t\t\t\tif n := layersOf(h, numRes, int(h.NumComponents), res, c); n >= 0 && precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReconstructingLooksThroughNoProgressions"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
