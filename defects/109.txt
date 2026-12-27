@@ -1,0 +1,9 @@
+id: 109
+title: A half-float file decoded at reduced resolution or with fewer layers can return an unrelated sample
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A value that no longer fits 16 bits keeps its low 16: three samples of -65504, -65504, 65504
+    reduced once give 0.749, with no error. 112 samples of one HDR photograph wrapped at 1 of 8
+    layers; none of five did at reduced resolution. A 32-bit float file returns an error there.

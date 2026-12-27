@@ -1,9 +1,11 @@
 id: 104
-title: An HT file cut inside an SOP marker segment is refused where a cut elsewhere is not
+title: An HT file cut inside an SOP marker segment was refused where a cut elsewhere is not
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-26
-target: v1.6.0
-note: At 56 of 70 cuts inside an SOP segment, and none of 1,629 elsewhere, a tolerant decode fails
-    with an error about refinement passes the file does not have. A default decode refuses the
-    same cuts when the file has been closed as B.11 allows.
+fixed-by: 2b74e87
+fixed-in: unreleased
+tests: TestACutInsideAnSOPSegmentIsACutWhereItBegins
+note: At 56 of 70 cuts inside an SOP segment a tolerant decode failed with an error about
+    refinement passes the file does not have, and a default decode refused the same cuts closed
+    as B.11 allows. A cut inside the segment is now a cut where the segment begins.

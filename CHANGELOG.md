@@ -94,6 +94,34 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
 
 ### Changed
+- **Lossy files are much smaller, and as lossy as `Quality` says** (defect 75). `Quality` has always
+  been documented as the largest difference allowed between a decoded sample and the source, and
+  the encoder kept to about a hundredth of it. It now uses what is asked for: a 768x512 photograph
+  at Quality 75 takes 315 KB where it took 1,333 KB. An 8-bit file at Quality 50 decoded exactly and
+  no longer does (the photograph's worst sample is 15 counts off). Quality 100 is still exact at 8
+  bits; at 16 bits it allows 128 counts of 65,535, where files were within about 3. For an exact
+  image use `Lossless`, which is also the smaller file for 8-bit images above about Quality 80.
+  Lossless files do not change.
+- **Lossy encoding takes a different time.** It is faster on several cores, and for Part 1 on one.
+  HT on one core takes about as long as before, up to 1.5 times on some images, and an image of a
+  few thousand pixels takes up to three times as long, a fraction of a millisecond.
+- **8-bit color encoded with one resolution is exact at Quality 100** (defect 21); it was within
+  one count.
+- **`DecodeFloat` and the progressive decoder clip a sample to its component's range** (defect 107),
+  as `Decode`, OpenJPEG and OpenJPH do; they returned a lossy file's overshoot as it was. A sample
+  far outside the range no longer wraps to the other end of it, and an unsigned 32-bit image no
+  longer decodes with its upper half black.
+- **`ProgressiveDecoder.Reconstruct` returns an error for a packet fed short** (defect 105), where
+  it returned a wrong image. The error wraps `ErrTruncated`, and feeding the whole packet clears
+  it; after `SetDefaultTolerance(Tolerant)` the image is the one without that packet. A packet fed
+  with no data counts as not arrived, in `Complete` and `ReceivedPackets` too.
+- **A tile-part that ends inside a packet, with more of its tile after it, is refused** (defect
+  106), with `ErrTruncated`, by the decodes and the packet index. With SOP markers a decode used to
+  go on at the next one with no error; a `Tolerant` decode still does, and lists the loss in its
+  `Report`. Whole packets missing from between two tile-parts show only where the file has PLT or
+  SOP marker segments.
+- **The packet index is right for a tile with PLT in only some of its tile-parts** (defect 103),
+  and an HT file cut inside an SOP segment decodes as far as it goes (defect 104).
 - **Results are the same on every platform** (defect 80). A lossy color encode, and a decode of
   sYCC, YCbCr(2) or e-sYCC, could differ by a few bytes or one count between arm64 and amd64, and
   on amd64 built with `GOAMD64=v3` by Go 1.25 or later. Those builds now give what amd64 gave.

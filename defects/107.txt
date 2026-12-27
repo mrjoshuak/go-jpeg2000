@@ -1,9 +1,14 @@
 id: 107
-title: A sample reconstructed far out of range wraps, and a 32-bit unsigned file decodes black
+title: A sample reconstructed far out of range wrapped, and a 32-bit unsigned file decoded wrong
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-26
-target: v1.6.0
-note: The level shift wraps an unsigned sample near 2^31: Decode returns 0 for white, and a valid
-    32-bit unsigned file comes back black from mid-gray up. DecodeFloat and the progressive
-    decoder do not clip a lossy overshoot at all.
+fixed-by: ff546b1
+fixed-in: unreleased
+tests: TestSampleOutsideTheRangeIsTheNearestInIt,
+    TestSynthesisOutsideInt32IsTheNearestInRange,
+    TestIrreversibleSampleOutsideInt32IsTheNearestInRange,
+    TestLossyOvershootIsClipped
+note: The level shift wrapped an unsigned sample near 2^31, and a valid 32-bit unsigned file came
+    back twice too bright below mid-gray and black above it. DecodeFloat and the progressive
+    decoder did not clip at all. Every path now returns the nearest value in range.

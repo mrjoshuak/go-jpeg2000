@@ -1,0 +1,9 @@
+id: 108
+title: A lossy file could be smaller within the same Quality
+kind: other
+status: open
+found: 2026-12-26
+target: unscheduled
+note: One step size serves every tile and component, and a few worst samples set it: leaving out
+    1 sample in 10,000 would allow up to 36% fewer bytes at Quality 50, and a step for each tile
+    2 to 25%. No block is truncated by rate and distortion, about 1%.

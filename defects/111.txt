@@ -1,0 +1,8 @@
+id: 111
+title: ReduceResolution past the file's levels returns a flat image and no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A file of three resolutions decoded with ReduceResolution 3 or more comes back as an image of
+    the reduced size with every sample at mid-gray. OpenJPEG and OpenJPH refuse the request.

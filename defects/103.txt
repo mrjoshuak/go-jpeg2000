@@ -1,9 +1,12 @@
 id: 103
-title: The packet index returns wrong packets when only some of a tile's tile-parts carry PLT
+title: The packet index returned wrong packets when only some of a tile's tile-parts carry PLT
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-26
-target: v1.6.0
+fixed-by: ef83c29
+fixed-in: unreleased
+tests: TestATileWithPLTInSomeOfItsTilePartsIsIndexedRight,
+    TestAPLTThatIsNotThePacketsIsRefusedWhereALaterTilePartHasNone
 note: PLT is optional in each tile-part (T.800 A.7.3). With it missing from one of three, 27 or 53
-    of 81 packets from BuildPacketIndex and ExtractPackets are wrong, with no error. Decode is
-    right.
+    of 81 packets from BuildPacketIndex and ExtractPackets were wrong, with no error. The index
+    now reads the headers of the packets PLT placed before a tile-part that has none.
