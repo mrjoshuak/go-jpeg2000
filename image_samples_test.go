@@ -542,3 +542,47 @@ func TestAnEncodeRefusesASizeItCannotHold(t *testing.T) {
 		}
 	}
 }
+
+// TestTheFirstRefusalThatAppliesIsReported gives Encode calls that two
+// refusals apply to. What needs less looked at comes first: the options by
+// themselves, then whether there is an image, its size, its colors, and last
+// the label, which needs the channels and the depth the colors are stored in.
+// The order of packets does not change it.
+func TestTheFirstRefusalThatAppliesIsReported(t *testing.T) {
+	rect := image.Rect(0, 0, 8, 8)
+	gray, inks := image.NewGray(rect), image.NewCMYK(rect)
+	noColors := image.NewPaletted(rect, nil)
+	for _, c := range []struct {
+		name string
+		m    image.Image
+		o    Options
+		says string
+	}{
+		{"an option and no image", nil, Options{NumLayers: 65537}, "Options.NumLayers"},
+		{"an option and an empty palette", noColors, Options{NumResolutions: 34}, "Options.NumResolutions"},
+		{"an option and a label", gray, Options{NumLayers: 65537, Format: FormatJP2, ColorSpace: ColorSpaceSRGB}, "Options.NumLayers"},
+		{"an option and inks as a raw codestream", inks, Options{NumResolutions: 34}, "Options.NumResolutions"},
+		{"a size and an empty palette", image.NewPaletted(image.Rectangle{}, nil), Options{}, "the image is 0x0"},
+		{"a size and a label", image.NewUniform(color.White), Options{Format: FormatJP2, ColorSpace: ColorSpaceGray}, "more samples than"},
+		{"an empty palette and a label", noColors, Options{Format: FormatJP2, ColorSpace: ColorSpaceGray}, "has an empty palette"},
+		{"a label and a profile", gray, Options{Format: FormatJP2, ColorSpace: ColorSpaceSRGB, Profile: ProfileBroadcastSingle}, "writing sRGB"},
+	} {
+		for order := LRCP; order <= CPRL; order++ {
+			o := c.o
+			o.ProgressionOrder = order
+			var buf bytes.Buffer
+			err := Encode(&buf, c.m, &o)
+			if err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("%s, %s: error %v, want one that says %q", c.name, order, err, c.says)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("%s, %s: %d bytes written with the refusal", c.name, order, buf.Len())
+			}
+		}
+	}
+	// The profile of the last case is refused where the label is not.
+	err := Encode(&bytes.Buffer{}, gray, &Options{Format: FormatJP2, Profile: ProfileBroadcastSingle})
+	if err == nil || !strings.Contains(err.Error(), "Options.Profile") {
+		t.Errorf("a profile the file does not meet: %v", err)
+	}
+}
