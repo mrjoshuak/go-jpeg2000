@@ -147,36 +147,23 @@ func (e *encoder) numResolutions() int {
 // marker carries these values and the decoder partitions the subbands with
 // them, so the encoder must partition with exactly the same numbers.
 //
-// The values are held to the limits ISO/IEC 15444-1 Table A.18 places on
-// them — each exponent in [2, 10] and their sum at most 12, i.e. at most
-// 4096 samples per code-block — because a decoder is entitled to reject
-// anything outside that range. A requested 128x128 block therefore becomes
-// 64x64.
+// checkCodeBlockSizes has held them to ISO/IEC 15444-1 Table A.18.
 func (e *encoder) codeBlockExponents() (int, int) {
-	xcb, ycb := e.options.CodeBlockSize.X, e.options.CodeBlockSize.Y
-
 	if e.htCoder() {
-		xcb = log2BlockSize(e.options.HTBlockWidth)
-		ycb = log2BlockSize(e.options.HTBlockHeight)
+		return htBlockExponents(e.options)
 	}
+	return blockExponents(e.options)
+}
 
-	if xcb <= 0 {
-		xcb = 6 // default: 2^6 = 64
-	}
-	if ycb <= 0 {
-		ycb = 6
-	}
+// blockExponents and htBlockExponents return the code-block size asked for,
+// as exponents, for the Part 1 and the HT block coder.
+func blockExponents(o *Options) (int, int) {
+	return orDefault(o.CodeBlockSize.X, defaultCodeBlockExp), orDefault(o.CodeBlockSize.Y, defaultCodeBlockExp)
+}
 
-	xcb = clampInt(xcb, 2, 10)
-	ycb = clampInt(ycb, 2, 10)
-	for xcb+ycb > 12 {
-		if xcb >= ycb {
-			xcb--
-		} else {
-			ycb--
-		}
-	}
-	return xcb, ycb
+func htBlockExponents(o *Options) (int, int) {
+	return orDefault(log2BlockSize(o.HTBlockWidth), defaultCodeBlockExp),
+		orDefault(log2BlockSize(o.HTBlockHeight), defaultCodeBlockExp)
 }
 
 // log2BlockSize converts a code-block edge length to its log2 exponent,
@@ -412,7 +399,7 @@ func (e *encoder) extractImageData() error {
 	// 2^n - 1, which is at every depth but 1, 2, 4, 8 and 16.
 	//
 	// Up to more bits is the multiplication, as it was.
-	if e.options.Precision > 0 && e.options.Precision <= 16 {
+	if e.options.Precision > 0 {
 		targetPrecision := e.options.Precision
 		dstMax := int32((1 << targetPrecision) - 1)
 		for c := 0; c < e.numComponents; c++ {

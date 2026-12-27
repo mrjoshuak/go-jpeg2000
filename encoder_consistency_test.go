@@ -25,8 +25,8 @@ func TestCodeBlockSizeSignalledMatchesEncoding(t *testing.T) {
 	}{
 		{"default", &Options{Format: FormatJ2K, Lossless: true, NumResolutions: 6}, 6, 6},
 		{"ht 32", &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, HTBlockWidth: 32, HTBlockHeight: 32, NumResolutions: 6}, 5, 5},
-		// 128x128 exceeds the 4096-sample code-block limit and is reduced.
-		{"ht 128", &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, HTBlockWidth: 128, HTBlockHeight: 128, NumResolutions: 6}, 6, 6},
+		// The widest a 32-row code-block goes: 4096 samples.
+		{"ht 128x32", &Options{Format: FormatJ2K, Lossless: true, HighThroughput: true, HTBlockWidth: 128, HTBlockHeight: 32, NumResolutions: 6}, 7, 5},
 	}
 
 	for _, tc := range cases {

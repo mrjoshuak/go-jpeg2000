@@ -14,7 +14,12 @@ import (
 )
 
 const (
-	defaultResolutions = 6
+	defaultResolutions  = 6
+	defaultCodeBlockExp = 6 // 64 samples
+
+	minCodeBlockExp    = 2
+	maxCodeBlockExp    = codestream.MaxCodeBlockExp + 2
+	maxCodeBlockExpSum = codestream.MaxCodeBlockExpSum + 4
 
 	maxLayers = 65535 // SGcod has 16 bits for it, and 0 is not a count
 )
@@ -42,12 +47,16 @@ func checkOptions(o *Options, ht bool) error {
 		{"NumResolutions", o.NumResolutions, codestream.MaxDecompositionLevels + 1,
 			"1 to 33, or 0 for 6 (ISO/IEC 15444-1 Table A.15: at most 32 decomposition levels)"},
 		{"NumLayers", o.NumLayers, maxLayers, "1 to 65535, or 0 for 1 (ISO/IEC 15444-1 Table A.14)"},
+		{"Precision", o.Precision, 16, "1 to 16, or 0 for the image's own"},
 	} {
 		if f.value < 0 || f.value > f.max {
 			return fmt.Errorf("jpeg2000: Options.%s is %d, want %s", f.name, f.value, f.why)
 		}
 	}
 	if err := checkTileSize(o.TileSize); err != nil {
+		return err
+	}
+	if err := checkCodeBlockSizes(o); err != nil {
 		return err
 	}
 	if err := checkPrecinctSizes(o); err != nil {
@@ -102,6 +111,33 @@ func checkTileSize(size image.Point) error {
 			return fmt.Errorf("jpeg2000: Options.TileSize is %dx%d, want 1 to %d each way, or 0 for the image's own size "+
 				"(the largest this package reads)", size.X, size.Y, codestream.MaxDimension)
 		}
+	}
+	return nil
+}
+
+// checkCodeBlockSizes holds both ways of giving a code-block size to
+// ISO/IEC 15444-1 Table A.18: 4 to 1024 samples each way, a power of two, and
+// at most 4096 samples in all.
+func checkCodeBlockSizes(o *Options) error {
+	for _, v := range []int{o.CodeBlockSize.X, o.CodeBlockSize.Y} {
+		if v != 0 && (v < minCodeBlockExp || v > maxCodeBlockExp) {
+			return fmt.Errorf("jpeg2000: Options.CodeBlockSize is %d,%d, want base-2 exponents from 2 to 10, or 0 for 6 "+
+				"(ISO/IEC 15444-1 Table A.18)", o.CodeBlockSize.X, o.CodeBlockSize.Y)
+		}
+	}
+	if x, y := blockExponents(o); x+y > maxCodeBlockExpSum {
+		return fmt.Errorf("jpeg2000: Options.CodeBlockSize asks for %dx%d code-blocks, and a code-block holds "+
+			"at most 4096 samples (ISO/IEC 15444-1 Table A.18)", 1<<x, 1<<y)
+	}
+	for _, v := range []int{o.HTBlockWidth, o.HTBlockHeight} {
+		if v != 0 && log2BlockSize(v) == 0 {
+			return fmt.Errorf("jpeg2000: Options.HTBlockWidth and HTBlockHeight are %d and %d, want powers of two "+
+				"from 4 to 1024, or 0 for 64 (ISO/IEC 15444-1 Table A.18)", o.HTBlockWidth, o.HTBlockHeight)
+		}
+	}
+	if x, y := htBlockExponents(o); x+y > maxCodeBlockExpSum {
+		return fmt.Errorf("jpeg2000: Options.HTBlockWidth and HTBlockHeight ask for %dx%d code-blocks, and a code-block "+
+			"holds at most 4096 samples (ISO/IEC 15444-1 Table A.18)", 1<<x, 1<<y)
 	}
 	return nil
 }

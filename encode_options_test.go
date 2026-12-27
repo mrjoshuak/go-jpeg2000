@@ -155,6 +155,28 @@ func TestEncodeRefusesOptionsPastTheirFields(t *testing.T) {
 	requireOptionRefusals(t, cases)
 }
 
+// TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace is the fields whose
+// value was changed to a valid one: ISO/IEC 15444-1 Table A.18 for the
+// code-blocks, and the 16 bits this encoder codes for Precision.
+func TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace(t *testing.T) {
+	requireOptionRefusals(t, []optionRefusal{
+		{"exponent 1", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(1, 6) }},
+		{"exponent 11", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(2, 11) }},
+		{"negative exponent", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(-1, 6) }},
+		{"samples for exponents", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(32, 32) }},
+		{"8192 samples", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(7, 6) }},
+		{"8192 samples by the default", "CodeBlockSize", func(o *Options) { o.CodeBlockSize = image.Pt(0, 7) }},
+		{"HT 128x128", "HTBlockWidth", func(o *Options) { o.HTBlockWidth, o.HTBlockHeight = 128, 128 }},
+		{"HT 128 by the default", "HTBlockWidth", func(o *Options) { o.HTBlockWidth = 128 }},
+		{"HT width 48", "HTBlockWidth", func(o *Options) { o.HTBlockWidth = 48 }},
+		{"HT height 2", "HTBlockWidth", func(o *Options) { o.HTBlockHeight = 2 }},
+		{"HT height 2048", "HTBlockWidth", func(o *Options) { o.HTBlockHeight = 2048 }},
+		{"HT negative width", "HTBlockWidth", func(o *Options) { o.HTBlockWidth = -64 }},
+		{"17 bits", "Precision", func(o *Options) { o.Precision = 17 }},
+		{"negative precision", "Precision", func(o *Options) { o.Precision = -8 }},
+	})
+}
+
 // TestEncodeRefusesSubsamplingSIZCannotHold is XRsiz and YRsiz past 1 to 255
 // (ISO/IEC 15444-1 Table A.9).
 func TestEncodeRefusesSubsamplingSIZCannotHold(t *testing.T) {

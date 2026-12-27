@@ -1,0 +1,31 @@
+{
+  "id": "option-ht-block-size-replaced",
+  "codec": "encode",
+  "description": "An HT code-block edge that is not a power of two from 4 to 1024 becomes 64 without a word",
+  "spec": "An option value the encoder cannot honor is an error that names it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "if v != 0 && log2BlockSize(v) == 0 {",
+      "new": "if false && v != 0 && log2BlockSize(v) == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCodeBlockSizeSignalledMatchesEncoding"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesABlockSizeOrPrecisionItWouldReplace"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
