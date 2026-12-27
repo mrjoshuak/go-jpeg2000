@@ -492,3 +492,112 @@ func TestDamageOutsideTheAreaIsStillFound(t *testing.T) {
 		}
 	}
 }
+
+// TestAnAreaBesideATileThatPasses32BitsIsStillThatPartOfTheDecode is a file of
+// two tiles under the reversible color transform. The wavelet synthesis of one
+// passes 32 bits, which no encoder's file does, and has a decode of the image
+// carry its samples in 64 bits from there on (rctDecode). An area of the other
+// tile, whose own samples come up to the ends of 32 bits, does not build the
+// first and stays in 32. The samples have to be the same, those of the decode
+// of the image and those worked out in 64 bits: mct.InverseRCT computes in 64
+// and holds each result to int32, which is what the other path does.
+func TestAnAreaBesideATileThatPasses32BitsIsStillThatPartOfTheDecode(t *testing.T) {
+	const most = 1<<31 - 1
+	fits := func(planes [][]int64) bool {
+		for _, p := range planes {
+			for _, v := range p {
+				if v != int64(int32(v)) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	r := rand.New(rand.NewSource(31))
+	held := 0
+	for _, prec := range []int{8, 16, 31} {
+		for _, signed := range []bool{false, true} {
+			for trial := 0; trial < 24; trial++ {
+				// The reached tile's lowpass is near the ends and its
+				// highpass nothing. The other's are both near the ends.
+				tile := func(detail int) rangeSpec {
+					s := rangeSpec{prec: prec, signed: signed, levels: 1, rct: true, guard: 2}
+					for c := 0; c < 3; c++ {
+						bands := make([][]int32, 4)
+						for b := range bands {
+							for i := 0; i < 4; i++ {
+								v := int32(most - r.Intn(1<<uint(4+trial)))
+								if b > 0 {
+									v *= int32(detail)
+								}
+								if r.Intn(2) == 0 {
+									v = -v
+								}
+								bands[b] = append(bands[b], v)
+							}
+						}
+						s.bands = append(s.bands, bands)
+					}
+					return s
+				}
+				near, past := tile(0), tile(1)
+				before := func(s rangeSpec) [][]int64 { s.rct = false; return s.want() }
+				if !fits(before(near)) || fits(before(past)) {
+					t.Fatalf("%d bits, trial %d: the tiles are not one within 32 bits and one past them", prec, trial)
+				}
+				want := near.want()
+				if !fits(want) {
+					held++
+				}
+				for at := 0; at < 2; at++ { // where the reached tile is
+					two := [2][]byte{near.codestream(nil), past.codestream(nil)}
+					if at == 1 {
+						two[0], two[1] = two[1], two[0]
+					}
+					sot := firstSOT(two[0])
+					cs := append([]byte(nil), two[0][:len(two[0])-2]...)
+					binary.BigEndian.PutUint32(cs[8:], 8) // Xsiz: SOC, SIZ, Lsiz and Rsiz are before it
+					second := append([]byte(nil), two[1][sot:]...)
+					second[5] = 1 // Isot
+					cs = append(cs, second...)
+
+					name := fmt.Sprintf("%d bits, signed %v, trial %d, tile %d", prec, signed, trial, at)
+					decode := func(cfg *Config) areaPlanes {
+						d := truncDecoder(t, cs)
+						comps, w, h, err := d.decodePlanes(cfg)
+						if err != nil {
+							t.Fatalf("%s: %v", name, err)
+						}
+						p := areaPlanes{w: w, h: h}
+						for _, comp := range comps {
+							plane := make([]float64, len(comp))
+							for i, v := range comp {
+								plane[i] = float64(v)
+							}
+							p.planes = append(p.planes, plane)
+						}
+						return p
+					}
+					area := image.Rect(4*at, 0, 4*at+4, 4)
+					got := decode(&Config{DecodeArea: &area})
+					requireAreaPlanes(t, name+", against the decode of the image", got, decode(nil).cut(area))
+					worked := areaPlanes{w: 4, h: 4}
+					for _, p := range want {
+						plane := make([]float64, len(p))
+						for i, v := range p {
+							plane[i] = float64(near.inRange(v))
+						}
+						worked.planes = append(worked.planes, plane)
+					}
+					requireAreaPlanes(t, name+", against the samples worked out", got, worked)
+					if t.Failed() {
+						return
+					}
+				}
+			}
+		}
+	}
+	if held == 0 {
+		t.Error("no sample of a reached tile passes 32 bits in the color transform, so nothing was tested")
+	}
+}
