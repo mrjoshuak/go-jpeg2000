@@ -884,12 +884,12 @@ func TestMalformedSegments(t *testing.T) {
 		{"skipped segment with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff78 0001"),
 			": invalid marker segment length: 1"},
 		// Field values outside their tables.
-		{"Sqcd style 3", specStream(hexSIZ1, hexCOD, "ff5c 0004 43 40"),
-			"failed to read QCD marker: QCD: quantization style 3 is not defined (max 2)"},
+		{"Sqcd style 6", specStream(hexSIZ1, hexCOD, "ff5c 0004 46 40"),
+			"failed to read QCD marker: QCD: quantization style 6 is not defined (max 2)"},
 		{"Sqcc style 31", specStream(hexSIZ3, hexCOD, hexQCD, "ff5d 0005 01 5f 40"),
 			"failed to read QCC marker: QCC component 1: quantization style 31 is not defined (max 2)"},
-		{"Sqcc style 3 with 257 components", specStream(hexSIZ257, hexCOD, hexQCD, "ff5d 0006 0100 43 40"),
-			"failed to read QCC marker: QCC component 256: quantization style 3 is not defined (max 2)"},
+		{"Sqcc style 6 with 257 components", specStream(hexSIZ257, hexCOD, hexQCD, "ff5d 0006 0100 46 40"),
+			"failed to read QCC marker: QCC component 256: quantization style 6 is not defined (max 2)"},
 		{"Stlm ST = 3", specStream(hexSIZ1, hexCOD, hexQCD, "ff55 0006 00 30 0000"),
 			"failed to read TLM marker: invalid ST value in TLM: 3"},
 		// RGN: Lrgn is 5 below 257 components and 6 from 257 up; Srgn has one

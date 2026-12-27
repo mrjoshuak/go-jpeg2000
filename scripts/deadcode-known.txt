@@ -30,6 +30,7 @@ held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmet
 held internal/box/box.go: byteReader.Read  # io.Reader: ParseJP2Header reads the boxes inside the JP2 header box through it
 held internal/codestream/markers.go: Marker.String  # fmt.Stringer: the parser's errors name a marker by formatting it
 held unsupported.go: unsupportedError.Error  # error: it is the text of every refusal
+held internal/codestream/extensions.go: UnsupportedError.Error  # error: ReadHeader and ParseTilePartHeader return one, and a caller prints it
 held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature
 
 # Held: fields the codestream parser stores from a marker segment and nothing
@@ -38,8 +39,6 @@ held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and 
 # see the result, and taking it out means taking out the parse or keeping one
 # that discards what it read. Each goes with a reader, or with its parse, when
 # what is to be done with its marker is decided.
-held internal/codestream/header.go: Header.Capabilities  # CAP: only the tests of readCAP read it; the block coder is chosen from the COD code-block style since defect 41, and nothing planned reads it
-held internal/codestream/header.go: CapabilitiesMarker.Pcap  # CAP: only the tests of readCAP read it; nothing planned reads it
 held internal/codestream/header.go: CapabilitiesMarker.CCAPi  # CAP: only the tests of readCAP read it; nothing planned reads it
 held internal/codestream/header.go: Header.TileLengths  # TLM: only the tests of readTLM read it; the decoder finds tile-parts by Psot, and nothing planned reads it
 held internal/codestream/header.go: TileLength.TileIndex  # TLM: only the tests of readTLM read it; nothing planned reads it

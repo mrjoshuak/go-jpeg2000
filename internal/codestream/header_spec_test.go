@@ -606,17 +606,17 @@ func TestValidate_FieldRanges(t *testing.T) {
 
 		// QCD and QCC, A.6.4 and A.6.5: styles 0, 1 and 2 (Table A.28).
 		{"QCD style 2", func(h *Header) { h.Quantization.QuantizationStyle = 2 }, ""},
-		{"QCD style 3", func(h *Header) { h.Quantization.QuantizationStyle = 3 },
-			"QCD: quantization style 3 is not defined (max 2)"},
+		{"QCD style 6", func(h *Header) { h.Quantization.QuantizationStyle = 6 },
+			"QCD: quantization style 6 is not defined (max 2)"},
 		{"QCC for the last component", func(h *Header) {
 			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2}
 		}, ""},
 		{"QCC past the last component", func(h *Header) {
 			h.ComponentQuantization[3] = QuantizationComponent{ComponentIndex: 3}
 		}, "QCC: component index 3 is out of range (3 components)"},
-		{"QCC style 3", func(h *Header) {
-			h.ComponentQuantization[1] = QuantizationComponent{ComponentIndex: 1, QuantizationStyle: 3}
-		}, "QCC component 1: quantization style 3 is not defined (max 2)"},
+		{"QCC style 6", func(h *Header) {
+			h.ComponentQuantization[1] = QuantizationComponent{ComponentIndex: 1, QuantizationStyle: 6}
+		}, "QCC component 1: quantization style 6 is not defined (max 2)"},
 
 		// NLT, ISO/IEC 15444-2 A.3.10: Cnlt names a component or is 65535 for
 		// all of them; BDnlt is coded like Ssiz.

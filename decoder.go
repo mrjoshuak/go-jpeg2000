@@ -126,6 +126,9 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 	}
 
 	h := d.header
+	if err := checkHeaderDescribes(h); err != nil {
+		return nil, err
+	}
 	m := &Metadata{
 		Format:           d.format,
 		Width:            int(h.ImageWidth - h.ImageXOffset),
@@ -341,6 +344,9 @@ func (d *decoder) parseCodestream() error {
 // one has been cut short. There is nothing to decode or to index without the
 // header, tolerant or not.
 func mainHeaderError(err error) error {
+	if refusal := extensionError(err); refusal != nil {
+		return refusal
+	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return fmt.Errorf("jpeg2000: the codestream ends inside its main header: %w: %w", err, ErrTruncated)
 	}
@@ -1300,7 +1306,7 @@ func (d *decoder) checkSupported() error {
 		tph := &codestream.TilePartHeader{}
 		for _, r := range d.tilePartHeaders[t] {
 			if err := codestream.ParseTilePartHeader(main, d.codestream[r[0]:r[1]], tph); err != nil {
-				return fmt.Errorf("jpeg2000: tile %d: tile-part header: %w", t, err)
+				return tilePartHeaderError(t, err)
 			}
 		}
 		if !tph.Overrides() {
@@ -1680,6 +1686,9 @@ func (d *decoder) imageConfig() (image.Config, error) {
 		return image.Config{}, err
 	}
 	h := d.header
+	if err := checkHeaderDescribes(h); err != nil {
+		return image.Config{}, err
+	}
 	if err := checkImageComponents(h); err != nil {
 		return image.Config{}, err
 	}
@@ -1992,7 +2001,10 @@ func (d *decoder) decodeHalf(cfg *Config) (*HalfImage, error) {
 	// The checks below read the NLT segments to say what kind of samples the
 	// file holds, which they can only do for the type this decoder applies.
 	// A file with another is refused for that, by name, before it is called
-	// something it is not.
+	// something it is not. The same goes for a file of another part.
+	if err := checkExtensions(h); err != nil {
+		return nil, err
+	}
 	if err := checkNLT(h); err != nil {
 		return nil, err
 	}
@@ -2053,6 +2065,9 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 
 	// As in decodeHalf: an NLT segment says "float data" below only if it is
 	// of the type this decoder applies, so any other is refused first.
+	if err := checkExtensions(h); err != nil {
+		return nil, err
+	}
 	if err := checkNLT(h); err != nil {
 		return nil, err
 	}
@@ -2132,6 +2147,9 @@ func (d *decoder) decodeTilesFloat(cfg *Config) (*FloatImage, error) {
 	}
 
 	// Before the cut is looked at, as Decode refuses what it cannot return.
+	if err := checkExtensions(h); err != nil {
+		return nil, err
+	}
 	if err := checkFloat32Depth(h, true); err != nil {
 		return nil, err
 	}

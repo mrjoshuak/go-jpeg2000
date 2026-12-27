@@ -3,6 +3,7 @@ package codestream
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"unicode/utf8"
@@ -32,7 +33,26 @@ func NewParser(r io.Reader) *Parser {
 }
 
 // ReadHeader reads and parses the main header.
+//
+// Another part of the standard may lay out a segment, or bound a field, in a
+// way this parser takes for a fault. Where one stops the parser and the header
+// so far declares such a part, the error is an UnsupportedError that names it.
 func (p *Parser) ReadHeader() (*Header, error) {
+	h, err := p.readHeader()
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return h, err
+	}
+	var named *UnsupportedError
+	if errors.As(err, &named) {
+		return nil, err
+	}
+	if s := p.header.declaredExtension(); s != "" {
+		return nil, &UnsupportedError{s}
+	}
+	return nil, err
+}
+
+func (p *Parser) readHeader() (*Header, error) {
 	// Read SOC marker
 	if err := p.expectMarker(SOC); err != nil {
 		return nil, fmt.Errorf("expected SOC marker: %w", err)
@@ -116,9 +136,11 @@ func (p *Parser) ReadHeader() (*Header, error) {
 			if marker.IsReserved() {
 				continue
 			}
-			// Skip unknown markers. The marker is printed as a number: Marker
-			// has a String method, and %X of that is the hex of its name.
-			if err := p.skipMarkerSegment(); err != nil {
+			// Step over the rest, noting what cannot be left out. The marker
+			// is printed as a number: Marker has a String method, and %X of
+			// that is the hex of its name.
+			p.header.Extensions, err = p.readExtension(p.header.Extensions, marker)
+			if err != nil {
 				return nil, fmt.Errorf("failed to skip marker 0x%04X: %w", uint16(marker), err)
 			}
 		}
@@ -304,90 +326,7 @@ func (p *Parser) readSIZ() error {
 
 // readCOD reads the COD (coding style default) marker segment.
 func (p *Parser) readCOD() error {
-	length, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-	if err := checkSegmentLen("COD", length, 12); err != nil {
-		return err
-	}
-
-	// Read Scod
-	scod, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.CodingStyle = scod
-
-	// Read SGcod
-	progOrder, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.ProgressionOrder = progOrder
-
-	numLayers, err := p.readUint16()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.NumLayers = numLayers
-
-	mct, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.MultipleComponentXf = mct
-
-	// Read SPcod
-	numDecomp, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.NumDecompositions = numDecomp
-
-	cbWidth, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.CodeBlockWidthExp = cbWidth
-
-	cbHeight, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.CodeBlockHeightExp = cbHeight
-
-	cbStyle, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.CodeBlockStyle = cbStyle
-
-	wavelet, err := p.readByte()
-	if err != nil {
-		return err
-	}
-	p.header.CodingStyle.WaveletTransform = wavelet
-
-	// Read precinct sizes if present
-	if scod&CodingStylePrecincts != 0 {
-		numPrecinct := int(length) - 12
-		if numPrecinct > 0 {
-			p.header.CodingStyle.PrecinctSizes = make([]PrecinctSize, numPrecinct)
-			for i := 0; i < numPrecinct; i++ {
-				pp, err := p.readByte()
-				if err != nil {
-					return err
-				}
-				p.header.CodingStyle.PrecinctSizes[i] = PrecinctSize{
-					WidthExp:  pp & 0x0F,
-					HeightExp: (pp >> 4) & 0x0F,
-				}
-			}
-		}
-	}
-
-	return nil
+	return p.readCODInto(&p.header.CodingStyle)
 }
 
 // readCOC reads the COC (coding style component) marker segment.
@@ -406,8 +345,8 @@ func (p *Parser) readQCD() error {
 	if err != nil {
 		return err
 	}
-	if st := sqcd & 0x1F; st > MaxQuantizationStyle {
-		return fmt.Errorf("QCD: quantization style %d is not defined (max %d)", st, MaxQuantizationStyle)
+	if err := checkQuantizationStyle("QCD", sqcd&0x1F); err != nil {
+		return err
 	}
 	p.header.Quantization.QuantizationStyle = sqcd & 0x1F
 	p.header.Quantization.NumGuardBits = sqcd
@@ -493,9 +432,8 @@ func (p *Parser) readQCC() error {
 		return err
 	}
 
-	if st := sqcc & 0x1F; st > MaxQuantizationStyle {
-		return fmt.Errorf("QCC component %d: quantization style %d is not defined (max %d)",
-			compIndex, st, MaxQuantizationStyle)
+	if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", compIndex), sqcc&0x1F); err != nil {
+		return err
 	}
 	qcc := QuantizationComponent{
 		ComponentIndex:    compIndex,
@@ -854,6 +792,11 @@ func (p *Parser) readRGNSegment() (comp uint16, sprgn uint8, err error) {
 		crgnWidth = 2
 	}
 	want := 2 + crgnWidth + 2
+	// A rectangle or an ellipse has four 32-bit coordinates after the shift
+	// (T.801 Table A.18), and Table A.17 gives Crgn two bytes always.
+	if n := int(length) - 16; n == want || n == 6 {
+		return 0, 0, &UnsupportedError{"a region of interest of arbitrary shape (RGN, " + part + "2)"}
+	}
 	if int(length) != want {
 		return 0, 0, fmt.Errorf("RGN: segment is %d bytes, expected %d for %d components",
 			length, want, p.header.NumComponents)
@@ -1074,7 +1017,9 @@ func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 		if marker.IsReserved() {
 			return nil
 		}
-		return p.skipMarkerSegment()
+		var err error
+		tph.Extensions, err = p.readExtension(tph.Extensions, marker)
+		return err
 	}
 	return nil
 }
@@ -1165,24 +1110,30 @@ func (p *Parser) readCODInto(cod *CodingStyleDefault) error {
 		return err
 	}
 
-	if scod&CodingStylePrecincts != 0 {
-		numPrecinct := int(length) - 12
-		if numPrecinct > 0 {
-			cod.PrecinctSizes = make([]PrecinctSize, numPrecinct)
-			for i := 0; i < numPrecinct; i++ {
-				pp, err := p.readByte()
-				if err != nil {
-					return err
-				}
-				cod.PrecinctSizes[i] = PrecinctSize{
-					WidthExp:  pp & 0x0F,
-					HeightExp: (pp >> 4) & 0x0F,
-				}
+	// What is left is the precinct sizes, unless Part 2 puts something of its
+	// own before or after them: the overlap (T.801 Table A.7) or SXcod
+	// (A.2.3). Those are not read, and the codestream is refused by name once
+	// its header is. Bytes with no meaning here still belong to the segment.
+	// They used to be left for the next marker, and a whole volume of Part 10,
+	// whose COD is longer, was called a codestream cut short.
+	rest := int(length) - 12
+	extended := p.header.part2(rsizOverlap) || scod&scodBlockExt != 0
+	if scod&CodingStylePrecincts != 0 && rest > 0 && !extended {
+		cod.PrecinctSizes = make([]PrecinctSize, rest)
+		for i := 0; i < rest; i++ {
+			pp, err := p.readByte()
+			if err != nil {
+				return err
+			}
+			cod.PrecinctSizes[i] = PrecinctSize{
+				WidthExp:  pp & 0x0F,
+				HeightExp: (pp >> 4) & 0x0F,
 			}
 		}
+		rest = 0
 	}
-
-	return nil
+	_, err = io.CopyN(io.Discard, p.r, int64(rest))
+	return err
 }
 
 // readCOCInto reads a COC marker into the provided map.
@@ -1252,7 +1203,7 @@ func (p *Parser) readCOCInto(m map[uint16]CodingStyleComponent) error {
 	// the marker segment after it as two more of them and lost its place in
 	// the header.
 	rest := int(length) - minLen
-	if coc.CodingStyle&CodingStylePrecincts != 0 && rest > 0 {
+	if coc.CodingStyle&CodingStylePrecincts != 0 && rest > 0 && !p.header.part2(rsizOverlap) {
 		coc.PrecinctSizes = make([]PrecinctSize, rest)
 		for i := 0; i < rest; i++ {
 			pp, err := p.readByte()
@@ -1289,8 +1240,8 @@ func (p *Parser) readQCDInto(qcd *QuantizationDefault) error {
 	if err != nil {
 		return err
 	}
-	if st := sqcd & 0x1F; st > MaxQuantizationStyle {
-		return fmt.Errorf("QCD: quantization style %d is not defined (max %d)", st, MaxQuantizationStyle)
+	if err := checkQuantizationStyle("QCD", sqcd&0x1F); err != nil {
+		return err
 	}
 	qcd.QuantizationStyle = sqcd & 0x1F
 	qcd.NumGuardBits = sqcd
@@ -1370,9 +1321,8 @@ func (p *Parser) readQCCInto(m map[uint16]QuantizationComponent) error {
 		return err
 	}
 
-	if st := sqcc & 0x1F; st > MaxQuantizationStyle {
-		return fmt.Errorf("QCC component %d: quantization style %d is not defined (max %d)",
-			compIndex, st, MaxQuantizationStyle)
+	if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", compIndex), sqcc&0x1F); err != nil {
+		return err
 	}
 	qcc := QuantizationComponent{
 		ComponentIndex:    compIndex,

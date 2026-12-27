@@ -147,8 +147,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // It returns an error wrapping ErrUnsupportedFeature for a codestream that
 // uses something this package does not implement and that changes where
 // packets are or what their headers hold: an index built past it would name
-// the wrong bytes. A feature that only changes the decoded samples is not
-// refused here, so such a codestream can be indexed though not decoded.
+// the wrong bytes. A feature of ISO/IEC 15444-1 that only changes the decoded
+// samples is not refused here, so such a codestream can be indexed though not
+// decoded. One that uses another part of the standard than 15444-1 and
+// 15444-15 is refused whatever it uses.
 //
 // A codestream cut short is refused with an error that wraps ErrTruncated, as
 // a decode refuses it. SetDefaultTolerance(Tolerant), which is for the whole
@@ -367,7 +369,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// entries that came first, so adding entries never reorders them.
 		if sodPos-2 > tpHeaderPos {
 			if err := codestream.ParseTilePartHeader(mainHeader, cs[tpHeaderPos:sodPos-2], &w.tph); err != nil {
-				return nil, fmt.Errorf("tile %d: tile-part header: %w", tileIndex, err)
+				return nil, tilePartHeaderError(int(tileIndex), err)
 			}
 			if w.tph.Overrides() {
 				folds++

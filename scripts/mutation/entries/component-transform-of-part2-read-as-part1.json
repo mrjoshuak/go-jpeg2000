@@ -1,0 +1,31 @@
+{
+  "id": "component-transform-of-part2-read-as-part1",
+  "codec": "decode",
+  "description": "Any SGcod component transformation but 0 is taken for Part 1's",
+  "spec": "ISO/IEC 15444-2 Table A.8: 2 is an array-based transform over the components and 4 a wavelet over them. Read as 1, a file OpenJPEG wrote through opj_set_MCT came back with 12,171 of 12,288 samples wrong.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\t\tif cod.MultipleComponentXf > 1 {\n\t\t\treturn",
+      "new": "\t\tif cod.MultipleComponentXf > 254 {\n\t\t\treturn"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/an_array_by_SGcod_alone"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

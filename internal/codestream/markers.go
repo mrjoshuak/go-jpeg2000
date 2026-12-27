@@ -41,8 +41,8 @@ const (
 	ADS Marker = 0xFF73 // Arbitrary decomposition style
 	NLT Marker = 0xFF76 // Non-linearity point transform
 	CBD Marker = 0xFF78 // Component bit depth
-	MCT Marker = 0xFF74 // Multiple component transform collection
-	MCC Marker = 0xFF75 // Multiple component transform component
+	MCT Marker = 0xFF74 // Multiple component transform definition
+	MCC Marker = 0xFF75 // Multiple component transform collection
 	MCO Marker = 0xFF77 // Multiple component transform ordering
 )
 
@@ -106,6 +106,26 @@ func (m Marker) String() string {
 		return "MCC"
 	case MCO:
 		return "MCO"
+	case QPD:
+		return "QPD"
+	case QPC:
+		return "QPC"
+	case DCO:
+		return "DCO"
+	case VMS:
+		return "VMS"
+	case DFS:
+		return "DFS"
+	case ATK:
+		return "ATK"
+	case NSI:
+		return "NSI"
+	case SEC:
+		return "SEC"
+	case EPC:
+		return "EPC"
+	case RED:
+		return "RED"
 	default:
 		return "UNKNOWN"
 	}

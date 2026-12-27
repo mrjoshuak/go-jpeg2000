@@ -63,6 +63,10 @@ type Header struct {
 	// out of the tile data (A.7.4). It is separate from PackedPacketHeaders
 	// because a PPM segment may be empty.
 	HasPackedPacketHeaders bool
+
+	// Extensions lists what the marker segments of the main header show of
+	// other parts of the standard; see UnsupportedExtension.
+	Extensions []Extension
 }
 
 // ComponentInfo holds per-component size information from the SIZ marker.
@@ -341,6 +345,9 @@ type TilePartHeader struct {
 	// HasPackedPacketHeaders records a PPT marker segment, which moves the
 	// tile's packet headers out of its data (A.7.5).
 	HasPackedPacketHeaders bool
+
+	// Extensions is Header.Extensions for the tile-part headers.
+	Extensions []Extension
 }
 
 // Overrides reports whether the tile-part headers declared anything that
@@ -349,7 +356,7 @@ func (t *TilePartHeader) Overrides() bool {
 	return t.CodingStyle != nil || len(t.ComponentCodingStyles) > 0 ||
 		t.Quantization != nil || len(t.ComponentQuantization) > 0 ||
 		len(t.ProgressionOrderChanges) > 0 || len(t.ROIShift) > 0 ||
-		t.HasPackedPacketHeaders
+		t.HasPackedPacketHeaders || len(t.Extensions) > 0
 }
 
 // CodingStyleFor returns the coding style in force for one component: the
@@ -599,6 +606,9 @@ func (h *Header) validateCodingStyles() error {
 
 // validateCodingParams checks the SPcod/SPcoc parameters shared by COD and COC.
 func validateCodingParams(what string, style, numDecomp, cbwExp, cbhExp uint8, precincts []PrecinctSize) error {
+	if s := spcodExtension(what, numDecomp, 0); s != "" {
+		return &UnsupportedError{s}
+	}
 	if numDecomp > MaxDecompositionLevels {
 		return fmt.Errorf("%s: %d decomposition levels exceeds the %d limit",
 			what, numDecomp, MaxDecompositionLevels)
@@ -637,18 +647,16 @@ func validateCodingParams(what string, style, numDecomp, cbwExp, cbhExp uint8, p
 
 // validateQuantization checks the QCD marker and every QCC override.
 func (h *Header) validateQuantization() error {
-	if s := h.Quantization.Style(); s > MaxQuantizationStyle {
-		return fmt.Errorf("QCD: quantization style %d is not defined (max %d)",
-			s, MaxQuantizationStyle)
+	if err := checkQuantizationStyle("QCD", h.Quantization.Style()); err != nil {
+		return err
 	}
 	for idx, qcc := range h.ComponentQuantization {
 		if int(idx) >= int(h.NumComponents) {
 			return fmt.Errorf("QCC: component index %d is out of range (%d components)",
 				idx, h.NumComponents)
 		}
-		if s := qcc.QuantizationStyle & 0x1F; s > MaxQuantizationStyle {
-			return fmt.Errorf("QCC component %d: quantization style %d is not defined (max %d)",
-				idx, s, MaxQuantizationStyle)
+		if err := checkQuantizationStyle(fmt.Sprintf("QCC component %d", idx), qcc.QuantizationStyle&0x1F); err != nil {
+			return err
 		}
 	}
 	return nil

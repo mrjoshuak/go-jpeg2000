@@ -1,0 +1,39 @@
+{
+  "id": "wavelet-kernel-of-part2-read-as-the-97",
+  "codec": "decode",
+  "description": "A wavelet number Part 1 does not define is taken for the 9/7",
+  "spec": "ISO/IEC 15444-2 Table A.10: 2 to 255 name a kernel an ATK segment defines. The 9/7 was run over a file of the irreversible 5/3, and 3,901 of 4,096 samples differed from ojph_expand's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\tif wavelet > 1 {\n",
+      "new": "\tif wavelet > 254 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/a_kernel_by_its_number_alone"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/a_kernel_in_a_COC"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/a_kernel_in_a_tile's_COD"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

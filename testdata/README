@@ -428,7 +428,37 @@ oracle/
       formulas above.
       Read by TestDecodeThenEncodeReturnsOpenJPEGsSamples.
 
-  blocks16.j2k                          mixed48x40.pgm in 16x16 code-blocks,
+  gray8-n1.j2k                          8-bit gray, 16x16, with no wavelet
+  gray8-n1-lossy.j2k                    decomposition: lossless, and
+                                        irreversible
+      python3 -c "import sys; sys.stdout.buffer.write(b'P5\n16 16\n255\n' + bytes((x*x*3 + y*37 + x*y) % 256 for y in range(16) for x in range(16)))" > g.pgm
+      opj_compress -i g.pgm -o oracle/gray8-n1.j2k -n 1
+      opj_compress -i g.pgm -o oracle/gray8-n1-lossy.j2k -n 1 -I
+      opj_decompress returns g.pgm from the first exactly. With one subband,
+      raising its exponent and guard bits by k and the depth in SIZ by k makes
+      a file of the same coded data that stands for each coefficient times
+      2^k. Read by TestSamplesTooDeepAreRefused and
+      TestPart1BlocksPastTheCoefficientWordAreRefused.
+
+  mct-array.j2k, mct-array.c            three 8-bit components of 64x64 under
+                                        an array-based component transform of
+                                        ISO/IEC 15444-2, and the program that
+                                        wrote it
+      cc oracle/mct-array.c -I.../openjpeg-2.5 -L... -lopenjp2 -o mkmct && ./mkmct oracle/mct-array.j2k source.raw
+      Written by libopenjp2 2.5.4 through opj_set_MCT, which no option of its
+      opj_compress reaches: Rsiz 0x8100, SGcod 2, and CBD, MCT, MCC and MCO
+      segments. Decoded as Part 1, 12,171 of its 12,288 samples were wrong.
+      Read by TestPart2CodestreamsAreRefusedByName.
+
+  volume.jp3d                           one 64x64 slice as a volume of
+                                        ISO/IEC 15444-10
+      opj_jp3d_compress -i one.bin -m one.img -o oracle/volume.jp3d -n 3,3,1
+      Written by the JP3D tool of OpenJPEG 2.3.1, the last releases to build
+      it. That tool does not return its own source, so the file is a witness
+      to the syntax, an NSI segment and a longer COD, and to no sample.
+      Read by TestPart2CodestreamsAreRefusedByName.
+
+  blocks16.j2k                         mixed48x40.pgm in 16x16 code-blocks,
   blocks16-ht.j2c                       lossless, from each encoder
       opj_compress -i oracle/mixed48x40.pgm -o oracle/blocks16.j2k -n 3 -b 16,16
       ojph_compress -i oracle/mixed48x40.pgm -o oracle/blocks16-ht.j2c -reversible true -num_decomps 2 -block_size '{16,16}'

@@ -25,15 +25,20 @@ import (
 )
 
 // ErrUnsupportedFeature is the error every decode entry point returns, wrapped
-// with text naming the feature, for a well-formed codestream that uses a part
-// of ISO/IEC 15444-1 or 15444-15 this decoder does not implement, or a
-// non-linearity of 15444-2 other than the one floating-point samples use.
-// Test for it with errors.Is: it means the file is not at fault and another
-// decoder will read it, which a caller may want to handle differently from a
-// damaged file.
+// with text naming the feature, for a well-formed file that uses a part of
+// ISO/IEC 15444-1 or 15444-15 this decoder does not implement, or anything of
+// the other parts of the standard except the non-linearity floating-point
+// samples use, or that holds more than one image without saying that a JP2 or
+// JPH reader can read it. Test for it with errors.Is: it means the file is
+// not at fault and another decoder will read it, which a caller may want to
+// handle differently from a damaged file.
 //
-// DecodeMetadata does not return it. The header of such a file is read
-// correctly, and its dimensions, depth and layout are reported as they are.
+// DecodeMetadata returns it only for a file whose image is not what the
+// header of its first codestream describes: one of several images, a volume,
+// or one with a multiple component transform. For a few features the header
+// has no reading without them, and it returns it for those too. The header of
+// any other file is read correctly, and its dimensions, depth and layout are
+// reported as they are.
 var ErrUnsupportedFeature = errors.New("jpeg2000: unsupported codestream feature")
 
 // unsupportedError is one refusal: the feature, in words a reader can match
@@ -47,6 +52,45 @@ func (e *unsupportedError) Unwrap() error { return ErrUnsupportedFeature }
 
 func unsupportedf(format string, args ...interface{}) error {
 	return &unsupportedError{feature: fmt.Sprintf(format, args...)}
+}
+
+// checkExtensions refuses a codestream whose main header uses another part of
+// the standard. It looks at the header as parsed: folding the components
+// together first would compare an extension's values as if they were Part 1's.
+func checkExtensions(h *codestream.Header) error {
+	if s := h.UnsupportedExtension(); s != "" {
+		return unsupportedf("%s", s)
+	}
+	return nil
+}
+
+// checkHeaderDescribes refuses a header whose image has other components or
+// dimensions than it gives, which DecodeMetadata would report as they are.
+func checkHeaderDescribes(h *codestream.Header) error {
+	if s := h.HeaderIsNotTheImage(); s != "" {
+		return unsupportedf("%s", s)
+	}
+	return nil
+}
+
+// extensionError is the refusal behind an error of the header parser, or nil
+// when the error is not one.
+func extensionError(err error) error {
+	var ext *codestream.UnsupportedError
+	if errors.As(err, &ext) {
+		return unsupportedf("%s", ext.Feature)
+	}
+	return nil
+}
+
+// tilePartHeaderError is the error for a tile-part header of the given tile
+// that could not be read.
+func tilePartHeaderError(tile int, err error) error {
+	var ext *codestream.UnsupportedError
+	if errors.As(err, &ext) {
+		return unsupportedf("%s, in tile %d,", ext.Feature, tile)
+	}
+	return fmt.Errorf("jpeg2000: tile %d: tile-part header: %w", tile, err)
 }
 
 // featureScope says what a refusal is protecting. Decoding samples needs every
@@ -294,6 +338,9 @@ func checkNLT(h *codestream.Header) error {
 // main header with its COC and QCC folded in — after refusing anything in it
 // that this decoder does not implement.
 func imageHeader(main *codestream.Header, scope featureScope) (*codestream.Header, error) {
+	if err := checkExtensions(main); err != nil {
+		return nil, err
+	}
 	h, err := foldComponents(main, scope)
 	if err != nil {
 		return nil, err
@@ -346,6 +393,9 @@ func tileHeaderRefusal(folds, comps, held int) error {
 // once for the image, from the main header, and the reduced-resolution and
 // region decodes are sized against its resolution count.
 func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, tile int, scope featureScope) (*codestream.Header, error) {
+	if s := tph.UnsupportedExtension(); s != "" {
+		return nil, unsupportedf("%s, in tile %d,", s, tile)
+	}
 	if tph.HasPackedPacketHeaders {
 		return nil, unsupportedf("PPT (packet headers packed into a tile-part header, tile %d)", tile)
 	}

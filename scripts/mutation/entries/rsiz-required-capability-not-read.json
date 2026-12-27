@@ -1,0 +1,39 @@
+{
+  "id": "rsiz-required-capability-not-read",
+  "codec": "T2",
+  "description": "The capabilities Rsiz says a decoder needs are not looked at",
+  "spec": "ISO/IEC 15444-2 Table A.2: a capability required to decode implies that no useful data or image can be reconstructed without it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\t\t\tif h.Profile&r.bit != 0 {\n",
+      "new": "\t\t\tif h.Profile&r.bit != 0 && r.bit == 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSegmentsThatChangeNothingArePassedOver"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/Rsiz,_a_DC_offset"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/single_sample_overlap"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
