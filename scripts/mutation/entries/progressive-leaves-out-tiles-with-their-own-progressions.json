@@ -15,7 +15,7 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestCompleteIsTrueAtTheLastPacketAndNotBefore"
+      "run": "TestProgressiveDecoder_FullFeed"
     }
   ],
   "added_tests": [
