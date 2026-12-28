@@ -1,0 +1,31 @@
+{
+  "id": "unknown-label-read-by-its-shape",
+  "codec": "decode",
+  "description": "A file whose color is given by a profile, or by a number that names nothing, is read as sYCC where its second and third components are subsampled, as one that names no colorspace is",
+  "spec": "ISO/IEC 15444-1 I.5.3.3 and Table I.9: METH 2 gives the colorspace by a restricted ICC profile, which is a colorspace named. DecodeMetadata reports ColorSpaceUnknown and the profile, and Decode returns the samples as stored for the caller to apply it to. A file that names none is ColorSpaceUnspecified, and only that is read by its shape.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {",
+      "new": "\tif cs != ColorSpaceUnspecified && cs != ColorSpaceUnknown || p.palette != nil || len(p.sources) != 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

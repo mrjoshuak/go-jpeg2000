@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-chroma-with-a-fourth-component",
+  "codec": "decode",
+  "description": "Four components with no label, the second and third subsampled alike, have their first three converted from sYCC",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). Of four components it converts none: for the codestream in testdata/oracle/sycc420-four.jp2 it writes the four apart, as .pgm files. Decode returns them as stored, the fourth as a premultiplied opacity, as it did.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {",
+      "new": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) < 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

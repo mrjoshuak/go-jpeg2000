@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-chroma-deeper-not-converted",
+  "codec": "decode",
+  "description": "The conversion to RGB goes by what the file names and not by what its channels are read as, so a codestream of luma and chroma at 10 or 12 bits comes back as red, green and blue",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). It converts at the depth of the components: testdata/oracle/nolabel-422-10.ppm and nolabel-420-12.ppm are its images of codestreams of 10 and 12 bits, and Decode is within one of every sample of both. At those depths no image.YCbCr holds the planes, so the conversion is all that reads them as sYCC.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\treturn getColorConversion(p.colorSpace)",
+      "new": "\treturn getColorConversion(d.getColorSpace())"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamOfLumaAndChromaIsReadAsSYCC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

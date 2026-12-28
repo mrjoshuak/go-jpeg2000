@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-chroma-through-a-palette",
+  "codec": "decode",
+  "description": "Channels that come out of a palette in a file with no color specification box are converted from sYCC where the components behind them are subsampled alike",
+  "spec": "ISO/IEC 15444-1 I.5.3.4 and I.5.3.5: a palette makes the channels of other values than the components hold, so the shape of the components says nothing of what the channels are. The rule for a file that names no colorspace is of three channels that are each a component as it is, as the rule for the planes of a file labeled sYCC is.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {",
+      "new": "\tif cs != ColorSpaceUnspecified || len(p.sources) != 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "labeled-chroma-read-by-its-shape",
+  "codec": "decode",
+  "description": "A file labeled sRGB whose second and third components are subsampled is read as sYCC by default, as opj_decompress reads it",
+  "spec": "ISO/IEC 15444-1 I.5.3.3: the color specification box says what the samples are, and EnumCS 16 says sRGB. opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). It does so whatever the label is: for testdata/oracle/sycc420.jp2 relabeled 16 it writes the bytes of nolabel-420.ppm. Decode believes the label, and returns the three planes as they are stored.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {",
+      "new": "\tif cs != ColorSpaceUnspecified && cs != ColorSpaceSRGB || p.palette != nil || len(p.sources) != 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-444-read-as-sycc",
+  "codec": "decode",
+  "description": "Three components of one size with no label are read as sYCC, as the subsampled ones are",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). Its image of the codestream in testdata/oracle/sycc.jp2, three components of 16x12 at 1x1, is the three as they are stored (testdata/oracle/nolabel-444.ppm): its rule asks that the second be subsampled across. A codestream of red, green and blue has this shape, and every raw codestream Encode writes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif dx, dy := subsampling(d.header, p.sources[1].comp); dx == 1 && dy == 1 {",
+      "new": "\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -2133,6 +2133,25 @@ PYEOF
 		fail "YCbCr label: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_labels_test' | head -1 | cut -c1-160)"
 	fi
 
+	# A file that names no colorspace is read by the shape of its components
+	# (defect 190): three of which the second and third are subsampled alike
+	# under a first that is not are sYCC, as OpenJPEG reads a codestream of
+	# them, and came back as red, green and blue. Nothing else with no label
+	# changes, and a label is believed over the shape.
+	if named_tests TestACodestreamOfLumaAndChromaIsReadAsSYCC TestAnAreaOrAReductionOfAnUnlabeledCodestreamIsItsPlanes \
+		TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore TestEveryReaderGivesAnSYCCFileOneVerdict; then
+		pass "unlabeled chroma: a codestream of a luma and two subsampled color differences is within 1 of OpenJPEG's image from every reader, and no other file with no label changes"
+	else
+		fail "unlabeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+(unlabeled_chroma|ycbcr_decode)_test' | head -1 | cut -c1-160)"
+	fi
+	if ! command -v opj_decompress >/dev/null 2>&1; then
+		gap "unlabeled chroma: OpenJPEG is not installed"
+	elif named_tests TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere; then
+		pass "unlabeled chroma: OpenJPEG writes each fixture and its image again, and returns the planes Decode returns at every resolution"
+	else
+		fail "unlabeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+unlabeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
+
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.
 	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then

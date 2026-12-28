@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-chroma-read-as-rgb",
+  "codec": "decode",
+  "description": "A codestream with no label whose second and third components are subsampled alike is returned as red, green and blue again (defect 190)",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). Measured on the codestream in testdata/oracle/sycc420.jp2: 286 of the 288 samples of its components as they are stored are not the ones opj_decompress returns for it, by up to 246, and all 288 of the one in sycc422.jp2, by up to 253. Read as sYCC, every sample is within one of OpenJPEG's (testdata/oracle/nolabel-420.ppm, nolabel-422.ppm).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\treturn ColorSpaceSYCC\n}",
+      "new": "\treturn cs\n}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamOfLumaAndChromaIsReadAsSYCC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

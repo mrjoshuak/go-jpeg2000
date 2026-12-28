@@ -1,0 +1,31 @@
+{
+  "id": "unlabeled-chroma-of-any-shape",
+  "codec": "decode",
+  "description": "Three components with no label are read as sYCC wherever the second is subsampled, with the luma subsampled too or the third on another grid",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the first is as wide as it is high and the second is subsampled across (opj_decompress.c), and converts 4:2:0 and 4:2:2 (color.c, color_sycc_to_rgb). For the codestreams in testdata/oracle/sycc-apart.jp2 (Cb by 2x2, Cr by 2x1) and sycc-luma-2x2.jp2 (all three by 2x2) it prints CAN NOT CONVERT and returns the components as stored. No image.YCbCr holds either, and Decode returns them as stored, as it did.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif !d.lumaAndChroma(p) {\n\t\treturn cs\n\t}\n\treturn ColorSpaceSYCC",
+      "new": "\treturn ColorSpaceSYCC"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
