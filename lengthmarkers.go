@@ -124,8 +124,24 @@ func generatePLT(lengths []int) ([]byte, error) {
 // A segment that lists no length has an Lplt of 3, where Table A.37 begins at 4.
 // It is read as it stands: OpenJPEG writes it in a tile-part with no packets.
 func parsePLT(body []byte) (zplt int, lengths []int, err error) {
+	zplt, err = eachPLTLength(body, func(n int) { lengths = append(lengths, n) })
+	if err != nil {
+		return 0, nil, err
+	}
+	return zplt, lengths, nil
+}
+
+// checkPLT is parsePLT without the lengths, which are eight times the size of the
+// segment.
+func checkPLT(body []byte) (zplt int, lengths []int, err error) {
+	zplt, err = eachPLTLength(body, func(int) {})
+	return zplt, nil, err
+}
+
+// eachPLTLength calls visit with each length of a PLT marker segment body.
+func eachPLTLength(body []byte, visit func(n int)) (zplt int, err error) {
 	if len(body) < 1 {
-		return 0, nil, fmt.Errorf("PLT segment has no Zplt (ISO/IEC 15444-1 Table A.37)")
+		return 0, fmt.Errorf("PLT segment has no Zplt (ISO/IEC 15444-1 Table A.37)")
 	}
 	zplt = int(body[0])
 	n := 0
@@ -135,19 +151,19 @@ func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 		// shift a length past any bound the caller could check.
 		if n > (1<<31-1)>>7 {
 			// Table A.36 sets no limit, so this is one of ours.
-			return 0, nil, unsupportedf("a packet of more than %d bytes (PLT, ISO/IEC 15444-1 A.7.3)", 1<<31-1)
+			return 0, unsupportedf("a packet of more than %d bytes (PLT, ISO/IEC 15444-1 A.7.3)", 1<<31-1)
 		}
 		n = n<<7 | int(b&0x7F)
 		started = true
 		if b&0x80 == 0 {
-			lengths = append(lengths, n)
+			visit(n)
 			n, started = 0, false
 		}
 	}
 	if started {
-		return 0, nil, fmt.Errorf("PLT segment ends inside a packet length (ISO/IEC 15444-1 A.7.3)")
+		return 0, fmt.Errorf("PLT segment ends inside a packet length (ISO/IEC 15444-1 A.7.3)")
 	}
-	return zplt, lengths, nil
+	return zplt, nil
 }
 
 // maxTLMSegments is how many TLM segments a main header can hold: Ztlm, the
@@ -260,6 +276,12 @@ func (l pltList) lengths() []int {
 // header is the marker segments of cs from from up to its SOD marker at sod, as
 // walkTileParts found them. What an error means is for tilePart.plt to say.
 func headerPLT(cs []byte, from, sod int) ([]int, error) {
+	return readHeaderPLT(cs, from, sod, parsePLT)
+}
+
+// readHeaderPLT is headerPLT with each segment read by parse, which is checkPLT
+// where the lengths are not wanted.
+func readHeaderPLT(cs []byte, from, sod int, parse func(body []byte) (zplt int, lengths []int, err error)) ([]int, error) {
 	var list pltList
 	for p := from; p < sod; {
 		m := codestream.Marker(binary.BigEndian.Uint16(cs[p:]))
@@ -270,7 +292,7 @@ func headerPLT(cs []byte, from, sod int) ([]int, error) {
 		}
 		end := p + 2 + int(binary.BigEndian.Uint16(cs[p+2:]))
 		if m == codestream.PLT {
-			zplt, lens, err := parsePLT(cs[p+4 : end])
+			zplt, lens, err := parse(cs[p+4 : end])
 			if err == nil {
 				err = list.put(zplt, lens)
 			}

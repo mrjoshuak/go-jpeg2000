@@ -350,14 +350,24 @@ func (tp *tilePart) isotError(tiles int) error {
 // nothing, where the packet index refused the file (defect 192).
 func (tp *tilePart) plt(cs []byte) ([]int, error) {
 	lens, err := headerPLT(cs, tp.pos+12, tp.sod)
+	return lens, tp.pltError(err)
+}
+
+// checkPLT is the error of plt.
+func (tp *tilePart) checkPLT(cs []byte) error {
+	_, err := readHeaderPLT(cs, tp.pos+12, tp.sod, checkPLT)
+	return tp.pltError(err)
+}
+
+func (tp *tilePart) pltError(err error) error {
 	if err == nil {
-		return lens, nil
+		return nil
 	}
 	var refusal *unsupportedError
 	if errors.As(err, &refusal) {
-		return nil, unsupportedf("%s, in tile-part %d of tile %d,", refusal.feature, tp.index, tp.tile)
+		return unsupportedf("%s, in tile-part %d of tile %d,", refusal.feature, tp.index, tp.tile)
 	}
-	return nil, fmt.Errorf("jpeg2000: malformed codestream: tile %d: the header of tile-part %d: %w", tp.tile, tp.index, err)
+	return fmt.Errorf("jpeg2000: malformed codestream: tile %d: the header of tile-part %d: %w", tp.tile, tp.index, err)
 }
 
 // psotError is what is wrong with the Psot of a misstated tile-part. One that

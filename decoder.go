@@ -1270,7 +1270,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			return nil
 		}
 		// A strict decode returns the first, as above.
-		if _, err := tp.plt(d.codestream); err != nil && (d.tolerant || len(d.malformed) == 0) {
+		if err := tp.checkPLT(d.codestream); err != nil && (d.tolerant || len(d.malformed) == 0) {
 			d.malformed = append(d.malformed, err)
 		}
 		out[tp.tile] = append(out[tp.tile], [2]int{tp.sod + 2, tp.end})

@@ -8,8 +8,8 @@
     {
       "file": "lengthmarkers.go",
       "count": 1,
-      "old": "\t\t\tzplt, lens, err := parsePLT(cs[p+4 : end])\n",
-      "new": "\t\t\t_, lens, err := parsePLT(cs[p+4 : end])\n\t\t\tzplt := len(list)\n"
+      "old": "\t\t\tzplt, lens, err := parse(cs[p+4 : end])\n",
+      "new": "\t\t\t_, lens, err := parse(cs[p+4 : end])\n\t\t\tzplt := len(list)\n"
     }
   ],
   "existing_tests": [
