@@ -1984,12 +1984,12 @@ def quantization_bound(facts):
 
 def quality_budget(facts, options):
     """The largest error Options.Quality allows: half a count at 8 bits and quality 100, doubling
-    every ten points down, in proportion at other depths.
+    every ten points down, in proportion at other depths but never under half a count.
 
     The bound the file's own QCD implies grows with its steps, so it cannot say they are too large."""
     prec = max(d for d, _, _, _ in facts["_comps"])
     quality = int(options.get("Quality", 0)) or 100
-    return 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - quality) / 10.0)
+    return max(0.5, 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - quality) / 10.0))
 
 
 def measure_converted(tools, out, stem, facts, fixture):

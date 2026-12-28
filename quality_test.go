@@ -161,15 +161,20 @@ func TestEveryTileAndComponentIsMeasured(t *testing.T) {
 // wavelet the decoder uses, and not with the encoder's own meter.
 func TestStepsAreTheLargestThatKeepTheBudget(t *testing.T) {
 	tried := 0
-	for _, kind := range []string{"gray8", "rgb8", "rgba16"} {
+	for _, c := range []struct {
+		kind  string
+		depth int // Options.Precision
+	}{{"gray8", 0}, {"rgb8", 0}, {"rgba16", 0}, {"gray8", 1}, {"rgb8", 4}, {"rgba16", 6}} {
+		kind := c.kind
 		for _, tile := range []int{0, 19} {
 			for _, q := range []int{100, 75, 40} {
 				// Under the race detector, one encode in five.
 				if tried++; underRaceDetector && tried%5 != 1 {
 					continue
 				}
-				o := Options{Format: FormatJ2K, NumResolutions: 4, TileSize: image.Pt(tile, tile), Quality: q}
+				o := Options{Format: FormatJ2K, NumResolutions: 4, TileSize: image.Pt(tile, tile), Quality: q, Precision: c.depth}
 				img, _, prec := lossyTestImage(kind, 97, 61)
+				prec = orDefault(c.depth, prec)
 				e := newEncoder(nil, img, &o)
 				if err := e.extractImageData(); err != nil {
 					t.Fatal(err)

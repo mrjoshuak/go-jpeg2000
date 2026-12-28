@@ -95,7 +95,9 @@ func synthesisGain97(numRes, res, detail int) float64 {
 // survive the decoder's rounding to an integer. Each ten points of quality
 // below that doubles the budget, and the budget scales with the sample range
 // so that a sixteen-bit image is held to the same relative accuracy rather
-// than to the same absolute one.
+// than to the same absolute one. Under eight bits that would take it below half
+// a count, where a smaller error changes no sample and only adds bytes, so it
+// stops there: see finestQuality.
 //
 // The power of two is taken from tenthPowers and not from math.Pow, whose
 // last bit depends on the platform: it differed between arm64 and amd64 at
@@ -106,18 +108,30 @@ func errorBudget(quality, precision int) float64 {
 
 // budgetBelow is the budget at quality with down tenths of an octave taken off
 // it. quality is 1 to 100, or 0 for 100, and down may pass the end of that
-// range.
+// range. The budget at quality is never under half a count; with down taken off
+// it can be, since that is where a step is looked for and not an error allowed.
 func budgetBelow(quality, precision, down int) float64 {
 	if quality <= 0 || quality > 100 {
 		quality = 100
 	}
-	n := 100 - quality - down
+	n := 100 - min(quality, finestQuality(precision)) - down
 	octaves := n / 10
 	if n %= 10; n < 0 {
 		n += 10
 		octaves--
 	}
 	return math.Ldexp(tenthPowers[n], max(precision, 1)-9+octaves)
+}
+
+// finestQuality is the quality at which the budget is half a count, under which
+// an error is gone when the decoder rounds to an integer. Each bit under eight
+// halves the budget, which is ten points of quality, so it is 90 at seven bits
+// and 30 at one, and every quality above it asks for the same file. At eight
+// bits and more it is 100 and limits nothing. It is a whole number of points,
+// so the floor is exact, and the grids of two qualities are still one grid
+// (chooseSteps).
+func finestQuality(precision int) int {
+	return 100 - 10*max(8-max(precision, 1), 0)
 }
 
 // tenthPowers is 2^(i/10), each the nearest float64.

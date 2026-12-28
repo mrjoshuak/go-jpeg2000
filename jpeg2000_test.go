@@ -873,10 +873,15 @@ func TestEncode_GenericImage(t *testing.T) {
 
 // qualityAllows is the most counts a decoded sample may be from the source by
 // the documentation of Options.Quality: half a count at 8 bits and 100, twice
-// that for each ten points below, in proportion at other depths, and half a
-// count for the decoder's rounding.
+// that for each ten points below, in proportion at other depths but never under
+// half a count, and half a count for the decoder's rounding. An error within
+// half a count is rounded away, so there it is none.
 func qualityAllows(quality, precision int) int {
-	return int(0.5*math.Pow(2, float64(precision-8)+float64(100-quality)/10) + 0.5)
+	budget := 0.5 * math.Pow(2, float64(precision-8)+float64(100-quality)/10)
+	if budget <= 0.5 {
+		return 0
+	}
+	return int(budget + 0.5)
 }
 
 // farthestByte is the largest difference between two images' samples, where

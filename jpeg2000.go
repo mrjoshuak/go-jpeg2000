@@ -386,7 +386,9 @@ type Options struct {
 	//
 	// Quality sets the largest difference between a decoded sample and the
 	// source: at 100 an 8-bit image comes back exactly, and each ten points
-	// down doubles the difference allowed, in proportion at other bit depths.
+	// down doubles the difference allowed. At other bit depths it is in
+	// proportion to the range of a sample, but never under half a count, since
+	// half a count is already exact.
 	// The encoder measures the error its quantization causes and makes the
 	// file about as small as that allows, so a lower Quality gives a smaller
 	// file.
@@ -396,6 +398,12 @@ type Options struct {
 	// which is half the range. At 16 bits it is 256 times as much: 128 counts
 	// of 65535 at 100, and 724 at 75. A 16-bit image is therefore not exact at
 	// any Quality.
+	//
+	// Under 8 bits the difference allowed is down to half a count at a Quality
+	// ten points lower for each bit: 90 at 7 bits, 60 at 4 and 30 at 1. That
+	// Quality and every one above it write the same file, which comes back
+	// exactly. The Lossless file of the photograph measured was 38 to 51%
+	// smaller than that one at 1 to 7 bits.
 	//
 	// Use Lossless for an exact image. It is exact at every depth, and above
 	// about Quality 80 a Lossless file of an 8-bit image is also the smaller
