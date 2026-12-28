@@ -54,8 +54,8 @@
 //   - IEC 61966-2-1 Amendment 1 Annex F - sYCC
 //   - PIMA 7667:2001 - e-sRGB, and e-sYCC in its Annex B
 //   - ITU-T H.273 (07/2024) 8.3 - Matrix coefficients
-//   - ITU-R BT.601-7 - Studio encoding for standard definition
-//   - ITU-R BT.709-6 - Studio encoding for high definition
+//   - ITU-R BT.601-5 - Studio encoding for standard definition
+//   - ITU-R BT.709-3 - Studio encoding for high definition
 //   - IEC 61966-2-1 - sRGB color space
 //   - ISO 22028-2 - ROMM RGB color space (ProPhoto)
 
@@ -91,7 +91,7 @@ func getColorConversion(cs ColorSpace) colorConversion {
 	case ColorSpaceYPbPr60:
 		return convertBT709VideoToRGB
 	case ColorSpaceYPbPr50:
-		return convertBT601VideoToRGB // 1250/50 has BT.601's luma (BT.709-3 item 4.2)
+		return convertBT601VideoToRGB // 1250/50 has BT.601's luma (BT.709-3 Part I item 4.2)
 	case ColorSpaceEYCC:
 		return convertEYCCToRGB
 	default:
@@ -458,8 +458,8 @@ func convertYCCMatrix(componentData [][]int32, precision int, m [3][3]float64) {
 	}
 }
 
-// convertYCbCr601ToRGB converts YCbCr (ITU-R BT.601-5) to sRGB.
-// The samples are full range: it is used for YCbCr(2).
+// convertYCbCr601ToRGB converts YCbCr of ITU-R BT.601-5's matrix to sRGB.
+// Used for YCbCr(2), whose samples are full range.
 func convertYCbCr601ToRGB(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
@@ -473,7 +473,8 @@ func convertYCbCr601ToRGB(componentData [][]int32, precision int) {
 		cb := float64(componentData[1][i]) - halfVal
 		cr := float64(componentData[2][i]) - halfVal
 
-		// ITU-R BT.601-5 inverse matrix
+		// The inverse of ITU-R BT.601-5's matrix (3.5.1, 3.5.2), at the full
+		// range ISO/IEC 15444-2 Table M.25 gives YCbCr(2).
 		r := y + float64(1.402*cr)
 		g := y - float64(0.344136*cb) - float64(0.714136*cr)
 		b := y + float64(1.772*cb)
@@ -845,8 +846,9 @@ func convertBilevel0(componentData [][]int32, precision int) {
 // videoYCC is a luma and colour-difference encoding of ITU-R BT.601-5 or
 // BT.709-3: E'Y = ry R' + gy G' + by B', E'CB = cb (B' - E'Y),
 // E'CR = cr (R' - E'Y), and at 8 bits Y = 219 E'Y + 16 and
-// C = 224 E'C + 128 (BT.601-5 3.5.3; BT.709-3 items 4.2, 4.3 and 6.10). Ten
-// bits carry two more bits below those (BT.601-5 3.4; BT.709-3 6.10 note 3).
+// C = 224 E'C + 128 (BT.601-5 3.5.3; BT.709-3 Part I items 4.2, 4.3 and 6.10).
+// Ten bits carry two more bits below those (BT.601-5 3.4; BT.709-3 Part I item
+// 6.11, note 3, for 1125/60).
 type videoYCC struct {
 	ry, gy, by, cb, cr float64
 }

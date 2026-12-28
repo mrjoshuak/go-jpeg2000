@@ -9,12 +9,13 @@ import (
 	"testing"
 )
 
-// TestSpecYCbCrToRGB tests YCbCr conversions against ITU-R BT.601/709 spec values.
+// TestSpecYCbCrToRGB tests YCbCr conversions against values of ITU-R BT.601-5's
+// matrix and of sYCC's.
 func TestSpecYCbCrToRGB(t *testing.T) {
 	// Test vectors for 8-bit YCbCr to RGB conversion
-	// Based on ITU-R BT.601-5 and BT.709-5 specifications
-	//
-	// For BT.601: R = Y + 1.402*(Cr-128)
+	// The inverse of ITU-R BT.601-5's matrix (3.5.1, 3.5.2), at the full range
+	// ISO/IEC 15444-2 Table M.25 gives YCbCr(2):
+	//             R = Y + 1.402*(Cr-128)
 	//             G = Y - 0.344136*(Cb-128) - 0.714136*(Cr-128)
 	//             B = Y + 1.772*(Cb-128)
 	//

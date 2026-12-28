@@ -89,7 +89,7 @@ func checkInverse(t *testing.T, conv colorConversion, forward [3][3]float64, cli
 // equations has to come back from convertSYCCToRGB within the rounding of the
 // encoding: half a count in each of Y, Cb and Cr, carried through the inverse
 // matrix, is under two counts. BT.709's matrix, which this used until defect
-// 17, returns pure red as 232 where 255 was encoded.
+// 17, returns pure red with a green of 25 where 0 was encoded.
 func TestSYCCIsConvertedAsIECAmendment1Defines(t *testing.T) {
 	f12 := [3][3]float64{
 		{0.2990, 0.5870, 0.1140},

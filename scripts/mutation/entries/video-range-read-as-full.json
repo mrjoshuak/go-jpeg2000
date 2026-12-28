@@ -2,7 +2,7 @@
   "id": "video-range-read-as-full",
   "codec": "JP2",
   "description": "YCbCr(3), YPbPr(1125/60) and YPbPr(1250/50) are read as full range again, as before defect 98 was fixed",
-  "spec": "ITU-R BT.601-5 3.5.3 and BT.709-3 item 6.10: Y = 219 E'Y + 16, C = 224 E'C + 128 at 8 bits; black is 16, peak white 235. Read as full range, white came back as 235 and black as 16.",
+  "spec": "ITU-R BT.601-5 3.5.3 and BT.709-3 Part I item 6.10: Y = 219 E'Y + 16, C = 224 E'C + 128 at 8 bits; black is 16, peak white 235. Read as full range, white came back as 235 and black as 16.",
   "symmetric": false,
   "edits": [
     {

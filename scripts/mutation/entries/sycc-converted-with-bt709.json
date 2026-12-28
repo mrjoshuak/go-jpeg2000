@@ -2,7 +2,7 @@
   "id": "sycc-converted-with-bt709",
   "codec": "JP2",
   "description": "sYCC (EnumCS 18) is converted to RGB with BT.709's inverse matrix again, at every depth, as it was before defect 17 was fixed",
-  "spec": "ISO/IEC 15444-1 Table I.10 defines EnumCS 18 as sYCC of IEC 61966-2-1 Amd. 1, whose Annex F (normative) encodes sRGB by Equation F.12, ITU-R BT.601-5's matrix, and inverts it by F.3. With BT.709's coefficients 6,922 of 10,492 samples differed from opj_decompress 2.5.4's conversion, by up to 51, and pure red encoded by F.12 came back as 232.",
+  "spec": "ISO/IEC 15444-1 Table I.10 defines EnumCS 18 as sYCC of IEC 61966-2-1 Amd. 1, whose Annex F (normative) encodes sRGB by Equation F.12, ITU-R BT.601-5's matrix, and inverts it by F.3. With BT.709's coefficients 6,922 of 10,492 samples differed from opj_decompress 2.5.4's conversion, by up to 51, and pure red encoded by F.12 came back with a green of 25 where 0 was encoded.",
   "symmetric": false,
   "edits": [
     {

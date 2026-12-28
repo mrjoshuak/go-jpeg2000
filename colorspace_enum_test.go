@@ -120,8 +120,8 @@ func TestBilevelZeroIsDecodedWithTheStandardsPolarity(t *testing.T) {
 // bt601Forward and bt709Forward are the standards' forward encodings to
 // digital video range at the given depth: BT.601-5 3.5.3 Y = 219 E'Y + 16,
 // CR = 224 [0.713 (E'R - E'Y)] + 128, CB = 224 [0.564 (E'B - E'Y)] + 128,
-// rounded to the nearest; BT.709-3 items 4.2, 4.3 and 6.10 for 1125/60. Ten
-// bits are the same values with two more bits below (BT.601-5 3.4).
+// rounded to the nearest; BT.709-3 Part I items 4.2, 4.3 and 6.10 for 1125/60.
+// Ten bits are the same values with two more bits below (BT.601-5 3.4).
 func videoForward(rgb [3]float64, v videoYCC, bits int) [3]int32 {
 	y := v.ry*rgb[0] + v.gy*rgb[1] + v.by*rgb[2]
 	scale := math.Ldexp(1, bits-8)
@@ -133,12 +133,12 @@ func videoForward(rgb [3]float64, v videoYCC, bits int) [3]int32 {
 // (EnumCS 4) is "based on Rec. ITU-R BT.601-5" with its video range,
 // YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are BT.709-3's, the first with
 // luma 0.2126, 0.7152, 0.0722 and the second with 0.299, 0.587, 0.114
-// (BT.709-3 item 4.2). Every colour of a 9x9x9 grid, encoded by the standards'
-// own equations (videoForward), has to come back within the rounding of the
-// encoding, two counts, at 8 and 10 bits; 1250/50 at 8 only, the one depth
-// BT.709-3 defines for it. Their nominal levels are held exactly: black 16
-// and achromatic 128 to 0, peak 235 to full scale. Decode returned 235 for
-// white and 16 for black, and 1250/50 through BT.709's matrix.
+// (BT.709-3 Part I item 4.2). Every colour of a 9x9x9 grid, encoded by the
+// standards' own equations (videoForward), has to come back within the rounding
+// of the encoding, two counts, at 8 and 10 bits; 1250/50 at 8 only, the one
+// depth Part I of BT.709-3 gives its levels at. Their nominal levels are held
+// exactly: black 16 and achromatic 128 to 0, peak 235 to full scale. Decode
+// returned 235 for white and 16 for black, and 1250/50 through BT.709's matrix.
 func TestVideoRangeIsConvertedAsTheITURTextsDefine(t *testing.T) {
 	cases := []struct {
 		name  string

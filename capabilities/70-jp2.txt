@@ -309,22 +309,22 @@ write: offered, unverified
 write-note: 9910 bytes written; no oracle here reads it
 defect: 95, 131, 143, 181, 188
 evidence: TestAFileHasTheChannelsOfItsColorspace
-remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
-    ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
-    the file: the samples are stored as given, without the color transform (mct.luma-chroma), and an
-    image.YCbCr, whose samples are sYCC by its type, is refused under these labels (defect 188).
-    OpenJPEG reads each number, takes the colorspace for
-    unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"), and
-    which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
-    refused by name, with the option too. T.801 Table M.25 defines it, as the transformation of
-    YCbCr(2) applied to 2^n - 1 less each of C, M and Y, with K unmodified, and this package does
-    not implement the way back to CMYK. OpenJPEG converts none, no image type holds the four stored
-    components as what they are, and until defect 95 was fixed the file came back with K as the
-    alpha. Encode refuses the label too. A file of one, three or four channels that are not as many
-    as its colorspace has colors is refused as malformed, with a channel definition box or without,
-    but for one gray component labeled sRGB, and one of another count as unsupported; until defect
-    181 one without the box was returned as stored, CMY of one component as its ink.
-    Config.MatchOpenJPEG returns it as stored.
+remark: Decode converts YCbCr(2) with the inverse of BT.601-5's matrix, at the full range T.801
+    Table M.25 gives it, and CMY as 2^n - 1 less each ink, which an audit of 2026-12-24 found right
+    against T.801 and BT.601-5. Writing only labels the file: the samples are stored as given,
+    without the color transform (mct.luma-chroma), and an image.YCbCr, whose samples are sYCC by its
+    type, is refused under these labels (defect 188). OpenJPEG reads each number, takes the
+    colorspace for unknown and returns the samples as stored, which the gate holds ("write JP2
+    colorspace"), and which Config.MatchOpenJPEG returns for YCbCr(2) and CMY
+    (jp2.colr.stored.openjpeg). YCCK is refused by name, with the option too. T.801 Table M.25
+    defines it, as the transformation of YCbCr(2) applied to 2^n - 1 less each of C, M and Y, with K
+    unmodified, and this package does not implement the way back to CMYK. OpenJPEG converts none, no
+    image type holds the four stored components as what they are, and until defect 95 was fixed the
+    file came back with K as the alpha. Encode refuses the label too. A file of one, three or four
+    channels that are not as many as its colorspace has colors is refused as malformed, with a
+    channel definition box or without, but for one gray component labeled sRGB, and one of another
+    count as unsupported; until defect 181 one without the box was returned as stored, CMY of one
+    component as its ink. Config.MatchOpenJPEG returns it as stored.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)
@@ -370,8 +370,8 @@ remark: T.801 bases YCbCr(1) on BT.709-4 and gives it BT.601-5's matrix and vide
 
 id: jp2.colr.video
 what: Color specification: video-range YCbCr(3) (4), YPbPr(1125/60) (22) and YPbPr(1250/50) (23)
-source: T.801 Table M.25; BT.601-5 3.5.3; BT.709-3 items 4.2, 4.3 and 6.10; colorspace.go
-    convertVideoYCC
+source: T.801 Table M.25; BT.601-5 3.5.3; BT.709-3 Part I items 4.2, 4.3, 6.10 and 6.11;
+    colorspace.go convertVideoYCC
 basis: source
 covers: ColorSpaceYCbCr3, ColorSpaceYPbPr60, ColorSpaceYPbPr50
 read: untested: OpenJPEG returns the stored samples of all three
@@ -383,8 +383,10 @@ defect: 98
 evidence: TestVideoRangeIsConvertedAsTheITURTextsDefine TestVideoRangeFilesDecodeAndRefuse
 remark: Reading: the ITU-R forward equations inverted, Y 16 to 235 and C 16 to 240 at 8 bits,
     BT.601's luma for 4 and 23 and BT.709's 1125/60 luma for 22, at 8 and 10 bits, and 8 only for
-    23, whose 10 bits BT.709-3 has under study. Other depths, and fewer than three components, are
-    refused by name. Until defect 98 all three were read as full range, and 23 with BT.709's luma.
+    23: T.801 Table M.25 speaks of a 10-bit case for it "in a similar manner", but Part I of
+    BT.709-3, which it names, has 10 bits under study for that system, so they are refused. Other
+    depths, and fewer than three components, are refused by name. Until defect 98 all three were
+    read as full range, and 23 with BT.709's luma.
 
 id: jp2.colr.photoycc
 what: Color specification: enumerated PhotoYCC (9)

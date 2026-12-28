@@ -248,8 +248,9 @@ const (
 
 	// ColorSpaceYPbPr50 is YPbPr for 1250/50 systems (enumcs 23): ITU-R
 	// BT.709-3's 1250/50 encoding, BT.601's luma, in its video range. Decode
-	// converts it at 8 bits, the one depth BT.709-3 defines for 1250/50, and
-	// refuses it at others and with fewer than three components.
+	// converts it at 8 bits, the one depth Part I of BT.709-3 gives levels for
+	// in this system, having 10 bits under study, and refuses it at others and
+	// with fewer than three components.
 	ColorSpaceYPbPr50 // 17
 
 	// ColorSpaceYCbCr1 is YCbCr(1) (enumcs 1), video-range YCbCr that
