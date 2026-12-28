@@ -2053,8 +2053,10 @@ func clampInt32(v, min, max int32) int32 {
 // Measured on a lossy 60x44 RGB codestream written by OpenJPEG, against
 // OpenJPEG's own decode of it: mean signed difference +0.50 and largest
 // difference 3 with both conversions; +0.004 and 2 with the truncation alone
-// fixed; and no difference above 1 with one rounding, which is what is left of
-// its single-precision arithmetic against the double precision used here.
+// fixed; and no difference above 1 with one rounding. What is left is
+// OpenJPEG's constant for the highpass samples of the 9/7, 33 parts in a
+// million low, and its single precision, both a small part of a count at the
+// 8 bits of that file.
 type ictDecode struct {
 	planes [3][]float64
 }

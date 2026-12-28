@@ -40,8 +40,8 @@ import (
 //
 // The 1D L1 norms are measured, not assumed: ‖g‖₁ for n levels of lowpass
 // synthesis is 1.3945·2^n and for a detail band at level n it is 0.6964·2^n,
-// converging from below (TestSynthesisL1Gains97 in quant_test.go re-measures
-// them against the inverse transform). The constants below round those up.
+// converging from below (TestSynthesisL1GainsBoundMeasurement re-measures them
+// against the inverse transform). The constants below round those up.
 const (
 	lowSynthL1Coef  = 1.4
 	highSynthL1Coef = 0.7

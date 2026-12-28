@@ -1594,8 +1594,8 @@ var errPacketCut = fmt.Errorf("jpeg2000: the codestream ends inside a packet, in
 // them with 0xFF (ISO/IEC 15444-1 D.4.1). Over every cut of a Part 1 file
 // that came further from the source than OpenJPEG's partial decode at 322 of
 // the 986 it decodes, and up to 20.75 counts further on average over the
-// image than this; this is never further than OpenJPEG. An HT block cannot be
-// decoded from part of its bytes (15444-15 7.1).
+// image than this, which on that file was further than OpenJPEG at none. An
+// HT block cannot be decoded from part of its bytes (15444-15 7.1).
 func takeCut(r *pktReader, bands []*bandGeometry, keep bool) {
 	if keep {
 		for _, ct := range r.cut {

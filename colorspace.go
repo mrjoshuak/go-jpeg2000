@@ -304,7 +304,8 @@ var syccInverse8 = [3][3]float64{
 // the annex recommends above 8 bits. Its example of that matrix, Equation
 // F.3', prints the two smallest coefficients, 0.000037 and 0.000135, without
 // the minus sign the inverse of F.12 gives them; with the signs as printed a
-// 16-bit colour came back up to 8 counts from the one F.12 encoded.
+// 16-bit color came back up to 8.4 counts from the one F.12 encoded, over the
+// 729 colors of TestSYCCIsConvertedAsIECAmendment1Defines.
 var syccInverseN = [3][3]float64{
 	{1, -0.000037, 1.401988},
 	{1, -0.344113, -0.714104},
