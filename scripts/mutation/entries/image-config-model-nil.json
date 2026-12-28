@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tColorModel: plan.colorModel(),\n",
-      "new": "\t\tColorModel: nil,\n"
+      "old": "\tplan, err := d.imagePlan()\n\tif err != nil {\n\t\treturn image.Config{}, err\n\t}\n\treturn image.Config{\n\t\tColorModel: plan.colorModel(),\n",
+      "new": "\t_, err := d.imagePlan()\n\tif err != nil {\n\t\treturn image.Config{}, err\n\t}\n\treturn image.Config{\n\t\tColorModel: nil,\n"
     }
   ],
   "existing_tests": [
