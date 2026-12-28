@@ -336,7 +336,7 @@ func depthOf(maxv int) int {
 }
 
 // TestTheRoundingOfOpenJPEGsConversionsReachesThisFar holds the figures the
-// doc comment of Config.MatchOpenJPEG gives for how near a cut a value has
+// inventory gives (jp2.colr.eycc.openjpeg) for how near a cut a value has
 // to be for a build to cut it the other way: the largest n*h of each
 // conversion at 8 bits and at 16. The sizes of the terms are all largest
 // with Y at the top of the range and Cb and Cr at the bottom, so that pixel
@@ -370,7 +370,7 @@ func TestTheRoundingOfOpenJPEGsConversionsReachesThisFar(t *testing.T) {
 		}
 	}
 	if math.Ldexp(6, -16) > 0.0001 || math.Ldexp(6, -8) > 0.024 {
-		t.Error("the doc comment of Config.MatchOpenJPEG says up to 0.0001 of a count at 8 bits and 0.024 at 16")
+		t.Error("the inventory, jp2.colr.eycc.openjpeg, says up to 0.0001 of a count at 8 bits and 0.024 at 16")
 	}
 }
 

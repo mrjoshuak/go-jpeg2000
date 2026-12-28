@@ -327,204 +327,65 @@ type Config struct {
 	// decodes at once.
 	Report *Report
 
-	// MatchOpenJPEG has the decode return the samples opj_decompress 2.5.4
-	// writes, in the cases listed, where this package converts a colorspace
-	// otherwise or refuses the file. Without it a decode follows the standards.
+	// MatchOpenJPEG has the decode do with color what opj_decompress 2.5.4
+	// does, in the cases below, where this package converts otherwise or
+	// refuses the file. Without it a decode follows the standards.
 	//
-	// What the option converts it computes as OpenJPEG 2.5.4's source is
-	// written: with its coefficients and in its floating-point types, each
-	// product and each sum rounded by itself in the order written, and cut
-	// toward zero where it cuts. Of a file coded without loss the samples
-	// are exactly those of that source evaluated as it is written, and they
-	// are the same on every platform. They were compared, at 8, 12 and 16
-	// bits, with the pictures of OpenJPEG 2.5.4 compiled by clang for arm64
-	// with -ffp-contract=off, which evaluates it so.
+	// Of a lossless file the samples are exactly what OpenJPEG 2.5.4's source
+	// computes, evaluated as it is written. A build of OpenJPEG may differ
+	// by one count in a sample whose exact value is within the rounding error
+	// of where the cut falls. Of a 9-7 file a sample may be several counts off.
 	//
-	// It converts channels of up to 30 bits. At 31 the int OpenJPEG
-	// computes in does not hold the sums of either conversion and C defines
-	// no result, so there is nothing to match: the decode is refused with an
-	// error that wraps ErrUnsupportedFeature and says so.
+	//   - e-sYCC (24) is converted with sYCC's matrix, where PIMA 7667:2001
+	//     Annex B has the chroma halved.
+	//   - sYCC (18) is converted to RGB with OpenJPEG's coefficients at every
+	//     depth, where Decode returns 8 bits as Y, Cb and Cr.
+	//   - Bi-level (0), YCbCr (1, 3, 4), PhotoYCC (9), CMY (11), CIEJab (19),
+	//     e-sRGB (20), ROMM-RGB (21), YPbPr (22, 23) and scRGB (25, 26) are
+	//     returned as stored, where Decode converts or refuses them.
+	//   - One, three or four channels that are not as many as the colorspace
+	//     has colors, and bi-level of more than one bit, are returned as stored.
+	//   - A colr box of METH 3 or 5 in a file of brand jph or jpx is ignored.
+	//   - A palette index past the last entry takes the last, in a whole
+	//     decode too, where Decode refuses the file.
+	//   - Three channels at 4:2:2 or 4:2:0 are converted as sYCC whatever the
+	//     file calls them, and with no colr box.
+	//   - Three channels on one subsampled grid that OpenJPEG takes for sYCC
+	//     are returned as stored, where Decode converts sYCC and e-sYCC.
 	//
-	// A build of OpenJPEG may differ from them by one count, in a sample
-	// whose exact value is within the rounding error of the place where the
-	// cut falls. A compiler need not evaluate the source as it is written.
-	// It may fuse a product into the sum that takes it, as clang's and
-	// gcc's for arm64 do unless told not to, and gcc may add the terms in
-	// another order under the -ffast-math that OpenJPEG's Release
-	// configuration gives it. Either moves the value that is cut by no more
-	// than the rounding of its operations, and so changes the sample only
-	// where that value was as near as that to a whole number. For sYCC,
-	// whose arithmetic is in doubles, that is the green of 131 of the
-	// 65,536 pairs of Cb and Cr at 8 bits, and a build that fuses is a
-	// count away in 14 of them. For e-sYCC it is in floats, whose rounding
-	// is up to 0.0001 of a count at 8 bits and 0.024 at 16, so the deeper
-	// the samples the more of them are that near a cut.
+	// At 4:2:2 and 4:2:0 each pixel has the color differences OpenJPEG pairs
+	// it with, not always the ones over it. An image whose offset is odd has
+	// pixels of its first column or row converted with a stored Cb and Cr of
+	// 0. A decode area is the image opj_decompress -d makes of it, paired
+	// from the area's own corner, and so not always that part of the whole
+	// image. At a reduced resolution with an offset, a pixel may have 0, its
+	// neighbor's sample or one of an earlier row.
 	//
-	// Of a file coded with loss, by the 9-7 wavelet, the image is that
-	// conversion of this package's components, which are not always
-	// OpenJPEG's: the two round the wavelet's results apart in some
-	// samples, and a conversion makes more of a difference, a count of Cb
-	// being 1.772 of blue. A sample of the image may then be several counts
-	// from opj_decompress's.
+	// What it does not match:
 	//
-	// The cases are, by the colr box's EnumCS:
-	//
-	//   - e-sYCC (24) is converted with sYCC's matrix, as OpenJPEG's
-	//     color_esycc_to_rgb does, where PIMA 7667:2001 Annex B, which ISO/IEC
-	//     15444-2 names for e-sYCC, has the chroma halved.
-	//   - sYCC (18) is converted to RGB with the coefficients of OpenJPEG's
-	//     sycc_to_rgb, 1.402, 0.344, 0.714 and 1.772 at every depth, and a
-	//     fourth channel on the grid of the first is left as it is. Decode
-	//     returns three components of 8 bits as their Y, Cb and Cr in an
-	//     *image.YCbCr or *image.NYCbCrA, and converts any other as IEC
-	//     61966-2-1 has it, to six places above 8 bits. Of the same Y, Cb
-	//     and Cr that is no more than one count from OpenJPEG's up to 12
-	//     bits, 2 at 13 bits, 3 at 14, 5 at 15 and 8 at 16.
-	//   - Bi-level (0), YCbCr(2) (3), YCbCr(3) (4), CMY (11), e-sRGB (20),
-	//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are returned as stored,
-	//     not converted, and e-sRGB at any depth.
-	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19), ROMM-RGB (21) and scRGB in
-	//     color and in gray (25, 26) are returned as stored, not refused.
-	//   - A file of one, three or four channels that are not as many as its
-	//     colorspace has colors, and a bi-level one (0 or 15) of more than one
-	//     bit, are returned as stored, not refused.
-	//
-	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
-	// as OpenJPEG ignores it, where Decode uses it. The next box is used, and
-	// with none the file names no colorspace.
-	//
-	// And by its palette: an index past the last entry takes the last, in a whole
-	// decode too, where Decode refuses the file.
-	//
-	// And before the colorspace or the method, by the shape of the channels,
-	// whatever the file says of their color. Three channels of which the
-	// first has a sample at every pixel and the second and third are
-	// subsampled by two across, and by one or two down, are 4:2:2 or 4:2:0:
-	// a luma and two color differences to opj_decompress, which converts
-	// them as it converts a file labeled sYCC.
-	// So does the option, with the same function: under each label of the
-	// list, e-sYCC among them, under sRGB (16) and gray (17), under a number
-	// that names nothing, and with no box; with the channels in the order a
-	// channel definition box gives them, and through a palette. Without the
-	// option a decode believes the label.
-	//
-	// The option also gives each pixel the color differences opj_decompress
-	// gives it, which are not always the ones over the pixel. opj_decompress
-	// does not ask where a sample is. It goes through the luma a sample at a
-	// time and through the color differences in the order they are stored,
-	// a sample for two pixels and at 4:2:0 a row of them for two rows. It
-	// begins by where the corner of the image is on the reference grid: at
-	// an odd column, the first pixel of each row is converted with a Cb and
-	// Cr of 0, the stored value and not the middle of the range, and at an
-	// odd row of 4:2:0 so is the whole first row. Three things follow:
-	//
-	//   - An image whose offset is odd has that first column or row
-	//     converted with a Cb and Cr of 0, where Decode gives a pixel in
-	//     front of the first sample the nearest one.
-	//   - A decode area is not that part of the image of the whole file.
-	//     opj_decompress -d makes the area the image: the corner it asks is
-	//     the area's, and it has only the samples at or past that corner.
-	//     So an area that begins at an odd column or row of the reference
-	//     grid has its own first column or row converted with a Cb and Cr
-	//     of 0, and in the other rows of 4:2:0 its first pixel has the color
-	//     differences of the pixel after it, though in the whole image each
-	//     of those pixels has a sample over it. Without the option an area
-	//     is always that part of the whole image.
-	//   - At a reduced resolution opj_decompress asks the same corner, the
-	//     one at full size, while the samples it goes through are on the
-	//     grid of their own resolution. Where the image or the area has an
-	//     offset, a pixel may then be converted with 0 that has a sample
-	//     over it, or with the sample over its neighbor, or with one of an
-	//     earlier row. Without the option each pixel has the sample over
-	//     it, or the nearest.
-	//
-	// Three decodes of such channels the option does not make
-	// opj_decompress's, which has no picture of the file there:
-	//
-	//   - A reduced resolution of 4:2:0 at which it reads more color
-	//     difference samples than it decoded, and converts the last row
-	//     with what is in memory after them. It does so only where the
-	//     corner of the image or the area is at an even row of the reference
-	//     grid and at an odd row of the reduced one and the rows are an odd
-	//     number, and not for every such image. The decode is refused with
-	//     an error that wraps ErrUnsupportedFeature and says this; without
-	//     the option, at full size or of another area it is returned.
-	//   - An area, or a reduced resolution, that holds no row or no column
-	//     of the color differences. The option returns an image, converted
-	//     with the sample over each pixel, or with the middle of the range
-	//     where the resolution has no sample of them at all. opj_decompress
-	//     writes nothing of it, or of some such areas of 4:2:0 one row that
-	//     can go by the order of the tiles in the codestream; the option
+	//   - Refused, the error wrapping ErrUnsupportedFeature: a reduced 4:2:0
+	//     decode in which OpenJPEG reads color differences it does not have,
+	//     and channels of 31 bits it would convert, which its int cannot hold.
+	//   - An area or a resolution with no row or no column of the color
+	//     differences is converted with the sample over each pixel, or with
+	//     the middle of the range where there is none: opj_decompress writes
+	//     nothing of it, or of some such areas of 4:2:0 one row that can go
+	//     by the order of the tiles in the codestream, and the option
 	//     returns the same image either way and is not held to that row.
-	//   - An area of a codestream of HT code-blocks. It is paired as an
-	//     area of a Part 1 codestream is, by the same rule from the area's
-	//     own corner, which does not ask which block coder the samples
-	//     came from. It is not held to OpenJPEG's picture, because
-	//     opj_decompress -d 2.5.4's own area of such a file is not a
-	//     picture of the file: it returns the middle of the range for
-	//     every sample of a tile the area holds only a part of.
+	//   - An area of HT code-blocks is paired as one of a Part 1 codestream
+	//     and is not held to OpenJPEG, which has no picture of one.
+	//   - An ICC profile is not applied, where opj_decompress applies a
+	//     restricted one (METH 2). Metadata.ICCProfile has it.
+	//   - OpenJPEG's inverse 9-7 wavelet is not reproduced: above 12 bits its
+	//     components can be more than one count from this package's.
+	//   - CIELab (14), CMYK (12) and YCCK (13) are not changed, nor is the
+	//     refusal of channels of unequal depths.
+	//   - Other subsampling (4:4:0, 4:1:1, 4:1:0), and a fourth channel on
+	//     another grid, opj_decompress writes apart: the option goes by the
+	//     label, or the shape with none, and converts sYCC by IEC 61966-2-1.
 	//
-	// Under a restricted ICC profile (METH 2) the option converts such
-	// channels in the same way, and opj_decompress goes on to apply the
-	// profile to the RGB, which this package does not: the image is the one
-	// the same channels give with no profile.
-	//
-	// Channels that are all subsampled, on one grid, opj_decompress takes
-	// for sYCC where the file names sYCC, and three of them where the grid
-	// is as far apart across as down whatever the file names or with no
-	// file. It cannot convert them, says so, and writes the samples as they
-	// are stored. So does the option return them, where Decode converts a
-	// file that names sYCC or e-sYCC. The option does not change the size of
-	// an image: this package's is the image's, each sample at the pixels it
-	// covers, and opj_decompress's picture of such components has their
-	// size.
-	//
-	// Channels subsampled in any other way are not read by their shape under
-	// a label: opj_decompress returns the three components of 4:4:0, 4:1:1 or
-	// 4:1:0 apart, which is no image to match, and the option goes by the
-	// label there. Under sYCC it converts those as IEC 61966-2-1 has it,
-	// there being no conversion of OpenJPEG's to match, and so it does where
-	// a fourth channel is on another grid than the first, of which
-	// opj_decompress writes four components apart.
-	//
-	// Channels that are not of one depth, a luma of 8 bits over color
-	// differences of 10, are refused with the option as without it. No
-	// image type of the standard library holds them, and opj_decompress
-	// writes the three components of such a file apart, which is no image
-	// to match. DecodeFloat returns each as it is.
-	//
-	// A file that names no colorspace, and with the option that is also one
-	// whose boxes are all ignored, is read by the shape of its components as
-	// Decode reads one (see Decode). Where they are a luma and two subsampled
-	// color differences they are converted to RGB, as OpenJPEG converts them
-	// at 4:2:0 and 4:2:2 and as IEC 61966-2-1 has it on any other grid, and
-	// otherwise returned as stored. opj_decompress returns the three
-	// components of any other grid apart, which is no image.
-	//
-	// Two things of OpenJPEG's the option does not reproduce. One is an ICC
-	// profile. opj_decompress, as it is usually built, applies a restricted
-	// profile (METH 2) through a color management library and writes other
-	// samples than the file stores. This package has no color management:
-	// with the option as without it the samples are the stored ones, or
-	// those converted by the shape of the channels, and Metadata.ICCProfile
-	// has the profile. The other is its inverse 9-7 wavelet, which scales
-	// the high-pass samples by 1.625732422 where 2/K is 1.625786 (dwt.c,
-	// which calls it a historic value). The deeper the samples the more
-	// that tells, and above 12 bits its components of a 9-7 file can be
-	// more than one count from this package's, and from OpenJPH's, before
-	// any color is converted.
-	//
-	// It does not change CIELab (14), which is refused with it as without
-	// it, whatever the shape of its channels: OpenJPEG as it is usually built
-	// converts CIELab through a color management library, which this package
-	// does not reproduce. Nor does it change CMYK (12) or YCCK (13): three
-	// channels under either are refused, where opj_decompress converts 4:2:2
-	// and 4:2:0 under them as under sRGB. A colorspace that is not
-	// listed it changes only by that shape.
-	//
-	// It changes only the colors of Decode, DecodeConfig and
-	// DecodeConfigCost; the other decodes convert no color and apply no palette. The standard
-	// library's image.Decode has no way to set it, and follows the standards.
+	// It changes only the colors of Decode, DecodeConfig and DecodeConfigCost;
+	// the others convert no color and apply no palette. image.Decode cannot set it.
 	MatchOpenJPEG bool
 }
 

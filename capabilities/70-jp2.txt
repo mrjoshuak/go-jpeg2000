@@ -158,11 +158,14 @@ evidence: TestEveryReaderGivesAnSYCCFileOneVerdict TestSYCCIsConvertedAsIECAmend
     TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay
     TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand
     TestTheRoundingOfOpenJPEGsConversionsReachesThisFar
+    TestColorConversionsAreTheSameOnEveryPlatform
 remark: With the option Decode returns an image.RGBA of the RGB OpenJPEG's sycc_to_rgb gives: its
-    coefficients of three places at every depth, the two products of the green added as doubles, and
+    coefficients of three places, 1.402, 0.344, 0.714 and 1.772, at every depth, the two products of the green added as doubles, and
     each sum cut toward zero. Of a lossless file the samples are exactly those of OpenJPEG's source
     evaluated as it is written, each product rounded by itself and the terms added in the order
-    written: the tests hold files of 8, 12 and 16 bits to the pictures of a build that evaluates it
+    written, and the same on every platform at each depth it converts, which is to 30 bits
+    (jp2.colr.sycc.openjpeg.deep), this conversion and e-sYCC's each held to a hash of 100,000
+    pixels at 8, 10, 12 and 16 bits: the tests hold files of 8, 12 and 16 bits to the pictures of a build that evaluates it
     so, with no sample differing. A build may be one count from them in a sample whose exact value
     is within the rounding of its operations of the place it is cut: one whose compiler fuses a
     product into the sum, as clang's and gcc's for arm64 do, or adds in another order, as gcc does
@@ -177,7 +180,9 @@ remark: With the option Decode returns an image.RGBA of the RGB OpenJPEG's sycc_
     61966-2-1 Amendment 1 Annex F, which is what Decode still gives without the option where it
     converts: of the same Y, Cb and Cr no more than one count from OpenJPEG's up to 12 bits, 2 at
     13 bits, 3 at 14, 5 at 15 and 8 at 16, by the coefficients and a pixel that is that far. Three
-    channels that are all subsampled, on one grid, OpenJPEG cannot convert and writes as stored in
+    channels that are all subsampled, on one grid, OpenJPEG takes for sYCC where the file names
+    sYCC, and where the grid is as far apart across as down whatever the file names or with no
+    file. It cannot convert them, says so, and writes them as stored in
     one picture of the components' size; the option returns them as stored at the image's size, each
     sample at the pixels it covers, where Decode converts them. No probe measures that: the runner
     compares images of one size. A fourth channel on the grid of the first is left as it is; with
@@ -507,7 +512,9 @@ evidence: TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes
 remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), PhotoYCC, CMY, CIEJab,
     e-sRGB, ROMM-RGB, scRGB or either YPbPr is returned as stored, as opj_decompress 2.5.4 returns it,
     where Decode otherwise converts or refuses it, unless its channels are at 4:2:2 or 4:2:0
-    (jp2.colr.chroma.openjpeg). CIELab is refused with the option too: OpenJPEG
+    (jp2.colr.chroma.openjpeg). e-sRGB is returned as stored at any depth, where Decode refuses one
+    at a depth PIMA 7667 does not define (jp2.colr.esrgb); TestMatchOpenJPEGListIsExact holds it at
+    16 bits. CIELab is refused with the option too: OpenJPEG
     as usually built converts it through lcms2. Measured on PhotoYCC; the tests hold every case.
     A restricted ICC profile is not applied with the option either, where opj_decompress as
     usually built applies it through lcms2 and writes other samples than the file stores
@@ -549,10 +556,13 @@ remark: opj_decompress writes one image of three channels whose second and third
     conversion, and the option does not. The option gives each pixel the color differences
     OpenJPEG's loops give it, which go through the samples in the order stored and begin by whether
     the image's corner is odd on the reference grid: with an odd offset the pixels in front of the
-    first chroma sample are converted with a Cb and Cr of 0, the first row of 4:2:0 and the first
+    first chroma sample are converted with a Cb and Cr of 0, the stored value and not the middle
+    of the range, the first row of 4:2:0 and the first
     column in every row of 4:2:2 and every second of 4:2:0. opj_decompress -d makes a decode area
     the image, so an area that begins at an odd column or row has its own first column or row
-    converted so, and so has the option's: under the option an area is not that part of the whole
+    converted so, and in the other rows of 4:2:0 its first pixel has the color differences of the
+    pixel after it, though in the whole image each of those pixels has a sample over it, and so
+    has the option's: under the option an area is not that part of the whole
     image's picture, and without it an area always is. At a reduced resolution OpenJPEG asks the
     corner at full size while it goes through samples of the reduced grid, so that pixels are
     converted with 0, with a neighbor's sample or with one of an earlier row, and the option does
