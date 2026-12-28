@@ -430,8 +430,48 @@ evidence: TestMatchOpenJPEGReturnsStoredSamplesAsOpenJPEGDoes
     TestColorspacesWithoutAReadableDefinitionAreRefusedByName TestMatchOpenJPEGListIsExact
 remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), PhotoYCC, CMY, CIEJab,
     e-sRGB, ROMM-RGB, scRGB or either YPbPr is returned as stored, as opj_decompress 2.5.4 returns it,
-    where Decode otherwise converts or refuses it. CIELab is refused with the option too: OpenJPEG
+    where Decode otherwise converts or refuses it, unless its channels are at 4:2:2 or 4:2:0
+    (jp2.colr.chroma.openjpeg). CIELab is refused with the option too: OpenJPEG
     as usually built converts it through lcms2. Measured on PhotoYCC; the tests hold every case.
+
+id: jp2.colr.chroma.openjpeg
+what: Three channels at 4:2:0 under a label that is not sYCC, converted as OpenJPEG converts them,
+    with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go readAs; opj_decompress.c, main; color.c
+    color_sycc_to_rgb
+basis: tool
+read-probe: opj c420@64x48 -mct 0 ; derive jp2 enumcs=16 ; decode api=image openjpeg=1 ; out
+    converted ; tol 1 ; expect colr.enumcs=16 siz.sub=1x1,2x2,2x2
+read: within 1
+read-note: 3993 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
+    TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents
+    TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
+remark: opj_decompress writes one image of three channels whose second and third are subsampled by
+    two across, and by one or two down, under a first that is not, whatever the color specification
+    box says: the image it writes of the same channels labeled sYCC. With the option Decode returns
+    that conversion under every label but CMYK, YCCK and CIELab, which it refuses as without the
+    option; it returned the file as its label had it. Measured under sRGB; the tests hold every
+    label, the channels in the order of a channel definition box and through a palette. A restricted
+    ICC profile OpenJPEG applies after the conversion, and the option does not. Of any other shape
+    opj_decompress converts nothing by it, and the option goes by the label. Without the option the
+    label is believed (decode.unlabeled.sycc).
+
+id: jp2.colr.chroma.openjpeg.422
+what: The same at 4:2:2, under CMY (11)
+source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go readAs; opj_decompress.c, main; color.c
+    sycc422_to_rgb
+basis: tool
+read-probe: opj c422@64x48 -mct 0 ; derive jp2 enumcs=11 ; decode api=image openjpeg=1 ; out
+    converted ; tol 1 ; expect colr.enumcs=11 siz.sub=1x1,2x1,2x1
+read: within 1
+read-note: 3942 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
+    TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
+remark: CMY is one of the colorspaces the option returns as stored where the channels are of one
+    size (jp2.colr.stored.openjpeg), and OpenJPEG does: at 4:2:2 and 4:2:0 neither does.
 
 id: jp2.colr.esrgb
 what: Color specification: enumerated e-sRGB (20), converted to sRGB on decode
