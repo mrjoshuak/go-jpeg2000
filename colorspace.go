@@ -528,6 +528,11 @@ func (e *encoder) checkColorSpaceLabel() error {
 // for CMYK and YCCK, and three for every other. An opacity is a channel
 // besides (I.5.3.6), and is not the fourth ink.
 //
+// An image that says what its samples are by its type is asked first, and
+// takes the labels true of them alone: an image.CMYK is CMYK, and an
+// image.YCbCr or image.NYCbCrA is sYCC as its planes, at 8 bits, and sRGB as
+// the RGB of its colors (defect 188).
+//
 // It is for the label a caller asks for. The depths of the encodings that
 // have their own are colorSpaceRefusal's, which Decode refuses by as well.
 func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
@@ -563,16 +568,26 @@ func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
 	if e.cmyk && enumcs != box.CSCMYK {
 		return name + " on an image.CMYK", "it is stored as its four inks and labeled CMYK; convert it to RGB to label it otherwise"
 	}
+	// An image.YCbCr says what its samples are by its type as well. Its
+	// planes are sYCC's and are stored under that label as they are, at 8
+	// bits; the RGB of its colors is sRGB's. Under any other label the file
+	// would say what it does not hold: defect 188, where the RGB went out
+	// under whichever label was asked for.
+	if e.madeRGB && enumcs == box.CSsYCC {
+		return fmt.Sprintf("%s on an image.YCbCr at %d bits", name, e.maxPrecision()),
+			"its samples are sYCC by its type at the 8 bits they have, and are stored as they are under ColorSpaceSYCC; " +
+				"Options.Precision scales the RGB of its colors, which ColorSpaceSRGB stores"
+	}
+	if e.madeRGB && enumcs != box.CSSRGB {
+		return name + " on an image.YCbCr", "its samples are sYCC by its type: its planes are stored under ColorSpaceSYCC, " +
+			"and the RGB of its colors under ColorSpaceSRGB"
+	}
 	n, opacity := e.numComponents, ""
 	if e.opacity != 0 {
 		n, opacity = n-1, " and an opacity"
 	}
 	if n != colors {
 		return fmt.Sprintf("%s on %d color channel(s)%s", name, n, opacity), fmt.Sprintf("the colorspace has %d", colors)
-	}
-	if e.madeRGB && enumcs != box.CSSRGB {
-		return name + " on the RGB made of an image.YCbCr", "its planes are stored under ColorSpaceSYCC, at 8 bits, " +
-			"and the RGB of its colors under ColorSpaceSRGB; under any other label the samples would be neither"
 	}
 	switch depth := e.maxPrecision(); {
 	case enumcs == box.CSBilevel2 && depth != 1:

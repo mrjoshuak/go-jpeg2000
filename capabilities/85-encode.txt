@@ -103,6 +103,8 @@ defect: 148
 evidence: TestAnImageYCbCrComesBackFromALosslessFile TestAnImageNYCbCrAComesBackFromALosslessFile
     TestTheChromaGridIsTheImagesWhereTheFileHoldsIt TestOpenJPEGReadsThePlanesOfAnImageYCbCr
     TestOpenJPHReadsThePlanesOfAnImageYCbCr TestQualityBoundsTheYCbCrOfAnImageYCbCr
+    TestOpenJPEGShowsAnImageYCbCrWrittenUnderSYCCInItsColors
+    TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel
 remark: With no ColorSpace chosen, or ColorSpaceSYCC, the file holds the image's Y, Cb and Cr at 8
     bits with no color transform, each chroma sample once on the grid of the image's SubsampleRatio
     through XRsiz and YRsiz, and an image.NYCbCrA's alpha as a fourth component declared a straight
@@ -111,7 +113,9 @@ remark: With no ColorSpace chosen, or ColorSpaceSYCC, the file holds the image's
     color At gave for every pixel, and Quality bounds the difference in Y, Cb and Cr. Until defect
     148 the file held the RGB of each pixel under the sRGB label: of a 512x384 photograph 26,668 of
     196,608 pixels came back with another Y, Cb or Cr. Under any other label than these two and
-    ColorSpaceSRGB an image.YCbCr is refused.
+    ColorSpaceSRGB an image.YCbCr is refused, its samples being sYCC by its type: until defect 188
+    the file held the same RGB under whichever label was asked for, and one that said sYCC came back
+    from Decode and from OpenJPEG a mean of 59 counts from the photograph.
 
 id: encode.paletted
 what: Encode an image.Paletted

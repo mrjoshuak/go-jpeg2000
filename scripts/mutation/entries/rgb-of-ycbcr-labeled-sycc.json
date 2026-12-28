@@ -1,0 +1,43 @@
+{
+  "id": "rgb-of-ycbcr-labeled-sycc",
+  "codec": "encode",
+  "description": "Under ColorSpaceSYCC a JP2 file of an image.YCbCr holds the RGB made of it and says sYCC, as it did (defect 188)",
+  "spec": "ISO/IEC 15444-1 I.5.3.3 and Table I.10: EnumCS 18 says the samples are sYCC, which a reader converts to RGB. Measured on a photograph of 512x384 written so before: 585927 of 589824 samples come back another color by Decode, a mean of 59.50 counts off and at most 156; by opj_decompress 2.5.4 a mean of 59.26 and at most 155. With the planes stored, Decode returns every sample and opj_decompress is within 1.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif e.namesColorSpace() && e.options.ColorSpace != ColorSpaceSYCC {",
+      "new": "\tif e.namesColorSpace() {"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif e.madeRGB && enumcs == box.CSsYCC {",
+      "new": "\tif false {"
+    },
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif e.madeRGB && enumcs != box.CSSRGB {",
+      "new": "\tif e.madeRGB && enumcs != box.CSSRGB && enumcs != box.CSsYCC {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOpenJPEGShowsAnImageYCbCrWrittenUnderSYCCInItsColors"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

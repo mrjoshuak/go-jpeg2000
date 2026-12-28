@@ -2114,6 +2114,23 @@ PYEOF
 		fail "YCbCr planes: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_(planes|decode)_test' | head -1 | cut -c1-160)"
 	fi
 
+	# An image.YCbCr says what its samples are by its type (defect 188): a JP2
+	# file of one says sYCC over its planes or sRGB over the RGB of its
+	# colors, and is refused under any other label, where it used to hold the
+	# RGB under whichever label was asked for.
+	if named_tests TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel; then
+		pass "YCbCr label: a JP2 file of an image.YCbCr or image.NYCbCrA is refused by name under every label but sYCC and sRGB"
+	else
+		fail "YCbCr label: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_labels_test' | head -1 | cut -c1-160)"
+	fi
+	if ! command -v opj_decompress >/dev/null 2>&1; then
+		gap "YCbCr label: OpenJPEG is not installed"
+	elif named_tests TestOpenJPEGShowsAnImageYCbCrWrittenUnderSYCCInItsColors; then
+		pass "YCbCr label: OpenJPEG converts an image.YCbCr written under sYCC to the image's colors within 1, and Decode returns its planes"
+	else
+		fail "YCbCr label: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_labels_test' | head -1 | cut -c1-160)"
+	fi
+
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.
 	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then

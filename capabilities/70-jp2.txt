@@ -226,7 +226,9 @@ defect: 95, 131, 143, 181
 evidence: TestAFileHasTheChannelsOfItsColorspace
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
-    the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
+    the file: the samples are stored as given, without the color transform (mct.luma-chroma), and an
+    image.YCbCr, whose samples are sYCC by its type, is refused under these labels (defect 188).
+    OpenJPEG reads each number, takes the colorspace for
     unknown and returns the samples as stored, which the gate holds ("write JP2 colorspace"), and
     which Config.MatchOpenJPEG returns for YCbCr(2) and CMY (jp2.colr.stored.openjpeg). YCCK is
     refused by name, with the option too. T.801 Table M.25 defines it, as the transformation of

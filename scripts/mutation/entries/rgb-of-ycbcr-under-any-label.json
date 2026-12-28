@@ -1,8 +1,8 @@
 {
   "id": "rgb-of-ycbcr-under-any-label",
   "codec": "encode",
-  "description": "The RGB Encode makes of an image.YCbCr is written under any label of three colors, as it was: e-sYCC, YCbCr(2), CMY",
-  "spec": "ISO/IEC 15444-1 I.5.3.3: the colour specification says how to interpret the decompressed samples. The samples are red, green and blue that color.YCbCrToRGB made, which a label of luma and chroma or of inks is not true of.",
+  "description": "A JP2 file of an image.YCbCr is written under any label of three colors, holding the RGB made of it, as it was: e-sYCC, YCbCr(2), CMY (defect 188)",
+  "spec": "ISO/IEC 15444-1 I.5.3.3: the colour specification says how to interpret the decompressed samples. An image.YCbCr says what its samples are by its type: its planes are sYCC and the RGB of its colors sRGB, and a label of another luma and chroma, of inks or of another RGB is true of neither. Measured on a photograph of 512x384 written under ColorSpaceEYCC before: Decode returns its colors a mean of 87 counts off, opj_decompress 59.",
   "symmetric": false,
   "edits": [
     {
@@ -19,6 +19,10 @@
     }
   ],
   "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel"
+    },
     {
       "pkg": "./",
       "run": "TestTheColorTransformStaysOnRGBEncodeMade"
