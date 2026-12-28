@@ -3570,13 +3570,14 @@ GOEOF
 		# incomplete codestream is held to a budget of those, a complete one
 		# not. A component count an image.Image cannot hold is refused from
 		# the header, where it used to be refused after the decode (defect
-		# 64), and a progression order change over a huge partition is
-		# refused before its precincts are looked at.
+		# 64), and a progression order change over a huge partition is gone
+		# through, or refused where it has no addresses, before its precincts
+		# are looked at.
 		if named_tests TestAHeaderWithNoPacketsSetsUpNoPrecinct TestAPacketSetsUpItsOwnPrecinctAndNoOther \
 			TestAnIncompleteCodestreamIsHeldToTheResolutionBudget TestACompleteCodestreamIsNotHeldToTheResolutionBudget \
 			TestTheTileWalkEndsWhereTheDataDoes TestHeaderExtremesCostNoMoreThanTheyDeclare \
 			TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork \
-			TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce; then
+			TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce; then
 			pass "header-only codestreams: a header with no packets sets up no precinct, a packet sets up its own and no other, an incomplete codestream is held to the resolution budget and a complete one is not, the extreme headers cost each entry point no more than their samples, and a component count an image cannot hold is refused before the work"
 		else
 			fail "header-only codestreams: $(printf '%s\n' "$out" | grep -E '^\s+(precinct_cost|walk_end|header_extremes|component_count|lazy_precincts)_test|^panic:|^heap guard' | head -1 | cut -c1-160)"
