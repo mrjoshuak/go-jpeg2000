@@ -1,9 +1,11 @@
 id: 179
 title: Metadata.NumResolutions is read from the COD alone and is wrong where a COC says otherwise
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: f9a3cea
+fixed-in: unreleased
+tests: TestMetadataGivesTheResolutionsADecodeHas
 note: T.800 A.6.2 lets a COC override the COD for its component. With a COD of 0 decomposition
-    levels and a COC of 3, DecodeMetadata says 1 resolution; the index lists 4 packets and a
-    decode reduced by 3 returns the 4x4 image. The file is valid, and OpenJPEG decodes it.
+    levels and a COC of 3, DecodeMetadata said 1 resolution where the index listed 4 packets.
+    It gives one more than the most a decode can leave out, by the function a decode asks.

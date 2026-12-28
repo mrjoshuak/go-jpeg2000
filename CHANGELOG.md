@@ -542,6 +542,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A code-block whose length is written in more than 32 bits is decoded right** (defect 173).
+  It was read from the wrong bit and gave wrong samples with no error.
+- **A packet header that gives a code-block more bytes than any codeword segment can have is
+  refused** (defect 174). The length lost its high bits and was used.
+- **A code-block with more than 74 zero bit-planes is refused** (defect 175). The rest of the
+  packet header was read from the wrong place, and the image was wrong with no error.
+- **A codestream with a tile size over 2^31 - 1 decodes** (defect 177). It was refused as
+  invalid. An image that ends past 2^31 - 1 is refused with `ErrUnsupportedFeature`.
+- **`ProgressiveDecoder.Reconstruct` takes time that follows the packets it was fed** (defect
+  178), not the square of the number of tiles: 4,096 tiles in 221 KB took 2.5 s.
+- **`Metadata.NumResolutions` follows a COC** (defect 179). It gave the main COD's count where a
+  component's COC says otherwise.
 - **A header field with a value Annex A does not allow is refused by name** (defect 160), by every
   reader and under `Tolerant`: a POC entry outside Table A.32 or a QCD short of steps, which gave
   a blank or wrong image with no error. Refused too, where they were read past: SOC, SOD, EOC or

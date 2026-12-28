@@ -1,9 +1,11 @@
 id: 175
 title: More than 74 zero bit-planes in a packet header put the rest of the header out of place
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: The tag tree is left at 74 with the value unread, so what follows is read from the wrong bit:
-    at 200, 36 of 64 samples are wrong with no error. The file is malformed, since a band has at
-    most 37 bit-planes (T.800 Equation E-2). OpenJPEG decodes it.
+fixed-by: c29b599
+fixed-in: unreleased
+tests: TestZeroBitPlanesPastAnyBandAreRefused
+note: The tag tree was left at 74 with the value unread, so what followed was read from the wrong
+    bit: at 200, 63 of 64 samples wrong and no error. It is refused by name, for Part 1 and HT
+    blocks: no band has over 37 (T.800 Equation E-2). OpenJPEG decodes the Part 1 file.

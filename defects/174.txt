@@ -1,9 +1,11 @@
 id: 174
 title: A code-block length over 32 bits loses its high bits, and one past its tile-part reads as blank
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: A length of 2^32 + 70 is read as 70 and the file, which is malformed, decodes as if it said
-    so. A length that fits the word and passes the end of the tile-part gives a blank block and no
-    error; nothing tells that file from a tile cut in its last packet. OpenJPEG refuses both.
+fixed-by: 92e68de
+fixed-in: unreleased
+tests: TestTheLongestLengthAPacketCanGive
+note: A length of more than 32 bits lost its high bits and was read as what was left. One that no
+    codeword segment can have is refused by name: 2^32 bytes, or 65,535 in an HT block. A shorter
+    one past the end of a tile's data is still read as a tile cut in its last packet, with no error.

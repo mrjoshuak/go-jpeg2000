@@ -1,7 +1,12 @@
 id: 178
 title: Reconstructing a small file with the progressive decoder can take a very long time
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 1a5c34a
+fixed-in: unreleased
+tests: TestReconstructTakesTheReceivedPacketsInOrder,
+    TestReconstructOfShortPacketsAsksForNoLayerNotReceived
+note: ProgressiveDecoder.Reconstruct put every packet received in order again for each tile, so its
+    time grew with the square of the tiles: 2.5 s for 4,096 tiles in 221 KB. A tolerant one also
+    went through every layer declared for each short packet. Both follow what was received.

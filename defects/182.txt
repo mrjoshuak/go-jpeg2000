@@ -1,0 +1,9 @@
+id: 182
+title: An HT code-block whose Scup is wrong and in range can decode to wrong samples with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: Scup one below the true value, still inside 2 to min(Lcup, 4079): 2 of 8 edited files decode
+    with a nil error and most samples wrong (2,961 of 3,072), strict and tolerant; the other six
+    are refused only by the bound on magnitudes. OpenJPEG and OpenJPH refuse all eight.

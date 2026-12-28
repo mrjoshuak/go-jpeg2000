@@ -1,9 +1,12 @@
 id: 177
 title: A tile size over 2^31 - 1 is refused, though the standard allows it and the image is small
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: XTsiz or YTsiz of 2^32 - 1 on an 8x8 image is refused by an error that does not wrap
-    ErrUnsupportedFeature. T.800 Table A.9 allows either up to 2^32 - 1, the tile is held to the
-    image, and OpenJPEG decodes the file.
+fixed-by: b6c6db2
+fixed-in: unreleased
+tests: TestATileLargerThanAnIntOf32BitsDecodes,
+    TestAnImagePastTheLimitIsUnsupported
+note: XTsiz or YTsiz up to 2^32 - 1 (T.800 Table A.9) was refused with a plain error. It decodes,
+    as in OpenJPEG; where an int has 32 bits DecodeMetadata refuses it by name. An image that
+    ends past 2^31 - 1, allowed too, is still refused, now as unsupported with the limit named.

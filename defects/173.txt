@@ -1,9 +1,11 @@
 id: 173
 title: A valid packet whose Lblock passes 32 is read from the wrong bit, with no error
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.800 B.10.7.1 sets no limit on Lblock. Where it passes 32 and the length is written in as
-    many bits, the block is read from the wrong bit: 61 of 64 samples wrong and no error, in every
-    decode and in the index. OpenJPH reads such an HT file right; OpenJPEG refuses them.
+fixed-by: 893439a
+fixed-in: unreleased
+tests: TestLblockHasNoLimit
+note: T.800 B.10.7.1 sets no limit on Lblock. A length written in more than 32 bits was read from the
+    wrong bit: 61 of 64 samples wrong and no error, in every decode and in the index. It is read in
+    as many bits as the header gives it. OpenJPH reads such HT files right; OpenJPEG refuses them.
