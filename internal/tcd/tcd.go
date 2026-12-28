@@ -513,9 +513,9 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 	if tc.Index >= 0 && tc.Index < len(h.ComponentInfo) {
 		prec = h.ComponentInfo[tc.Index].Precision()
 	}
-	steps := h.QuantizationFor(tc.Index).StepSizes
+	q := h.QuantizationFor(tc.Index)
 	codestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {
-		delta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
+		delta := q.Step(sb.Index).Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
 		for y := 0; y < sb.H; y++ {
 			row := (sb.Y0 + y) * width
 			for x := 0; x < sb.W; x++ {
@@ -523,16 +523,16 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 				if i < 0 || i >= len(tc.Data) {
 					continue
 				}
-				q := tc.Data[i]
+				v := tc.Data[i]
 				half := 0.5
 				if tc.Truncated != nil && tc.Truncated[i] {
 					half = 0
 				}
 				switch {
-				case q > 0:
-					tc.DataFloat[i] = float64((float64(q) + half) * delta)
-				case q < 0:
-					tc.DataFloat[i] = float64(-(float64(-q) + half) * delta)
+				case v > 0:
+					tc.DataFloat[i] = float64((float64(v) + half) * delta)
+				case v < 0:
+					tc.DataFloat[i] = float64(-(float64(-v) + half) * delta)
 				default:
 					tc.DataFloat[i] = 0
 				}

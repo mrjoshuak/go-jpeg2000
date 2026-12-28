@@ -341,9 +341,7 @@ func TestSupportedNeighborsDecodeAsBefore(t *testing.T) {
 		{"scalar derived quantization with no decomposition levels", func(t *testing.T) []byte {
 			return refusalEncode(t, refusalGray(48, 40), Options{NumResolutions: 1})
 		}, func(t *testing.T, cs []byte) []byte {
-			pos, n := mainSegment(t, cs, codestream.QCD)
-			q := cs[pos+4 : pos+n]
-			return splice(cs, pos, n, segment(codestream.QCD, q[0]&0xE0|1, q[1], q[2]))
+			return derived(t, cs)
 		}},
 	} {
 		t.Run(n.name, func(t *testing.T) {

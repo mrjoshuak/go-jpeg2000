@@ -829,6 +829,9 @@ func (h *Header) validateQuantization() error {
 // requirement to correct this marker segment". A step size that was not there
 // used to be made up, an exponent in one place and a step of 1.0 in another.
 //
+// An exponent is five bits, 0 to 31 (Tables A.29 and A.30). One that is derived
+// is no larger than the one it comes from, and can come out below 0.
+//
 // And a subband has G + exponent - 1 magnitude bit-planes (Equation E-2), which
 // cannot be fewer than none. That was read as one, and an image came back.
 func (q QuantizationDefault) validate(what string, levels int) error {
@@ -843,7 +846,19 @@ func (q QuantizationDefault) validate(what string, levels int) error {
 		return fmt.Errorf("%s: %d step sizes for the %d subbands of %d decomposition levels (ISO/IEC 15444-1 A.6.4)",
 			what, len(q.StepSizes), bands, levels)
 	}
-	for i := 0; i < bands; i++ {
+	first := 0
+	if q.Style() == QuantizationScalarDerived {
+		// The exponents fall with the resolution, so the last is the least.
+		// Three bytes stand for 97 subbands, and every component and tile may
+		// have them.
+		first = bands - 1
+	}
+	for i := first; i < bands; i++ {
+		if e := q.exponent(i); e < 0 {
+			return fmt.Errorf("%s: scalar derived from an exponent of %d, subband %d of %d decomposition levels has one of %d, "+
+				"and there is none below 0 (ISO/IEC 15444-1 Equation E-5 and Table A.30)",
+				what, q.StepSizes[0].Exponent, i, levels, e)
+		}
 		if mb := q.bitPlanes(i); mb < 0 {
 			return fmt.Errorf("%s: %d guard bits and an exponent of %d give subband %d %d magnitude bit-planes (ISO/IEC 15444-1 Equation E-2)",
 				what, q.GuardBits(), q.exponent(i), i, mb)
@@ -854,13 +869,25 @@ func (q QuantizationDefault) validate(what string, levels int) error {
 
 // exponent returns the exponent of a subband, numbered in the order of QCD: LL,
 // and then HL, LH and HH of each resolution. Scalar derived quantization has
-// that of LL alone, and one less for each resolution above the first (Equation
-// E-5).
+// that of LL alone, and one less for each resolution above the first: e_0 - N_L +
+// n_b, where n_b is the decomposition level of the subband (Equation E-5).
+// validate refuses the header where that is below 0.
 func (q QuantizationDefault) exponent(subband int) int {
 	if q.Style() == QuantizationScalarDerived {
 		return int(q.StepSizes[0].Exponent) - (subband-1)/3
 	}
 	return int(q.StepSizes[subband].Exponent)
+}
+
+// Step returns the step size of a subband, numbered as for exponent. The mantissa
+// of a derived one is that of LL (Equation E-5).
+func (q QuantizationDefault) Step(subband int) StepSize {
+	s := q.StepSizes[0]
+	if q.Style() != QuantizationScalarDerived {
+		s = q.StepSizes[subband]
+	}
+	s.Exponent = uint8(q.exponent(subband))
+	return s
 }
 
 // bitPlanes returns M_b for a subband, numbered as for exponent.
@@ -1006,6 +1033,9 @@ func (h *Header) MaxBandMb() int {
 			sawQCD = true
 		}
 		m = max(m, h.BandMb(c, 0, 0))
+		if h.QuantizationFor(c).Style() == QuantizationScalarDerived {
+			continue // no subband has more than LL (Equation E-5)
+		}
 		for res := 1; res < numRes; res++ {
 			for band := 0; band < 3; band++ {
 				m = max(m, h.BandMb(c, res, band))

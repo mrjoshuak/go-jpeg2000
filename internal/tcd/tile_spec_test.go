@@ -1,7 +1,6 @@
 package tcd
 
 import (
-	"os"
 	"reflect"
 	"runtime"
 	"testing"
@@ -21,16 +20,6 @@ import (
 // internal/codestream's, and is tested there.
 //
 // Expected values are worked by hand from the equations and shown in comments.
-
-// knownDefect skips a test whose expectation comes from the standard and which
-// the code under test does not meet. Run with J2K_RUN_DEFECT_TESTS=1 to execute
-// these tests and see them fail; delete the call once the defect is fixed.
-func knownDefect(t *testing.T, what string) {
-	t.Helper()
-	if os.Getenv("J2K_RUN_DEFECT_TESTS") == "" {
-		t.Skip("DEFECT: " + what)
-	}
-}
 
 // specGridHeader describes a 200x100 reference grid with the image area at
 // (7, 5), 64x48 tiles anchored at (3, 1) and three components, of which the
@@ -681,9 +670,6 @@ func TestDequantize_OddOrigin(t *testing.T) {
 //
 // Every index is 1, so each sample reconstructs to 1.5 * Delta_b.
 func TestDequantize_ScalarDerived(t *testing.T) {
-	knownDefect(t, "TileDecoder.dequantize does not implement Equation E-5: with scalar derived "+
-		"quantization (Sqcd style 1) only the LL band has an entry in the step-size list, and every "+
-		"other subband is reconstructed with a step of exactly 1")
 	q := codestream.QuantizationDefault{
 		QuantizationStyle: 1, NumGuardBits: 0x41,
 		StepSizes: []codestream.StepSize{{Exponent: 9}},

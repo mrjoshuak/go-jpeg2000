@@ -52,7 +52,7 @@ type decoder struct {
 	// tile-part headers change how it is decoded, the header in force for it;
 	// every other tile is decoded from header. Both are filled by
 	// checkSupported, which also replaces header with the main header as the
-	// decode uses it, its COC and QCC folded in.
+	// decode uses it, its COC folded in.
 	tilePartHeaders map[int][][2]int
 	tileHeaders     map[int]*codestream.Header
 	supportChecked  bool

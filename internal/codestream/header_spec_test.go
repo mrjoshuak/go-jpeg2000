@@ -657,6 +657,16 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD style 2", func(h *Header) { h.Quantization.QuantizationStyle = 2 }, ""},
 		{"QCD style 6", func(h *Header) { h.Quantization.QuantizationStyle = 6 },
 			"QCD: quantization style 6 is not defined (max 2)"},
+		// A derived exponent is e_0 less a resolution above the first
+		// (Equation E-5), and is five bits (Table A.30): 6 levels, 0 at the last.
+		{"QCD derived down to an exponent of 0", func(h *Header) {
+			h.CodingStyle.NumDecompositions = 6
+			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 7 << 5, StepSizes: []StepSize{{Exponent: 5}}}
+		}, ""},
+		{"QCD derived below 0", func(h *Header) {
+			h.CodingStyle.NumDecompositions = 6
+			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 7 << 5, StepSizes: []StepSize{{Exponent: 4}}}
+		}, "QCD: scalar derived from an exponent of 4, subband 18 of 6 decomposition levels has one of -1"},
 		{"QCC for the last component", func(h *Header) {
 			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2, StepSizes: steps(2)}
 		}, ""},

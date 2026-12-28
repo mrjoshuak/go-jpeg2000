@@ -247,17 +247,6 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 		return nil
 	}
 
-	// Scalar derived quantization signals one step size, for the LL band, and
-	// derives the rest from it: the exponent of a band n_b levels down is
-	// epsilon_0 - N_L + n_b (E.1.1.1, Equation E-5). The dequantizer derives
-	// nothing, and has the one entry there is. With no decomposition levels
-	// there is only the LL band, and nothing to derive.
-	for c := 0; c < int(h.NumComponents) && h.CodingStyle.NumDecompositions > 0; c++ {
-		if h.QuantizationFor(c).Style() == codestream.QuantizationScalarDerived {
-			return unsupportedf("scalar derived quantization (Sqcd or Sqcc style 1)")
-		}
-	}
-
 	return checkNLT(h)
 }
 

@@ -870,8 +870,17 @@ oracle/
       opj_compress -i rgb.ppm -o quant-tiles.j2k -I -r 4 -n 3 -t 20,18
   quant-signed.j2k                      signed samples of 12 bits, with two QCCs
       opj_compress -i signed.raw -o quant-signed.j2k -F 33,29,3,12,s -I -r 6 -n 3 -mct 0
-      The sources, and the marker segments put into the last two after
-      opj_compress wrote them, are in component_quant_test.go.
+  quant-derived-97.j2k                  scalar derived quantization in the QCD,
+                                        with the other two styles in QCCs
+      opj_compress -i rgb.ppm -o quant-derived-97.j2k -I -r 5 -n 4 -t 31,29
+  quant-derived-ht.j2c                  the same in a QCC, and in a QCD in a
+                                        tile-part header, by OpenJPH
+      ojph_compress -i rgb.ppm -o quant-derived-ht.j2c -reversible false -colour_trans true -qstep 0.02 -num_decomps 3 -tile_size "{23,31}"
+  quant-derived-53.j2k                  and over the reversible wavelet, in a QCC
+      opj_compress -i rgb.ppm -o quant-derived-53.j2k -n 3
+      The sources, and the marker segments put into these and the two of
+      opj_compress above after they were written, are in
+      component_quant_test.go.
       TestTheQuantFixturesAreWhatTheirCommandsMake makes every one again where
       the tools are on PATH, and with J2K_WRITE_QUANT_FIXTURES set writes them
       here. NAME.ref.raw is what the reference returns for the file, and

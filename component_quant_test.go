@@ -110,6 +110,21 @@ func otherSteps(body []byte, flip uint16) []byte {
 	return out
 }
 
+// derivedBody is a scalar expounded QCD body cut down to a scalar derived one: the
+// guard bits, style 1, and the step size of LL (Table A.28).
+func derivedBody(body []byte) []byte { return []byte{body[0]&0xE0 | 1, body[1], body[2]} }
+
+// derived is a codestream with its QCD cut down so.
+func derived(t *testing.T, cs []byte) []byte {
+	t.Helper()
+	q := qcdBody(t, cs)
+	if q[0]&0x1F != codestream.QuantizationScalarExpounded {
+		t.Fatal("the QCD is not scalar expounded")
+	}
+	pos, n := mainSegment(t, cs, codestream.QCD)
+	return splice(cs, pos, n, segment(codestream.QCD, derivedBody(q)...))
+}
+
 var quantFixtures = []quantFixture{
 	// The components differ in everything a component may: 61x37 samples of
 	// the grid at (5,3), 1x1, 2x1 and 1x3 of it to a sample, 8, 12 and 10
@@ -173,6 +188,48 @@ var quantFixtures = []quantFixture{
 			return inMainHeader(t, inMainHeader(t, cs, qccFor(0, otherSteps(q, 0x2AA)...)), qccFor(2, otherSteps(q, 0)...))
 		},
 		ref: "opj_decompress", like: true, signed: true, atMost: 1,
+	},
+	// Scalar derived (Table A.28): the exponent and mantissa of LL alone, and
+	// those of every other subband from them (Equation E-5). In the QCD, with
+	// the other two styles in the QCCs.
+	{
+		name:   "quant-derived-97.j2k",
+		source: func() []byte { return quantRGB(47, 38, 8) }, input: "rgb.ppm",
+		encode: []string{"opj_compress", "-i", "rgb.ppm", "-o", "OUT", "-I", "-r", "5", "-n", "4", "-t", "31,29"},
+		edit: func(t *testing.T, cs []byte) []byte {
+			q := qcdBody(t, cs)
+			exponents := []byte{q[0] &^ 0x1F}
+			for i := 1; i < len(q); i += 2 {
+				exponents = append(exponents, q[i]&0xF8) // the exponent alone, at the top of a byte (Table A.29)
+			}
+			cs = derived(t, cs)
+			return inMainHeader(t, inMainHeader(t, cs, qccFor(1, exponents...)), qccFor(2, q...))
+		},
+		ref: "opj_decompress", like: true, atMost: 1,
+	},
+	// The same in a QCC, and in a tile's QCD, of a file from the HT coder.
+	{
+		name:   "quant-derived-ht.j2c",
+		source: func() []byte { return quantRGB(45, 31, 8) }, input: "rgb.ppm",
+		encode: []string{"ojph_compress", "-i", "rgb.ppm", "-o", "OUT", "-reversible", "false", "-colour_trans", "true",
+			"-qstep", "0.02", "-num_decomps", "3", "-tile_size", "{23,31}"},
+		edit: func(t *testing.T, cs []byte) []byte {
+			d := derivedBody(qcdBody(t, cs))
+			return inTilePartHeader(t, inMainHeader(t, cs, qccFor(2, d...)), 1, segment(codestream.QCD, d...))
+		},
+		ref: "opj_decompress", like: true, atMost: 1,
+	},
+	// Over the reversible wavelet, which has no step: the exponents say how
+	// many bit-planes a subband has (Equation E-2), and nothing else.
+	{
+		name:   "quant-derived-53.j2k",
+		source: func() []byte { return quantRGB(40, 36, 8) }, input: "rgb.ppm",
+		encode: []string{"opj_compress", "-i", "rgb.ppm", "-o", "OUT", "-n", "3"},
+		edit: func(t *testing.T, cs []byte) []byte {
+			q := qcdBody(t, cs)
+			return inMainHeader(t, cs, qccFor(1, q[0]|1, q[1], 0x55))
+		},
+		ref: "opj_decompress", like: true, lossless: true,
 	},
 }
 

@@ -414,18 +414,6 @@ func refusalCases() []refusalCase {
 			return inTilePartHeader(t, grayLossless(t), 0, segment(codestream.PPT, 0))
 		}, "PPT (packet headers packed into a tile-part header, tile 0) is not supported", true, false},
 
-		// Scalar derived quantization (Table A.28, Sqcd style 1): the guard
-		// bits, style 1, and the LL band's step size alone.
-		{"scalar derived quantization", func(t *testing.T) []byte {
-			cs := grayLossy(t)
-			pos, n := mainSegment(t, cs, codestream.QCD)
-			q := cs[pos+4 : pos+n]
-			if q[0]&0x1F != 2 {
-				t.Fatal("the lossy base stream is not scalar expounded")
-			}
-			return splice(cs, pos, n, segment(codestream.QCD, q[0]&0xE0|1, q[1], q[2]))
-		}, "scalar derived quantization (Sqcd or Sqcc style 1) is not supported", false, true},
-
 		// RGN (A.6.3) over a codestream edited to hold bit-planes below the
 		// shift; see withRegionOfInterest. The headers do not show it — the
 		// same marker over an unedited stream decodes — so only a decode does.
@@ -778,7 +766,6 @@ func editedInputs(t *testing.T) map[string][]byte {
 		"COC with different decomposition levels": true,
 		"PPM":                                  true,
 		"PPT":                                  true,
-		"scalar derived quantization":          true,
 		"region of interest, main header":      true,
 		"region of interest, tile-part header": true,
 		"COD in a tile-part header with another layer count":        true,
@@ -806,6 +793,7 @@ func editedInputs(t *testing.T) map[string][]byte {
 	steps := qcdBody(t, rgbaLossless(t))
 	steps[2] += 1 << 3
 	inputs["QCC with a different exponent"] = inMainHeader(t, rgbaLossless(t), qccFor(3, steps...))
+	inputs["scalar derived quantization"] = derived(t, grayLossy(t))
 	inputs["QCC in a tile-part header for one of several components"] = inTilePartHeader(t, rgbaLossless(t), 0, qccFor(2, steps...))
 	inputs["COC and QCC on every component"] = inMainHeader(t, inMainHeader(t, grayLossless(t),
 		cocFor(0, 0, codSPcod(t, grayLossless(t))...)), qccFor(0, qcdBody(t, grayLossless(t))...))
