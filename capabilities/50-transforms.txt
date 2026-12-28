@@ -267,7 +267,8 @@ defect: 36
 evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples, TestDequantize_ScalarDerived
 remark: Neither tool writes this style. The file is OpenJPEG's with its QCD cut down to the step of
     LL, which is another image, and OpenJPEG's decode of that is the reference. The two conformance
-    files that use it are refused for a region of interest.
+    files that use it are refused for a region of interest. An exponent that Equation E-5 puts below 0
+    is refused by name (TestADerivedExponentBelowZeroIsRefusedByName): OpenJPEG takes it as 0.
 
 id: quant.derived.one-band
 what: The derived style on a codestream with no decomposition, where one step size is all there is
