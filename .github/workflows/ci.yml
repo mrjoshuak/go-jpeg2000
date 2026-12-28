@@ -60,8 +60,9 @@ jobs:
       # 2026-12-22 a slow runner took the suite past ten: the run failed with
       # "test timed out after 10m0s" in the middle of a test that was only
       # running, on a commit both gate jobs passed. In the gate jobs the row
-      # took 8 and 9 minutes on 2026-12-28, after 13 and 15 the day before,
-      # when sweeps on one goroutine ran whole under the detector.
+      # has taken between 8 and 16 minutes in December 2026: a sweep runs whole
+      # under the detector until it is told to read a part there
+      # (underRaceDetector), and the row is nearest its limit before that.
       - name: Run tests with race detector
         if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
         run: go test -race -timeout 20m ./...
