@@ -114,8 +114,11 @@ func everyReader(cs []byte) map[string]error {
 // numbers. opj_decompress returns wrong samples for 1 3 3, 3 2 3 and 0 2 0.
 //
 // Where a tile-part ends by its Psot there is an SOT or EOC marker. Bytes that
-// are in no tile-part are refused, as opj_decompress refuses them; ojph_expand
-// reads past the zero between tile-parts.
+// are in no tile-part are refused, though ojph_expand reads past them to the
+// right samples; opj_decompress refuses them. A tile-part followed by bytes
+// that are no marker cannot be told from one whose Psot is too short, and that
+// one decodes to wrong samples: read on in silence, it would come back wherever
+// Psot falls between two packets (defect 170).
 func TestEveryReaderHasOneVerdictOnTileParts(t *testing.T) {
 	for _, c := range markerCases(t) {
 		t.Run(c.name, func(t *testing.T) {
