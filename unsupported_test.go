@@ -96,6 +96,16 @@ func segment(marker codestream.Marker, body ...byte) []byte {
 	return append(seg, body...)
 }
 
+// markerHasLength reports whether a segment length follows a marker: all but
+// the four delimiters and the reserved markers (ISO/IEC 15444-1 A.1).
+func markerHasLength(m codestream.Marker) bool {
+	switch m {
+	case codestream.SOC, codestream.SOD, codestream.EOC, codestream.EPH:
+		return false
+	}
+	return !m.IsReserved()
+}
+
 // mainSegment returns the offset of the first marker segment with the given
 // marker in the main header and its length including the marker, walking the
 // header segment by segment.
@@ -104,7 +114,7 @@ func mainSegment(t *testing.T, cs []byte, marker codestream.Marker) (pos, n int)
 	for p := 2; p+4 <= len(cs); {
 		m := codestream.Marker(binary.BigEndian.Uint16(cs[p:]))
 		size := 2
-		if m.HasLength() && m != codestream.SOT {
+		if markerHasLength(m) && m != codestream.SOT {
 			size += int(binary.BigEndian.Uint16(cs[p+2:]))
 		}
 		if m == marker {
@@ -138,7 +148,7 @@ func firstSOT(cs []byte) int {
 		if m == codestream.SOT {
 			return p
 		}
-		if m.HasLength() {
+		if markerHasLength(m) {
 			p += int(binary.BigEndian.Uint16(cs[p+2:]))
 		}
 	}

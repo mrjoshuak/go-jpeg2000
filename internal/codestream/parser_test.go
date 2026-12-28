@@ -82,6 +82,19 @@ func TestMarker_String(t *testing.T) {
 	}
 }
 
+// HasLength reports whether a segment length follows this marker: all but the
+// four delimiters and the reserved markers (ISO/IEC 15444-1 A.1). The parser
+// asks IsReserved where it steps over a marker and knows the delimiters by
+// name, so only tests walk a header by this.
+func (m Marker) HasLength() bool {
+	switch m {
+	case SOC, SOD, EOC, EPH:
+		return false
+	default:
+		return !m.IsReserved()
+	}
+}
+
 func TestMarker_HasLength(t *testing.T) {
 	tests := []struct {
 		marker Marker

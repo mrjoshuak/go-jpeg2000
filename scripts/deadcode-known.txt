@@ -28,9 +28,9 @@ held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmet
 # calls through an interface has no reference it can see. Each names the
 # interface; if a method here stops being reached that way, it is dead.
 held internal/box/box.go: byteReader.Read  # io.Reader: ParseJP2Header reads the boxes inside the JP2 header box through it
-held internal/codestream/markers.go: Marker.String  # fmt.Stringer: the parser's errors name a marker by formatting it
 held unsupported.go: unsupportedError.Error  # error: it is the text of every refusal
 held internal/codestream/extensions.go: UnsupportedError.Error  # error: ReadHeader and ParseTilePartHeader return one, and a caller prints it
+held packet_values.go: packetValueError.Error  # error: the walks of a tile's packets tell it from a cut packet by its type, and a caller prints it
 held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature
 
 # Held: fields the codestream parser stores from a marker segment and nothing
@@ -39,7 +39,6 @@ held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and 
 # see the result, and taking it out means taking out the parse or keeping one
 # that discards what it read. Each goes with a reader, or with its parse, when
 # what is to be done with its marker is decided.
-held internal/codestream/header.go: CapabilitiesMarker.CCAPi  # CAP: only the tests of readCAP read it; nothing planned reads it
 held internal/codestream/header.go: Header.TileLengths  # TLM: only the tests of readTLM read it; the decoder finds tile-parts by Psot, and nothing planned reads it
 held internal/codestream/header.go: TileLength.TileIndex  # TLM: only the tests of readTLM read it; nothing planned reads it
 held internal/codestream/header.go: TileLength.Length  # TLM: only the tests of readTLM read it; nothing planned reads it
@@ -47,7 +46,6 @@ held internal/codestream/header.go: Header.PacketLengths  # PLM: only the tests 
 held internal/codestream/header.go: Header.PackedPacketHeaders  # PPM: only the tests of readPPM read it; reading packed packet headers is its reader, and until then the decoder refuses the marker
 held internal/codestream/header.go: TilePartHeader.PackedPacketHeaders  # PPT: only the tests of readTilePartSegment read it; reading packed packet headers is its reader, and until then the decoder refuses the marker
 held internal/codestream/header.go: Header.CommentType  # COM: Rcom, which only the tests of readCOM read; the comment's text is returned, and nothing planned reads its type
-held internal/codestream/header.go: CodingStyleComponent.ComponentIndex  # COC: only the tests of readCOCInto read it; reading per-component coding styles may, or it goes, since the index is the key of the map the value is kept in
 held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC: only the tests of readQCC and readQCCInto read it; reading per-component coding styles may, or it goes, since the index is the key of the map the value is kept in
 
 # Held: read by a test on purpose. The tests are not the library, so the
