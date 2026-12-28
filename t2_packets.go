@@ -294,7 +294,7 @@ type cbState struct {
 	// at is the code-block's place in its band's grid, row by row.
 	at         int
 	zeroPlanes int
-	lblock     int
+	lblock     int64
 	data       []byte
 	numPasses  int
 	// passesSeen counts every coding pass the packet headers have signalled
@@ -1935,15 +1935,15 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		// length is up to 32 bits of the file's choosing, and in a 32-bit int
 		// the sum wrapped for one near 2^31, passed this test, and the slice
 		// below it stopped the program.
-		if ct.length < 0 || ct.length > len(r.data)-r.pos {
+		if ct.length > int64(len(r.data)-r.pos) {
 			r.short, r.cut, r.got = true, h.parts[i:], h.parts[:i]
 			return h.err
 		}
 		if keep {
 			cb := &bands[ct.band].states[ct.state]
-			cb.data = append(cb.data, r.data[r.pos:r.pos+ct.length]...)
+			cb.data = append(cb.data, r.data[r.pos:r.pos+int(ct.length)]...)
 		}
-		r.pos += ct.length
+		r.pos += int(ct.length)
 	}
 	r.got = h.parts
 	return h.err
@@ -1991,7 +1991,7 @@ type headerRead struct {
 // one of the states of one of the precinct's bands.
 type packetPart struct {
 	band, state int32
-	length      int
+	length      int64
 	passes      int
 }
 
@@ -2116,67 +2116,12 @@ func (h *headerRead) part(state int32) {
 		return
 	}
 
-	// Lblock grows by the number of leading one bits.
-	for r.readBit() == 1 {
-		cb.lblock++
-		if r.overrun || cb.lblock > 32 {
-			break
-		}
-	}
-	length := 0
-	if refined {
-		length = htLengths(r, uint(cb.lblock), cb.passesSeen-passes, passes)
-	} else {
-		length = int(r.readBits(uint(cb.lblock) + uint(log2Floor(passes))))
-	}
+	cb.lblock = r.growLblock(cb.lblock)
+	length := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
 	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length, passes: passes})
 	if r.overrun {
 		h.done = true
 	}
-}
-
-// htLengths reads the lengths of an HT code-block's contribution of passes
-// coding passes after seen earlier ones, and returns their sum, or -1 for more
-// than any packet holds. Each codeword segment has a length of its own: a
-// cleanup pass, with the placeholder passes before it, three for each bit-plane
-// it passes over, and then the one or two refinement passes that follow it
-// (ISO/IEC 15444-15, HT sets and their segments).
-func htLengths(r *pktReader, lblock uint, seen, passes int) int {
-	sum := 0
-	for passes > 0 && !r.overrun {
-		n := 1
-		switch {
-		case seen == 0:
-			n = 3*((passes-1)/3) + 1
-		case seen%3 == 1:
-			n = min(2, passes)
-		}
-		length := int(r.readBits(lblock + uint(log2Floor(n))))
-		if length < 0 || length > math.MaxInt32-sum {
-			return -1
-		}
-		sum += length
-		seen += n
-		passes -= n
-	}
-	return sum
-}
-
-// readNumPasses decodes the coding-pass count, per Table B.4.
-func readNumPasses(r *pktReader) int {
-	if r.readBit() == 0 {
-		return 1
-	}
-	if r.readBit() == 0 {
-		return 2
-	}
-	if v := r.readBits(2); v < 3 {
-		return int(v) + 3
-	}
-	if v := r.readBits(5); v < 31 {
-		return int(v) + 6
-	}
-	return int(r.readBits(7)) + 37
 }
 
 func log2Floor(n int) int {

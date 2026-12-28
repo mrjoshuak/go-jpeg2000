@@ -310,7 +310,7 @@ func (l *packetLog) giveUp(grid *precinctGrid, lost map[precKey]bool) {
 		bands := grid.set(p.key.c, p.key.r).at(p.key.p)
 		for _, ct := range p.got {
 			cb := &bands[ct.band].states[ct.state]
-			cb.data = cb.data[:len(cb.data)-ct.length]
+			cb.data = cb.data[:len(cb.data)-int(ct.length)]
 			cb.numPasses -= ct.passes
 		}
 	}

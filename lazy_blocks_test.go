@@ -92,7 +92,7 @@ func (t *gridTagTree) decode(r *pktReader, x, y, threshold int) (int, bool) {
 type gridBlock struct {
 	included   bool
 	zeroPlanes int
-	lblock     int
+	lblock     int64
 	data       []byte
 	numPasses  int
 	passesSeen int
@@ -177,19 +177,8 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 					return refusal
 				}
 
-				// Lblock grows by the number of leading one bits.
-				for r.readBit() == 1 {
-					cb.lblock++
-					if r.overrun || cb.lblock > 32 {
-						break
-					}
-				}
-				length := 0
-				if refined {
-					length = htLengths(r, uint(cb.lblock), cb.passesSeen-passes, passes)
-				} else {
-					length = int(r.readBits(uint(cb.lblock) + uint(log2Floor(passes))))
-				}
+				cb.lblock = r.growLblock(cb.lblock)
+				length := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
 				order = append(order, gridContrib{band: band, cb: cb, length: length, passes: passes})
 				if r.overrun {
 					gridCut = order
@@ -208,14 +197,14 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 	r.skipEPH()
 
 	for i, ct := range order {
-		if ct.length < 0 || ct.length > len(r.data)-r.pos {
+		if ct.length > int64(len(r.data)-r.pos) {
 			r.short, gridCut, gridGot = true, order[i:], order[:i]
 			return refusal
 		}
 		if keep {
-			ct.cb.data = append(ct.cb.data, r.data[r.pos:r.pos+ct.length]...)
+			ct.cb.data = append(ct.cb.data, r.data[r.pos:r.pos+int(ct.length)]...)
 		}
-		r.pos += ct.length
+		r.pos += int(ct.length)
 	}
 	gridGot = order
 	return refusal
@@ -224,9 +213,10 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 // gridContrib is one code-block's contribution to a packet read along the
 // grid: which band, the block, its length and its coding passes.
 type gridContrib struct {
-	band           int
-	cb             *gridBlock
-	length, passes int
+	band   int
+	cb     *gridBlock
+	length int64
+	passes int
 }
 
 // gridCut is, after gridReadPacketBody, what it read of a packet the data
