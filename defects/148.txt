@@ -1,9 +1,14 @@
 id: 148
 title: A lossless encode of an image.YCbCr does not return its samples
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: The image is stored as the RGB package image converts it to, and that RGB comes back exactly.
-    Y, Cb and Cr do not: one count off in 18 of 256 pixels of a test image, and by up to 110 for
-    samples outside the RGB cube, which a JPEG may hold. See also defect 133.
+fixed-by: 563eb27
+fixed-in: unreleased
+tests: TestAnImageYCbCrComesBackFromALosslessFile,
+    TestAnImageNYCbCrAComesBackFromALosslessFile,
+    TestOpenJPEGReadsThePlanesOfAnImageYCbCr,
+    TestDecodeReturnsAnSYCCFileAsItsPlanes
+note: It was stored as the RGB of its colors, which does not give every Y, Cb and Cr back. A JP2
+    file under no label or sYCC now holds the planes on the image's own grid, and Decode returns
+    an 8-bit sYCC file as an image.YCbCr: every sample of a photograph, and by OpenJPEG too.

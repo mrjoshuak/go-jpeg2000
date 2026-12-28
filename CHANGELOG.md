@@ -9,9 +9,12 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 
 ### Added
 - **`Config.MatchOpenJPEG`.** `DecodeConfig` returns what OpenJPEG 2.5.4 returns where that
-  differs from this library's default: an e-sYCC file converted with sYCC's matrix, and the stored
-  samples for the colorspaces OpenJPEG does not convert. The default follows the standards.
+  differs from this library's default: an 8-bit sYCC file as RGB where the default returns its
+  planes, an e-sYCC file converted with sYCC's matrix, and the stored samples for the colorspaces
+  OpenJPEG does not convert. The default follows the standards.
 - **`ColorSpaceYCbCr1`**, for colorspace 1, which was reported as `ColorSpaceSYCC`.
+- **`Options.DisableColorTransform`** leaves the color transform out, in every encode function and
+  with every profile, for three planes that are not red, green and blue (defect 133).
 - **`Metadata.CodePoints` and `ColorCodePoints`**: the ITU-T H.273 code points a JPH or JPX file
   gives its color by (METH 5), and whether `Decode` converts the samples to RGB.
 - **`Tolerance`, `SetDefaultTolerance`, `Config.Tolerance` and `Config.Report`.** `Tolerant` decodes
@@ -143,6 +146,28 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **`Encode` stores an `*image.CMYK` as its four inks** (defect 131) in a JP2 file labeled CMYK,
   so `Decode` returns the same image; it was converted to RGB. It is refused in `FormatJ2K`, which
   has no label. `ColorSpaceYCCK` is refused, since `Decode` refuses the files.
+- **The color transform is applied to red, green and blue only** (defect 133; ITU-T T.800
+  I.5.3.6): with no `Options.ColorSpace`, and under `ColorSpaceUnknown`, sRGB, e-sRGB and ROMM-RGB.
+  Under every other value it is left out, in a raw codestream as in a JP2 file, and it is never
+  applied to the inks of an `image.CMYK`. It was applied to any three components on one grid. A
+  photograph labeled sYCC is 13.7% smaller lossless and 37.4% smaller at Quality 75, and one
+  labeled CMY is 15.5% and 41.0% larger. The files decode to the same samples.
+- **An `image.YCbCr` or `image.NYCbCrA` is stored in a JP2 file as its Y, Cb and Cr** (defect 148),
+  on the image's own chroma grid and labeled sYCC, where `Options.ColorSpace` is unset,
+  `ColorSpaceUnknown` or `ColorSpaceSYCC` and the depth is 8 bits. It was converted to RGB, which
+  does not give every Y, Cb and Cr back. A lossless file now does, by `Decode` and by OpenJPEG, and
+  a 4:2:0 photograph takes 46% fewer bytes lossless and 59% fewer at Quality 75. Under
+  `ColorSpaceSRGB`, and in a raw codestream, the RGB is stored as before.
+- **`Decode` returns an 8-bit sYCC file as an `*image.YCbCr`, or an `*image.NYCbCrA` where it has
+  an alpha channel**, holding the stored planes, whoever wrote the file. It returned an
+  `*image.RGBA` of the converted colors. Read through `At`, each color is within one count of the
+  old one; code that asserts the type has to take the new ones. `Config.MatchOpenJPEG` returns the
+  RGB as before.
+- **`Encode` refuses an `image.YCbCr` or `image.NYCbCrA` under a label its samples are not**
+  (defect 188), in a JP2 file: every `Options.ColorSpace` but `ColorSpaceSYCC`, which stores the
+  planes, and `ColorSpaceSRGB`, which stores the RGB of its colors. It stored that RGB under
+  whichever label was asked for, and a photograph written as sYCC came back from `Decode` and from
+  OpenJPEG a mean of 59 counts from itself. A file written that way holds RGB whatever it says.
 - **`Encode` refuses an `Options.ColorSpace` the image is not in** (defect 143):
   `ColorSpaceBilevel` on anything but one component of one bit, `ColorSpaceGray` and
   `ColorSpaceSRGB` on the wrong number of colors, `ColorSpaceCMYK` on anything but an
@@ -234,8 +259,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **`DecodeFloat` and the progressive decoder refuse integer samples deeper than 24 bits** (defect
   45), which float32 cannot hold exactly. Floating-point samples are unaffected.
 - **sYCC, e-sYCC and e-sRGB files decode to other colors** (defects 17 and 91): each is now
-  converted as its standard defines. An e-sRGB file at a depth other than 10, 12 or 16 bits is
-  refused, and `Encode` refuses to write one.
+  converted as its standard defines, and an 8-bit sYCC file comes back as its planes, whose colors
+  are those (defect 148). An e-sRGB file at a depth other than 10, 12 or 16 bits is refused, and
+  `Encode` refuses to write one.
 - **`image.DecodeConfig` returns a color model, and refuses what `image.Decode` refuses** (defect
   92). `DecodeMetadata` still gives the dimensions of such a file.
 - **A codestream cut short is an error by default** (defect 30), as in OpenJPEG and OpenJPH. It used

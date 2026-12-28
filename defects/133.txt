@@ -1,9 +1,14 @@
 id: 133
 title: The color transform cannot be turned off, and makes a YCbCr file up to 80% larger
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: It is applied to any three components on one grid, whatever ColorSpace says they are. A
-    photograph as YCbCr under the sYCC label is 15.7% larger lossless, and 72% larger at Quality
-    75, than its planes coded apart. T.800 I.5.3.6 allows the transform only for RGB.
+fixed-by: 4ed002b
+fixed-in: unreleased
+tests: TestEveryColorSpaceIsOnOneSideOfTheColorTransform,
+    TestTheColorTransformIsLeftOffLumaAndChroma,
+    TestDisableColorTransformInEveryEncoder,
+    TestOpenJPEGReadsFilesWithoutTheColorTransform
+note: It was applied to any three components on one grid. It is applied now with no label and
+    under the RGB colorspaces alone (T.800 I.5.3.6): a photograph as sYCC is 13.7% smaller
+    lossless and 37.4% at Quality 75. Options.DisableColorTransform leaves it out of any encode.
