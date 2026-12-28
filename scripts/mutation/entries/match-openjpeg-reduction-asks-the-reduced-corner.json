@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-reduction-asks-the-reduced-corner",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a reduced decode is paired by whether its corner on the reduced grid is odd, where OpenJPEG asks the corner at full size at every resolution",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. x0 and y0 are those of the image at full size at every resolution, and the components are those of the resolution decoded (src/lib/openjp2/j2k.c, opj_j2k_update_image_dimensions). testdata/oracle/nolabel-420-tiles.r1.ppm, nolabel-422-10.r1.ppm, nolabel-420-12.r1.ppm, nolabel-422-off.r1.ppm and nolabel-420-behind.r1.ppm are opj_decompress -r 1's pictures of five images with an offset.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\toddX: full.X&1 == 1, oddY: down == 2 && full.Y&1 == 1}\n",
+      "new": "\t\toddX: corner.X&1 == 1, oddY: down == 2 && corner.Y&1 == 1}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

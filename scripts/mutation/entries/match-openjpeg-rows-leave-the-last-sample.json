@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-rows-leave-the-last-sample",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG each row of an odd number of pixels goes on to the next row of samples without the sample of its last pixel, where OpenJPEG moves past it if the component has it",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. x0 and y0 are those of the image at full size at every resolution, and the components are those of the resolution decoded (src/lib/openjp2/j2k.c, opj_j2k_update_image_dimensions). TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo holds the pairing to a port of those loops for every image of 1 to 9 samples each way at every corner from (0,0) to (9,9), at 4:2:0 and 4:2:2, at full size and one to three resolutions down.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif n&1 == 1 && step < g.cw {\n\t\tstep++\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

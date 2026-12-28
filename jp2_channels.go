@@ -241,73 +241,202 @@ func (d *decoder) openjpegSYCC(p *channelPlan) openjpegReading {
 	return openjpegByLabel
 }
 
-// openjpegChromaOfNone gives the pixels opj_decompress 2.5.4 converts with a
-// Cb and Cr of 0 that value in the planes of a decode at full size, width by
-// height, for Config.MatchOpenJPEG to return its picture.
+// openjpegPairing is how opj_decompress 2.5.4 gives each pixel of a file it
+// reads as 4:2:2 or 4:2:0 its Cb and Cr, for Config.MatchOpenJPEG to return
+// its picture: the loops of its sycc422_to_rgb and sycc420_to_rgb
+// (src/bin/common/color.c), a row of the image at a time.
 //
-// Its sycc422_to_rgb and sycc420_to_rgb (src/bin/common/color.c) pair each
-// luma sample with the chroma sample over it, as placeSamples does, but for
-// the column and the row in front of the first chroma sample it has, which
-// a corner at an odd place makes. placeSamples gives those the nearest
-// sample (firstSample), or the sample over them where an area begins past
-// it. OpenJPEG converts them with 0 for Cb and for Cr, the stored value and
-// not the middle of the range: the first row of 4:2:0 where the corner is at
-// an odd row; and the first column where it is at an odd column, in every row
-// of 4:2:2, and of 4:2:0 in the upper row of each two it converts together
-// after that first row and in a last row alone. The lower row of two has the
-// first chroma sample it holds there, which is the next pixel's: the one
-// firstSample gives a whole image, and not the one over the first pixel of
-// an area, which opj_decompress does not decode.
+// Those loops do not ask where a sample is. They go through the luma a
+// sample at a time and through each color difference component, at its own
+// size and in the order it is stored, a sample for two pixels, and for 4:2:0
+// a row of them for two rows. Where the corner of the image is at an odd
+// column of the reference grid the first pixel of a row is converted with 0
+// for Cb and for Cr, the stored value and not the middle of the range, and
+// where it is at an odd row of 4:2:0 so is the first row; the lower row of
+// two has for its first pixel the first sample of its two rows. A last pixel
+// alone has the sample after the last pair's, or 0 where the component has
+// no more to a row.
 //
-// An area that holds no sample of the color differences, one pixel wide at
-// an odd column or one row at an odd row of 4:2:0, opj_decompress does not
-// decode ("Failed to decode component 1"). There is no picture to return,
-// and each pixel keeps the sample over it.
+// At full size that is the sample over each pixel, but for the column and
+// the row in front of the component's first. placeSamples gives those the
+// nearest sample (firstSample), or the sample over them where an area begins
+// past it, and pair writes what OpenJPEG has there.
 //
-// The corner is the image's, at its offset on the reference grid, and of a
-// decode area the area's: opj_decompress -d makes the area the image, with
-// only the chroma samples at or past its corner, so its picture of an area
-// that begins at an odd column or row is not that part of its picture of the
-// whole image.
+// At a reduced resolution the loops ask the same corner, the one at full
+// size, whether it is odd, where the samples decoded are on the grid of
+// their own resolution and its corner is at another place. So where the
+// image has an offset they may convert a first column with 0 that has a
+// sample over it, give each pixel the sample over its neighbor, or use one
+// sample fewer in each row than the component has to a row and so fall
+// behind it from row to row. That is its picture, and pair reproduces it.
+// They may also read a row of samples more than the component has; see
+// pastItsSamples.
 //
-// At a reduced resolution it pairs otherwise, by whether the corner at full
-// size is odd, and nothing is changed here: the option's image is not
-// OpenJPEG's there for every corner.
-func (d *decoder) openjpegChromaOfNone(p *channelPlan, planes [][]int32, width, height int) {
-	if d.reduceRes != 0 || d.openjpegSYCC(p) != openjpegConverts {
-		return
+// The corner is the image's, at its offset, and of a decode area the area's:
+// opj_decompress -d makes the area the image, with only the samples at or
+// past its corner, so its picture of an area that begins at an odd column or
+// row is not that part of its picture of the whole image.
+type openjpegPairing struct {
+	width, height int  // of the image decoded, at the resolution decoded
+	cw, ch        int  // of each color difference component there, as opj_decompress holds it
+	px, py        int  // where the first sample of such a component is in a plane of the image
+	down          int  // how many rows of the image a row of the component is for: YRsiz
+	oddX, oddY    bool // the corner at full size is at an odd column, and for 4:2:0 at an odd row
+}
+
+// openjpegPairing returns the pairing for a decode of width by height, and
+// whether there is one: opj_decompress converts the plan's channels as 4:2:2
+// or 4:2:0, and has a sample of the color differences to do it with.
+//
+// Where it has none it does not decode ("Failed to decode component 1" of an
+// area, "Failed to decode all used components" of an image at a reduced
+// resolution): an area one pixel wide at an odd column or of one row at an
+// odd row of 4:2:0, and a resolution at which a color difference component
+// has no sample. There is no picture to return, and each pixel keeps what a
+// decode without the option has there: the sample over it, or the middle of
+// the range where the component has none at that resolution.
+func (d *decoder) openjpegPairing(p *channelPlan, width, height int) (g openjpegPairing, pairs bool) {
+	if d.openjpegSYCC(p) != openjpegConverts {
+		return g, false
 	}
 	dx, dy := subsampling(d.header, p.sources[1].comp)
-	corner := image.Pt(int(d.header.ImageXOffset), int(d.header.ImageYOffset))
-	if d.region != nil {
-		corner = corner.Add(d.region.Min)
+	if dx == 1 {
+		return g, false
 	}
-	if ceilDiv(corner.X+width, dx) == ceilDiv(corner.X, dx) || ceilDiv(corner.Y+height, dy) == ceilDiv(corner.Y, dy) {
-		return
+	x, y := d.planeCorner(d.reduceRes)
+	full := image.Pt(int(d.header.ImageXOffset), int(d.header.ImageYOffset)).Add(d.areaCorner)
+	g = newOpenJPEGPairing(full, image.Pt(x, y), width, height, dy)
+	return g, g.cw > 0 && g.ch > 0
+}
+
+// newOpenJPEGPairing returns the pairing of an image of width by height
+// whose corner is at full on the reference grid and at corner on the grid of
+// the resolution decoded, and whose color differences are subsampled by two
+// across and by down, one or two, down.
+func newOpenJPEGPairing(full, corner image.Point, width, height, down int) openjpegPairing {
+	g := openjpegPairing{width: width, height: height, ch: height, down: down,
+		oddX: full.X&1 == 1, oddY: down == 2 && full.Y&1 == 1}
+	// Sample i of a component subsampled by two is at 2i of the grid of
+	// the resolution decoded.
+	first := ceilDiv(corner.X, 2)
+	g.cw, g.px = ceilDiv(corner.X+width, 2)-first, 2*first-corner.X
+	if down == 2 {
+		first = ceilDiv(corner.Y, 2)
+		g.ch, g.py = ceilDiv(corner.Y+height, 2)-first, 2*first-corner.Y
 	}
-	oddX := dx == 2 && corner.X&1 == 1
-	oddY := dy == 2 && corner.Y&1 == 1
-	for y := 0; y < height; y++ {
-		at, row := y*width, y
-		if oddY && y == 0 {
-			clear(planes[1][:width])
-			clear(planes[2][:width])
-			continue
-		}
-		if oddY {
-			row--
-		}
-		if !oddX {
-			continue
-		}
-		if dy == 1 || row%2 == 0 {
-			planes[1][at], planes[2][at] = 0, 0
-			continue
-		}
-		// The next pixel is in the row: a row with a chroma sample past
-		// an odd first column is two wide or more.
-		planes[1][at], planes[2][at] = planes[1][at+1], planes[2][at+1]
+	return g
+}
+
+// checkOpenJPEGPairing refuses a decode of width by height with
+// Config.MatchOpenJPEG that opj_decompress has no picture of: see
+// pastItsSamples. It is asked before a tile is decoded.
+func (d *decoder) checkOpenJPEGPairing(p *channelPlan, width, height int) error {
+	g, pairs := d.openjpegPairing(p, width, height)
+	if !pairs || !g.pastItsSamples() {
+		return nil
 	}
+	return unsupportedf("Config.MatchOpenJPEG with Config.ReduceResolution %d of an image of luma and color "+
+		"differences at 4:2:0 that begins, or whose decode area begins, at row %d of the reference grid "+
+		"(opj_decompress 2.5.4 converts the last row of the %d there with color differences it reads from past "+
+		"the end of the %d rows it decoded, so it has no picture to match; without Config.MatchOpenJPEG, at "+
+		"full size, or of another area, the decode is returned)",
+		d.reduceRes, int(d.header.ImageYOffset)+d.areaCorner.Y, height, g.ch)
+}
+
+// sampled returns how many pixels of a row, past a first one at an odd
+// corner, opj_decompress converts with a sample of the component: all of
+// them, but a last pixel alone for which the component's row has none left.
+func (g openjpegPairing) sampled() int {
+	n := g.width
+	if g.oddX {
+		n--
+	}
+	if n&1 == 1 && n/2 == g.cw {
+		n--
+	}
+	return n
+}
+
+// rows calls row for each row of the image from the top, with the place
+// among a component's samples, in the order they are stored, that
+// opj_decompress has come to when it converts that row, and -1 for a row it
+// converts with none; lower says the row is the second of two it converts
+// from one row of samples.
+func (g openjpegPairing) rows(row func(y, at int, lower bool)) {
+	// It moves on by a sample for each two pixels, and by one more for a
+	// last pixel alone if the component has that many to a row.
+	n := g.width
+	if g.oddX {
+		n--
+	}
+	step := n / 2
+	if n&1 == 1 && step < g.cw {
+		step++
+	}
+	at, y := 0, 0
+	if g.oddY {
+		row(0, -1, false)
+		y = 1
+	}
+	for ; y < g.height; y += g.down {
+		row(y, at, false)
+		if g.down == 2 && y+1 < g.height {
+			row(y+1, at, true)
+		}
+		at += step
+	}
+}
+
+// pastItsSamples reports whether opj_decompress reads more samples of a
+// color difference component than the component has, by going through its
+// loops as rows does. The last row is then converted with whatever is in
+// memory after the component, which is no picture of the file, and
+// Config.MatchOpenJPEG refuses the decode by name (checkOpenJPEGPairing).
+//
+// It can only in a reduced decode of 4:2:0 whose corner is at an even row
+// at full size and at an odd row of the resolution decoded, and which has an
+// odd number of rows. The loops use a row of samples for each two rows of
+// the image, after a first row alone where the corner at full size is odd,
+// and never more samples of a row than the component has to one; and the
+// component has fewer rows than they use only there, where it begins a row
+// below the corner and the loops begin at it. Not every such image is read
+// past, since the loops may use fewer samples to a row than the component
+// has, which is why they are gone through and the corner is not asked.
+func (g openjpegPairing) pastItsSamples() bool {
+	reads, past := (g.sampled()+1)/2, false
+	g.rows(func(_, at int, _ bool) {
+		past = past || at >= 0 && at+reads > g.cw*g.ch
+	})
+	return past
+}
+
+// pair gives a color difference plane of the image, which has the sample
+// over each pixel, the sample opj_decompress converts each pixel with.
+func (g openjpegPairing) pair(plane []int32) {
+	src := make([]int32, 0, g.cw*g.ch)
+	for j := 0; j < g.ch; j++ {
+		row := plane[(g.py+j*g.down)*g.width:]
+		for i := 0; i < g.cw; i++ {
+			src = append(src, row[g.px+2*i])
+		}
+	}
+	n := g.sampled()
+	g.rows(func(y, at int, lower bool) {
+		dst := plane[y*g.width:][:g.width]
+		clear(dst)
+		if at < 0 {
+			return
+		}
+		if g.oddX {
+			if lower {
+				dst[0] = src[at]
+			}
+			dst = dst[1:]
+		}
+		for i := 0; i < n; i++ {
+			dst[i] = src[at+i/2]
+		}
+	})
 }
 
 // lumaAndChroma reports whether the first three channels of a plan have the
@@ -937,8 +1066,9 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	if p.ycc {
 		return d.yccImage(p, planes, width, height), nil
 	}
-	if matchOpenJPEG {
-		d.openjpegChromaOfNone(p, planes, width, height)
+	if g, pairs := d.openjpegPairing(p, width, height); matchOpenJPEG && pairs {
+		g.pair(planes[1])
+		g.pair(planes[2])
 	}
 	if conv := d.colorConversion(p, matchOpenJPEG); conv != nil {
 		conv(planes, precision)

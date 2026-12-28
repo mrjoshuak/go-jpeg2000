@@ -1,0 +1,31 @@
+{
+  "id": "openjpeg-pairing-without-the-option",
+  "codec": "decode",
+  "description": "A decode without Config.MatchOpenJPEG gives each pixel the color differences OpenJPEG's loops give it, where it has the sample over each pixel",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. opj_decompress -d makes a decode area the image: its corner on the reference grid is x0 and y0, and each component has the samples at or past it. Without the option a decode follows the standard: a pixel has the sample over it, and an area is that part of the image of the whole file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif g, pairs := d.openjpegPairing(p, width, height); matchOpenJPEG && pairs {\n",
+      "new": "\tif g, pairs := d.openjpegPairing(p, width, height); pairs {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOrAReductionOfAnUnlabeledCodestreamIsItsPlanes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -276,10 +276,12 @@ func openjpegStores(enumcs uint32) bool {
 //
 // Each operation is rounded by itself: the conversions to float32 are what
 // keep a compiler from fusing a product into the sum after it, as arm64's
-// does (convertYCCMatrix). That is what the C says and what a build of
-// OpenJPEG for x86-64 computes. A build whose compiler fuses, as clang's and
-// gcc's for arm64 do unless told not to, has other samples where a sum falls
-// on a whole number.
+// does (convertYCCMatrix). That is what the C says. A build of OpenJPEG
+// whose compiler fuses, as clang's and gcc's for arm64 do unless told not
+// to, or adds the terms in another order, as gcc's does to the red under the
+// -ffast-math of OpenJPEG's Release configuration, has other samples where a
+// sum is near a whole number, by one count: the sums are a small part of a
+// count apart before each is cut.
 func convertEYCCAsOpenJPEG(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return

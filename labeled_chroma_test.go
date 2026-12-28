@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -227,13 +228,16 @@ func TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 }
 
 // TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes: every
-// area of a 4:2:0 or 4:2:2 file labeled sRGB, or CMY, is with
-// Config.MatchOpenJPEG what OpenJPEG makes of that area at full size, its
-// pairing of luma and chroma from the area's corner and its arithmetic
-// (opjPairsOf); and at a reduced resolution the same arithmetic on the
-// planes DecodeFloat returns for the same request. What the channels are
-// read as is asked once, of the whole file, and not again for a part of it.
+// area of a 4:2:0 or 4:2:2 file labeled sRGB, or CMY, at full size and at
+// each reduced resolution, is with Config.MatchOpenJPEG what OpenJPEG makes
+// of that request: its pairing of luma and chroma from the area's corner
+// (opjPairsOf, a port of its loops) and its arithmetic, on the planes
+// DecodeFloat returns for the same request. Where its loops read past the
+// chroma they have, the option refuses by name what DecodeFloat returns.
+// What the channels are read as is asked once, of the whole file, and not
+// again for a part of it.
 func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testing.T) {
+	requests, refused := 0, 0
 	for _, f := range convertedFiles() {
 		cs := f.codestream(t)
 		for _, enumCS := range []uint32{16, 11} {
@@ -241,34 +245,40 @@ func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testin
 			for reduce := 0; reduce <= f.levels; reduce++ {
 				for _, area := range append([]image.Rectangle{{}}, syccAreas...) {
 					cfg := &Config{MatchOpenJPEG: true, ReduceResolution: reduce}
+					part := image.Rect(0, 0, f.w, f.h)
 					if !area.Empty() {
 						a := area
 						cfg.DecodeArea = &a
+						part = part.Intersect(area)
 					}
 					name := fmt.Sprintf("%s, EnumCS %d, reduce %d, area %v", f.name, enumCS, reduce, area)
 					planes, perr := DecodeFloatConfig(bytes.NewReader(file), cfg)
 					got, err := DecodeConfig(bytes.NewReader(file), cfg)
-					if perr != nil || err != nil { // an area between the samples of the resolution
-						if perr == nil || err == nil || perr.Error() != strings.TrimPrefix(err.Error(), "decoding tiles: ") {
+					if perr != nil { // an area between the samples of the resolution
+						if err == nil || perr.Error() != strings.TrimPrefix(err.Error(), "decoding tiles: ") {
 							t.Errorf("%s: DecodeConfig says %v and DecodeFloat %v", name, err, perr)
 						}
 						continue
 					}
-					want := make([][]int32, 3)
-					for c := range want {
-						want[c] = make([]int32, len(planes.Components[c]))
+					stored := make([][]int32, 3)
+					for c := range stored {
+						stored[c] = make([]int32, len(planes.Components[c]))
 						for i, v := range planes.Components[c] {
-							want[c][i] = int32(v)
+							stored[c][i] = int32(v)
 						}
 					}
-					convertSYCCAsOpenJPEG(want, f.bits)
-					if reduce == 0 {
-						// At full size, OpenJPEG's own picture of the area.
-						part := image.Rect(0, 0, f.w, f.h)
-						if !area.Empty() {
-							part = part.Intersect(area)
+					requests++
+					want, past := asOpenJPEGConvertsArea(t, file, f.bits, stored, part, reduce)
+					if past {
+						refused++
+						if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "Config.MatchOpenJPEG with Config.ReduceResolution") {
+							t.Errorf("%s: OpenJPEG reads past its chroma, and the decode says %v", name, err)
 						}
-						want = asOpenJPEGConvertsArea(t, file, f.bits, f.w, part)
+						continue
+					}
+					if err != nil {
+						t.Errorf("%s: %v", name, err)
+						continue
 					}
 					if got.Bounds() != image.Rect(0, 0, planes.Width, planes.Height) {
 						t.Fatalf("%s: the image is %v, and the planes %dx%d", name, got.Bounds(), planes.Width, planes.Height)
@@ -278,6 +288,7 @@ func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testin
 			}
 		}
 	}
+	t.Logf("%d requests, of which OpenJPEG reads past its chroma in %d", requests, refused)
 }
 
 // unconvertedShapes are components opj_decompress converts nothing of by
@@ -520,12 +531,11 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 	}
 
 	// At a reduction opj_decompress goes by the shape as much: under sRGB it
-	// writes what it writes for the codestream alone. Of an image with no
-	// offset the option's image is that one, no sample differing. Of an
-	// image with an offset it is not: opj_decompress pairs the samples of that resolution
-	// by whether the offset of the image is odd, as it pairs the whole
-	// image's, and the option gives each pixel the chroma sample over it on
-	// the grid of that resolution.
+	// writes what it writes for the codestream alone, and the option's image
+	// is that one, no sample differing, of an image with an offset as of one
+	// with none. opj_decompress pairs the samples of that resolution in
+	// order, beginning by whether the offset of the image at full size is
+	// odd, and so does the option (openjpegPairing).
 	reduced := func(t *testing.T, data []byte, reduce int) []byte {
 		t.Helper()
 		dir := t.TempDir()
@@ -555,15 +565,8 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 				if err != nil {
 					t.Fatalf("with MatchOpenJPEG: %v", err)
 				}
-				w, h, _, rgb := colors(t, ppm)
-				if matched.Bounds() != image.Rect(0, 0, w, h) {
-					t.Fatalf("the image is %v, and OpenJPEG's is %dx%d", matched.Bounds(), w, h)
-				}
-				n, over, _ := differing(imageColors(t, matched, f.bits), rgb)
-				if offset := f.off != (image.Point{}); (n > 0) != offset || (over > 0) != offset {
-					t.Errorf("%d of %d samples are not OpenJPEG's, %d by more than one, of an image at %v", n, len(rgb), over, f.off)
-				}
-				t.Logf("an image at %v: %d of %d samples are not OpenJPEG's, %d by more than one", f.off, n, len(rgb), over)
+				w, h, maxv, rgb := colors(t, ppm)
+				requireOpenJPEGsPicture(t, fmt.Sprintf("with MatchOpenJPEG, an image at %v", f.off), matched, w, h, maxv, rgb)
 			})
 		}
 	}
@@ -894,65 +897,99 @@ func TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid(t *testing.T) {
 
 // areaPictures are pictures opj_decompress -d wrote of decode areas of files
 // it converts by their shape (testdata/README): the file, the area in the
-// image's coordinates, as Config.DecodeArea has it, the picture, and
-// whether that picture is another than the same part of its picture of the
-// whole file.
+// image's coordinates, as Config.DecodeArea has it, how many resolutions
+// down (-r), the picture, and whether that picture is another than the same
+// part of its picture of the whole file.
 var areaPictures = []struct {
 	file    string
 	area    image.Rectangle
+	reduce  int
 	picture string
 	apart   bool
 }{
 	// The image at (3,1): an area at (5,3) of the reference grid, odd both
 	// ways, and one at (4,2), past the image's own first column and row.
-	{"nolabel-420-tiles.j2k", image.Rect(2, 2, 9, 7), "nolabel-420-tiles.area-2-2-9-7.ppm", true},
-	{"nolabel-420-tiles.j2k", image.Rect(1, 1, 8, 6), "nolabel-420-tiles.area-1-1-8-6.ppm", false},
-	{"nolabel-422-off.j2k", image.Rect(2, 2, 9, 7), "nolabel-422-off.area-2-2-9-7.ppm", true},
-	{"sycc422.jp2", image.Rect(1, 1, 8, 6), "sycc422.area-1-1-8-6.ppm", true},
-	{"sycc420.jp2", image.Rect(1, 1, 8, 6), "sycc420.area-1-1-8-6.ppm", true},
+	{"nolabel-420-tiles.j2k", image.Rect(2, 2, 9, 7), 0, "nolabel-420-tiles.area-2-2-9-7.ppm", true},
+	{"nolabel-420-tiles.j2k", image.Rect(1, 1, 8, 6), 0, "nolabel-420-tiles.area-1-1-8-6.ppm", false},
+	{"nolabel-422-off.j2k", image.Rect(2, 2, 9, 7), 0, "nolabel-422-off.area-2-2-9-7.ppm", true},
+	{"sycc422.jp2", image.Rect(1, 1, 8, 6), 0, "sycc422.area-1-1-8-6.ppm", true},
+	{"sycc420.jp2", image.Rect(1, 1, 8, 6), 0, "sycc420.area-1-1-8-6.ppm", true},
+	// A resolution down, where it asks the corner at full size whether it
+	// is odd: (5,3), (3,2) and (4,5).
+	{"nolabel-420-tiles.j2k", image.Rect(2, 2, 9, 7), 1, "nolabel-420-tiles.area-2-2-9-7.r1.ppm", true},
+	{"nolabel-422-off.j2k", image.Rect(2, 2, 9, 7), 1, "nolabel-422-off.area-2-2-9-7.r1.ppm", true},
+	{"nolabel-420-behind.j2k", image.Rect(1, 2, 6, 8), 1, "nolabel-420-behind.area-1-2-6-8.r1.ppm", true},
+}
+
+// areaAt returns where a decode area of an image at off is in the image
+// decoded reduce resolutions down (decodeRegion).
+func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
+	return image.Rect(
+		reducedExtent(off.X, off.X+area.Min.X, reduce), reducedExtent(off.Y, off.Y+area.Min.Y, reduce),
+		reducedExtent(off.X, off.X+area.Max.X, reduce), reducedExtent(off.Y, off.Y+area.Max.Y, reduce))
 }
 
 // TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt: a decode area with
 // Config.MatchOpenJPEG is the picture opj_decompress -d writes of that area,
-// no sample differing. opj_decompress makes the area the image, so where the
-// area's corner is at an odd column or row of the reference grid the first
-// column or row of its picture has a Cb and Cr of 0, and the picture is not
-// that part of its picture of the whole file: four of the five here are
-// not, and the fifth, whose corner is at even places, is.
+// no sample differing, at full size and a resolution down. opj_decompress
+// makes the area the image, so where the area's corner is at an odd column
+// or row of the reference grid the first column or row of its picture has a
+// Cb and Cr of 0, and the picture is not that part of its picture of the
+// whole file: seven of the eight here are not, and the eighth, whose corner
+// is at even places at full size, is.
+//
+// Without the option the same area of the same file is that part of the
+// decode of the whole file, as it is for every file: the option is what
+// makes an area another picture, and only of a file it converts as 4:2:2 or
+// 4:2:0.
 //
 // A file at 4:4:4 has no such column or row, and an area of it is that part
 // of the picture of the whole file, for the option as for opj_decompress.
 //
-// Where the tools are on PATH, opj_decompress writes the five again, and its
-// picture of each area of syccAreas of each file it converts by shape, the
-// codestream alone and labeled sRGB, is the option's image of that area. Of
-// an area that holds no sample of the color differences it fails, where the
-// option returns an image; and of a codestream of HT code-blocks it writes
-// no picture of an area that can be held to, the samples themselves being
-// lost, so those two files are held without it only, to its conversion of
-// their own samples
+// Where the tools are on PATH, opj_decompress writes the eight again, and
+// its picture of each area of syccAreas of each file it converts by shape,
+// at each resolution, the codestream alone and labeled sRGB, is the option's
+// image of that request. Of an area that holds no sample of the color
+// differences it fails, where the option returns an image
+// (TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma); where its loops
+// read past the color differences it has, it writes a picture and the option
+// refuses (TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor);
+// and of a codestream of HT code-blocks it writes no picture of an area that
+// can be held to, the samples themselves being lost, so those two files are
+// held without it only, to its conversion of their own samples
 // (TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes).
 func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
+	offsets := map[string]image.Point{}
+	for _, f := range convertedFiles() {
+		offsets[f.name] = f.off
+	}
 	for _, p := range areaPictures {
 		file, area := readOracle(t, p.file), p.area
 		w, h, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", p.picture))
-		got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, DecodeArea: &area})
+		got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, DecodeArea: &area, ReduceResolution: p.reduce})
 		if err != nil {
 			t.Fatalf("%s: %v", p.picture, err)
 		}
 		requireOpenJPEGsPicture(t, p.picture, got, w, h, maxv, rgb)
 
-		whole, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
-		if err != nil {
-			t.Fatalf("%s: %v", p.file, err)
-		}
 		bits := 0
 		for 1<<bits-1 < maxv {
 			bits++
 		}
-		part := interleaved(cropped(colorPlanes(imageColors(t, whole, bits)), whole.Bounds().Dx(), area))
-		if n, _, _ := differing(part, rgb); (n != 0) != p.apart {
-			t.Errorf("%s: %d samples are not those of the same part of the whole file's image, and apart is %v", p.picture, n, p.apart)
+		at := areaAt(offsets[p.file], area, p.reduce)
+		for _, option := range []bool{true, false} {
+			whole, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: option, ReduceResolution: p.reduce})
+			if err != nil {
+				t.Fatalf("%s: %v", p.file, err)
+			}
+			part, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: option, DecodeArea: &area, ReduceResolution: p.reduce})
+			if err != nil {
+				t.Fatalf("%s: %v", p.picture, err)
+			}
+			n, _, _ := differing(interleaved(cropped(colorPlanes(imageColors(t, whole, bits)), whole.Bounds().Dx(), at)), imageColors(t, part, bits))
+			if apart := option && p.apart; (n != 0) != apart {
+				t.Errorf("%s, MatchOpenJPEG %v: %d samples are not those of the same part of the whole file's image, and apart is %v", p.picture, option, n, apart)
+			}
 		}
 	}
 
@@ -969,9 +1006,9 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 
 	t.Run("opj_decompress", func(t *testing.T) {
 		tool := openJPEG(t)
-		// picture is what opj_decompress -d writes of an area, or nil and
-		// what it printed where it fails.
-		picture := func(t *testing.T, file []byte, off image.Point, area image.Rectangle) ([]byte, string) {
+		// picture is what opj_decompress -d -r writes of an area, or nil,
+		// and what it printed.
+		picture := func(t *testing.T, file []byte, off image.Point, area image.Rectangle, reduce int) ([]byte, string) {
 			t.Helper()
 			dir := t.TempDir()
 			in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
@@ -979,25 +1016,25 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := area.Add(off)
-			d := fmt.Sprintf("%d,%d,%d,%d", a.Min.X, a.Min.Y, a.Max.X, a.Max.Y)
-			b, err := exec.Command(tool, "-i", in, "-o", out, "-d", d).CombinedOutput()
+			args := []string{"-i", in, "-o", out, "-d", fmt.Sprintf("%d,%d,%d,%d", a.Min.X, a.Min.Y, a.Max.X, a.Max.Y)}
+			if reduce > 0 {
+				args = append(args, "-r", fmt.Sprint(reduce))
+			}
+			b, err := exec.Command(tool, args...).CombinedOutput()
 			if err != nil {
 				return nil, string(b)
 			}
 			return readOracleBytes(t, out), string(b)
 		}
-		if theirs, text := picture(t, full, image.Point{}, odd); !bytes.Equal(ppmBody(t, theirs), ppmBody(t, readOracle(t, "sycc.ppm"), odd)) {
+		if theirs, text := picture(t, full, image.Point{}, odd, 0); !bytes.Equal(ppmBody(t, theirs), ppmBody(t, readOracle(t, "sycc.ppm"), odd)) {
 			t.Errorf("opj_decompress -d of sycc.jp2 does not write that part of sycc.ppm\n%s", text)
 		}
-		offsets := map[string]image.Point{}
-		for _, f := range convertedFiles() {
-			offsets[f.name] = f.off
-		}
 		for _, p := range areaPictures {
-			if again, text := picture(t, codestreamOf(t, readOracle(t, p.file)), offsets[p.file], p.area); !bytes.Equal(again, readOracle(t, p.picture)) {
+			if again, text := picture(t, codestreamOf(t, readOracle(t, p.file)), offsets[p.file], p.area, p.reduce); !bytes.Equal(again, readOracle(t, p.picture)) {
 				t.Errorf("opj_decompress -d writes %d bytes that are not %s\n%s", len(again), p.picture, text)
 			}
 		}
+		requests, equal, empty, none, past := 0, 0, 0, 0, 0
 		for _, f := range convertedFiles() {
 			cs := f.codestream(t)
 			// HT code-blocks: opj_decompress -d 2.5.4 returns every sample
@@ -1008,7 +1045,7 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 			// for as long as it does so.
 			if parseHeader(t, cs).CodingStyle.UsesHT() {
 				area := image.Rect(0, 0, 5, 3) // at even places: paired as the whole image is
-				theirs, text := picture(t, cs, f.off, area)
+				theirs, text := picture(t, cs, f.off, area, 0)
 				_, files := opjOutput(t, tool, cs)
 				whole, part := filepath.Join(t.TempDir(), "whole.ppm"), filepath.Join(t.TempDir(), "part.ppm")
 				if theirs == nil || os.WriteFile(whole, files["out.ppm"], 0o644) != nil || os.WriteFile(part, theirs, 0o644) != nil {
@@ -1022,35 +1059,294 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 				continue
 			}
 			for name, file := range map[string][]byte{"the codestream": cs, "sRGB": colorFile(t, "jp2 ", cs, enumColr(16))} {
-				for _, area := range syccAreas {
-					what := fmt.Sprintf("%s, %s, area %v", f.name, name, area)
+				for n := 0; n < (f.levels+1)*len(syccAreas); n++ {
+					reduce, area := n/len(syccAreas), syccAreas[n%len(syccAreas)]
+					what := fmt.Sprintf("%s, %s, area %v, %d down", f.name, name, area, reduce)
 					part := area.Intersect(image.Rect(0, 0, f.w, f.h))
-					got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, DecodeArea: &area})
-					if err != nil {
-						t.Fatalf("%s: %v", what, err)
+					got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, DecodeArea: &area, ReduceResolution: reduce})
+					theirs, text := picture(t, file, f.off, part, reduce)
+					maxw, maxh, comp12w, comp12h, _ := opjSizes(part.Add(f.off), f.dx, f.dy, reduce)
+					requests++
+					luma, chroma, beyond := maxw > 0 && maxh > 0, comp12w > 0 && comp12h > 0, false
+					if luma && chroma {
+						_, beyond = opjLoops(maxw, maxh, comp12w, comp12h, f.dy, (f.off.X+part.Min.X)&1, (f.off.Y+part.Min.Y)&1)
 					}
-					theirs, text := picture(t, file, f.off, part)
-					// An area that holds no sample of the second and third
-					// components, between two of them: opj_decompress
-					// decodes nothing of those and fails, where this
-					// package gives each pixel the sample over it.
-					a := part.Add(f.off)
-					if ceilDiv(a.Max.X, f.dx) == ceilDiv(a.Min.X, f.dx) || ceilDiv(a.Max.Y, f.dy) == ceilDiv(a.Min.Y, f.dy) {
-						if theirs != nil || !strings.Contains(text, "Failed to decode component 1") {
-							t.Errorf("%s: opj_decompress wrote %d bytes of an area with no chroma sample\n%s", what, len(theirs), text)
+					switch {
+					case !luma:
+						// Between the samples of the resolution: neither
+						// decodes it.
+						empty++
+						if theirs != nil || err == nil {
+							t.Errorf("%s: an area that holds no sample: opj_decompress wrote %d bytes, and the decode says %v\n%s", what, len(theirs), err, text)
 						}
-						continue
+					case !chroma:
+						// An area that holds no sample of the second and
+						// third components, between two of them:
+						// opj_decompress decodes nothing of those and
+						// fails, at full size with a line that says so,
+						// where this package returns an image.
+						none++
+						if theirs != nil || reduce == 0 && !strings.Contains(text, "Failed to decode component 1") || err != nil {
+							t.Errorf("%s: an area with no chroma sample: opj_decompress wrote %d bytes, and the decode says %v\n%s", what, len(theirs), err, text)
+						}
+					case beyond:
+						// Its loops read past the chroma it has: it writes
+						// a picture all the same, and the option refuses.
+						past++
+						if theirs == nil || !errors.Is(err, ErrUnsupportedFeature) {
+							t.Errorf("%s: opj_decompress reads past its chroma: it wrote %d bytes, and the decode says %v\n%s", what, len(theirs), err, text)
+						}
+					case theirs == nil || err != nil:
+						t.Fatalf("%s: opj_decompress wrote %d bytes, and the decode says %v\n%s", what, len(theirs), err, text[max(0, len(text)-600):])
+					default:
+						equal++
+						ppm := filepath.Join(t.TempDir(), "area.ppm")
+						if err := os.WriteFile(ppm, theirs, 0o644); err != nil {
+							t.Fatal(err)
+						}
+						w, h, _, maxv, rgb := readOracleRaster(t, ppm)
+						requireOpenJPEGsPicture(t, what, got, w, h, maxv, rgb)
 					}
-					if theirs == nil {
-						t.Fatalf("%s: opj_decompress failed\n%s", what, text[max(0, len(text)-600):])
-					}
-					ppm := filepath.Join(t.TempDir(), "area.ppm")
-					if err := os.WriteFile(ppm, theirs, 0o644); err != nil {
-						t.Fatal(err)
-					}
-					w, h, _, maxv, rgb := readOracleRaster(t, ppm)
-					requireOpenJPEGsPicture(t, what, got, w, h, maxv, rgb)
 				}
+			}
+		}
+		t.Logf("%d requests of codestreams of Part 1: opj_decompress -d writes a picture the option's image is held to for %d, "+
+			"fails for want of a chroma sample in %d, reads past its chroma in %d, and with this package decodes nothing of an area "+
+			"that holds no sample in %d", requests, equal, none, past, empty)
+	})
+}
+
+// reducedPictures are pictures opj_decompress -r 1 wrote of whole files it
+// converts by their shape, each an image with an offset (testdata/README).
+var reducedPictures = []struct{ file, picture string }{
+	{"nolabel-420-tiles.j2k", "nolabel-420-tiles.r1.ppm"},
+	{"nolabel-422-10.j2k", "nolabel-422-10.r1.ppm"},
+	{"nolabel-420-12.j2k", "nolabel-420-12.r1.ppm"},
+	{"nolabel-422-off.j2k", "nolabel-422-off.r1.ppm"},
+	{"nolabel-420-behind.j2k", "nolabel-420-behind.r1.ppm"},
+}
+
+// TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt: a resolution down,
+// an image with an offset is with Config.MatchOpenJPEG the picture
+// opj_decompress -r 1 writes of it, no sample differing, alone and labeled
+// sRGB: five of its pictures, of 4:2:0 and 4:2:2 at (3,1), (2,1), (2,2),
+// (1,0) and (3,3), at 8, 10 and 12 bits, three of them in tiles of 5x3.
+//
+// opj_decompress asks the corner at full size whether it is odd, at every
+// resolution, and pairs the samples of the resolution it decoded in order
+// from there. So none of the five is the conversion of the sample over each
+// pixel, which is what the option returned of them until it paired as
+// OpenJPEG does, and what a decode without it has in its planes.
+//
+// Where the tools are on PATH, opj_decompress writes the five again.
+func TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt(t *testing.T) {
+	for _, p := range reducedPictures {
+		cs := codestreamOf(t, readOracle(t, p.file))
+		w, h, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", p.picture))
+		bits := 0
+		for 1<<bits-1 < maxv {
+			bits++
+		}
+		for name, file := range map[string][]byte{"the codestream": cs, "sRGB": colorFile(t, "jp2 ", cs, enumColr(16))} {
+			cfg := &Config{MatchOpenJPEG: true, ReduceResolution: 1}
+			got, err := DecodeConfig(bytes.NewReader(file), cfg)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", p.picture, name, err)
+			}
+			requireOpenJPEGsPicture(t, p.picture+", "+name, got, w, h, maxv, rgb)
+
+			planes, err := DecodeFloatConfig(bytes.NewReader(file), cfg)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", p.picture, name, err)
+			}
+			over := make([][]int32, 3)
+			for c := range over {
+				for _, v := range planes.Components[c] {
+					over[c] = append(over[c], int32(v))
+				}
+			}
+			convertSYCCAsOpenJPEG(over, bits)
+			if n, _, _ := differing(interleaved(over), rgb); n == 0 {
+				t.Errorf("%s, %s: the picture is the conversion of the sample over each pixel", p.picture, name)
+			}
+		}
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		for _, p := range reducedPictures {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
+			if err := os.WriteFile(in, codestreamOf(t, readOracle(t, p.file)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := exec.Command(tool, "-i", in, "-o", out, "-r", "1").CombinedOutput(); err != nil {
+				t.Fatalf("opj_decompress -r 1 of %s: %v\n%s", p.file, err, b[max(0, len(b)-600):])
+			}
+			if again := readOracleBytes(t, out); !bytes.Equal(again, readOracle(t, p.picture)) {
+				t.Errorf("opj_decompress -r 1 writes %d bytes that are not %s", len(again), p.picture)
+			}
+		}
+	})
+}
+
+// TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor:
+// nolabel-420-past.j2k is 4:2:0, 4x5 at (0,2). A resolution down it is 2x3
+// from row 1 of that resolution, and its color differences are one row of
+// two samples. opj_decompress pairs rows from whether the corner at full
+// size is at an odd row, which it is not, so it converts the first two rows
+// with that row of samples and comes to the third with none left, and reads
+// on (sycc420_to_rgb, src/bin/common/color.c): its picture's last row is
+// converted with what was in memory after the component. That is no picture
+// of the file, and Config.MatchOpenJPEG refuses the decode by name, in each
+// decode that takes the option, strict or tolerant, whatever the file says
+// of its color.
+//
+// What it does not refuse of the same file: the decode at full size, which
+// is OpenJPEG's picture; the same decode without the option; and an area
+// that ends before the last row, which is the first two rows of the picture
+// opj_decompress -r 1 wrote. In that picture the last row is the luma
+// converted with a Cb and Cr of 0, which is what the four builds
+// testdata/README names found past the component.
+//
+// Where the tools are on PATH, opj_decompress -r 1 still writes a picture of
+// 2x3 whose first two rows are those.
+func TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor(t *testing.T) {
+	cs := readOracle(t, "nolabel-420-past.j2k")
+	w, h, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", "nolabel-420-past.r1.ppm"))
+	if w != 2 || h != 3 || maxv != 255 {
+		t.Fatalf("nolabel-420-past.r1.ppm is %dx%d of up to %d", w, h, maxv)
+	}
+	fw, fh, _, fmaxv, frgb := readOracleRaster(t, filepath.Join("testdata", "oracle", "nolabel-420-past.ppm"))
+	for name, file := range map[string][]byte{
+		"the codestream": cs, "sRGB": colorFile(t, "jp2 ", cs, enumColr(16)), "sYCC": colorFile(t, "jp2 ", cs, enumColr(18)),
+	} {
+		for _, tolerance := range []Tolerance{Strict, Tolerant} {
+			cfg := &Config{MatchOpenJPEG: true, ReduceResolution: 1, Tolerance: tolerance}
+			_, err := DecodeConfig(bytes.NewReader(file), cfg)
+			_, _, cerr := DecodeConfigCost(bytes.NewReader(file), cfg)
+			for reader, err := range map[string]error{"DecodeConfig": err, "DecodeConfigCost": cerr} {
+				if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(fmt.Sprint(err), "Config.MatchOpenJPEG with Config.ReduceResolution 1") ||
+					!strings.Contains(fmt.Sprint(err), "at row 2 of the reference grid") {
+					t.Errorf("%s, %s, tolerance %d: %v", name, reader, tolerance, err)
+				}
+			}
+		}
+
+		got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+		if err != nil {
+			t.Fatalf("%s, at full size: %v", name, err)
+		}
+		requireOpenJPEGsPicture(t, name+", at full size", got, fw, fh, fmaxv, frgb)
+
+		plain, err := DecodeConfig(bytes.NewReader(file), &Config{ReduceResolution: 1})
+		if err != nil || plain.Bounds() != image.Rect(0, 0, 2, 3) {
+			t.Errorf("%s, without the option: %v, %v", name, plain, err)
+		}
+
+		rows := image.Rect(0, 0, 4, 4) // rows 2 to 5 of the reference grid: the first two of the three
+		part, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, ReduceResolution: 1, DecodeArea: &rows})
+		if err != nil {
+			t.Fatalf("%s, an area before the last row: %v", name, err)
+		}
+		requireOpenJPEGsPicture(t, name+", an area before the last row", part, 2, 2, maxv, rgb[:2*2*3])
+	}
+
+	// The last row of the picture: the luma with a Cb and Cr of 0.
+	planes, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{ReduceResolution: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := [][]int32{{int32(planes.Components[0][4]), int32(planes.Components[0][5])}, {0, 0}, {0, 0}}
+	convertSYCCAsOpenJPEG(last, 8)
+	if n, _, _ := differing(interleaved(last), rgb[2*2*3:]); n != 0 {
+		t.Errorf("the last row of nolabel-420-past.r1.ppm is %v, and the luma with a Cb and Cr of 0 is %v", rgb[2*2*3:], interleaved(last))
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		dir := t.TempDir()
+		in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
+		if err := os.WriteFile(in, cs, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := exec.Command(tool, "-i", in, "-o", out, "-r", "1").CombinedOutput(); err != nil {
+			t.Fatalf("opj_decompress -r 1: %v\n%s", err, b[max(0, len(b)-600):])
+		}
+		tw, th, _, _, theirs := readOracleRaster(t, out)
+		if n, _, _ := differing(theirs[:min(len(theirs), 2*2*3)], rgb[:2*2*3]); tw != 2 || th != 3 || n != 0 {
+			t.Errorf("opj_decompress -r 1 writes %dx%d, whose first two rows are %v; want those of nolabel-420-past.r1.ppm, %v", tw, th, theirs, rgb[:2*2*3])
+		}
+	})
+}
+
+// TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma: what
+// Config.MatchOpenJPEG returns where opj_decompress writes no picture
+// because it has no sample of the color differences to decode.
+//
+// A decode area one pixel wide at an odd column, of sycc420.jp2:
+// opj_decompress -d fails ("Failed to decode component 1"), and the option
+// returns the pixel converted with the sample over it, which is that pixel
+// of its image of the whole file.
+//
+// A reduced resolution at which the color differences have no sample:
+// nolabel-420-none.j2k is 4:2:0, 4x3 at (0,1), and a resolution down its
+// luma is 2x1 and its color differences nothing. opj_decompress -r 1 fails
+// ("Failed to decode all used components"). A decode has the middle of the
+// range for a component with no sample there, with the option as without
+// it, and the option converts that: each pixel is its luma, in gray.
+func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
+	file, pixel := readOracle(t, "sycc420.jp2"), image.Rect(7, 3, 8, 4)
+	whole, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, DecodeArea: &pixel})
+	if err != nil {
+		t.Fatalf("an area with no chroma sample: %v", err)
+	}
+	want := interleaved(cropped(colorPlanes(imageColors(t, whole, 8)), whole.Bounds().Dx(), pixel))
+	requireOpenJPEGsPicture(t, "an area with no chroma sample", part, 1, 1, 255, want)
+	stored := cropped(storedColors(t, file), whole.Bounds().Dx(), pixel)
+	convertSYCCAsOpenJPEG(stored, 8)
+	if n, _, _ := differing(interleaved(stored), want); n != 0 {
+		t.Errorf("the pixel is %v, and the conversion of the samples over it %v", want, interleaved(stored))
+	}
+
+	none := readOracle(t, "nolabel-420-none.j2k")
+	cfg := &Config{MatchOpenJPEG: true, ReduceResolution: 1}
+	planes, err := DecodeFloatConfig(bytes.NewReader(none), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cb, cr := planes.Components[1], planes.Components[2]; planes.Width != 2 || planes.Height != 1 || cb[0] != 128 || cb[1] != 128 || cr[0] != 128 || cr[1] != 128 {
+		t.Fatalf("nolabel-420-none.j2k a resolution down: %dx%d, with color differences %v and %v", planes.Width, planes.Height, cb, cr)
+	}
+	got, err := DecodeConfig(bytes.NewReader(none), cfg)
+	if err != nil {
+		t.Fatalf("a resolution with no chroma sample: %v", err)
+	}
+	y0, y1 := int(planes.Components[0][0]), int(planes.Components[0][1])
+	requireOpenJPEGsPicture(t, "a resolution with no chroma sample", got, 2, 1, 255, []int{y0, y0, y0, y1, y1, y1})
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		for _, c := range []struct {
+			file  []byte
+			args  []string
+			fails string
+		}{
+			{file, []string{"-d", "7,3,8,4"}, "Failed to decode component 1"},
+			{none, []string{"-r", "1"}, "Failed to decode all used components"},
+		} {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
+			if err := os.WriteFile(in, c.file, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			b, err := exec.Command(tool, append([]string{"-i", in, "-o", out}, c.args...)...).CombinedOutput()
+			if err == nil || !strings.Contains(string(b), c.fails) {
+				t.Errorf("opj_decompress %v: %v, and does not say %q\n%s", c.args, err, c.fails, b[max(0, len(b)-600):])
 			}
 		}
 	})

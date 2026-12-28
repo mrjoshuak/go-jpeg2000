@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-pairs-a-shape-opj-keeps",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG channels that OpenJPEG returns as stored are paired as 4:2:2 and 4:2:0 are",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. Three channels all subsampled on one grid opj_decompress cannot convert and writes as stored (color_sycc_to_rgb, CAN NOT CONVERT), and so the option returns them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif d.openjpegSYCC(p) != openjpegConverts {\n\t\treturn g, false\n\t}\n\tdx, dy := subsampling(d.header, p.sources[1].comp)\n\tif dx == 1 {\n",
+      "new": "\tif len(p.sources) < 3 {\n\t\treturn g, false\n\t}\n\tdx, dy := subsampling(d.header, p.sources[1].comp)\n\tif dx == 1 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReturnsOneSubsampledGridAsStored"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

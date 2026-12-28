@@ -5,12 +5,16 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // The arithmetic of Config.MatchOpenJPEG: the samples of a lossless file are
@@ -30,9 +34,9 @@ type arithFile struct {
 	// green is y - (int)(0.344*cb + 0.714*cr), and the last six with
 	// color_esycc_to_rgb. A compiler that fuses a product into the sum it
 	// is in, as clang and gcc do for arm64 unless told not to, has another
-	// last bit in the sum than one that rounds each product, as the C says
-	// and x86-64 computes; here the sum is close enough to a whole number
-	// for that bit to decide which side of it the truncation falls. They
+	// last bit in the sum than one that rounds each product, as the C
+	// says; here the sum is close enough to a whole number for that bit to
+	// decide which side of it the truncation falls. They
 	// were found in the pictures three builds wrote of 65,536 pixels and
 	// more: clang with -ffp-contract=off, clang for arm64 and gcc for
 	// arm64.
@@ -173,23 +177,28 @@ func rasterOf(t *testing.T, ppm []byte) (w, h, maxv int, rgb []int) {
 // to the pictures opj_decompress 2.5.4 writes of three lossless files, at 8,
 // 12 and 16 bits, labeled sYCC and labeled e-sYCC: no sample of 96 differs,
 // in a pixel where the conversion clips, in one where builds of OpenJPEG
-// part, or in any other. The pictures are those of a build that rounds each
-// product (testdata/README), which the conversions compute on every
-// platform.
+// part, or in any other. The pictures are those of a build that computes
+// the C as written (testdata/README), which the conversions compute on
+// every platform.
 //
 // Without the option the standard's conversion stays: at 8 bits an sYCC file
-// is its planes, whose colors are within one of OpenJPEG's, and at 16 bits
-// its red, green and blue by IEC 61966-2-1 to six places, more than one from
-// OpenJPEG's in some sample; e-sYCC is converted as PIMA 7667 has it, which
-// is another picture.
+// is its planes, whose colors are no more than one from OpenJPEG's here
+// (and anywhere: TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth), and at
+// 16 bits its red, green and blue by IEC 61966-2-1 to six places, more than
+// one from OpenJPEG's in some sample; e-sYCC is converted as PIMA 7667 has
+// it, which is another picture.
 //
 // Where the tools are on PATH, opj_compress writes each file again from the
-// planes above, and opj_decompress its pictures. A build that rounds each
-// product writes the pictures checked in. One that fuses writes the green of
-// sycc_to_rgb with that product fused, one count off in the six pixels
-// chosen for it, and samples of color_esycc_to_rgb within one. With
-// J2K_WRITE_ARITH_FIXTURES set the files and pictures are written here, by a
-// build that rounds only.
+// planes above, and opj_decompress its pictures. A build that computes the C
+// as written writes the pictures checked in. Any other is held as exactly:
+// one that fuses writes the green of sycc_to_rgb with that product fused,
+// and its picture is that replay with no sample differing
+// (requireAFusedGreen); and one that fuses, or that adds the terms of
+// color_esycc_to_rgb in another order, which OpenJPEG's Release
+// configuration allows gcc by turning on -ffast-math, writes for each color
+// the samples one such order gives for every pixel (requireAnOrderOfESYCC).
+// With J2K_WRITE_ARITH_FIXTURES set the files and pictures are written here,
+// by a build that computes the C as written only.
 func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 	if os.Getenv("J2K_WRITE_ARITH_FIXTURES") != "" {
 		for _, f := range arithFiles {
@@ -272,7 +281,6 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 			if again := f.compress(t); !bytes.Equal(again, readOracle(t, f.name())) {
 				t.Fatalf("opj_compress writes %d bytes that are not %s", len(again), f.name())
 			}
-			rounds := false
 			for _, c := range arithConversions {
 				_, _, _, want := rasterOf(t, readOracleBytes(t, c.picture(f)))
 				text, files := opjOutput(t, tool, c.file(t, f))
@@ -280,20 +288,11 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 					t.Fatalf("%s: opj_decompress wrote %d files\n%s", c.name, len(files), text)
 				}
 				_, _, _, got := rasterOf(t, files["out.ppm"])
-				n, over, _ := differing(got, want)
 				if c.enumCS == 18 {
-					rounds = n == 0
 					requireAFusedGreen(t, f.planes(), f.bits, got, want)
 					continue
 				}
-				switch {
-				case rounds && n != 0:
-					t.Errorf("%s: opj_decompress rounds each product of sycc_to_rgb, and %d of %d samples are not the picture's", c.name, n, len(want))
-				case over != 0:
-					t.Errorf("%s: %d of %d samples of opj_decompress are more than one from the picture's", c.name, over, len(want))
-				case n != 0:
-					t.Logf("%s: this opj_decompress fuses, and %d of %d samples are one from the picture's", c.name, n, len(want))
-				}
+				requireAnOrderOfESYCC(t, f.planes(), f.bits, got, want)
 			}
 		})
 	}
@@ -321,6 +320,172 @@ func requireAFusedGreen(t *testing.T, stored [][]int32, bits int, got, want []in
 	}
 	n, over, at := differing(got, want)
 	t.Errorf("opj_decompress writes %d of %d samples that are not the picture's (%d by more than one, the first in pixel %d), with a product fused or with none", n, len(want), over, at/3)
+}
+
+// fma32 is a*b + c rounded once to a float32, which is what a fused
+// multiply-add of floats computes. math.FMA rounds to a float64, and that
+// rounded again to a float32 is in rare cases another number.
+func fma32(a, b, c float32) float32 {
+	x := new(big.Float).SetPrec(256).SetFloat64(float64(a))
+	x.Mul(x, new(big.Float).SetFloat64(float64(b)))
+	x.Add(x, new(big.Float).SetFloat64(float64(c)))
+	f, _ := x.Float32()
+	return f
+}
+
+// esyccCoefficients are those of color_esycc_to_rgb (src/bin/common/color.c)
+// in the order it uses them: two for red, three for green, three for blue.
+// The C has each as a double cut to a float.
+var esyccCoefficients = [8]float64{0.0000368, 1.40199, 1.0003, 0.344125, 0.7141128, 0.999823, 1.77204, 0.000008}
+
+// esyccTerm is a term of one of the three sums of color_esycc_to_rgb: a
+// float, or the product of a coefficient and a sample, which a compiler may
+// fuse into the sum that takes it. how names it, and a sum made of it.
+type esyccTerm struct {
+	how     string
+	k, v    float32
+	product bool
+}
+
+// value is the term as a float of its own: a product rounded.
+func (e esyccTerm) value() float32 {
+	if e.product {
+		return float32(e.k * e.v)
+	}
+	return e.v
+}
+
+// esyccTerms returns the terms of the sum of a channel, red, green or blue,
+// in the order the C has them, the half it adds before it cuts last.
+func esyccTerms(channel int, y, cb, cr int32, bits int) []esyccTerm {
+	var c [8]float32
+	for i, v := range esyccCoefficients {
+		c[i] = float32(v)
+	}
+	flip := int32(1) << (bits - 1)
+	fy, fb, fr := float32(y), float32(cb-flip), float32(cr-flip)
+	half := esyccTerm{how: "0.5", v: 0.5}
+	switch channel {
+	case 0: // (float)y - a * (float)cb + b * (float)cr + (float)0.5
+		return []esyccTerm{{how: "y", v: fy}, {"-a*cb", -c[0], fb, true}, {"b*cr", c[1], fr, true}, half}
+	case 1: // a * (float)y - b * (float)cb - c * (float)cr + (float)0.5
+		return []esyccTerm{{"a*y", c[2], fy, true}, {"-b*cb", -c[3], fb, true}, {"-c*cr", -c[4], fr, true}, half}
+	}
+	// a * (float)y + b * (float)cb - c * (float)cr + (float)0.5
+	return []esyccTerm{{"a*y", c[5], fy, true}, {"b*cb", c[6], fb, true}, {"-c*cr", -c[7], fr, true}, half}
+}
+
+// esyccAdd names the sum of two terms, which is the same sum either way
+// round.
+func esyccAdd(a, b string) string {
+	if b < a {
+		a, b = b, a
+	}
+	return "(" + a + " + " + b + ")"
+}
+
+// esyccAsWritten names the sum of terms in the order the C has them, each
+// operation rounded to a float by itself.
+func esyccAsWritten(terms []esyccTerm) string {
+	how := terms[0].how
+	for _, e := range terms[1:] {
+		how = esyccAdd(how, e.how)
+	}
+	return how
+}
+
+// esyccSums puts in out every float a compiler may make of the sum of terms:
+// added two at a time in any order, which -ffast-math allows and OpenJPEG's
+// Release configuration turns on under gcc (CMakeLists.txt), with a product
+// rounded before it is added or fused into the sum that takes it, which a
+// compiler for arm64 does unless told not to. Each is under the name of how
+// it was made.
+func esyccSums(terms []esyccTerm, out map[string]float32) {
+	if len(terms) == 1 {
+		out[terms[0].how] = terms[0].value()
+		return
+	}
+	for i := range terms {
+		for j := i + 1; j < len(terms); j++ {
+			a, b := terms[i], terms[j]
+			rest := append(append([]esyccTerm(nil), terms[:i]...), terms[i+1:j]...)
+			rest = append(rest, terms[j+1:]...)
+			sums := []esyccTerm{{how: esyccAdd(a.how, b.how), v: float32(a.value() + b.value())}}
+			if a.product {
+				sums = append(sums, esyccTerm{how: "fma(" + a.how + ", " + b.how + ")", v: fma32(a.k, a.v, b.value())})
+			}
+			if b.product {
+				sums = append(sums, esyccTerm{how: "fma(" + b.how + ", " + a.how + ")", v: fma32(b.k, b.v, a.value())})
+			}
+			for _, sum := range sums {
+				esyccSums(append(rest[:len(rest):len(rest)], sum), out)
+			}
+		}
+	}
+}
+
+// esyccSamples returns the sample of a channel that each way of adding its
+// terms gives (esyccSums): the sum cut toward zero and clipped.
+func esyccSamples(channel int, y, cb, cr int32, bits int) (samples map[string]int32, written string) {
+	terms := esyccTerms(channel, y, cb, cr, bits)
+	sums := map[string]float32{}
+	esyccSums(terms, sums)
+	samples = make(map[string]int32, len(sums))
+	for how, u := range sums {
+		samples[how] = min(max(int32(u), 0), int32(1)<<bits-1)
+	}
+	return samples, esyccAsWritten(terms)
+}
+
+// requireAnOrderOfESYCC holds a picture opj_decompress wrote of three stored
+// components it converts with color_esycc_to_rgb to want, which is their
+// conversion in the order the C has it with each operation rounded, or, a
+// color at a time, to that sum added in another order or with products
+// fused, in one way for every pixel (esyccSums): no sample differing. It is
+// not held to within a count of anything.
+func requireAnOrderOfESYCC(t *testing.T, stored [][]int32, bits int, got, want []int) {
+	t.Helper()
+	if n, _, _ := differing(got, want); n == 0 {
+		return
+	}
+	for channel, name := range []string{"red", "green", "blue"} {
+		var ways map[string]bool
+		written, off := "", 0
+		for i := range stored[0] {
+			samples, as := esyccSamples(channel, stored[0][i], stored[1][i], stored[2][i], bits)
+			if written = as; int(samples[as]) != want[3*i+channel] {
+				t.Fatalf("pixel %d: the %s of the picture is %d, and of the C as written %d", i, name, want[3*i+channel], samples[as])
+			}
+			if got[3*i+channel] != want[3*i+channel] {
+				off++
+			}
+			if ways == nil {
+				ways = map[string]bool{}
+				for how := range samples {
+					ways[how] = true
+				}
+			}
+			for how := range ways {
+				if int(samples[how]) != got[3*i+channel] {
+					delete(ways, how)
+				}
+			}
+		}
+		switch {
+		case len(ways) == 0:
+			t.Errorf("opj_decompress writes %d of %d %s samples of color_esycc_to_rgb that are not the picture's, and no one order of its sum with or without products fused gives them all",
+				off, len(stored[0]), name)
+		case !ways[written]:
+			shortest := ""
+			for how := range ways {
+				if shortest == "" || len(how) < len(shortest) || len(how) == len(shortest) && how < shortest {
+					shortest = how
+				}
+			}
+			t.Logf("this opj_decompress writes %d of %d %s samples of color_esycc_to_rgb that are not the picture's: it does not add as the C is written, %s, and %d other ways give every sample it wrote, such as %s",
+				off, len(stored[0]), name, written, len(ways), shortest)
+		}
+	}
 }
 
 // compress has opj_compress write the file from its planes.
@@ -363,7 +528,8 @@ func pamBody(t *testing.T, d []byte, w, h int) []byte {
 }
 
 // write puts the file and its two pictures in testdata/oracle, as a build of
-// OpenJPEG that rounds each product writes them, and refuses one that fuses.
+// OpenJPEG that computes the C as written writes them, and refuses one that
+// fuses a product or adds in another order.
 func (f arithFile) write(t *testing.T) {
 	t.Helper()
 	tool := openJPEG(t)
@@ -381,6 +547,13 @@ func (f arithFile) write(t *testing.T) {
 		for i := 0; c.enumCS == 18 && i < 6; i++ {
 			if got[3*i+1] == int(syccGreenFused(stored[0][i], stored[1][i], stored[2][i], f.bits, true)) {
 				t.Fatalf("%s is a build that fuses a product; the pictures are those of one built with -ffp-contract=off", tool)
+			}
+		}
+		for at := 0; c.enumCS == 24 && at < len(got); at++ {
+			i, channel := at/3, at%3
+			if samples, written := esyccSamples(channel, stored[0][i], stored[1][i], stored[2][i], f.bits); got[at] != int(samples[written]) {
+				t.Fatalf("%s is a build that does not compute color_esycc_to_rgb as the C is written; the pictures are those of one built "+
+					"with -ffp-contract=off and without -ffast-math", tool)
 			}
 		}
 		if err := os.WriteFile(c.picture(f), files["out.ppm"], 0o644); err != nil {
@@ -408,59 +581,32 @@ func readOracleBytes(t *testing.T, path string) []byte {
 func opjPairs(t *testing.T, file []byte, planes [][]int32) [][]int32 {
 	t.Helper()
 	h := parseHeader(t, codestreamOf(t, file))
-	return opjPairsOf(t, file, planes, image.Rect(0, 0, int(h.ImageWidth-h.ImageXOffset), int(h.ImageHeight-h.ImageYOffset)))
+	out, _ := opjPairsOf(t, file, planes, image.Rect(0, 0, int(h.ImageWidth-h.ImageXOffset), int(h.ImageHeight-h.ImageYOffset)), 0)
+	return out
 }
 
-// opjPairsOf is opjPairs for a decode area, which is in the image's
-// coordinates and within the image, and of which planes hold the three
-// components as DecodeFloat returns them for that area. opj_decompress -d
-// makes the area the image: its corner on the reference grid is the offset,
-// and each chroma component has the samples at or past it.
+// opjLoops is a port of the loops of sycc422_to_rgb (dy 1) and
+// sycc420_to_rgb (dy 2) of OpenJPEG 2.5.4 (src/bin/common/color.c), which
+// walk the luma, maxw by maxh, a sample at a time and each chroma component,
+// comp12w by comp12h, a sample for two: a pointer for each, moved as the C
+// moves it. offx and offy are whether the image's x0 and y0 are odd, where
+// they convert the first column, or the first line, with 0 for Cb and Cr.
 //
-// It is a port of the loops of sycc422_to_rgb and sycc420_to_rgb
-// (src/bin/common/color.c), which walk the luma a sample at a time and each
-// chroma component, at its own size, a sample for two: a pointer for each,
-// moved as the C moves it. Where the offset of the image is odd they convert
-// the first column, or the first line, with 0 for Cb and Cr.
-func opjPairsOf(t *testing.T, file []byte, planes [][]int32, area image.Rectangle) [][]int32 {
-	t.Helper()
-	h := parseHeader(t, codestreamOf(t, file))
-	x0, y0 := int(h.ImageXOffset)+area.Min.X, int(h.ImageYOffset)+area.Min.Y
-	maxw, maxh := area.Dx(), area.Dy()
-	dx, dy := int(h.ComponentInfo[1].SubsamplingX), int(h.ComponentInfo[1].SubsamplingY)
-	if dx == 1 && dy == 1 { // sycc444_to_rgb: each pixel has its own
-		return planes
-	}
-	if dx != 2 || dy > 2 || len(planes[0]) != maxw*maxh {
-		t.Fatalf("opjPairs: components at %dx%d in planes of %d samples for an image of %dx%d", dx, dy, len(planes[0]), maxw, maxh)
-	}
-	// The components at their own size: sample (i, j) of one is at (i*dx,
-	// j*dy) of the reference grid (ISO/IEC 15444-1 B.2).
-	cx0, cy0 := ceilDiv(x0, dx), ceilDiv(y0, dy)
-	comp12w, comp12h := ceilDiv(x0+maxw, dx)-cx0, ceilDiv(y0+maxh, dy)-cy0
-	if comp12w == 0 || comp12h == 0 {
-		// No sample of the color differences is in the area.
-		// opj_decompress fails, which
-		// TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds, and the
-		// option converts each pixel with the sample over it.
-		return planes
-	}
-	var cb, cr []int32
-	for j := 0; j < comp12h; j++ {
-		for i := 0; i < comp12w; i++ {
-			at := ((cy0+j)*dy-y0)*maxw + (cx0+i)*dx - x0
-			cb, cr = append(cb, planes[1][at]), append(cr, planes[2][at])
-		}
-	}
-
-	out := [][]int32{planes[0], make([]int32, maxw*maxh), make([]int32, maxw*maxh)}
+// It returns, for each pixel, the place among a chroma component's samples
+// of the one the pixel is converted with, and -1 where that is 0; and
+// whether the C reads a sample past the comp12w*comp12h the component has,
+// which it does not ask.
+func opjLoops(maxw, maxh, comp12w, comp12h, dy, offx, offy int) (pairs []int, past bool) {
+	pairs = make([]int, maxw*maxh)
 	c := 0 // cb and cr, which move together
 	put := func(at int, none bool) {
-		if !none {
-			out[1][at], out[2][at] = cb[c], cr[c]
+		pairs[at] = -1
+		if none {
+			return
 		}
+		pairs[at] = c
+		past = past || c >= comp12w*comp12h
 	}
-	offx, offy := x0&1, y0&1
 	loopmaxw, loopmaxh := maxw-offx, maxh-offy
 
 	if dy == 1 { // sycc422_to_rgb
@@ -485,7 +631,7 @@ func opjPairsOf(t *testing.T, file []byte, planes [][]int32, area image.Rectangl
 				}
 			}
 		}
-		return out
+		return pairs, past
 	}
 
 	// sycc420_to_rgb
@@ -541,7 +687,71 @@ func opjPairsOf(t *testing.T, file []byte, planes [][]int32, area image.Rectangl
 			put(y, j/2 == comp12w)
 		}
 	}
-	return out
+	return pairs, past
+}
+
+// opjSizes returns what opj_decompress 2.5.4 has of an image, or of a
+// decode area, whose corners on the reference grid are r.Min and r.Max,
+// reduce resolutions down, where the second and third components are
+// subsampled by dx and dy: the size of its luma and of each chroma
+// component, and where the first sample of a chroma component is in a plane
+// of the luma's size that has the sample over each pixel
+// (opj_j2k_update_image_dimensions, src/lib/openjp2/j2k.c; ISO/IEC 15444-1
+// B.2 and B.5).
+func opjSizes(r image.Rectangle, dx, dy, reduce int) (maxw, maxh, comp12w, comp12h int, first image.Point) {
+	down := func(v, sub int) int { return codestream.CeilShift(ceilDivInt(v, sub), reduce) }
+	maxw, maxh = down(r.Max.X, 1)-down(r.Min.X, 1), down(r.Max.Y, 1)-down(r.Min.Y, 1)
+	comp12w, comp12h = down(r.Max.X, dx)-down(r.Min.X, dx), down(r.Max.Y, dy)-down(r.Min.Y, dy)
+	first = image.Pt(down(r.Min.X, dx)*dx-down(r.Min.X, 1), down(r.Min.Y, dy)*dy-down(r.Min.Y, 1))
+	return maxw, maxh, comp12w, comp12h, first
+}
+
+// opjPairsOf is opjPairs for a decode area, which is in the image's
+// coordinates and within the image, reduce resolutions down; planes hold the
+// three components as DecodeFloat returns them for that request. opj_decompress
+// -d makes the area the image: its corner on the reference grid is the
+// offset, and each chroma component has the samples at or past it. At any
+// resolution it asks whether that corner, at full size, is odd.
+//
+// past says that it reads a chroma sample past those the component has, so
+// that there is no picture of its to return.
+func opjPairsOf(t *testing.T, file []byte, planes [][]int32, area image.Rectangle, reduce int) (out [][]int32, past bool) {
+	t.Helper()
+	h := parseHeader(t, codestreamOf(t, file))
+	on := area.Add(image.Pt(int(h.ImageXOffset), int(h.ImageYOffset)))
+	dx, dy := int(h.ComponentInfo[1].SubsamplingX), int(h.ComponentInfo[1].SubsamplingY)
+	if dx == 1 && dy == 1 { // sycc444_to_rgb: each pixel has its own
+		return planes, false
+	}
+	maxw, maxh, comp12w, comp12h, first := opjSizes(on, dx, dy, reduce)
+	if dx != 2 || dy > 2 || len(planes[0]) != maxw*maxh {
+		t.Fatalf("opjPairs: components at %dx%d in planes of %d samples for an image of %dx%d", dx, dy, len(planes[0]), maxw, maxh)
+	}
+	if comp12w == 0 || comp12h == 0 {
+		// No sample of the color differences is in the area, or at that
+		// resolution. opj_decompress fails, which
+		// TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds, and the
+		// option converts each pixel with what the planes have for it.
+		return planes, false
+	}
+	var cb, cr []int32
+	for j := 0; j < comp12h; j++ {
+		for i := 0; i < comp12w; i++ {
+			at := (first.Y+j*dy)*maxw + first.X + i*dx
+			cb, cr = append(cb, planes[1][at]), append(cr, planes[2][at])
+		}
+	}
+	pairs, past := opjLoops(maxw, maxh, comp12w, comp12h, dy, on.Min.X&1, on.Min.Y&1)
+	if past {
+		return nil, true
+	}
+	out = [][]int32{planes[0], make([]int32, maxw*maxh), make([]int32, maxw*maxh)}
+	for at, c := range pairs {
+		if c >= 0 {
+			out[1][at], out[2][at] = cb[c], cr[c]
+		}
+	}
+	return out, false
 }
 
 // asOpenJPEGConverts returns the red, green and blue OpenJPEG 2.5.4 makes of
@@ -556,14 +766,19 @@ func asOpenJPEGConverts(t *testing.T, file []byte, bits int) [][]int32 {
 }
 
 // asOpenJPEGConvertsArea is asOpenJPEGConverts for a decode area in the
-// image's coordinates and within the image, w wide: what opj_decompress -d
-// makes of it, which pairs from the area's corner.
-func asOpenJPEGConvertsArea(t *testing.T, file []byte, bits, w int, area image.Rectangle) [][]int32 {
+// image's coordinates and within the image, reduce resolutions down: what
+// opj_decompress -d -r makes of it, which pairs from the area's corner.
+// planes are the components DecodeFloat returns for the request. past says
+// opj_decompress has no picture of it (opjPairsOf).
+func asOpenJPEGConvertsArea(t *testing.T, file []byte, bits int, planes [][]int32, area image.Rectangle, reduce int) (out [][]int32, past bool) {
 	t.Helper()
-	out := opjPairsOf(t, file, cropped(storedColors(t, file), w, area), area)
+	out, past = opjPairsOf(t, file, planes, area, reduce)
+	if past {
+		return nil, true
+	}
 	out[0] = append([]int32(nil), out[0]...)
 	convertSYCCAsOpenJPEG(out, bits)
-	return out
+	return out, false
 }
 
 // cropped returns the part of planes of width w that an area holds.
@@ -577,20 +792,54 @@ func cropped(planes [][]int32, w int, area image.Rectangle) [][]int32 {
 	return out
 }
 
-// TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth measures how far the
+// TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth holds how far the
 // conversion of sYCC a decode applies without Config.MatchOpenJPEG is from
-// the one OpenJPEG applies, which the option applies: both over the same Y,
-// Cb and Cr, the color differences at their ends, at the middle and at
-// 100,000 places between, at every depth from 8 bits to 16. Up to 12 bits no
-// sample is more than one count from OpenJPEG's, which is its truncation
-// against the standard's rounding. Above that the coefficients tell: IEC
-// 61966-2-1 has them to six places over 8 bits and OpenJPEG to three at
-// every depth, so a sample is 2 counts from OpenJPEG's at 13 bits, 3 at 14,
-// 4 at 15 and 8 at 16.
+// the one OpenJPEG applies, which the option applies, of the same Y, Cb and
+// Cr: no more than one count up to 12 bits, 2 at 13 bits, 3 at 14, 5 at 15
+// and 8 at 16, and that far in a pixel at each depth.
+//
+// The bound is worked out, not the largest of what was tried. The two
+// differ in their coefficients, IEC 61966-2-1 having them to four places at
+// 8 bits and to six above and OpenJPEG to three at every depth, and in
+// their last step, the standard's sum being rounded and OpenJPEG's product
+// cut toward zero. A color difference is no more than 2^(bits-1) from the
+// middle, so the sums of a color are no further apart than that times the
+// differences of its coefficients; rounding moves one by no more than a
+// half, the cut moves the other by less than one, and clipping brings no
+// two values further apart. The green has the largest differences,
+// 0.000113 and 0.000104 above 8 bits: 7.11 at 16 bits, so its samples are
+// less than 8.61 apart, which is 8.
+//
+// That it is reached is the pixel named at each depth, found by going
+// through every Cb and Cr of each (a probe of record 193, not kept here).
+// 100,000 other pixels at each depth are held to the bound with it.
+//
+// At 8 bits a decode returns the planes, as an *image.YCbCr, and their
+// colors are package image/color's: over every Y, Cb and Cr those are no
+// more than one count from OpenJPEG's.
 func TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth(t *testing.T) {
-	for bits, want := range map[int]int32{8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 2, 14: 3, 15: 4, 16: 8} {
+	openjpeg := [3][3]float64{{1, 0, 1.402}, {1, -0.344, -0.714}, {1, 1.772, 0}}
+	reached := map[int][3]int32{8: {0, 2, 0}, 9: {0, 7, 1}, 10: {0, 1, 1}, 11: {0, 0, 0}, 12: {0, 0, 0},
+		13: {0, 5, 0}, 14: {0, 3, 3}, 15: {0, 3, 6}, 16: {0, 3, 0}}
+	for bits, want := range map[int]int32{8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 2, 14: 3, 15: 5, 16: 8} {
+		standard := syccInverseN
+		if bits == 8 {
+			standard = syccInverse8
+		}
+		bound := int32(0)
+		for c := range standard {
+			apart := math.Abs(standard[c][1]-openjpeg[c][1]) + math.Abs(standard[c][2]-openjpeg[c][2])
+			bound = max(bound, int32(math.Ceil(apart*float64(int(1)<<(bits-1))+1.5))-1)
+		}
+		if bound != want {
+			t.Errorf("at %d bits the coefficients put the two no more than %d apart, want %d", bits, bound, want)
+		}
+
 		top := int32(1)<<bits - 1
 		planes := make([][]int32, 3)
+		for c, v := range reached[bits] {
+			planes[c] = append(planes[c], v)
+		}
 		for _, cb := range []int32{0, top / 2, top} {
 			for _, cr := range []int32{0, top / 2, top} {
 				planes[0], planes[1], planes[2] = append(planes[0], top/2), append(planes[1], cb), append(planes[2], cr)
@@ -601,18 +850,38 @@ func TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth(t *testing.T) {
 			seed = seed*1664525 + 1013904223
 			planes[i%3] = append(planes[i%3], int32(seed>>(32-bits)))
 		}
-		standard := [][]int32{append([]int32(nil), planes[0]...), append([]int32(nil), planes[1]...), append([]int32(nil), planes[2]...)}
-		convertSYCCToRGB(standard, bits)
-		convertSYCCAsOpenJPEG(planes, bits)
-		furthest := int32(0)
+		theirs := [][]int32{append([]int32(nil), planes[0]...), append([]int32(nil), planes[1]...), append([]int32(nil), planes[2]...)}
+		convertSYCCToRGB(planes, bits)
+		convertSYCCAsOpenJPEG(theirs, bits)
+		furthest, first := int32(0), int32(0)
 		for c := range planes {
 			for i, v := range planes[c] {
-				furthest = max(furthest, v-standard[c][i], standard[c][i]-v)
+				furthest = max(furthest, v-theirs[c][i], theirs[c][i]-v)
+			}
+			first = max(first, planes[c][0]-theirs[c][0], theirs[c][0]-planes[c][0])
+		}
+		if furthest != want || first != want {
+			t.Errorf("at %d bits the standard's conversion is up to %d from OpenJPEG's, and %d in the pixel %v; want %d in both",
+				bits, furthest, first, reached[bits], want)
+		}
+	}
+
+	furthest := int32(0)
+	for y := 0; y < 256; y++ {
+		theirs := [][]int32{make([]int32, 65536), make([]int32, 65536), make([]int32, 65536)}
+		for i := range theirs[0] {
+			theirs[0][i], theirs[1][i], theirs[2][i] = int32(y), int32(i>>8), int32(i&255)
+		}
+		convertSYCCAsOpenJPEG(theirs, 8)
+		for i := range theirs[0] {
+			r, g, b := color.YCbCrToRGB(uint8(y), uint8(i>>8), uint8(i&255))
+			for c, v := range []int32{int32(r), int32(g), int32(b)} {
+				furthest = max(furthest, v-theirs[c][i], theirs[c][i]-v)
 			}
 		}
-		if furthest != want {
-			t.Errorf("at %d bits the standard's conversion is up to %d from OpenJPEG's, want %d", bits, furthest, want)
-		}
+	}
+	if furthest != 1 {
+		t.Errorf("the colors of an image.YCbCr are up to %d from OpenJPEG's conversion of its planes, want 1", furthest)
 	}
 }
 
@@ -719,4 +988,96 @@ func TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits(t *testing.T) {
 	if n != 14 {
 		t.Errorf("%d pairs, want 14", n)
 	}
+}
+
+// TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo holds the pairing
+// Config.MatchOpenJPEG converts with (openjpegPairing) to a port of
+// OpenJPEG's own loops (opjLoops): for every image of 1 to 9 samples each
+// way at every corner from (0,0) to (9,9) of the reference grid, at 4:2:0
+// and at 4:2:2, at full size and one, two and three resolutions down, of
+// which every component has a sample, each pixel has the color difference
+// sample the loops give it, or 0 where they give it none.
+//
+// The loops read past the samples a component has only one or more
+// resolutions down, of 4:2:0, where the corner is at an even row at full
+// size and at an odd row of the resolution decoded and the rows are an odd
+// number: they then come to a last row alone with the component's rows used
+// up. Not for every such image: one pixel wide at an odd column has nothing
+// to read in that row, and one whose rows they have fallen behind in may
+// still be inside the component. Where they do read past, the option refuses
+// the decode by name
+// (TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor).
+func TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo(t *testing.T) {
+	const none = -5 // a pixel in front of the component's first sample
+	images, pasts, within, zeros, behind := 0, 0, 0, 0, 0
+	for _, dy := range []int{2, 1} {
+		for reduce := 0; reduce <= 3; reduce++ {
+			for n := 0; n < 10*10*9*9; n++ {
+				x0, y0, w, h := n%10, n/10%10, n/100%9+1, n/900+1
+				r := image.Rect(x0, y0, x0+w, y0+h)
+				maxw, maxh, comp12w, comp12h, first := opjSizes(r, 2, dy, reduce)
+				if maxw == 0 || maxh == 0 || comp12w == 0 || comp12h == 0 {
+					continue // opj_decompress does not decode it
+				}
+				what := fmt.Sprintf("4:2:%d, %dx%d at (%d,%d), %d down", 4-2*dy, w, h, x0, y0, reduce)
+				corner := image.Pt(codestream.CeilShift(x0, reduce), codestream.CeilShift(y0, reduce))
+				g := newOpenJPEGPairing(r.Min, corner, maxw, maxh, dy)
+				if g.cw != comp12w || g.ch != comp12h || image.Pt(g.px, g.py) != first {
+					t.Fatalf("%s: components of %dx%d from (%d,%d), and OpenJPEG's are %dx%d from %v", what, g.cw, g.ch, g.px, g.py, comp12w, comp12h, first)
+				}
+				images++
+				want, past := opjLoops(maxw, maxh, comp12w, comp12h, dy, x0&1, y0&1)
+				if got := g.pastItsSamples(); got != past {
+					t.Fatalf("%s: reads past its samples is %v, and of OpenJPEG's loops %v", what, got, past)
+				}
+				where := reduce > 0 && dy == 2 && y0&1 == 0 && corner.Y&1 == 1 && maxh&1 == 1
+				if past && !where {
+					t.Fatalf("%s: OpenJPEG's loops read past their samples", what)
+				}
+				if past {
+					pasts++
+					continue
+				}
+				if where {
+					within++
+				}
+				// A plane with the sample over each pixel, as a decode has
+				// it: sample (i, j) of the component is 1 + j*comp12w + i.
+				plane := make([]int32, maxw*maxh)
+				for at := range plane {
+					i, j := (corner.X+at%maxw)/2-ceilDivInt(corner.X, 2), at/maxw
+					if dy == 2 {
+						j = (corner.Y+at/maxw)/2 - ceilDivInt(corner.Y, 2)
+					}
+					plane[at] = none
+					if i >= 0 && j >= 0 {
+						plane[at] = int32(1 + j*comp12w + i)
+					}
+				}
+				over := append([]int32(nil), plane...)
+				g.pair(plane)
+				moved := false
+				for at, c := range want {
+					if plane[at] != int32(c+1) {
+						t.Fatalf("%s: pixel %d is converted with sample %d, and by OpenJPEG's loops with %d (0 is none)", what, at, plane[at], c+1)
+					}
+					if c < 0 && over[at] != none {
+						zeros++
+					}
+					moved = moved || c >= 0 && over[at] != none && over[at] != int32(c+1)
+				}
+				if moved {
+					behind++
+				}
+			}
+		}
+	}
+	// What is held is not held of nothing: there are images of each kind.
+	if images < 30000 || pasts == 0 || within == 0 || zeros == 0 || behind == 0 {
+		t.Errorf("%d images, %d the loops read past and %d of that corner and height they do not, %d pixels given none that have a sample over them, "+
+			"%d images with a pixel given another sample than the one over it", images, pasts, within, zeros, behind)
+	}
+	t.Logf("%d images: OpenJPEG's loops read past their samples in %d, and not in %d others of such a corner and height; in those it has a picture of, "+
+		"%d pixels that have a sample over them are converted with none, and %d images have a pixel converted with another sample than the one over it",
+		images, pasts, within, zeros, behind)
 }

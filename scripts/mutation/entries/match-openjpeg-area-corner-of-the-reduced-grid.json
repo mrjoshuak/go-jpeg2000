@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-area-corner-of-the-reduced-grid",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode area at a reduced resolution is paired by whether its corner on the reduced grid is odd, where OpenJPEG goes by its corner at full size",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. x0 and y0 are those of the image at full size at every resolution, and the components are those of the resolution decoded (src/lib/openjp2/j2k.c, opj_j2k_update_image_dimensions). opj_decompress -d makes a decode area the image: its corner on the reference grid is x0 and y0, and each component has the samples at or past it. testdata/oracle/sycc420.area-1-1-8-6.ppm, sycc422.area-1-1-8-6.ppm, nolabel-420-tiles.area-2-2-9-7.ppm and nolabel-422-off.area-2-2-9-7.ppm are its pictures of areas at an odd column or row, none of them that part of its picture of the whole file; nolabel-420-behind.area-1-2-6-8.r1.ppm, nolabel-420-tiles.area-2-2-9-7.r1.ppm and nolabel-422-off.area-2-2-9-7.r1.ppm are those of opj_decompress -d -r 1.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\td.region, d.areaCorner = r, areaOfImage(cfg, d.header).Min\n",
+      "new": "\td.region, d.areaCorner = r, r.Min\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

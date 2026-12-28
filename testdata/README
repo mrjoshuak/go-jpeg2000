@@ -330,8 +330,8 @@ oracle/
                                         the arithmetic of its conversions
   arith-N-sycc.ppm,                     opj_decompress's conversion of each,
   arith-N-esycc.ppm                     and of each labeled e-sYCC (EnumCS
-                                        24), by a build that rounds each
-                                        product
+                                        24), by a build that computes
+                                        the C as written
       PATH=BUILD/bin:$PATH J2K_WRITE_ARITH_FIXTURES=1 go test -run 'TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic$' .
       which runs, for N of 8, 12 and 16, on the planes arithFile.planes
       gives (openjpeg_arith_test.go), a byte a sample at 8 bits and two
@@ -339,26 +339,32 @@ oracle/
       opj_compress -i N.raw -o oracle/arith-N.jp2 -F 8,4,3,N,u -mct 0 -n 1
       opj_decompress -i oracle/arith-N.jp2 -o oracle/arith-N-sycc.ppm
       python3 -c "import sys; d = bytearray(open(sys.argv[1], 'rb').read()); i = d.index(b'colr'); d[i+7:i+11] = (24).to_bytes(4, 'big'); open(sys.argv[2], 'wb').write(d)" oracle/arith-N.jp2 e.jp2; opj_decompress -i e.jp2 -o oracle/arith-N-esycc.ppm
-      BUILD is OpenJPEG 2.5.4 built with -ffp-contract=off
-      (cmake -DCMAKE_C_FLAGS=-ffp-contract=off), so that each product of
-      sycc_to_rgb and color_esycc_to_rgb is rounded before it is added, as
-      the C says and as a build for x86-64 computes. clang and gcc for
-      arm64 fuse a product into the sum it is in unless told not to, and
-      their builds write other samples where the sum is near a whole
-      number: of each file's 32 pixels, six are ones where the green of
-      sycc_to_rgb, y - (int)(0.344*cb + 0.714*cr), is one count off in
-      such a build, and six ones where color_esycc_to_rgb is, found in the
+      BUILD is OpenJPEG 2.5.4 built by clang with -ffp-contract=off
+      (cmake -DCMAKE_C_COMPILER=clang -DCMAKE_C_FLAGS=-ffp-contract=off),
+      so that each product of sycc_to_rgb and color_esycc_to_rgb is
+      rounded before it is added and the terms are added in the order
+      written, as the C says. Other builds compute otherwise. clang and
+      gcc for arm64 fuse a product into the sum it is in unless told not
+      to; and OpenJPEG's CMakeLists.txt gives gcc -ffast-math in the
+      Release configuration, under which gcc 16 for arm64 adds the terms
+      of color_esycc_to_rgb's red in another order, fused or not. Such
+      builds write other samples where the sum is near a whole number: of
+      each file's 32 pixels, six are ones where the green of sycc_to_rgb,
+      y - (int)(0.344*cb + 0.714*cr), is one count off in a build that
+      fuses, and six ones where color_esycc_to_rgb is, found in the
       pictures three builds wrote of 65,536 pixels and more (clang with
       -ffp-contract=off, clang for arm64, gcc for arm64). Eight are the
       corners of the range, where the conversions clip, and twelve are
       ((i+1)*(2c+3)*40503) modulo 2^N for sample c of pixel i. opj_compress
       writes the same file whichever build it is. The test refuses to
-      write the pictures of a build that fuses.
+      write the pictures of a build that does not compute the C as
+      written.
       TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic holds Decode with
       Config.MatchOpenJPEG to each picture with no sample differing, and
       where the tools are on PATH makes each file again and holds the
-      installed opj_decompress to the pictures, or to the green a fused
-      product gives.
+      installed opj_decompress exactly: to the pictures, or to the green a
+      fused product gives and, for color_esycc_to_rgb, to the samples of
+      one order of its sum in each color, with a product fused or not.
 
   sycc-97.jp2                           a JP2 file OpenJPEG labels sYCC, 8x8
                                         of noise, coded with the 9-7 wavelet
@@ -397,8 +403,76 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       whole file, and nolabel-420-tiles.area-1-1-8-6.ppm, at (4,2), is that
       part. TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds
       DecodeConfig with Config.MatchOpenJPEG and Config.DecodeArea to each
-      with no sample differing, and where the tools are on PATH writes each
-      again and compares more areas.
+      with no sample differing, and the same area without the option to
+      that part of the whole image; where the tools are on PATH it writes
+      each again and compares every area of syccAreas at every resolution
+      of the seven Part 1 codestreams.
+
+  nolabel-420-behind.j2k,               three more codestreams of
+  nolabel-420-past.j2k,                 opj_compress with no file around
+  nolabel-420-none.j2k                  them, 4:2:0 of 8 bits in one tile:
+                                        7x9 at (3, 3), 4x5 at (0, 2) and 4x3
+                                        at (0, 1)
+      raw 7 9 8 1 1 2 2 2 2 > e.raw; opj_compress -i e.raw -o oracle/nolabel-420-behind.j2k -F 7,9,3,8,u@1x1:2x2:2x2 -n 2 -d 3,3
+      raw 4 5 8 1 1 2 2 2 2 > f.raw; opj_compress -i f.raw -o oracle/nolabel-420-past.j2k -F 4,5,3,8,u@1x1:2x2:2x2 -n 2 -d 0,2
+      raw 4 3 8 1 1 2 2 2 2 > g.raw; opj_compress -i g.raw -o oracle/nolabel-420-none.j2k -F 4,3,3,8,u@1x1:2x2:2x2 -n 2 -d 0,1
+      raw is the function under nolabel-420-tiles.j2k. Each is for what
+      opj_decompress -r 1 does with it. sycc420_to_rgb (color.c) asks
+      whether the corner at full size is odd and goes through color
+      differences that are on the grid of the reduced resolution. Of the
+      first, at an odd corner both ways, it converts the first row and
+      column with a Cb and Cr of 0 and uses one sample fewer to a row than
+      the component has, so that from the second row of samples on pixels
+      are converted with samples of an earlier place. Of the second, whose
+      corner is at an even row at full size and at row 1 of the reduced
+      grid, it has three rows to convert and one row of color differences,
+      and reads the third row's from past the end of them. Of the third
+      the reduced resolution has a row of luma and no sample of the color
+      differences, and opj_decompress -r 1 fails ("Failed to decode
+      component 1", "Failed to decode all used components").
+
+  nolabel-420-behind.ppm,               opj_decompress's pictures of the
+  nolabel-420-past.ppm,                 first two at full size, and with
+  nolabel-420-behind.r1.ppm,            -r 1 of those and of the four
+  nolabel-420-past.r1.ppm,              codestreams above, each an image
+  nolabel-420-tiles.r1.ppm,             with an offset
+  nolabel-422-10.r1.ppm,
+  nolabel-420-12.r1.ppm,
+  nolabel-422-off.r1.ppm
+      for n in behind past; do opj_decompress -i oracle/nolabel-420-$n.j2k -o oracle/nolabel-420-$n.ppm; done
+      for n in 420-behind 420-past 420-tiles 422-10 420-12 422-off; do opj_decompress -i oracle/nolabel-$n.j2k -o oracle/nolabel-$n.r1.ppm -r 1; done
+      Four builds of OpenJPEG 2.5.4 write the same bytes: the three named
+      under arith-8.jp2 and Homebrew's. None of the six -r 1 pictures is
+      the conversion of the sample over each pixel. The last row of
+      nolabel-420-past.r1.ppm is the luma converted with a Cb and Cr of 0,
+      which is what those builds had in memory past the component, and no
+      picture of the file: Config.MatchOpenJPEG refuses that decode by
+      name. TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt holds
+      DecodeConfig with Config.MatchOpenJPEG and Config.ReduceResolution 1
+      to the five others with no sample differing;
+      TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor
+      holds the refusal, the decode at full size to nolabel-420-past.ppm,
+      and an area that ends before the last row to the first two rows of
+      nolabel-420-past.r1.ppm;
+      TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma holds what the
+      option returns of nolabel-420-none.j2k a resolution down, which is
+      its luma in gray. Where the tools are on PATH each writes the
+      pictures again, or requires the failure.
+
+  nolabel-420-behind.area-1-2-6-8.r1.ppm,   opj_decompress -d -r 1's
+  nolabel-420-tiles.area-2-2-9-7.r1.ppm,    pictures of an area of three of
+  nolabel-422-off.area-2-2-9-7.r1.ppm       them a resolution down; the
+                                            area is named as
+                                            Config.DecodeArea has it
+      opj_decompress -i oracle/nolabel-420-behind.j2k -o oracle/nolabel-420-behind.area-1-2-6-8.r1.ppm -d 4,5,9,11 -r 1
+      opj_decompress -i oracle/nolabel-420-tiles.j2k -o oracle/nolabel-420-tiles.area-2-2-9-7.r1.ppm -d 5,3,12,8 -r 1
+      opj_decompress -i oracle/nolabel-422-off.j2k -o oracle/nolabel-422-off.area-2-2-9-7.r1.ppm -d 3,2,10,7 -r 1
+      The same four builds write the same bytes. None is that part of
+      opj_decompress's picture of the whole file a resolution down: the
+      area's corner at full size is the one it asks.
+      TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds DecodeConfig
+      with Config.MatchOpenJPEG, Config.DecodeArea and
+      Config.ReduceResolution 1 to each with no sample differing.
 
   alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha

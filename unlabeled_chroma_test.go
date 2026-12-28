@@ -69,6 +69,8 @@ var unlabeledFiles = []unlabeledFile{
 		"nolabel-420-12.ppm", opjImage, opjArgs("-F 13,7,3,12,u@1x1:2x2:2x2 -n 2 -d 2,2 -T 1,1 -t 5,3")},
 	{syccFile{"nolabel-422-off.j2k", 13, 7, image.Pt(1, 0), 2, 1, 45, 1, image.YCbCrSubsampleRatio444}, 8,
 		"nolabel-422-off.ppm", opjImage, opjArgs("-F 13,7,3,8,u@1x1:2x1:2x1 -n 2 -d 1,0")},
+	{syccFile{"nolabel-420-behind.j2k", 7, 9, image.Pt(3, 3), 2, 2, 15, 1, image.YCbCrSubsampleRatio444}, 8,
+		"nolabel-420-behind.ppm", opjImage, opjArgs("-F 7,9,3,8,u@1x1:2x2:2x2 -n 2 -d 3,3")},
 	{syccFile{"sycc420-tiles-ht.j2c", 13, 7, image.Pt(2, 2), 2, 2, 28, 1, image.YCbCrSubsampleRatio420}, 8, "", opjImage, nil},
 	{syccFile{"sycc420-odd-ht.j2c", 13, 7, image.Pt(0, 0), 2, 2, 28, 2, image.YCbCrSubsampleRatio420}, 8, "", opjImage, nil},
 	{syccFile{"sycc440.jp2", 12, 8, image.Pt(0, 0), 1, 2, 48, 1, image.YCbCrSubsampleRatio440}, 8,

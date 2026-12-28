@@ -61,7 +61,10 @@ type decoder struct {
 	// and the count of code-block bytes decoded and skipped because of it.
 	// The counts are what make "a region reads less than the whole" a
 	// measurement rather than a claim.
-	region       *image.Rectangle
+	region *image.Rectangle
+	// areaCorner is the corner of the decode area at full size, counted
+	// from the image's: what region.Min is before any reduction.
+	areaCorner   image.Point
 	regionBytes  int
 	skippedBytes int
 	// resyncs counts how many times the packet walk lost its place and found
@@ -909,6 +912,11 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 		return nil, err
 	}
 	d.reduceRes = reduce
+	if cfg != nil && cfg.MatchOpenJPEG {
+		if err := d.checkOpenJPEGPairing(plan, width, height); err != nil {
+			return nil, err
+		}
+	}
 	precision := h.ComponentInfo[0].Precision()
 
 	// Allocate component data. A codestream whose signalled magnitude budget
@@ -2546,7 +2554,7 @@ func (d *decoder) takeArea(cfg *Config, reduce, width, height int) (int, int, er
 		return 0, 0, fmt.Errorf("jpeg2000: no sample of the %dx%d image is in Config.DecodeArea (%d,%d)-(%d,%d) with Config.ReduceResolution %d",
 			h.ImageWidth-h.ImageXOffset, h.ImageHeight-h.ImageYOffset, a.Min.X, a.Min.Y, a.Max.X, a.Max.Y, reduce)
 	}
-	d.region = r
+	d.region, d.areaCorner = r, areaOfImage(cfg, d.header).Min
 	numComp, limit := len(d.header.ComponentInfo), d.sampleLimit()
 	if r.Dy() > limit/r.Dx() || numComp > limit/(r.Dx()*r.Dy()) {
 		return 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d, the size of Config.DecodeArea with "+
@@ -2650,9 +2658,7 @@ func decodeRegion(cfg *Config, h *codestream.Header, reduce int) *image.Rectangl
 	if cfg == nil || cfg.DecodeArea == nil {
 		return nil
 	}
-	full := image.Rect(0, 0,
-		int(h.ImageWidth)-int(h.ImageXOffset), int(h.ImageHeight)-int(h.ImageYOffset))
-	want := cfg.DecodeArea.Intersect(full)
+	want := areaOfImage(cfg, h)
 	if reduce > 0 && !want.Empty() {
 		ox, oy := int(h.ImageXOffset), int(h.ImageYOffset)
 		want = image.Rect(
@@ -2660,4 +2666,11 @@ func decodeRegion(cfg *Config, h *codestream.Header, reduce int) *image.Rectangl
 			reducedExtent(ox, ox+want.Max.X, reduce), reducedExtent(oy, oy+want.Max.Y, reduce))
 	}
 	return &want
+}
+
+// areaOfImage returns what of the image is in Config.DecodeArea, which there
+// is, at full size and counted from the image's corner.
+func areaOfImage(cfg *Config, h *codestream.Header) image.Rectangle {
+	return cfg.DecodeArea.Intersect(image.Rect(0, 0,
+		int(h.ImageWidth)-int(h.ImageXOffset), int(h.ImageHeight)-int(h.ImageYOffset)))
 }

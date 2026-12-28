@@ -165,10 +165,16 @@ const (
 	// Decode returns a file of this colorspace whose three components are of
 	// 8 bits as an *image.YCbCr that holds them (see Decode). It converts any
 	// other to RGB as IEC 61966-2-1 Amendment 1 Annex F defines sYCC, with
-	// the ITU-R BT.601 matrix, which is OpenJPEG's too, to three places: the
-	// two decode one file to within one count up to 12 bits, and further
-	// apart above. Config.MatchOpenJPEG returns none as planes: it converts
-	// each as OpenJPEG does, and returns as stored the ones OpenJPEG does.
+	// the ITU-R BT.601 matrix, which is OpenJPEG's too, to three places. Of
+	// the same Y, Cb and Cr the two are no more than one count apart up to
+	// 12 bits, the colors of an *image.YCbCr among them, and further above,
+	// where the standard has the matrix to six places: 2 counts at 13 bits,
+	// 3 at 14, 5 at 15 and 8 at 16. That is of a file coded without loss;
+	// of a 9-7 file the two decoders' components may differ before any
+	// color is converted, and their colors by more (see
+	// Config.MatchOpenJPEG). Config.MatchOpenJPEG returns none as planes: it
+	// converts each as OpenJPEG does, and returns as stored the ones
+	// OpenJPEG does.
 	// Encode stores the planes of an *image.YCbCr under it (see
 	// Options.ColorSpace).
 	ColorSpaceSYCC // 3 matches OPJ_CLRSPC_SYCC
@@ -325,19 +331,27 @@ type Config struct {
 	// writes, in the cases listed, where this package converts a colorspace
 	// otherwise or refuses the file. Without it a decode follows the standards.
 	//
-	// What the option converts it computes as OpenJPEG does: with its
-	// coefficients, in its order and its floating-point types, and cut
-	// toward zero where it cuts. Of a file coded without loss the samples
-	// are then OpenJPEG's with none differing, at every depth: those of a
-	// build of it that rounds each product by itself, which is what its
-	// source says and what a build for x86-64 computes. A build whose
-	// compiler fuses a product into the sum it is in, as clang's and gcc's
-	// for arm64 do unless told not to, writes a sample one count from these
-	// where that sum is near a whole number. Of a file coded with loss a
-	// component may itself be a count from OpenJPEG's before any color is
-	// converted, the two rounding the wavelet's results apart, and a
-	// converted sample then more than one: what the option has of
-	// OpenJPEG's there is the conversion, of this package's components.
+	// What the option converts it computes as OpenJPEG's source is written:
+	// with its coefficients, in its order and its floating-point types, each
+	// product rounded by itself, and cut toward zero where it cuts. Of a
+	// file coded without loss the samples are then opj_decompress's, none
+	// differing, which is held at 8, 12 and 16 bits; and they are the same
+	// on every platform. That is of an opj_decompress built to compute what
+	// its source says. A compiler may fuse a product into the sum it is in,
+	// as clang's and gcc's for arm64 do unless told not to, and gcc may add
+	// in another order under the -ffast-math that OpenJPEG's Release
+	// configuration gives it. A build of that kind writes a sample one
+	// count from the option's where a sum is near a whole number, and none
+	// further, the two sums being a small part of a count apart before each
+	// is cut: of the 65,536 pairs of Cb and Cr at 8 bits, a build that
+	// fuses has the green of sYCC a count away in 14.
+	//
+	// Of a file coded with loss, by the 9-7 wavelet, the image is that
+	// conversion of this package's components, which are not always
+	// OpenJPEG's: the two round the wavelet's results apart in some
+	// samples, and a conversion makes more of a difference, a count of Cb
+	// being 1.772 of blue. A sample of the image may then be several counts
+	// from opj_decompress's.
 	//
 	// The cases are, by the colr box's EnumCS:
 	//
@@ -349,8 +363,9 @@ type Config struct {
 	//     fourth channel on the grid of the first is left as it is. Decode
 	//     returns three components of 8 bits as their Y, Cb and Cr in an
 	//     *image.YCbCr or *image.NYCbCrA, and converts any other as IEC
-	//     61966-2-1 has it, to six places above 8 bits: within one count of
-	//     OpenJPEG's up to 12 bits, and as many as 8 counts from it at 16.
+	//     61966-2-1 has it, to six places above 8 bits. Of the same Y, Cb
+	//     and Cr that is no more than one count from OpenJPEG's up to 12
+	//     bits, 2 at 13 bits, 3 at 14, 5 at 15 and 8 at 16.
 	//   - Bi-level (0), YCbCr(2) (3), YCbCr(3) (4), CMY (11), e-sRGB (20),
 	//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are returned as stored,
 	//     not converted, and e-sRGB at any depth.
@@ -375,33 +390,64 @@ type Config struct {
 	// So does the option, with the same function: under each label of the
 	// list, e-sYCC among them, under sRGB (16) and gray (17), under a number
 	// that names nothing, and with no box; with the channels in the order a
-	// channel definition box gives them, and through a palette.
-	// A pixel in front of the first color difference sample of its row or
-	// column, which an image offset that is odd makes, has no such sample
-	// over it. opj_decompress converts those of the first row, and those of
-	// the first column in every row of 4:2:2 and every second of 4:2:0, with
-	// a Cb and Cr of 0, and so does the option at full size, where Decode
-	// gives each the nearest sample. A decode area opj_decompress -d makes
-	// the image, with the samples at or past its corner and no others: an
-	// area that begins at an odd column or row of the reference grid has
-	// its own first column or row converted so, and in the other rows of
-	// 4:2:0 its first pixel has the color differences of the pixel after
-	// it. So has the option's image of the area, which is then not that
-	// part of its image of the whole file. An area that holds no sample of
-	// the color differences opj_decompress does not decode, and the option
-	// converts it with the sample over each pixel. Of a codestream of HT
-	// code-blocks opj_decompress 2.5.4 writes an area with samples of the
-	// image missing, which the option does not reproduce.
-	// At a reduced resolution of an image with an offset the two part, for a
-	// file labeled sYCC as for any other: opj_decompress pairs the samples of
-	// that resolution in order, beginning by whether the offset of the whole
-	// image is odd, so that pixels have a neighbor's color differences, where
-	// this package gives each pixel the sample over it, or the nearest.
-	// Without the option a decode believes the label. Under a restricted ICC
-	// profile (METH 2) the option converts them in the same way, and
-	// opj_decompress goes on to apply the profile to the RGB, which this
-	// package does not: the image is the one the same channels give with no
-	// profile.
+	// channel definition box gives them, and through a palette. Without the
+	// option a decode believes the label.
+	//
+	// The option also gives each pixel the color differences opj_decompress
+	// gives it, which are not always the ones over the pixel. opj_decompress
+	// does not ask where a sample is. It goes through the luma a sample at a
+	// time and through the color differences in the order they are stored,
+	// a sample for two pixels and at 4:2:0 a row of them for two rows. It
+	// begins by where the corner of the image is on the reference grid: at
+	// an odd column, the first pixel of each row is converted with a Cb and
+	// Cr of 0, the stored value and not the middle of the range, and at an
+	// odd row of 4:2:0 so is the whole first row. Three things follow:
+	//
+	//   - An image whose offset is odd has that first column or row
+	//     converted with a Cb and Cr of 0, where Decode gives a pixel in
+	//     front of the first sample the nearest one.
+	//   - A decode area is not that part of the image of the whole file.
+	//     opj_decompress -d makes the area the image: the corner it asks is
+	//     the area's, and it has only the samples at or past that corner.
+	//     So an area that begins at an odd column or row of the reference
+	//     grid has its own first column or row converted with a Cb and Cr
+	//     of 0, and in the other rows of 4:2:0 its first pixel has the color
+	//     differences of the pixel after it, though in the whole image each
+	//     of those pixels has a sample over it. Without the option an area
+	//     is always that part of the whole image.
+	//   - At a reduced resolution opj_decompress asks the same corner, the
+	//     one at full size, while the samples it goes through are on the
+	//     grid of their own resolution. Where the image or the area has an
+	//     offset, a pixel may then be converted with 0 that has a sample
+	//     over it, or with the sample over its neighbor, or with one of an
+	//     earlier row. Without the option each pixel has the sample over
+	//     it, or the nearest.
+	//
+	// Three decodes of such channels the option does not make
+	// opj_decompress's, which has no picture of the file there:
+	//
+	//   - A reduced resolution of 4:2:0 at which it reads more color
+	//     difference samples than it decoded, and converts the last row
+	//     with what is in memory after them. It does so only where the
+	//     corner of the image or the area is at an even row of the reference
+	//     grid and at an odd row of the reduced one and the rows are an odd
+	//     number, and not for every such image. The decode is refused with
+	//     an error that wraps ErrUnsupportedFeature and says this; without
+	//     the option, at full size or of another area it is returned.
+	//   - An area, or a reduced resolution, that holds no sample of the
+	//     color differences. opj_decompress fails and writes nothing. The
+	//     option returns an image, converted with the sample over each
+	//     pixel, or with the middle of the range where the resolution has no
+	//     sample of them at all.
+	//   - An area of a codestream of HT code-blocks. opj_decompress -d
+	//     2.5.4 returns the middle of the range for every sample of a tile
+	//     the area holds only a part of. The option's image is as above, of
+	//     the samples the file has.
+	//
+	// Under a restricted ICC profile (METH 2) the option converts such
+	// channels in the same way, and opj_decompress goes on to apply the
+	// profile to the RGB, which this package does not: the image is the one
+	// the same channels give with no profile.
 	//
 	// Channels that are all subsampled, on one grid, opj_decompress takes
 	// for sYCC where the file names sYCC, and three of them where the grid
@@ -429,12 +475,18 @@ type Config struct {
 	// otherwise returned as stored. opj_decompress returns the three
 	// components of any other grid apart, which is no image.
 	//
-	// It does not apply an ICC profile. opj_decompress, as it is usually
-	// built, applies a restricted profile (METH 2) through a color
-	// management library and writes other samples than the file stores.
-	// This package has no color management: with the option as without it
-	// the samples are the stored ones, or those converted by the shape of
-	// the channels, and Metadata.ICCProfile has the profile.
+	// Two things of OpenJPEG's the option does not reproduce. One is an ICC
+	// profile. opj_decompress, as it is usually built, applies a restricted
+	// profile (METH 2) through a color management library and writes other
+	// samples than the file stores. This package has no color management:
+	// with the option as without it the samples are the stored ones, or
+	// those converted by the shape of the channels, and Metadata.ICCProfile
+	// has the profile. The other is its inverse 9-7 wavelet, which scales
+	// the high-pass samples by 1.625732422 where 2/K is 1.625786 (dwt.c,
+	// which calls it a historic value). The deeper the samples the more
+	// that tells, and above 12 bits its components of a 9-7 file can be
+	// more than one count from this package's, and from OpenJPH's, before
+	// any color is converted.
 	//
 	// It does not change CIELab (14), which is refused with it as without
 	// it, whatever the shape of its channels: OpenJPEG as it is usually built

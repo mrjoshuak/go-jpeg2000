@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-pairs-from-an-odd-first-column",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the color differences of a row at an odd column are paired from its first pixel, where OpenJPEG converts that pixel with a Cb and Cr of 0 and pairs from the second",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. testdata/oracle/nolabel-420-tiles.j2k has an image offset of (3, 1), nolabel-422-10.j2k one of (2, 1) and nolabel-422-off.j2k one of (1, 0); nolabel-420-tiles.ppm, nolabel-422-10.ppm and nolabel-422-off.ppm are opj_decompress's pictures of them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\toddX: full.X&1 == 1, oddY: down == 2 && full.Y&1 == 1}\n",
+      "new": "\t\toddX: false, oddY: down == 2 && full.Y&1 == 1}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamOfLumaAndChromaIsReadAsSYCC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

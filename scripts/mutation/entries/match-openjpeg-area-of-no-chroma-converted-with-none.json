@@ -1,15 +1,15 @@
 {
   "id": "match-openjpeg-area-of-no-chroma-converted-with-none",
   "codec": "decode",
-  "description": "With Config.MatchOpenJPEG an area that holds no sample of the color differences is converted with a Cb and Cr of 0, where OpenJPEG decodes nothing and the option keeps the sample over each pixel",
-  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb: where the image offset across is odd the first column is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, and where the offset down is odd the first row of 4:2:0 is. opj_decompress -d makes a decode area the image: its corner on the reference grid is the offset, and each component has the samples at or past it. Of an area one pixel wide at an odd column, or of one row at an odd row of 4:2:0, it prints \"Failed to decode component 1\" and writes no picture, so there is none to match.",
+  "description": "With Config.MatchOpenJPEG a decode that holds no sample of the color differences is paired all the same, with no sample to pair, where OpenJPEG decodes nothing and the option keeps what a decode without it has at each pixel",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. Where a color difference component has no sample in what is decoded opj_decompress fails (\"Failed to decode component 1\" of an area, \"Failed to decode all used components\" of a reduced resolution) and writes no picture; the option converts each pixel with what a decode without it has there.",
   "symmetric": false,
   "edits": [
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif ceilDiv(corner.X+width, dx) == ceilDiv(corner.X, dx) || ceilDiv(corner.Y+height, dy) == ceilDiv(corner.Y, dy) {\n\t\treturn\n\t}\n",
-      "new": ""
+      "old": "\treturn g, g.cw > 0 && g.ch > 0\n",
+      "new": "\treturn g, true\n"
     }
   ],
   "existing_tests": [
@@ -21,7 +21,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes"
+      "run": "TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma"
     }
   ],
   "expect": {
