@@ -1,0 +1,31 @@
+{
+  "id": "jp2-cmyk-inks-inverted",
+  "codec": "JP2",
+  "description": "The four samples of a CMYK file are inverted on their way into the image.CMYK, as if 0 were full ink",
+  "spec": "ISO/IEC 15444-1 I.5.3.3, EnumCS 12, and OpenJPEG 2.5.4's color_cmyk_to_rgb, which inverts each sample before it multiplies: 0 is no ink, which is image.CMYK's sense. Some other formats store CMYK inverted.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\t\t\trow[4*x+c] = uint8(clampInt32(planes[c][i], 0, 255))",
+      "new": "\t\t\t\trow[4*x+c] = 255 - uint8(clampInt32(planes[c][i], 0, 255))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2Colorspaces"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCMYKColorsAreWithinOneOfOpenJPEGs"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

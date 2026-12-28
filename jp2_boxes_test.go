@@ -376,6 +376,94 @@ func TestCMYKDecodesAsImageCMYK(t *testing.T) {
 	}
 }
 
+// opjCMYK is one sample of OpenJPEG 2.5.4's color_cmyk_to_rgb (color.c) for an
+// ink and a black of 8 bits. The function works each of red, green and blue
+// from its own ink and the black alone, in single precision, and truncates.
+func opjCMYK(ink, black uint8) int {
+	scale := float32(1) / float32(255)
+	i := float32(1) - float32(float32(ink)*scale)
+	k := float32(1) - float32(float32(black)*scale)
+	return int(float32(float32(255*i) * k))
+}
+
+// TestCMYKColorsAreWithinOneOfOpenJPEGs holds the color of every pair of an
+// ink and a black, which is all a red, a green or a blue depends on, to one
+// count of what opj_decompress makes of it. cmyk-pairs.jp2 holds each of the
+// 65,536 pairs three times: at column x and row y its black is y and its inks
+// are x, 255 - x and x XOR 0x55, each a rearrangement of a row. opjCMYK, which
+// says what OpenJPEG makes of a pair, is held to opj_decompress's own picture
+// of the file in every sample, so the bound is over OpenJPEG's output and not
+// over a reading of its source.
+func TestCMYKColorsAreWithinOneOfOpenJPEGs(t *testing.T) {
+	const file, picture = "cmyk-pairs.jp2", "cmyk-pairs.opj.png"
+	inks := func(x int) [3]uint8 { return [3]uint8{uint8(x), uint8(255 - x), uint8(x ^ 0x55)} }
+	rgbAt := func(img image.Image, x, y int) [3]int {
+		r, g, b, _ := img.At(x, y).RGBA()
+		return [3]int{int(r >> 8), int(g >> 8), int(b >> 8)}
+	}
+	m, ok := decodeBytes(t, readOracle(t, file)).(*image.CMYK)
+	if !ok || m.Bounds() != image.Rect(0, 0, 256, 256) {
+		t.Fatalf("Decode returned %T, want a 256x256 *image.CMYK", m)
+	}
+	theirs := oraclePNG(t, picture)
+	if theirs.Bounds() != m.Bounds() {
+		t.Fatalf("OpenJPEG's picture is %v, want %v", theirs.Bounds(), m.Bounds())
+	}
+	var seen [3][256][256]bool
+	differ, worst := 0, 0
+	for y := 0; y < 256; y++ {
+		for x := 0; x < 256; x++ {
+			px, ink := m.CMYKAt(x, y), inks(x)
+			if px.C != ink[0] || px.M != ink[1] || px.Y != ink[2] || int(px.K) != y {
+				t.Fatalf("pixel (%d,%d) is %v, want the inks %v and the black %d", x, y, px, ink, y)
+			}
+			ours, openjpeg := rgbAt(m, x, y), rgbAt(theirs, x, y)
+			for c := range ours {
+				seen[c][ink[c]][y] = true
+				if want := opjCMYK(ink[c], px.K); openjpeg[c] != want {
+					t.Fatalf("control: channel %d of ink %d and black %d is %d in OpenJPEG's picture, and its arithmetic replayed gives %d",
+						c, ink[c], px.K, openjpeg[c], want)
+				}
+				d := ours[c] - openjpeg[c]
+				if d < 0 {
+					d = -d
+				}
+				if d > 0 {
+					differ++
+				}
+				if d > worst {
+					worst = d
+				}
+			}
+		}
+	}
+	for c := range seen {
+		for ink := range seen[c] {
+			for black := range seen[c][ink] {
+				if !seen[c][ink][black] {
+					t.Fatalf("control: channel %d never has ink %d with black %d", c, ink, black)
+				}
+			}
+		}
+	}
+	t.Logf("%d of %d samples differ from OpenJPEG's, the largest by %d", differ, 3*256*256, worst)
+	if worst > 1 {
+		t.Errorf("a color is %d counts from OpenJPEG's, want 1 at most", worst)
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		w, h, rgb := opjPicture(t, openJPEG(t), readOracle(t, file))
+		if w != 256 || h != 256 {
+			t.Fatalf("opj_decompress wrote %dx%d", w, h)
+		}
+		for i, v := range rgb {
+			if want := rgbAt(theirs, i/3%256, i/3/256)[i%3]; v != want {
+				t.Fatalf("sample %d is %d from the opj_decompress here and %d in the picture committed", i, v, want)
+			}
+		}
+	})
+}
+
 // TestEncodeWritesTheChannelDefinitionOpenJPEGWrites encodes the PNG
 // OpenJPEG wrote alpha-straight.jp2 from. The channel definition box written
 // for an *image.NRGBA is OpenJPEG's for the same pixels, byte for byte; for
