@@ -498,6 +498,7 @@ evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing
     TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo
     TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma
+    TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites
 remark: opj_decompress writes one image of three channels whose second and third are subsampled by
     two across, and by one or two down, under a first that is not, whatever colorspace the color
     specification box names but CIELab: the image it writes of the same channels labeled sYCC. With
@@ -521,9 +522,11 @@ remark: opj_decompress writes one image of three channels whose second and third
     converted with 0, with a neighbor's sample or with one of an earlier row, and the option does
     the same (jp2.colr.chroma.openjpeg.reduce). Three decodes are not OpenJPEG's, which has no
     picture of the file there. A reduced one where its loops read past the chroma they decoded is
-    refused by name (jp2.colr.chroma.openjpeg.past). An area or a resolution with no chroma sample
-    in it opj_decompress fails to decode, and the option converts it with the sample over each
-    pixel, or with the middle of the range where the resolution has none. Of HT code-blocks
+    refused by name (jp2.colr.chroma.openjpeg.past). An area or a resolution with no row or no
+    column of the color differences the option converts with the sample over each pixel, or with
+    the middle of the range where the resolution has none; opj_decompress writes nothing of most
+    such decodes and one row of a few, which the option is not held to
+    (jp2.colr.chroma.openjpeg.nochroma). Of HT code-blocks
     opj_decompress -d 2.5.4 returns the middle of the range for each tile the area holds a part
     of, and the option pairs such an area as it pairs one of a Part 1 codestream, which is held
     on twins and not to a reference (jp2.colr.chroma.openjpeg.ht). No probe measures an area: the
@@ -598,6 +601,43 @@ remark: Where the corner of a 4:2:0 image, or of the area decoded, is at an even
     and whatever the tolerance; without the option, at full size, or of an area that ends before
     that row the decode is returned. Not every such image is read past, and the option goes
     through the loops to say which.
+
+id: jp2.colr.chroma.openjpeg.nochroma
+what: A decode with a luma sample and no row or no column of the color differences, at 4:2:2 or
+    4:2:0, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go openjpegPairing; j2k.c
+    opj_j2k_update_image_data; color.c sycc422_to_rgb, sycc420_to_rgb
+basis: library
+read: untested: not held to a reference: opj_decompress 2.5.4 writes nothing of 24,586 of 24,666
+    such decodes asked of it, and of the other 80 one row that is no picture of the file
+write: -
+defect: 193
+evidence: TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites
+    TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma
+remark: A decode area between two samples of the color differences, or a resolution at which they
+    have none, has a luma sample and no row or no column of them. The option has no pairing for it
+    and returns the image a decode without the option has, converted with OpenJPEG's arithmetic:
+    each pixel with the sample over it, or with the middle of the range where the component has
+    none at that resolution. That is not graded as OpenJPEG's picture. opj_decompress 2.5.4 writes
+    nothing of such a decode, saying "Failed to decode component 1" or "failed to decode image!",
+    but for some areas of 4:2:0, a resolution or more down, that have a column of the color
+    differences and no row. Of those it writes one row: the luma converted with a Cb and Cr of 0,
+    or with samples of a tile that are outside the area. A search asked the build pinned 24,666
+    such decodes of 402 codestreams of opj_compress, images of up to 14x14 with offsets, tiles and
+    resolutions drawn at random: it wrote nothing of the 7,882 of 4:2:2 and of 16,704 of 4:2:0,
+    and a row of 80, each of 4:2:0 with no row and a resolution or more down, 34 with a Cb and Cr
+    of 0 and 46 with samples from outside the area. And of some it writes the row or nothing by
+    which tile-part comes first in the codestream: of two files that hold the same six tile-parts
+    in two orders (testdata/README, nochroma-g80.j2k) it writes a row from one and nothing from the
+    other, for two decodes, as four builds do. That row is an accident of which tile opj_decompress
+    met first and no picture of the file; the option returns the same image whatever the order and
+    is not held to the row. The test holds the option's image of every such decode of four
+    codestreams, 2,245, of the codestream alone and labeled sRGB, from DecodeConfig and
+    DecodeConfigCost, to the conversion of the planes DecodeFloatConfig returns, and of 1,696
+    decodes of the fifth to the same image from both orders. Where the tools are installed it asks
+    opj_decompress 1,069 of them, which writes nothing of the 748 with no column, of either
+    subsampling, and of 217 with no row, and one row of 104; and it holds that the two decodes
+    still go by the order. The day they do not, that test fails and says so.
 
 id: jp2.colr.chroma.openjpeg.depths
 what: A luma and two color differences at 4:2:0 or 4:2:2 that are not of one depth, with

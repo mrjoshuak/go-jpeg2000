@@ -1059,7 +1059,7 @@ func TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo(t *testing.T) {
 				r := image.Rect(x0, y0, x0+w, y0+h)
 				maxw, maxh, comp12w, comp12h, first := opjSizes(r, 2, dy, reduce)
 				if maxw == 0 || maxh == 0 || comp12w == 0 || comp12h == 0 {
-					continue // opj_decompress does not decode it
+					continue // a component has no sample: there is no pairing
 				}
 				what := fmt.Sprintf("4:2:%d, %dx%d at (%d,%d), %d down", 4-2*dy, w, h, x0, y0, reduce)
 				corner := image.Pt(codestream.CeilShift(x0, reduce), codestream.CeilShift(y0, reduce))

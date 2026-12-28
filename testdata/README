@@ -475,6 +475,60 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       its luma in gray. Where the tools are on PATH each writes the
       pictures again, or requires the failure.
 
+  norow-420-tiles.j2k,                  three more codestreams of
+  norow-420-one.j2k,                    opj_compress, 4:2:0 of 8 bits: 5x7
+  norow-420-deep.j2k                    at (4, 2) in tiles of 5x5 from
+                                        (1, 1), 3x4 at (3, 1) in one tile,
+                                        and 6x11 at (0, 6) in tiles of 10x8
+                                        from (0, 5)
+      raw 5 7 8 1 1 2 2 2 2 > h.raw; opj_compress -i h.raw -o oracle/norow-420-tiles.j2k -F 5,7,3,8,u@1x1:2x2:2x2 -n 3 -d 4,2 -T 1,1 -t 5,5
+      raw 3 4 8 1 1 2 2 2 2 > i.raw; opj_compress -i i.raw -o oracle/norow-420-one.j2k -F 3,4,3,8,u@1x1:2x2:2x2 -n 2 -d 3,1
+      raw 6 11 8 1 1 2 2 2 2 > j.raw; opj_compress -i j.raw -o oracle/norow-420-deep.j2k -F 6,11,3,8,u@1x1:2x2:2x2 -n 4 -d 0,6 -T 0,5 -t 10,8
+      raw is the function under nolabel-420-tiles.j2k. They are for the
+      decodes in which the luma has a sample and the color differences no
+      row or no column: a decode area between two of their samples, or a
+      resolution at which they have none. Config.MatchOpenJPEG returns of
+      each the image a decode without it has, converted with OpenJPEG's
+      arithmetic: each pixel with the sample over it, or with the middle
+      of the range where the component has none at that resolution.
+      opj_decompress 2.5.4 writes nothing of one with no column. Of one
+      with columns and no row, which is one row of luma, it writes nothing
+      either, but for some areas of 4:2:0 a resolution or more down, of
+      which it writes that row: converted with a Cb and Cr of 0, or with
+      samples of a tile that are outside the area. The option is not held
+      to that row.
+      TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites
+      asks every such decode of the three codestreams and of
+      nolabel-422-off.j2k, 2,245: 1,598 with no column and 647 with no
+      row, and holds the option's image of each. Where the tools are on
+      PATH opj_compress writes each codestream again and opj_decompress is
+      asked each decode of the first two codestreams and of the 4:2:2 one,
+      and those of the deepest resolution of the third, 1,069: it writes
+      nothing of the 748 with no column and of 217 with no row, and one
+      row of 104 with no row, each of 4:2:0 and a resolution or more down.
+
+  nochroma-g80.j2k,                     a fourth such codestream of
+  nochroma-g80-swapped.j2k              opj_compress, 12x12 at (6, 5) in
+                                        six tiles of 5x11 from (3, 3), and
+                                        the same tile-parts with those of
+                                        tiles 4 and 5 in each other's place
+      raw 12 12 8 1 1 2 2 2 2 > k.raw; opj_compress -i k.raw -o oracle/nochroma-g80.j2k -F 12,12,3,8,u@1x1:2x2:2x2 -n 3 -d 6,5 -T 3,3 -t 5,11
+      The second is the first with two of its six tile-parts moved, each
+      whole and no byte of either changed: the main header, then the
+      tile-parts of tiles 0, 1, 2, 3, 5 and 4, each as long as its Psot
+      says, then EOC. The test makes it again from the first, with no
+      tool. The geometry is the eightieth a search of random ones tried.
+      Whether opj_decompress 2.5.4 writes the one row of a decode with no
+      row of the color differences can go by which tile-part comes first
+      in the codestream: of -r 2 -d 8,9,16,15 it writes a row from the
+      first file and nothing from the second, and of -r 2 -d 9,9,17,16
+      nothing from the first and a row from the second. Four builds of
+      OpenJPEG 2.5.4 do: the three named under arith-8.jp2 and Homebrew's.
+      The test above holds that the option's image of each such decode of
+      the deepest resolution, 1,696, is the same from both files, and with
+      the tools that opj_decompress still writes a row from the one and
+      nothing from the other.
+
   nolabel-420-behind.area-1-2-6-8.r1.ppm,   opj_decompress -d -r 1's
   nolabel-420-tiles.area-2-2-9-7.r1.ppm,    pictures of an area of three of
   nolabel-422-off.area-2-2-9-7.r1.ppm       them a resolution down; the

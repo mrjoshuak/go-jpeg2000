@@ -2234,8 +2234,8 @@ PYEOF
 	# they do: its image of an image with an offset is opj_decompress -r's
 	# picture. Where they read past the color differences they decoded
 	# there is no picture, and the decode is refused by name; where there is
-	# no color difference sample to decode OpenJPEG fails, and the option
-	# returns the conversion of what a decode without it has.
+	# no color difference sample to decode, the option returns the
+	# conversion of what a decode without it has.
 	if named_tests TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt \
 		TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma; then
 		pass "a reduction as OpenJPEG pairs it: with MatchOpenJPEG a reduced decode of an image with an offset is opj_decompress -r 1's picture with no sample differing, the pairing is that of a port of its loops over 34,829 images, and a decode it reads past its chroma for is refused by name"
@@ -2246,6 +2246,17 @@ PYEOF
 		pass "one subsampled grid: with MatchOpenJPEG channels that are all subsampled alike are returned as stored at the image's size, which is OpenJPEG's one picture of them, and a fourth channel on another grid sends the option back to the label"
 	else
 		fail "one subsampled grid: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
+	# A decode with no row or no column of the color differences: the option
+	# returns one image of it, the conversion of what a decode without it
+	# has. opj_decompress writes nothing of most, and of some areas of 4:2:0
+	# one row that can go by the order of the tile-parts in the codestream,
+	# which the option is not held to; where the tools are installed the
+	# test holds them to writing only there and to changing with the order.
+	if named_tests TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites; then
+		pass "no sample of the color differences: with MatchOpenJPEG each of 2,245 decodes of four codestreams with no row or no column of them returns the conversion of the planes a decode without it has, and so does each of 1,696 of a fifth with two of its tile-parts in each other's place"
+	else
+		fail "no sample of the color differences: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_nochroma_test' | head -1 | cut -c1-160)"
 	fi
 
 	# A decode area over a grid of tiles with offsets: only the tiles it

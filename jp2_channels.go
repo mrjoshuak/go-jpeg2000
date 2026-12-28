@@ -286,15 +286,25 @@ type openjpegPairing struct {
 
 // openjpegPairing returns the pairing for a decode of width by height, and
 // whether there is one: opj_decompress converts the plan's channels as 4:2:2
-// or 4:2:0, and has a sample of the color differences to do it with.
+// or 4:2:0, and the decode has a sample of the color differences to do it
+// with.
 //
-// Where it has none it does not decode, and says "Failed to decode component
-// 1" and "Failed to decode all used components": of an area one pixel wide
-// at an odd column or of one row at an odd row of 4:2:0, and of a resolution
-// at which a color difference component has no sample. There is no picture
-// to return, and each pixel keeps what a decode without the option has
-// there: the sample over it, or the middle of the range where the component
-// has none at that resolution.
+// It has none of an area one pixel wide at an odd column or of one row at
+// an odd row of 4:2:0, nor at a resolution at which a color difference
+// component has no sample. There is no pairing then, and each pixel keeps
+// what a decode without the option has there: the sample over it, or the
+// middle of the range where the component has none at that resolution.
+//
+// opj_decompress 2.5.4 writes nothing of such a decode, and says "Failed to
+// decode component 1" or "failed to decode image!", but for some areas of
+// 4:2:0, a resolution or more down, that have a column of the color
+// differences and no row. Of those it writes one row: the luma converted
+// with a Cb and Cr of 0, or with samples of a tile that are outside the
+// area, and of some of them that row or nothing by which tile's part comes
+// first in the codestream. That row is no picture of the file. The option
+// is not held to it, and returns the same image whatever opj_decompress
+// does of the decode
+// (TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites).
 func (d *decoder) openjpegPairing(p *channelPlan, width, height int) (g openjpegPairing, pairs bool) {
 	if d.openjpegSYCC(p) != openjpegConverts {
 		return g, false

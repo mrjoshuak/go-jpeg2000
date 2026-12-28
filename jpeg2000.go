@@ -444,11 +444,13 @@ type Config struct {
 	//     number, and not for every such image. The decode is refused with
 	//     an error that wraps ErrUnsupportedFeature and says this; without
 	//     the option, at full size or of another area it is returned.
-	//   - An area, or a reduced resolution, that holds no sample of the
-	//     color differences. opj_decompress fails and writes nothing. The
-	//     option returns an image, converted with the sample over each
-	//     pixel, or with the middle of the range where the resolution has no
-	//     sample of them at all.
+	//   - An area, or a reduced resolution, that holds no row or no column
+	//     of the color differences. The option returns an image, converted
+	//     with the sample over each pixel, or with the middle of the range
+	//     where the resolution has no sample of them at all. opj_decompress
+	//     writes nothing of it, or of some such areas of 4:2:0 one row that
+	//     can go by the order of the tiles in the codestream; the option
+	//     returns the same image either way and is not held to that row.
 	//   - An area of a codestream of HT code-blocks. It is paired as an
 	//     area of a Part 1 codestream is, by the same rule from the area's
 	//     own corner, which does not ask which block coder the samples

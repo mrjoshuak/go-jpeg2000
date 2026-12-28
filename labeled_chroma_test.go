@@ -995,9 +995,11 @@ func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
 // to the picture kept, or to the option's image, in every sample but one
 // whose exact value is within its rounding of the cut, where it may write
 // the other of two.
-// Of an area that holds no sample of the color differences, 32 of them, it
-// fails, where the option returns an image
-// (TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma); where its loops
+// Of the 32 that hold no sample of the color differences it fails, each,
+// where the option returns an image
+// (TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma; of some areas with
+// no row of them it writes one row, none of them among these:
+// TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites); where its loops
 // read past the color differences it has, it writes a picture and the option
 // refuses (TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor);
 // and of a codestream of HT code-blocks it writes no picture of an area that
@@ -1141,9 +1143,9 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 						}
 					case !chroma:
 						// An area that holds no sample of the second and
-						// third components, between two of them:
-						// opj_decompress decodes nothing of those and
-						// fails, at full size with a line that says so,
+						// third components, between two of them. Of each
+						// of these opj_decompress decodes nothing of those
+						// and fails, at full size with a line that says so,
 						// where this package returns an image.
 						none++
 						if theirs != nil || reduce == 0 && !strings.Contains(text, "Failed to decode component 1") || err != nil {
@@ -1637,7 +1639,10 @@ func TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor(t *testing.
 
 // TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma: what
 // Config.MatchOpenJPEG returns where opj_decompress writes no picture
-// because it has no sample of the color differences to decode.
+// because it has no sample of the color differences to decode. Two such
+// decodes; every one of four files, and the few with no row of the color
+// differences that it does write a row of, which the option is not held to,
+// are in TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites.
 //
 // A decode area one pixel wide at an odd column, of sycc420.jp2:
 // opj_decompress -d fails ("Failed to decode component 1"), and the option

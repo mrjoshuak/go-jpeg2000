@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-area-of-no-chroma-column-paired",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode that has a row and no column of the color differences is paired all the same, with no sample to pair, where the option keeps what a decode without it has at each pixel",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. Where a color difference component has no row or no column in what is decoded opj_decompress fails (\"Failed to decode component 1\" of an area, \"Failed to decode all used components\" of a reduced resolution) and writes no picture, but for some areas of 4:2:0 a resolution or more down with a column and no row, of which it writes one row that can go by the order of the tile-parts in the codestream; the option converts each pixel with what a decode without it has there, and is not held to that row.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\treturn g, g.cw > 0 && g.ch > 0\n",
+      "new": "\treturn g, g.ch > 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
