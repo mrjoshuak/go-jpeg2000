@@ -1,0 +1,31 @@
+{
+  "id": "metadata-resolutions-from-the-cod-alone",
+  "codec": "metadata",
+  "description": "Metadata.NumResolutions is the COD's, whatever a COC says",
+  "spec": "ISO/IEC 15444-1 A.6.2: a COC overrides the COD for its component. Defect 179: with a COD of 0 levels and a COC of 3, DecodeMetadata said 1 resolution of a file a decode reduces by 3.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tNumResolutions:   d.fewestLevels() + 1,\n",
+      "new": "\t\tNumResolutions:   int(h.CodingStyle.NumDecompositions) + 1,\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionIsHeldToTheFewestLevels"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

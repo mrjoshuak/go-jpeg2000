@@ -153,7 +153,7 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 		BitsPerComponent: make([]int, h.NumComponents),
 		Signed:           make([]bool, h.NumComponents),
 		Profile:          Profile(h.Profile),
-		NumResolutions:   int(h.CodingStyle.NumDecompositions) + 1,
+		NumResolutions:   d.fewestLevels() + 1,
 		NumQualityLayers: int(h.CodingStyle.NumLayers),
 		TileWidth:        int(h.TileWidth),
 		TileHeight:       int(h.TileHeight),
@@ -605,15 +605,24 @@ func (d *decoder) reduction(cfg *Config) (int, error) {
 	if cfg == nil || cfg.ReduceResolution <= 0 {
 		return 0, nil
 	}
-	levels := fewestLevels(d.header)
-	for _, th := range d.tileHeaders {
-		levels = min(levels, fewestLevels(th))
-	}
+	levels := d.fewestLevels()
 	if cfg.ReduceResolution > levels {
 		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the most this file allows is %d, its number of decomposition levels",
 			cfg.ReduceResolution, levels)
 	}
 	return cfg.ReduceResolution, nil
+}
+
+// fewestLevels is the least number of decomposition levels of any component of
+// any tile whose header has been read. DecodeMetadata, which reads the main
+// header alone, gives the resolutions of it: a COD that every component has a COC
+// in place of says nothing of the image, and was what it gave (defect 179).
+func (d *decoder) fewestLevels() int {
+	levels := fewestLevels(d.header)
+	for _, th := range d.tileHeaders {
+		levels = min(levels, fewestLevels(th))
+	}
+	return levels
 }
 
 // fewestLevels is the least number of decomposition levels of any component

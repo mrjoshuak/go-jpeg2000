@@ -116,8 +116,8 @@ write: not offered
 remark: A COD that is wrong in decomposition levels and wavelet, and a COC for each component that
     is right: the COC is applied when every component ends up coded alike. Components that really
     differ from each other are refused; see the coding style section.
-defect: 160
-evidence: TestAHeaderIsHeldToAnnexA
+defect: 160, 179
+evidence: TestAHeaderIsHeldToAnnexA, TestMetadataGivesTheResolutionsADecodeHas
 
 id: marker.coc.tile
 what: COC in a tile-part header

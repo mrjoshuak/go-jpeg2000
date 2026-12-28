@@ -984,7 +984,10 @@ type Metadata struct {
 	// Profile is the JPEG 2000 profile.
 	Profile Profile
 
-	// NumResolutions is the number of resolution levels.
+	// NumResolutions is the number of resolution levels, one more than the most
+	// Config.ReduceResolution can leave out. Where components have different
+	// numbers it is the least of them. It is that of the main header: a file
+	// where a tile has another number is not decoded.
 	NumResolutions int
 
 	// NumQualityLayers is the number of quality layers.

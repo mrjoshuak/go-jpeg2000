@@ -127,3 +127,61 @@ func TestReductionIsHeldToTheFewestLevels(t *testing.T) {
 		}
 	}
 }
+
+// TestMetadataGivesTheResolutionsADecodeHas holds defect 179. A COC overrides the COD
+// for its component (ISO/IEC 15444-1 A.6.2), and Metadata.NumResolutions was the
+// COD's whatever the COCs said. It is one more than the levels a decode can leave
+// out, so each file is reduced by that many, and refused one more.
+func TestMetadataGivesTheResolutionsADecodeHas(t *testing.T) {
+	for _, base := range []string{"blocks16.j2k", "area-rct.j2k"} {
+		cs := oracleFile(t, base)
+		h, err := parseMainHeader(cs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		levels := int(h.CodingStyle.NumDecompositions)
+		if levels == 0 || h.CodingStyle.CodingStyle&codestream.CodingStylePrecincts != 0 {
+			t.Fatalf("%s: %d levels, Scod %#x; want some and no precinct list", base, levels, h.CodingStyle.CodingStyle)
+		}
+		pos, _ := mainSegment(t, cs, codestream.COD)
+		overridden := cs
+		for c := 0; c < int(h.NumComponents); c++ {
+			coc := append([]byte{byte(c), 0}, cs[pos+9:pos+14]...)
+			overridden = addMain(codestream.COC, coc...)(t, overridden)
+		}
+		for cod := 0; cod <= levels+1; cod++ {
+			edited := overridden
+			if cod != levels {
+				edited = patched(codestream.COD, 5, byte(cod))(t, overridden)
+			}
+			m, err := DecodeMetadata(bytes.NewReader(edited))
+			if err != nil {
+				t.Fatalf("%s, a COD of %d levels: %v", base, cod, err)
+			}
+			if m.NumResolutions != levels+1 {
+				t.Errorf("%s, a COD of %d levels under COCs of %d: %d resolutions", base, cod, levels, m.NumResolutions)
+			}
+			requireSame(t, base, planes(t, edited), planes(t, cs))
+			for _, reduce := range []int{levels, levels + 1} {
+				_, err := DecodeFloatConfig(bytes.NewReader(edited), &Config{ReduceResolution: reduce})
+				if (err == nil) != (reduce == levels) {
+					t.Errorf("%s, a COD of %d levels, reduced by %d: %v", base, cod, reduce, err)
+				}
+			}
+		}
+	}
+
+	// Components that differ: the least counts, as in a decode.
+	cs := oracleFile(t, "area-rct.j2k")
+	h, err := parseMainHeader(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, _ := mainSegment(t, cs, codestream.COD)
+	coc := append([]byte{1, 0}, cs[pos+9:pos+14]...)
+	coc[2]--
+	m, err := DecodeMetadata(bytes.NewReader(addMain(codestream.COC, coc...)(t, cs)))
+	if err != nil || m.NumResolutions != int(h.CodingStyle.NumDecompositions) {
+		t.Errorf("a component with a level fewer than %d: %+v, %v", h.CodingStyle.NumDecompositions, m, err)
+	}
+}
