@@ -4,6 +4,6 @@ kind: wrong-data
 status: open
 found: 2026-12-27
 target: v1.6.0
-note: Understated: the decode returns 1,005 of 1,024 samples wrong with no error, and the index
-    refuses the file. Overstated: a tolerant decode returns the right image and the index
-    refuses. Each works out where a tile-part ends by itself. OpenJPEG refuses both.
+note: Understated: the decode returns 1,005 of 1,024 samples wrong with no error; the index refuses.
+    Overstated: a tolerant decode returns the right image and the index refuses. A zero byte
+    between tile-parts: every decode reads on and the index refuses. OpenJPEG refuses all three.

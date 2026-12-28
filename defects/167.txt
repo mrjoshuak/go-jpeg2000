@@ -1,9 +1,11 @@
 id: 167
 title: A JP2 header box that is second, or behind the codestream, changes or loses the color silently
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.800 I.5.3 has one, before the codestream. Of two the last is used: 764 of 768 values differ
-    from OpenJPEG, which uses the first. One behind the codestream is not read, nor is its absence
-    noticed: an sYCC file comes back unconverted. OpenJPEG refuses those. T.801 M.11.5 differs.
+fixed-by: d1425a3
+fixed-in: unreleased
+tests: TestAFileHasOneHeaderBoxInFrontOfItsCodestream
+note: The last of two was used, and one behind the codestream was not read: an sYCC file came back
+    unconverted. T.800 I.5.3 has one, in front: a JP2 or JPH file without it is refused by every
+    read. T.801 M.11.5 lets a JPX file have it anywhere, where it is now read, or have none.

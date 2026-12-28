@@ -1,9 +1,11 @@
 id: 166
 title: A codestream whose CAP says all blocks are HT and whose COD says none decodes silently
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.814 Table A.2 and A.4 contradict each other in such a file. The COD is followed: HT blocks
-    read by the Part 1 decoder, 10,701 of 10,800 samples wrong, no error. Where the CAP is
-    wrong, 0 are. OpenJPEG does the same with both; OpenJPH refuses the first.
+fixed-by: a774b29
+fixed-in: unreleased
+tests: TestAHeaderIsHeldToAnnexA
+note: T.814 Tables A.2 and A.4 contradict each other in such a file. The COD was followed: HT blocks
+    read by the Part 1 decoder, 10,701 of 10,800 samples wrong, no error. It is refused by name,
+    also where the blocks are Part 1 and were read right, which OpenJPEG decodes.

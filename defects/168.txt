@@ -1,9 +1,12 @@
 id: 168
 title: An scRGB file (colorspace 25 or 26) is returned as if it were sRGB or gray
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.801 Table M.25 defines both by IEC 61966-2-2. Decode returns the stored samples with no
-    error and Metadata.ColorSpace is -1; white comes back at 12,288 of 65,535 by one reading of
-    that standard. The other spaces Decode cannot convert are refused by name. OpenJPEG: stored.
+fixed-by: e384ae9
+fixed-in: unreleased
+tests: TestScRGBIsRefusedInEachFormOfAFile,
+    TestColorspacesWithoutAReadableDefinitionAreRefusedByName
+note: T.801 Table M.25 defines both by IEC 61966-2-2, whose range and curve are not sRGB's. Decode
+    returned the stored samples with no error, very dark. It refuses both by name; the planar
+    decodes and MatchOpenJPEG return the stored samples, and Metadata.ColorSpace is unknown.

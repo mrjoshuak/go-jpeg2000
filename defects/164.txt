@@ -1,9 +1,11 @@
 id: 164
 title: An NLT segment in a tile-part header is passed over, and a half file comes back as integers
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.801 A.3.10 allows it there and puts it above the main header's. DecodeFloat of a half file
-    with its type 3 segments there: every sample wrong, no error. Types 1 and 2, refused in the
-    main header, are ignored there. OpenJPEG refuses such a file; OpenJPH ignores the segment.
+fixed-by: dc25bfd
+fixed-in: unreleased
+tests: TestAnNLTSegmentInATilePartHeaderIsRefused
+note: T.801 A.3.10 allows the segment there. It was passed over: DecodeFloat of a half file with its
+    type 3 segments there returned every sample wrong, with no error. Every decode refuses it
+    with ErrUnsupportedFeature. The file is valid, and the index still reads it.

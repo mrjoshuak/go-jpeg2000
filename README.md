@@ -360,6 +360,8 @@ measurement behind each row.
 | 22     | YPbPr(60)   | `ColorSpaceYPbPr60`  | HD video 1125/60 (ITU-R BT.709-3)    | converted at 8 and 10 bits      |
 | 23     | YPbPr(50)   | `ColorSpaceYPbPr50`  | HD video 1250/50 (ITU-R BT.709-3)    | converted at 8 bits             |
 | 24     | e-sYCC      | `ColorSpaceEYCC`     | Extended sYCC (PIMA 7667)            | converted                       |
+| 25     | scRGB       | `ColorSpaceUnknown`  | Extended RGB (IEC 61966-2-2)         | refused                         |
+| 26     | scRGB gray  | `ColorSpaceUnknown`  | Extended gray (IEC 61966-2-2)        | refused                         |
 
 A file may give its color without a number. The method of its color
 specification box says how, and the file's brand which methods are read:

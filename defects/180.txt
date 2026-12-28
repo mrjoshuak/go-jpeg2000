@@ -1,0 +1,9 @@
+id: 180
+title: A subsampled component under an image offset comes back mid-gray along its top row and left column
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A flat image of 200 written by opj_compress -s 2,2 -d 3,3: Decode returns 313 of 24,649
+    pixels at 128, the top row and the left column, with no error. Those places lie before the
+    component's first sample. opj_decompress -upsample returns 200 there.

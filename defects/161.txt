@@ -1,9 +1,12 @@
 id: 161
 title: A damaged HT code-block whose Scup is outside its bounds decodes with no error
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.814 has 2 <= Scup <= min(Lcup, 4079). Below 2 or past Lcup the block is returned as zeros,
-    and from 4,080 to Lcup it is decoded to wrong samples (4,072 of 4,096), with no error and an
-    empty Report, in both modes. OpenJPEG and OpenJPH refuse the same bytes.
+fixed-by: 018d568
+fixed-in: unreleased
+tests: TestADamagedHTBlockIsRefusedOrLeftOut,
+    TestADamagedHTBlockIsNotABlockOfZeros
+note: T.814 7.3.5 has 2 <= Scup <= min(Lcup, 4079). Outside it the block came back as zeros or as
+    wrong samples (4,072 of 4,096), with no error in either mode. It is refused by name with
+    ErrTruncated; Tolerant leaves the block at zero and lists it. Both references refuse it.

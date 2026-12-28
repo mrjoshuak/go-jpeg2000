@@ -1,0 +1,9 @@
+id: 181
+title: Decode returns a file whose channels are not those of the colorspace it is labeled with
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: With no cdef box, one component labeled 3, 11, 18, 20 or 24 comes back as gray (CMY as its
+    ink), and three labeled 15 or 17 as color; 15 is also taken at more than one bit. T.800
+    I.5.3.6 and T.801 Table M.25 give each space its channels. With a cdef box it is refused.

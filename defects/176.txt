@@ -1,9 +1,11 @@
 id: 176
-title: A palette entry with bits set above its column's depth comes out black
+title: A palette entry with a bit set above its column's depth comes out white or black
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: An entry of a 30-bit or 31-bit column with the 32nd bit of its four bytes set is taken as
-    negative and clipped to 0. T.800 I.5.3.4 has the value in the low-order bits. The padding is
-    not zero, so the file is malformed; OpenJPEG refuses it.
+fixed-by: fb4e940
+fixed-in: unreleased
+tests: TestAPaletteEntryDeeperThanItsColumnIsRefused
+note: T.800 I.5.3.4 pads a value with zeros to whole bytes. At every depth not a multiple of 8, an
+    entry with padding set was clipped to the largest value or, with the 32nd bit set, taken as
+    negative and clipped to 0, with no error. The file is malformed and is refused.

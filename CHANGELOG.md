@@ -542,6 +542,32 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A header field with a value Annex A does not allow is refused by name** (defect 160), by every
+  reader and under `Tolerant`: a POC entry outside Table A.32 or a QCD short of steps, which gave
+  a blank or wrong image with no error. Refused too, where they were read past: SOC, SOD, EOC or
+  EPH in a main header, a code that is no marker where one belongs, and a COD whose precinct bit is
+  clear over a list of sizes.
+- **A damaged HT code-block is refused, or left out and listed under `Tolerant`** (defect 161):
+  one whose Scup is outside 2 to min(Lcup, 4079), or whose segment is too short or badly stuffed.
+  It came back as zeros or as wrong samples with no error. The error wraps `ErrTruncated`.
+- **The error for a channel definition box says whether the file or this package is at fault**
+  (defect 162). A box the format allows and no `image.Image` holds wraps `ErrUnsupportedFeature`;
+  one that breaks the format does not. A box that gives one record twice is read.
+- **An NLT segment in a tile-part header is refused by name** (defect 164). It was passed over,
+  and a half file came back with every sample wrong and no error.
+- **A codestream whose CAP says every code-block is HT and whose coding style says none is, is
+  refused by name** (defect 166). HT data under such headers gave a wrong image with no error.
+- **A JP2 or JPH file with two JP2 header boxes, or with none in front of its codestream, is
+  refused as malformed** (defect 167) by every decode and by `DecodeMetadata`. The last box was
+  used, or none, and the colors could be wrong. A JPX file may have the box behind its codestream,
+  where it is now read.
+- **`Decode` refuses scRGB in color and in gray (colorspaces 25 and 26) by name** (defect 168). It
+  returned the stored samples as if they were sRGB or gray. The planar decodes return them, and
+  now read a JPX file whose reader requirements box names scRGB.
+- **A component transform over components of different subsampling is refused by name** (defect
+  169). It gave a wrong image with no error.
+- **A palette entry with a bit set above its column's depth is refused as malformed** (defect
+  176). At every depth that is not a multiple of 8 it came out white or black with no error.
 - **`Decode` converts the YCbCr of a JPH or JPX file whose color is given by H.273 code points**
   (defect 151): METH 5 with matrix 1, 4, 5, 6, 7 or 9, where the image has three color components
   of 8 bits or more. It returned the samples as RGB: 5,721 of 5,760 wrong for BT.2020. Any other
