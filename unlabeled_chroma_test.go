@@ -163,7 +163,9 @@ func imageColors(t *testing.T, m image.Image, bits int) []int {
 			case *image.RGBA64:
 				c := m.RGBA64At(x, y)
 				for _, s := range []uint16{c.R, c.G, c.B} {
-					out = append(out, (int(s)*maxv+65534)/65535) // scaleTo16 rounds down
+					// scaleTo16 rounds down. In 64 bits: a sample of 16
+					// bits times maxv does not fit an int of 32.
+					out = append(out, int((int64(s)*int64(maxv)+65534)/65535))
 				}
 			default:
 				t.Fatalf("a %T has no red, green and blue here", m)
