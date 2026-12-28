@@ -17,6 +17,7 @@ import (
 //	Lblock             3 and up, no limit   B.10.7.1
 //	length             0 to 2^32 - 1        Psot, Table A.5
 //	  HT cleanup       to 65,534            ISO/IEC 15444-15 7.1.1
+//	    the first      2 to 65,534          ISO/IEC 15444-15 B.3; see shortFirstCleanup
 //	  HT refinement    to 2,046             ISO/IEC 15444-15 7.1.1
 
 // maxLength is the most bytes a code-block can have in a packet: a packet is in
@@ -24,10 +25,14 @@ import (
 // Psot of 0 could be longer, and a contribution of 4 GiB from at most 4,096
 // samples in one is refused with the rest. The lengths of the two HT segments
 // are bounded by the coder itself.
+//
+// All of these are seen where a packet header is read. PLT places packets
+// without their headers, and an index built from it does not see them.
 const (
 	maxLength             = math.MaxUint32
 	maxHTCleanupLength    = 65534
 	maxHTRefinementLength = 2046
+	minHTFirstCleanup     = 2
 )
 
 // maxZeroPlanes is the most bit-planes of a code-block that can be all zero. The
@@ -108,8 +113,10 @@ func (r *pktReader) readLength(lblock int64, passes int, most uint64) (int64, er
 // codeword segment. In an HT block each segment has a length of its own, and
 // the sum is returned: a cleanup pass, with the placeholder passes before it,
 // three for each bit-plane it passes over, and then the one or two refinement
-// passes that follow it (ISO/IEC 15444-15, HT sets and their segments).
-func (r *pktReader) readContribution(lblock int64, seen, passes int) (int64, error) {
+// passes that follow it (ISO/IEC 15444-15, HT sets and their segments). last
+// says the packet is of the last layer the tile has, by its COD, and not of the
+// last a decode keeps.
+func (r *pktReader) readContribution(lblock int64, seen, passes int, last bool) (int64, error) {
 	if !r.ht {
 		return r.readLength(lblock, passes, maxLength)
 	}
@@ -128,11 +135,37 @@ func (r *pktReader) readContribution(lblock int64, seen, passes int) (int64, err
 		if err != nil {
 			return 0, err
 		}
+		if seen == 0 && passes == 1 && length < minHTFirstCleanup && !r.overrun {
+			return length, shortFirstCleanup(length, last)
+		}
 		sum += length
 		seen += n
 		passes -= n
 	}
 	return sum, nil
+}
+
+// shortFirstCleanup is the error for a first contribution of one coding pass to
+// an HT block that has 0 bytes or 1, where the first cleanup segment has 2 at the
+// least (ISO/IEC 15444-15 B.3). The pass is that cleanup pass but in one case.
+//
+// It can be the first of three placeholder passes, which have no bytes, with the
+// rest of them in a later packet (B.1 and its NOTE; B.3, NOTE 4). So a pass with
+// no bytes is malformed in the tile's last layer, where no packet can bring the
+// rest, and in an earlier one it is refused as what it may be, which this decoder
+// does not read. A pass with a byte is no placeholder, in any layer.
+//
+// More passes than one are not judged here. Two or three with no bytes may be
+// placeholders alone, and so may four before the last layer; and any number past
+// one is refused by name whatever the lengths (headerRead.part). Where the packet
+// ends has to bear that out, so those lengths are read to the end. Nor is a later
+// cleanup segment, which may have 0 bytes (B.3).
+func shortFirstCleanup(length int64, last bool) error {
+	if length == 0 && !last {
+		return unsupportedf("an HT code-block with placeholder passes (its first coding pass has no bytes, in a layer before the last)")
+	}
+	return packetValueErrorf("an HT code-block a first cleanup segment of %d bytes, and one has %d at the least "+
+		"(ISO/IEC 15444-15 B.3)", length, minHTFirstCleanup)
 }
 
 // readZeroPlanes reads how many of a code-block's bit-planes are zero, in the tag

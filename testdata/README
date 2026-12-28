@@ -1018,6 +1018,8 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       Read by TestPart1CodeBlockLeftNoBitPlaneIsZeros and
       TestHTCodeBlockLeftNoBitPlaneIsRefused, which lower exponents in the
       QCD to leave blocks no bit-plane.
+      TestTheFirstHTCleanupSegmentHasTwoBytes and its neighbors write the
+      header of the first packet of OpenJPH's file again.
 
   blocks16.hh-8.pgm                     OpenJPEG's decode of blocks16.j2k with
   blocks16.hh-9.pgm                     the last exponent of its QCD lowered

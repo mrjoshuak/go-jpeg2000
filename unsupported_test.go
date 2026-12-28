@@ -649,15 +649,15 @@ func TestHTRefinementPassesAreRefused(t *testing.T) {
 	}
 
 	// One pass, an HT cleanup pass on its own, is what this decoder reads:
-	// 1 1 1, then 0 for one pass, 0 for Lblock, and three bits of length 001.
-	// That is 1110 0001.
+	// 1 1 1, then 0 for one pass, 0 for Lblock, and three bits of length 010,
+	// the least it can be. That is 1110 0010.
 	h.CodingStyle.CodeBlockStyle = codestream.CodeBlockHT
 	bands = oneBlock()
-	if err := readPacket(newPktReader([]byte{0xE1, 0xAA}, h), bands, 0, true); err != nil {
+	if err := readPacket(newPktReader([]byte{0xE2, 0xAA, 0xBB}, h), bands, 0, true); err != nil {
 		t.Fatalf("an HT code-block with one coding pass was refused: %v", err)
 	}
-	if cb := bands[0].blocks()[0]; cb.numPasses != 1 || !bytes.Equal(cb.data, []byte{0xAA}) {
-		t.Fatalf("the HT packet read as %d passes, data %x; want 1 pass, aa", cb.numPasses, cb.data)
+	if cb := bands[0].blocks()[0]; cb.numPasses != 1 || !bytes.Equal(cb.data, []byte{0xAA, 0xBB}) {
+		t.Fatalf("the HT packet read as %d passes, data %x; want 1 pass, aabb", cb.numPasses, cb.data)
 	}
 }
 

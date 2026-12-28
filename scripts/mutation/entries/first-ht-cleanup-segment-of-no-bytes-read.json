@@ -1,0 +1,35 @@
+{
+  "id": "first-ht-cleanup-segment-of-no-bytes-read",
+  "codec": "T2",
+  "description": "An HT code-block whose first cleanup segment has 0 bytes or 1 is taken from its packet, and one of 0 is a block of zeros with no error",
+  "spec": "ISO/IEC 15444-15 B.3: the first cleanup segment of a code-block has 2 bytes at the least. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse both lengths (defect 198).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_values.go",
+      "count": 1,
+      "old": "\t\tif seen == 0 && passes == 1 && length < minHTFirstCleanup && !r.overrun {\n",
+      "new": "\t\tif seen == 0 && passes == 1 && length < 0 && !r.overrun {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheLongestLengthAPacketCanGive"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFirstHTCleanupSegmentHasTwoBytes"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAnHTBlockOfNoBytesIsNotBlankedInAPicture"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

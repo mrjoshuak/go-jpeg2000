@@ -62,7 +62,8 @@ func packetsEmptied(t *testing.T, cs []byte, whole *PacketIndex, drop func(Packe
 // packets each have an SOP segment, one at a time: its top bit turned, its
 // lowest bit, and every bit. Nothing is said to have been changed.
 //
-// By default a decode that finds its place lost is refused with ErrTruncated.
+// By default a decode that finds its place lost is refused with ErrTruncated, or
+// for the value that the change made of one in the header, where none can be so.
 // Where the change moves the end of a packet, which a reading that does not look
 // at SOP shows (moved), that is every time but one: a last packet of a tile that says it is longer
 // than it is looks like a tile truncated as ISO/IEC 15444-1 B.11 allows.
@@ -246,6 +247,11 @@ func damagedBlock(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "an HT code-block is damaged")
 }
 
+// lostPlace reports whether err is one for a packet that is not what it was: its
+// place lost, or a value in its header that no codestream can hold, which a
+// changed bit can make of a length (packetValueError) and which is found first.
+func lostPlace(err error) bool { return errors.Is(err, ErrTruncated) || isPacketValue(err) }
+
 // lastOfTile reports whether packet k is its tile's last.
 func (s *sopDamage) lastOfTile(k int) bool {
 	for _, a := range s.addrs[k+1:] {
@@ -313,8 +319,8 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 					unsupported++
 					continue
 				}
-				if !errors.Is(strictErr, ErrTruncated) {
-					t.Fatalf("%s: a default decode returned %v; want ErrTruncated", what, strictErr)
+				if !lostPlace(strictErr) {
+					t.Fatalf("%s: a default decode returned %v; want ErrTruncated, or a value no packet header can give", what, strictErr)
 				}
 				if damagedBlock(strictErr) {
 					// Every packet was read, so there is nothing else to list.
@@ -324,7 +330,7 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 					blocks++
 					continue
 				}
-				if err != nil || len(report.Tolerated) == 0 || !errors.Is(report.Tolerated[0], ErrTruncated) {
+				if err != nil || len(report.Tolerated) == 0 || !lostPlace(report.Tolerated[0]) {
 					t.Fatalf("%s: a tolerant decode returned %v and reported %v", what, err, report.Tolerated)
 				}
 				if i < sopSegmentLen && s.lostAround(t, img, k, k-1, k, k+1) {

@@ -73,6 +73,8 @@ type pktReader struct {
 	useSOP bool
 	useEPH bool
 	ht     bool
+	// layers is how many the tile has by its coding style, whatever is kept.
+	layers int
 	// roiShift is the largest RGN shift of any component (A.6.3).
 	roiShift uint8
 }
@@ -122,6 +124,7 @@ func (r *pktReader) marker(code byte) bool {
 func newPktReader(data []byte, h *codestream.Header) *pktReader {
 	useSOP, useEPH := packetMarkers(h.CodingStyle.CodingStyle)
 	r := &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.CodingStyle.UsesHT()}
+	r.layers = h.CodingStyle.Layers()
 	for _, s := range h.ROIShift {
 		r.roiShift = max(r.roiShift, s)
 	}
@@ -1881,13 +1884,15 @@ func (h *headerRead) part(state int32) {
 	}
 
 	cb.lblock = r.growLblock(cb.lblock)
-	length, err := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
+	length, err := r.readContribution(cb.lblock, cb.passesSeen-passes, passes, h.threshold >= r.layers)
 	if err != nil && h.err == nil {
 		h.err = err
 	}
 	// One whose length is refused is among what the packet does not deliver.
 	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length, passes: passes})
-	if r.overrun || err != nil {
+	// Past a value no codestream holds nothing can be read. Past what is only not
+	// supported the rest can, and where the packet ends says whether it is damaged.
+	if r.overrun || isPacketValue(err) {
 		h.done = true
 	}
 }

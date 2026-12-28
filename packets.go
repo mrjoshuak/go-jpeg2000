@@ -185,6 +185,11 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // malformed and refused, as a decode refuses it, whatever the tolerance. Where
 // PLT places the packets, the first of each tile is looked at and no other.
 //
+// So is one with a packet header that gives a code-block a value no codestream
+// can hold, such as a first HT cleanup segment of fewer than 2 bytes (ISO/IEC
+// 15444-15 B.3). A tolerant index of its tile ends before that packet. Where PLT
+// places the packets their headers are not read, and no such value is seen.
+//
 // So is one with a tile-part that ends inside a packet, or short of the packets
 // its PLT lists or the next SOP segment counts, where the tile has another
 // after it: nothing says which packets those that follow are. A tolerant index
