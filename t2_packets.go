@@ -67,9 +67,12 @@ type pktReader struct {
 	// before the header is read, and the value before an EPH marker, since where
 	// the header ends is then not known.
 	undeclared error
-	useSOP     bool
-	useEPH     bool
-	ht         bool
+	// placed says where the packets end is known without their headers, from PLT
+	// or because one is all there is of the data.
+	placed bool
+	useSOP bool
+	useEPH bool
+	ht     bool
 	// roiShift is the largest RGN shift of any component (A.6.3).
 	roiShift uint8
 }
@@ -123,6 +126,18 @@ func newPktReader(data []byte, h *codestream.Header) *pktReader {
 		r.roiShift = max(r.roiShift, s)
 	}
 	return r
+}
+
+// size is how long the packet that began at start is by its header, all of
+// which was read. It is asked before takeCut.
+func (r *pktReader) size(start int) int64 {
+	n := int64(r.pos - start)
+	if r.short {
+		for _, ct := range r.cut {
+			n += ct.length
+		}
+	}
+	return n
 }
 
 // packetMarkers reports whether an Scod byte declares SOP marker segments
@@ -1274,7 +1289,16 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// not end where the next begins is damaged, and not what it says.
 		err := readPacketInto(r, grid, c, res, prec, layer, keep)
 		refused := isPacketValue(err)
+		size := r.size(start)
 		if err != nil && !refused && (r.malformed() || !(r.useSOP && sops.endsElsewhere(start))) {
+			// What a damaged header says is not what the file uses.
+			if lost == nil && errors.Is(err, ErrUnsupportedFeature) {
+				if damage := parts.checkPLT(start, size); damage != nil {
+					if perr = d.tolerate(damage); perr != nil {
+						return false
+					}
+				}
+			}
 			perr = err
 			return false
 		}
@@ -1314,6 +1338,13 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// so it is the last that can be read, whatever is left.
 		if refused {
 			return goOn(fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err))
+		}
+		if lost == nil {
+			if damage := parts.checkPLT(start, size); damage != nil {
+				if perr = d.tolerate(damage); perr != nil {
+					return false
+				}
+			}
 		}
 		// A packet that runs past the end of the data is the last there is,
 		// and what follows its cut is not a packet.
@@ -1836,15 +1867,15 @@ func (h *headerRead) part(state int32) {
 	// read the second one for. That holds whether or not this layer's bytes
 	// are kept, since the header has to be read either way.
 	//
-	// With SOP segments the header is read on, by all of its lengths, because
-	// where the packet then ends says whether it has those passes or is
-	// damaged (sopWalk.endsElsewhere).
+	// Where the packet ends is known, by SOP segments or otherwise, the header is
+	// read on, by all of its lengths, because where it then ends says whether it
+	// has those passes or is damaged (sopWalk.endsElsewhere, checkPLT).
 	refined := r.ht && cb.passesSeen > 1 && !r.overrun
 	if refined && h.err == nil {
 		h.err = unsupportedf("an HT code-block with refinement passes "+
 			"(%d coding passes signalled; only the cleanup pass is decoded)", cb.passesSeen)
 	}
-	if refined && !r.useSOP {
+	if refined && !r.useSOP && !r.placed {
 		h.done = true
 		return
 	}

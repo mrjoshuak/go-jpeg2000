@@ -1,0 +1,31 @@
+{
+  "id": "packet-not-held-to-its-plt",
+  "codec": "T2",
+  "description": "A decode does not hold a packet to the length PLT gives it",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". So a file whose packet header says another length contradicts itself. The decode went by the header, and returned a wrong image with no error (defect 185).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif n >= len(w.held) {\n",
+      "new": "\tif n >= 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketThatContradictsItsPLTIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

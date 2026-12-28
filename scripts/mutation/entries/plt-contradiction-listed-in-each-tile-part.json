@@ -1,0 +1,31 @@
+{
+  "id": "plt-contradiction-listed-in-each-tile-part",
+  "codec": "T2",
+  "description": "A tolerant decode holds the later tile-parts of a tile to PLT after a packet contradicted it",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". After the contradiction the walk no longer has the packets of the tile in their places, and what a later tile-part shows is the same damage again.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif w.contradicted {\n",
+      "new": "\tif w.contradicted && w.part < 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATolerantDecodeListsAPacketThatContradictsItsPLT"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

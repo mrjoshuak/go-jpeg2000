@@ -76,7 +76,9 @@ func SetDefaultTolerance(t Tolerance) {
 // SOP segment or the PLT of the one before, or a JP2 codestream box shorter
 // than its length. So is that for a tile whose SOP segments are not where its
 // packets end, which is what damage to a packet header or to a segment looks
-// like; the two packet functions do not look where PLT places the packets.
+// like; the two packet functions do not look where PLT places the packets. A
+// decode returns it too where a packet's header and the PLT marker segments give
+// the packet two lengths, since the file then contradicts itself.
 //
 // A decode also returns it for an HT code-block whose bytes cannot be those of
 // one, and for a codestream with no tile-part of a tile that holds samples. The

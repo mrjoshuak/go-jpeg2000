@@ -1,0 +1,31 @@
+{
+  "id": "plt-corrected-to-a-cut-packet-refused",
+  "codec": "T2",
+  "description": "A tile cut inside its last packet is refused where PLT has what is left of the packet",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". B.11 allows the cut, and does not say whether PLT is corrected with Psot.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tcase want == size, w.r.short && want == left:\n",
+      "new": "\tcase want == size, w.r.short && want < 0:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileCutInsideItsLastPacketMayKeepItsPLT"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

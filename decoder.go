@@ -1550,6 +1550,12 @@ type tilePartWalk struct {
 	part int    // how many have been handed over
 	from int    // where the last of them begins in data
 	read int    // how many of the tile's packets have been come to in it
+	// listed is the packet lengths of its PLT marker segments, and held the same
+	// as lengths of its data, while the packets are held to them.
+	listed, held []int
+	// contradicted says one packet was not as long as its PLT has it: the walk no
+	// longer has the tile's packets in their places, and holds no more of them.
+	contradicted bool
 }
 
 // more reports whether there is a tile-part with data after the one the
@@ -1566,9 +1572,9 @@ func (w *tilePartWalk) next() error {
 	parts := w.d.tileParts[w.tile]
 	for w.part < len(parts) {
 		if w.part > 0 {
-			lens, size := w.d.partPLT(w.tile, parts[w.part-1][0]), len(w.r.data)-w.from
-			for _, n := range lens {
-				if size -= n; size < 0 && w.read < len(lens) {
+			size := len(w.r.data) - w.from
+			for _, n := range w.listed {
+				if size -= n; size < 0 && w.read < len(w.listed) {
 					return tilePartShortError(w.tile, w.part-1)
 				}
 			}
@@ -1597,7 +1603,61 @@ func (w *tilePartWalk) hand() bool {
 	w.from, w.read = at, 0
 	w.r.data = w.data[:at+n]
 	w.sops.none = false
+	w.listed, w.held = w.d.partPLT(w.tile, w.part-1, w.r.data[at:], w.sops.seq, w.r.useSOP)
+	if w.contradicted {
+		w.held = nil
+	}
+	w.r.placed = len(w.held) > 0
 	return n > 0
+}
+
+// checkPLT holds the packet just read, which began at start, to the length PLT
+// gives it: the segments hold "a list of all packet lengths in the tile-part"
+// (ISO/IEC 15444-1 A.7.3), so a file where a header says another length
+// contradicts itself, and one of the two is wrong. size is the length by the
+// header (pktReader.size). Each packet of a tile-part before this one was held to
+// its own, so this one begins where PLT has it.
+//
+// A tile may be cut inside its last packet (B.11), which does not say that PLT is
+// corrected with Psot: the length there may be the whole packet's, or what is
+// left of it.
+//
+// Which of the two is wrong the file does not say. A packet read by its header
+// is right where PLT is what was damaged, so a tolerant decode reads on by the
+// headers, and does not hold the rest of the tile.
+func (w *tilePartWalk) checkPLT(start int, size int64) error {
+	n := w.read - 1
+	if n >= len(w.held) {
+		return nil
+	}
+	want, left := int64(w.held[n]), int64(len(w.r.data)-start)
+	switch {
+	case w.r.overrun: // inside the header, and how long the packet was is not known
+		if want >= left {
+			return nil
+		}
+	case want == size, w.r.short && want == left:
+		return nil
+	case want > left && left-size < 2 && want-size <= 3:
+		// The data ends before the byte stuffed after the header (B.10.1) or its
+		// EPH marker, which the packet had.
+		return nil
+	case n == 0 && want+sopSegmentLen == size && w.r.useSOP && bytes.HasPrefix(w.r.data[start:], []byte{0xFF, 0x91}):
+		// The lengths of releases v1.5.9 to v1.5.12, in a file cut before the
+		// second SOP segment, by which pltOnTheData tells them.
+		w.held = withSOPs(w.held)
+		return nil
+	}
+	w.held, w.contradicted = nil, true
+	return pltContradictedError(w.tile, w.part-1, n, size, want)
+}
+
+// pltContradictedError is the error for a packet whose header and PLT give it
+// two lengths. It wraps ErrTruncated, as placeLostError does: a damaged header is
+// the likely cause, and a tolerant decode has what can be read.
+func pltContradictedError(tile, part, packet int, header, plt int64) error {
+	return fmt.Errorf("jpeg2000: tile %d: the file contradicts itself: packet %d of tile-part %d is %d bytes by its header "+
+		"and %d by the PLT marker segments: %w", tile, packet, part, header, plt, ErrTruncated)
 }
 
 // resume goes on after packets were lost, at the first SOP segment of the
@@ -1616,19 +1676,27 @@ func (w *tilePartWalk) resume() bool {
 	return false
 }
 
-// partPLT returns the packet lengths listed in the header of the tile-part of
-// a tile whose data begins at dataStart.
-func (d *decoder) partPLT(tile, dataStart int) []int {
+// partPLT returns the packet lengths listed in the header of a tile-part, as
+// they are and as lengths of its data (pltOnTheData). data is what there is of it,
+// and first how many of the tile's packets came before.
+func (d *decoder) partPLT(tile, part int, data []byte, first int, sop bool) (listed, onData []int) {
+	sod := d.tileParts[tile][part][0] - 2
 	for _, r := range d.tilePartHeaders[tile] {
-		if r[1] == dataStart-2 {
-			lens, err := headerPLT(d.codestream, r[0], r[1])
-			if err != nil {
-				return nil // a decode does not need them (A.7.3)
-			}
-			return lens
+		if r[1] != sod {
+			continue
 		}
+		lens, err := headerPLT(d.codestream, r[0], sod)
+		if err != nil {
+			return nil, nil // a decode does not need them (A.7.3)
+		}
+		// Psot counts from the SOT segment, which is before the header.
+		size := int64(binary.BigEndian.Uint32(d.codestream[r[0]-6:])) - int64(sod+2-(r[0]-12))
+		if size > int64(len(data)) {
+			return lens, pltOfCutTilePart(lens, data, first, sop, size)
+		}
+		return lens, pltOnTheData(lens, data, first, sop)
 	}
-	return nil
+	return nil, nil
 }
 
 // decodeTileData decodes one tile's packets into its component coefficient

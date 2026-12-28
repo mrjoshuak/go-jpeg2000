@@ -1,0 +1,31 @@
+{
+  "id": "plt-without-its-sop-refused-in-a-cut-file",
+  "codec": "T2",
+  "description": "A file of v1.5.9 to v1.5.12 cut before its second SOP segment is refused for its PLT",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". Those releases left the SOP segment out of each length, and in such a cut only the first packet shows it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tcase n == 0 && want+sopSegmentLen",
+      "new": "\tcase n < 0 && want+sopSegmentLen"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACutInsideAnSOPSegmentIsACutWhereItBegins"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

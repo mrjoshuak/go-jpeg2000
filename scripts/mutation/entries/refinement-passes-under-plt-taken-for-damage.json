@@ -1,0 +1,31 @@
+{
+  "id": "refinement-passes-under-plt-taken-for-damage",
+  "codec": "T2",
+  "description": "A valid HT packet with refinement passes is refused as one that contradicts its PLT",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". The header of such a packet has to be read on, by all of its lengths, for its own length to be known. The file is valid, and uses what is not implemented here.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif refined && !r.useSOP && !r.placed {\n",
+      "new": "\tif refined && !r.useSOP {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTRefinementPassesUnderPLTAreStillRefusedByName"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "progressive-packet-longer-than-its-header-read",
+  "codec": "T2",
+  "description": "Reconstruct reads a packet fed with more bytes than its header says",
+  "spec": "ISO/IEC 15444-1 A.7.3: a PLT marker segment holds \"a list of all packet lengths in the tile-part\". The index places the packets of a file with PLT by it and reads no header, so Reconstruct is the first to see the two contradict each other.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\tif r.pos != len(data) && !tolerant(nil) {\n",
+      "new": "\t\tif l < 0 && r.pos != len(data) && !tolerant(nil) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTFormIsToldAtEveryCut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketLongerThanItsHeaderIsNotReconstructed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

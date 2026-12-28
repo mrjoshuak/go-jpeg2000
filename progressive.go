@@ -315,12 +315,16 @@ func (d *ProgressiveDecoder) Complete() bool {
 // no image, and an error that wraps ErrTruncated and names the packet. Feeding
 // the whole packet clears it. A short packet is found once every layer before
 // it in its precinct has arrived; until then it takes no part in the image.
-// Neither depends on the order the packets were fed in.
+// Neither depends on the order the packets were fed in. A packet that has more
+// bytes than its header says is refused too, as a decode refuses the file it is
+// from: its length came from a PLT marker segment, and the two contradict each
+// other.
 //
 // The decoder takes no Config, so SetDefaultTolerance(Tolerant), which is for
 // the whole program, is the way to have an image all the same: the one the
 // packets give without the short packet and the later layers of its precinct,
-// which cannot be read without it. Nothing then reports that there was one.
+// which cannot be read without it. A packet longer than its header says is then
+// read by its header. Nothing reports that there was either.
 func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	h := d.header
 	numComp := int(h.NumComponents)
@@ -570,11 +574,15 @@ func (d *ProgressiveDecoder) headerOf(tile uint16) *codestream.Header {
 // errPacketShort is what unusableLayer says of a packet that is not whole.
 var errPacketShort = errors.New("the packet is not whole")
 
+// errPacketLong is what it says of one that has more bytes than its header says.
+var errPacketLong = fmt.Errorf("its header and the length it was fed with, which PLT gives, contradict each other: %w", ErrTruncated)
+
 // unusableLayer reads the packets of one precinct in layer order from the
 // first, as far as they have arrived without a gap, and returns the address of
 // the first that cannot be used, and why: it is not whole, its header has a value
-// no codestream holds, or it has a marker the coding style does not declare. addr
-// is any packet of the precinct.
+// no codestream holds, it has a marker the coding style does not declare, or by
+// default it has more bytes than its header says. addr is any packet of the
+// precinct.
 func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, error) {
 	h := d.headerOf(addr.Tile)
 	nx := int(h.NumTilesX)
@@ -592,6 +600,7 @@ func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, e
 			break
 		}
 		r := newPktReader(data, h)
+		r.placed = true
 		var err error
 		if readPacketStart(r) {
 			if bands == nil {
@@ -606,6 +615,9 @@ func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, e
 		}
 		if r.overrun || r.short {
 			return addr, errPacketShort
+		}
+		if r.pos != len(data) && !tolerant(nil) {
+			return addr, errPacketLong
 		}
 		if err != nil {
 			break // what it is, the decode of the precinct says
