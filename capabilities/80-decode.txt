@@ -412,12 +412,75 @@ what: Return subsampled components at the size of the image
 source: opj_decompress -upsample
 basis: tool
 covers: opj_decompress -upsample
-read-probe: opj c420@64x48 ; decode api=image ; expect siz.sub=1x1,2x2,2x2
+read-probe: opj capart@64x48 ; decode api=image ; expect siz.sub=1x1,2x2,2x1
 read: exact
 read-note: 12288 samples
 write: -
-remark: This is what every decode here does: each sample of a subsampled component is repeated over
-    the samples it covers. There is no way to get a component at its own size.
+remark: This is what every decode here does but one: each sample of a subsampled component is
+    repeated over the samples it covers, in the image Decode returns and in the components
+    DecodeFloat, DecodeInt16 and DecodeHalf return, none of which is at its own size. The one is
+    the chroma of sYCC, which Decode returns at its own size in an image.YCbCr of the file's ratio
+    (jp2.colr.sycc.planes, decode.unlabeled.sycc); so the probe's components are subsampled by
+    1x1, 2x2 and 2x1, which is no luma and chroma and stays red, green and blue.
+
+id: decode.unlabeled.sycc
+what: A codestream with no label, of a luma and two subsampled color differences, read as sYCC
+source: opj_decompress.c, main: three components with the second subsampled across are taken for
+    sYCC; color.c color_sycc_to_rgb
+basis: tool
+read-probe: opj c420@64x48 -mct 0 ; decode api=image ; out converted ; tol 1 ; expect container=j2k
+    siz.sub=1x1,2x2,2x2
+read: within 1
+read-note: 4060 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+defect: 190
+evidence: TestACodestreamOfLumaAndChromaIsReadAsSYCC
+    TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere
+    TestAnAreaOrAReductionOfAnUnlabeledCodestreamIsItsPlanes
+    TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore TestEveryReaderGivesAnSYCCFileOneVerdict
+remark: A file that names no colorspace, which a codestream alone is and a JP2 file with no color
+    specification box, is read by the shape of its components: exactly three, the first at 1x1 and
+    the second and third subsampled alike, are read as a file labeled sYCC is, to an image.YCbCr of
+    the samples at 8 bits and converted to RGB at any other depth. The probe compares the RGB of
+    each pixel with the image opj_decompress returns, which truncates where Go rounds. Until defect
+    190 Decode returned the three components as red, green and blue. Three components of one size
+    are RGB as before, and so is everything else with no label: a fourth component, chroma on two
+    grids, a subsampled luma, a palette. A file that names a colorspace is believed over the shape,
+    where opj_decompress converts 4:2:0 and 4:2:2 as sYCC under any label. Metadata.ColorSpace is
+    ColorSpaceUnspecified for such a file. The encoder writes none: a raw codestream of an
+    image.YCbCr is its RGB (encode.ycbcr).
+
+id: decode.unlabeled.sycc.422
+what: The same at 4:2:2
+source: opj_decompress.c, main; color.c sycc422_to_rgb
+basis: tool
+read-probe: opj c422@64x48 -mct 0 ; decode api=image ; out converted ; tol 1 ; expect container=j2k
+    siz.sub=1x1,2x1,2x1
+read: within 1
+read-note: 4019 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+defect: 190
+evidence: TestACodestreamOfLumaAndChromaIsReadAsSYCC
+    TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere
+remark: opj_decompress converts 4:2:0 and 4:2:2. Of the same planes at 4:4:0 it returns the three
+    components apart, and at 4:1:1, 4:1:0 and 2x4 the same after CAN NOT CONVERT; Decode reads all
+    of them as sYCC, and the tests hold its planes to those components.
+
+id: decode.unlabeled.sycc.openjpeg
+what: The same converted to RGB as OpenJPEG converts it, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; opj_decompress.c, main; color.c color_sycc_to_rgb
+basis: tool
+read-probe: opj c420@64x48 -mct 0 ; decode api=image openjpeg=1 ; out converted ; tol 1 ; expect
+    container=j2k siz.sub=1x1,2x2,2x2
+read: within 1
+read-note: 3993 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+defect: 190
+evidence: TestACodestreamOfLumaAndChromaIsReadAsSYCC TestEveryReaderGivesAnSYCCFileOneVerdict
+remark: With the option Decode returns an image.RGBA of the RGB that IEC 61966-2-1 Amendment 1 Annex
+    F gives, as it does for a file labeled sYCC (jp2.colr.sycc.openjpeg), in every shape it reads as
+    sYCC. Within one count where OpenJPEG truncates. In the shapes opj_decompress does not convert
+    it returns no image to match, and the option returns the conversion all the same.
 
 id: decode.force-rgb
 what: Convert the decoded image to RGB whatever its colorspace

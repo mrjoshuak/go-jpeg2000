@@ -398,8 +398,11 @@ def gen_float_bits(w, h, c):
     return out
 
 
+# capart is three components on three grids, which is no luma and chroma: a
+# codestream of them with no label stays red, green and blue (defect 190).
 SUBSAMPLED = {"c420": [(1, 1), (2, 2), (2, 2)], "c422": [(1, 1), (2, 1), (2, 1)],
-              "c411": [(1, 1), (4, 1), (4, 1)], "c440": [(1, 1), (1, 2), (1, 2)]}
+              "c411": [(1, 1), (4, 1), (4, 1)], "c440": [(1, 1), (1, 2), (1, 2)],
+              "capart": [(1, 1), (2, 2), (2, 1)]}
 
 
 def make_fixture(spec):
@@ -1093,7 +1096,10 @@ def capprobe(tools, *args):
 #   out jp2          have opj_compress write a JP2 file
 #   out converted    the oracle's decode of a derived JP2 file is meant to
 #                    differ from the codestream's: it applies a palette, a
-#                    channel definition or a colorspace. On a write probe:
+#                    channel definition or a colorspace. On a read probe of
+#                    a codestream: OpenJPEG's image of it, which it converts
+#                    from YCbCr where the second of three components is
+#                    subsampled, and not its components. On a write probe:
 #                    OpenJPEG converts the file's colorspace on the way out,
 #                    so its decode is held to its decode of a file of its own
 #                    that names the same one (see measure_converted)
@@ -1433,9 +1439,15 @@ def planes_of_sycc(facts, opts, straight):
     An sYCC file of three 8-bit unsigned components, the luma at 1x1 and the
     two chroma on one grid, with or without a fourth that the channel
     definition box calls a straight opacity, and no palette. With
-    Config.MatchOpenJPEG it is RGB, as from OpenJPEG."""
+    Config.MatchOpenJPEG it is RGB, as from OpenJPEG.
+
+    A codestream with no file around it names no colorspace, and is read as
+    sYCC where it is three components and the second is subsampled (defect
+    190): the same shape then decides, less 4:4:4, which stays RGB."""
     comps = facts.get("_comps") or []
-    if facts.get("colr.enumcs") != 18 or opts.get("openjpeg") == "1" or "pclr.entries" in facts:
+    labeled = facts.get("colr.enumcs") == 18
+    unlabeled = facts.get("container") == "j2k" and len(comps) == 3 and comps[1][2:] != (1, 1)
+    if not (labeled or unlabeled) or opts.get("openjpeg") == "1" or "pclr.entries" in facts:
         return False
     if len(comps) != 3 and not (len(comps) == 4 and straight):
         return False
@@ -1867,8 +1879,17 @@ def measure_read(tools, probe, stem):
             return refusal(res, probe)
         return check_index(tools, path, facts, probe)
     try:
-        ref = full if full is None or not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
-            else oracle_decode(tools, kind, path, stem + ".ref", facts, opts)
+        if probe["out"] == "converted" and facts["container"] == "j2k":
+            # The image opj_decompress makes of a codestream it takes for
+            # YCbCr, which is what Decode is held to here; its components one
+            # at a time, which opj_decode asks for of such a file, were the
+            # control. Without facts opj_decode asks for the image.
+            if kind != "opj" or opts.get("layers") or opts.get("area"):
+                raise Broken("'out converted' on a codestream is for OpenJPEG's whole image of it")
+            ref = opj_decode(tools, path, stem + ".conv", ["-r", opts["reduce"]] if opts.get("reduce") else ())[0]
+        else:
+            ref = full if full is None or not (opts.get("reduce") or opts.get("layers") or opts.get("area")) \
+                else oracle_decode(tools, kind, path, stem + ".ref", facts, opts)
     except Refused as e:
         # A probe that names a refusal asks for something the file does not
         # have, and the oracle refusing it too is the reference: a decode is
