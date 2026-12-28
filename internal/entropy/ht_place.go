@@ -32,7 +32,7 @@ import "math/bits"
 // (T1.DecodePasses). So a nonzero coefficient comes back as mu * 2^(planes -
 // 1) + 2^(planes - 2), signed, and truncated marks it as holding its half
 // already, so that dequantization adds none. With one plane the coefficients
-// are Decode's and truncated is nil.
+// are decodeSegments's and truncated is nil.
 //
 // OpenJPEG and OpenJPH return the same values: on files of OpenJPH's with
 // every exponent of the QCD raised by one, two and three, which raises every
@@ -43,9 +43,11 @@ import "math/bits"
 // sample is stored as (v_n + 2) << (p - 1), p being planes, which is the
 // value above in units of a half.
 //
-// Before this the count was not read at all: Decode's coefficients were
+// Before this the count was not read at all: the coefficients were
 // taken as they came, the block was decoded as if coded to its last bit, and
 // later such a block was refused.
+//
+// skipped is S_blk itself, which bounds the exponents the pass can have.
 //
 // need is the number of magnitude bit-planes the largest coefficient takes once
 // placed. An int32 holds 31. Of a block that needs more, coeffs are not its
@@ -55,8 +57,8 @@ import "math/bits"
 // damage is why data is not a block an encoder writes, or nil. The coefficients
 // of such a block are all zero, which the caller has to tell from a block that
 // holds zeros.
-func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, truncated []bool, need int, damage error) {
-	coeffs = d.Decode(data)
+func (d *HTDecoder) DecodePlaced(data []byte, planes, skipped int) (coeffs []int32, truncated []bool, need int, damage error) {
+	coeffs = d.decodeSegments(data, len(data), skipped)
 	if planes <= 1 {
 		return coeffs, nil, d.planesNeeded(1), d.damage
 	}
@@ -78,8 +80,8 @@ func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, trunc
 // DecodePlaced64 is DecodePlaced for a code-block whose coefficients need
 // more than 32 bits. Those are reversible, where dequantization adds no half
 // step to leave out, so there is nothing to mark. An int64 holds a need of 63.
-func (d *HTDecoder) DecodePlaced64(data []byte, planes int) (coeffs []int64, need int, damage error) {
-	coeffs = d.Decode64(data)
+func (d *HTDecoder) DecodePlaced64(data []byte, planes, skipped int) (coeffs []int64, need int, damage error) {
+	coeffs = d.decodeWide(data, skipped)
 	if planes <= 1 {
 		return coeffs, d.planesNeeded(1), d.damage
 	}

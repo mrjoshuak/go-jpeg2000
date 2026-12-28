@@ -8,8 +8,8 @@
     {
       "file": "internal/entropy/ht_place.go",
       "count": 1,
-      "old": "\tcoeffs = d.Decode(data)\n\tif planes <= 1 {\n",
-      "new": "\tcoeffs = d.Decode(data)\n\tif planes <= 1 || planes > 1 {\n"
+      "old": "\tcoeffs = d.decodeSegments(data, len(data), skipped)\n\tif planes <= 1 {\n",
+      "new": "\tcoeffs = d.decodeSegments(data, len(data), skipped)\n\tif planes <= 1 || planes > 1 {\n"
     }
   ],
   "existing_tests": [

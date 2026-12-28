@@ -9,6 +9,7 @@
 package entropy
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/bits"
@@ -37,6 +38,11 @@ type HTDecoder struct {
 	// damage says why the last block is not one an encoder writes, or is nil.
 	// The output is then zero.
 	damage error
+
+	// skipped is S_blk, the magnitude bit-planes above those of the cleanup pass,
+	// and fault the first thing the pass did that no conforming one does.
+	skipped int
+	fault   error
 
 	// MEL decoder state
 	mel melState
@@ -80,6 +86,7 @@ type revBitstream struct {
 	pos     int    // Current position (reading backward)
 	tmp     uint64 // Temporary buffer
 	bits    uint32 // Number of bits in tmp
+	read    int    // Number of bits put in tmp so far, those past the end included
 	size    int    // Remaining bytes
 	unstuff bool   // True if last byte was > 0x8F
 }
@@ -90,6 +97,7 @@ type frwdBitstream struct {
 	pos     int    // Current position
 	tmp     uint64 // Temporary buffer
 	bits    uint32 // Number of bits in tmp
+	read    int    // Number of bits put in tmp so far, those past the end included
 	unstuff bool   // True if next bit needs unstuffing
 	size    int    // Remaining bytes
 	x       uint32 // Value to feed when exhausted (0 or 0xFF)
@@ -108,32 +116,19 @@ func NewHTDecoder(width, height int) *HTDecoder {
 	}
 }
 
-// Decode decodes an HTJ2K code block with a single cleanup pass segment.
-// data contains the code block data. The subband the block belongs to is not
-// an argument: the HT block coder forms its contexts from the neighboring
-// quads alone, and codes a block of any subband the same way.
-//
-// Nor is the number of bit-planes. The coefficients come back as the cleanup
-// pass holds them, which are their values only for a block coded to its
-// lowest bit-plane. A block that stops above it needs each value put in its
-// place, which DecodePlaced does.
-func (d *HTDecoder) Decode(data []byte) []int32 {
-	return d.DecodeSegments(data, len(data))
-}
-
-// Decode64 decodes a code-block whose coefficients need more than 32 bits,
-// returning them as int64. It is the same cleanup pass as Decode; only the
+// decodeWide decodes a code-block whose coefficients need more than 32 bits,
+// returning them as int64. It is the same cleanup pass as decodeSegments; only the
 // width of the output word differs.
 //
-// Decode cannot serve this case by narrowing: a coefficient that needs 33 to 35
+// The 32-bit output cannot serve this case by narrowing: a coefficient that needs 33 to 35
 // magnitude bits wraps in int32, and because the reversible lifting steps are
 // exactly invertible modulo 2^32 the wrap is invisible to a round trip through
 // this library and visible to every other decoder.
 //
-// The whole segment is the cleanup pass, as it is for Decode: there is no wide
-// entry point taking an explicit Lcup, so decodeSPPMRP — which writes the 32-bit
-// buffer — is never reached from here.
-func (d *HTDecoder) Decode64(data []byte) []int64 {
+// The whole segment is the cleanup pass: there is no wide entry point taking an
+// explicit Lcup, so decodeSPPMRP — which writes the 32-bit buffer — is never
+// reached from here.
+func (d *HTDecoder) decodeWide(data []byte, skipped int) []int64 {
 	if cap(d.data64) < d.width*d.height {
 		d.data64 = make([]int64, d.width*d.height)
 	} else {
@@ -141,7 +136,7 @@ func (d *HTDecoder) Decode64(data []byte) []int64 {
 	}
 	d.wide = true
 	defer func() { d.wide = false }()
-	d.DecodeSegments(data, len(data))
+	d.decodeSegments(data, len(data), skipped)
 	return d.data64
 }
 
@@ -160,14 +155,104 @@ func (d *HTDecoder) clearOutput() {
 }
 
 // maxScup is the most bytes the MEL and VLC segments of a block have together:
-// "2 <= Scup <= min(Lcup, 4079)" (ISO/IEC 15444-15 7.3.5). The twelve bits of
+// "2 <= Scup <= min(Lcup, 4079)" (ISO/IEC 15444-15 7.1.1). The twelve bits of
 // Scup hold up to 4,095.
 const maxScup = 4079
 
-// errMELStuffing is for a byte the bit stuffing of a MEL segment never leaves.
-var errMELStuffing = errors.New("a byte above 0x8F follows a 0xFF in its MEL segment")
+// maxExponent is the largest magnitude exponent there is (ISO/IEC 15444-15 7.3.2).
+const maxExponent = 75
 
-// damaged is how DecodeSegments ends on a block that cannot be decoded: with the
+var (
+	errMarkerInside = errors.New("a byte above 0x8F follows a 0xFF in it, which ISO/IEC 15444-15 7.1.1 does not allow")
+	errMagSgnEnd    = errors.New("its MagSgn part ends in 0xFF, which ISO/IEC 15444-15 7.1.1 does not allow")
+	errOutside      = errors.New("a sample outside it is significant, which ISO/IEC 15444-15 7.3.2 does not allow")
+	errExponent     = errors.New("a quad has an exponent bound that none of its samples reaches, which ISO/IEC 15444-15 7.3.2 does not allow")
+)
+
+// cleanupBits returns how many bits a conforming cleanup pass can take from the
+// MagSgn and from the VLC part of its segment, whose first pcup bytes are the
+// MagSgn part, or why the segment is not a conforming one.
+//
+// ISO/IEC 15444-15 7.1 gives both. No two bytes of the segment exceed 0xFF8F, and
+// the MagSgn part does not end in 0xFF (7.1.1). A byte after a 0xFF there has seven
+// bits, and importMagSgnBit is in error where its eighth is set, so a pass ends
+// before such a byte: it is padding. Otherwise one byte more than the part has is
+// read, as 0xFF, "to replace any byte equal to 0xFF that might have been discarded
+// during encoding", and a second one is an error (7.1.2). importVLCBit is in error
+// before the first byte of the suffix; the last twelve bits of it are Scup's, and a
+// 0x7F read after a byte above 0x8F has seven bits (7.1.4).
+//
+// The MEL part has no such count: past its end importMELBit reads ones (7.1.3).
+func cleanupBits(cup []byte, pcup int) (magSgn, vlc int, err error) {
+	magSgn = 8*pcup + 8
+	padded := false
+	for p := 0; ; p++ {
+		i := bytes.IndexByte(cup[p:len(cup)-1], 0xFF)
+		if i < 0 {
+			break
+		}
+		p += i
+		switch next := cup[p+1]; {
+		case next > 0x8F:
+			return 0, 0, errMarkerInside
+		case p+1 == pcup:
+			return 0, 0, errMagSgnEnd
+		case p+1 > pcup || padded:
+		case next > 0x7F:
+			magSgn -= 8 * (pcup - p) // what is before the padding, and no byte more
+			padded = true
+		default:
+			magSgn--
+		}
+	}
+
+	last := len(cup) - 2
+	vlc = 4 + 8*(last-pcup)
+	if cup[last]>>4&7 == 7 {
+		vlc--
+	}
+	for p := pcup; p < last; p++ {
+		i := bytes.IndexByte(cup[p:last], 0x7F)
+		if i < 0 {
+			break
+		}
+		p += i
+		if cup[p+1] > 0x8F {
+			vlc--
+		}
+	}
+	return magSgn, vlc, nil
+}
+
+// checkCleanup is why the cleanup pass just decoded is not one an encoder writes,
+// or nil, given what cleanupBits says it can take.
+//
+// A wrong Scup that is in range moves the start of the MEL part and the end of the
+// MagSgn part, and what is read from there on has nothing to do with the block. It
+// came back as samples, with no error (defect 182). Of what is checked here
+// opj_decompress 2.5.4 checks the exponent bound against the bit-planes, and the
+// samples outside; ojph_expand 0.33.0 the first alone.
+func (d *HTDecoder) checkCleanup(magSgn, vlc int) error {
+	if d.fault != nil {
+		return d.fault
+	}
+	if n := d.magSgn.read - int(d.magSgn.bits); n > magSgn {
+		return fmt.Errorf("it takes %d bits from its MagSgn part, which has %d (ISO/IEC 15444-15 7.1.2)", n, magSgn)
+	}
+	if n := d.vlc.read - int(d.vlc.bits); n > vlc {
+		return fmt.Errorf("it takes %d bits from its VLC part, which has %d (ISO/IEC 15444-15 7.1.4)", n, vlc)
+	}
+	return nil
+}
+
+// failed keeps the first fault of a pass.
+func (d *HTDecoder) failed(why error) {
+	if d.fault == nil {
+		d.fault = why
+	}
+}
+
+// damaged is how decodeSegments ends on a block that cannot be decoded: with the
 // output at zero and the reason kept, which DecodePlaced returns. It used to be
 // cleared and returned as a block of zeros (defect 161).
 func (d *HTDecoder) damaged(why error) []int32 {
@@ -176,12 +261,21 @@ func (d *HTDecoder) damaged(why error) []int32 {
 	return d.data
 }
 
-// DecodeSegments decodes an HTJ2K code block with optional SPP/MRP segments.
+// decodeSegments decodes an HTJ2K code block with optional SPP/MRP segments.
 // data contains all segments concatenated and lcup is the cleanup pass segment length.
 // When lcup < len(data), the remaining bytes (len2 = len(data) - lcup) contain
 // the SPP and MRP refinement data.
-func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
-	d.damage = nil
+//
+// The subband the block belongs to is not an argument: the HT block coder forms its
+// contexts from the neighboring quads alone, and codes a block of any subband the same
+// way. skipped is S_blk, the bit-planes above those of the cleanup pass, which bounds
+// its exponents.
+//
+// The coefficients come back as the cleanup pass holds them, which are their values
+// only for a block coded to its lowest bit-plane. A block that stops above it needs
+// each value put in its place, which DecodePlaced does.
+func (d *HTDecoder) decodeSegments(data []byte, lcup, skipped int) []int32 {
+	d.damage, d.fault, d.skipped = nil, nil, skipped
 	if len(data) < 2 {
 		return d.damaged(fmt.Errorf("it has %d bytes, and a cleanup segment ends in two that hold its Scup", len(data)))
 	}
@@ -199,15 +293,18 @@ func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
 	// which is exactly what a conforming file decoded to.
 	scup := (int(data[lcup-1]) << 4) | int(data[lcup-2]&0x0F)
 	if most := min(lcup, maxScup); scup < 2 || scup > most {
-		return d.damaged(fmt.Errorf("its Scup is %d, which ISO/IEC 15444-15 7.3.5 has from 2 to %d in a cleanup segment of %d bytes", scup, most, lcup))
+		return d.damaged(fmt.Errorf("its Scup is %d, which ISO/IEC 15444-15 7.1.1 has from 2 to %d in a cleanup segment of %d bytes", scup, most, lcup))
 	}
 
 	len2 := len(data) - lcup
 
-	// Initialize bitstream readers
-	if !d.initMEL(data, lcup, scup) {
-		return d.damaged(errMELStuffing)
+	magSgnBits, vlcBits, err := cleanupBits(data[:lcup], lcup-scup)
+	if err != nil {
+		return d.damaged(err)
 	}
+
+	// Initialize bitstream readers
+	d.initMEL(data, lcup, scup)
 	d.initVLC(data, lcup, scup)
 	d.initMagSgn(data, lcup-scup)
 
@@ -236,6 +333,9 @@ func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
 
 	// Decode the cleanup pass
 	d.decodeCleanup()
+	if err := d.checkCleanup(magSgnBits, vlcBits); err != nil {
+		return d.damaged(err)
+	}
 
 	// Decode SPP and MRP if present
 	if len2 > 0 {
@@ -246,7 +346,7 @@ func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
 }
 
 // initMEL initializes the MEL decoder.
-func (d *HTDecoder) initMEL(data []byte, lcup, scup int) bool {
+func (d *HTDecoder) initMEL(data []byte, lcup, scup int) {
 	m := &d.mel
 	m.data = data
 	m.pos = lcup - scup
@@ -278,9 +378,6 @@ func (d *HTDecoder) initMEL(data []byte, lcup, scup int) bool {
 		num = 4
 	}
 	for i := 0; i < num; i++ {
-		if m.unstuff && m.size > 0 && m.pos < len(m.data) && m.data[m.pos] > 0x8F {
-			return false
-		}
 		b := byte(0xFF)
 		if m.size > 0 && m.pos < len(m.data) {
 			b = m.data[m.pos]
@@ -301,7 +398,6 @@ func (d *HTDecoder) initMEL(data []byte, lcup, scup int) bool {
 		m.unstuff = (b == 0xFF)
 	}
 	m.tmp <<= (64 - m.bits)
-	return true
 }
 
 // initVLC initializes the VLC bitstream reader.
@@ -349,6 +445,7 @@ func (d *HTDecoder) initVLC(data []byte, lcup, scup int) {
 		v.unstuff = b > 0x8F
 	}
 	v.size -= num
+	v.read = int(v.bits)
 	d.revRead(&d.vlc)
 }
 
@@ -414,6 +511,7 @@ func (d *HTDecoder) revRead(v *revBitstream) {
 
 	v.tmp |= uint64(tmp) << v.bits
 	v.bits += bits
+	v.read += int(bits)
 }
 
 // revFetch ensures at least 32 bits are available and returns them.
@@ -464,6 +562,7 @@ func (d *HTDecoder) initMagSgn(data []byte, size int) {
 		f.bits += dBits
 		f.unstuff = (b == 0xFF)
 	}
+	f.read = int(f.bits)
 	d.frwdRead(&d.magSgn)
 }
 
@@ -537,6 +636,7 @@ func (d *HTDecoder) frwdRead(f *frwdBitstream) {
 
 	f.tmp |= uint64(t) << f.bits
 	f.bits += bits
+	f.read += int(bits)
 }
 
 // frwdFetch ensures at least 32 bits are available and returns them.
@@ -1326,6 +1426,8 @@ func (d *HTDecoder) decodeSample(qinf uint16, uq uint32, n, x, y int) (uint64, b
 		} else {
 			d.data[y*d.width+x] = int32(mag)
 		}
+	} else {
+		d.failed(errOutside)
 	}
 	return vn, true
 }
@@ -1339,12 +1441,21 @@ func expOf(vn uint64) uint8 {
 // the next stripe reads as its context. Quad sample n sits at
 // (x0 + n>>1, y0 + n&1); samples 1 and 3 are the bottom row and are the ones
 // that contribute to the line state.
+//
+// uq is U_q. A cleanup pass over S_blk skipped bit-planes gives the first S_blk + 1 of
+// a magnitude (ISO/IEC 15444-15 7.6), so no exponent is above S_blk + 2 (Table 1),
+// and where the quad's codeword has an unsigned residual, bit 3 of qinf, U_q is "equal
+// to the maximum of the magnitude exponents" (7.3.2).
 func (d *HTDecoder) decodeQuad(qinf uint16, uq uint32, x0, y0, lsp int) {
-	d.decodeSample(qinf, uq, 0, x0, y0)
+	if int(uq) > d.skipped+2 {
+		d.failed(fmt.Errorf("a quad has an exponent bound of %d, past the %d that %d skipped bit-planes leave it (ISO/IEC 15444-15 7.6)", uq, d.skipped+2, d.skipped))
+	}
+	v0, _ := d.decodeSample(qinf, uq, 0, x0, y0)
 
-	if vn, ok := d.decodeSample(qinf, uq, 1, x0, y0+1); ok && lsp < len(d.lineState) {
+	v1, ok := d.decodeSample(qinf, uq, 1, x0, y0+1)
+	if ok && lsp < len(d.lineState) {
 		t := d.lineState[lsp] & 0x7F // E^NW
-		e := expOf(vn)
+		e := expOf(v1)
 		if t > e {
 			e = t
 		}
@@ -1352,12 +1463,16 @@ func (d *HTDecoder) decodeQuad(qinf uint16, uq uint32, x0, y0, lsp int) {
 	}
 
 	lsp++
-	d.decodeSample(qinf, uq, 2, x0+1, y0)
+	v2, _ := d.decodeSample(qinf, uq, 2, x0+1, y0)
 	if lsp < len(d.lineState) {
 		d.lineState[lsp] = 0
 	}
-	if vn, ok := d.decodeSample(qinf, uq, 3, x0+1, y0+1); ok && lsp < len(d.lineState) {
-		d.lineState[lsp] = 0x80 | expOf(vn)
+	v3, ok := d.decodeSample(qinf, uq, 3, x0+1, y0+1)
+	if ok && lsp < len(d.lineState) {
+		d.lineState[lsp] = 0x80 | expOf(v3)
+	}
+	if qinf&8 != 0 && uint32(expOf(v0|v1|v2|v3)) != uq {
+		d.failed(errExponent)
 	}
 }
 

@@ -1,0 +1,35 @@
+{
+  "id": "ht-padding-counted-as-magsgn-bits",
+  "codec": "HT",
+  "description": "The padding at the end of a MagSgn part counts as bits a cleanup pass can take",
+  "spec": "ISO/IEC 15444-15 7.1.2: importMagSgnBit is in error where the byte after a 0xFF has its highest bit set. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "\t\t\tmagSgn -= 8 * (pcup - p) //",
+      "new": "\t\t\t//"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAPaddedCleanupSegmentIsNotDamage"
+    },
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestCleanupBitsAreThoseTheStandardReads"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

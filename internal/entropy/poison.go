@@ -2,7 +2,7 @@ package entropy
 
 // Pool poisoning.
 //
-// HTDecoder.Decode, T1.Encode and T1.TruncationPoints return views of the
+// HTDecoder.DecodePlaced, T1.Encode and T1.TruncationPoints return views of the
 // object's own buffers, and the object comes from a sync.Pool. A caller that
 // reads such a view after the Put is reading a buffer the next borrower may
 // already be writing. Sequentially nothing takes the object in between, so the

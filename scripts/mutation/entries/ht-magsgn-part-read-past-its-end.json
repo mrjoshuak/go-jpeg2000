@@ -1,0 +1,39 @@
+{
+  "id": "ht-magsgn-part-read-past-its-end",
+  "codec": "HT",
+  "description": "An HT cleanup pass takes more bits than its MagSgn part has",
+  "spec": "ISO/IEC 15444-15 7.1.2: importMagSgnBit is in error past one byte more than the part has. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error. Neither reference checks it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "n > magSgn {",
+      "new": "n > 1<<30 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAWrongScupInRangeIsDamage"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAWrongScupInRangeIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1472,7 +1472,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								// The signalled magnitude budget does not fit a
 								// 32-bit coefficient word; see wide.go.
 								dec := entropy.GetHTDecoder(w, hh)
-								placed, need, damage := dec.DecodePlaced64(cb.data, mb-cb.zeroPlanes)
+								placed, need, damage := dec.DecodePlaced64(cb.data, mb-cb.zeroPlanes, cb.zeroPlanes)
 								coeffs64 = append([]int64(nil), placed...)
 								entropy.PutHTDecoder(dec)
 								if err := checkHTBlock(damage, need, wide); err != nil {
@@ -1485,7 +1485,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 								htDec = entropy.GetHTDecoder(w, hh)
 								var need int
 								var damage error
-								coeffs, truncated, need, damage = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)
+								coeffs, truncated, need, damage = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes, cb.zeroPlanes)
 								if err := checkHTBlock(damage, need, wide); err != nil {
 									entropy.PutHTDecoder(htDec)
 									if err := d.tolerate(err); err != nil {

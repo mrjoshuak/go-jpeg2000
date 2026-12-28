@@ -1,0 +1,35 @@
+{
+  "id": "ht-significant-sample-outside-the-block",
+  "codec": "HT",
+  "description": "A significant sample outside an HT code-block of odd size is passed over",
+  "spec": "ISO/IEC 15444-15 7.3.2: padded samples \"shall have\" a significance of 0. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error. opj_decompress 2.5.4 refuses it, and ojph_expand 0.33.0 does not.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "\t\td.failed(errOutside)\n",
+      "new": "\t\t_ = errOutside\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAWrongScupInRangeIsDamage"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

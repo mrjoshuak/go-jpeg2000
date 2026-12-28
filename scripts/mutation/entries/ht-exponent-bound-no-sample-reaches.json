@@ -1,0 +1,39 @@
+{
+  "id": "ht-exponent-bound-no-sample-reaches",
+  "codec": "HT",
+  "description": "A quad whose exponent bound none of its samples reaches is decoded",
+  "spec": "ISO/IEC 15444-15 7.3.2: if u_off is 1, U_q \"shall be equal to the maximum of the magnitude exponents\". Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error. Neither reference checks it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "if qinf&8 != 0 && uint32(",
+      "new": "if qinf&8 != 0 && false && uint32("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAWrongScupInRangeIsDamage"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAWrongScupInRangeIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

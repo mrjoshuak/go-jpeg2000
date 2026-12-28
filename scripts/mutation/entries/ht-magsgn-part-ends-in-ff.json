@@ -1,0 +1,39 @@
+{
+  "id": "ht-magsgn-part-ends-in-ff",
+  "codec": "HT",
+  "description": "A MagSgn part that ends in 0xFF is decoded",
+  "spec": "ISO/IEC 15444-15 7.1.1: byte Pcup-1 \"shall not have the value 0xFF\". Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error. Neither reference checks it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "\t\t\treturn 0, 0, errMagSgnEnd\n",
+      "new": "\t\t\t_ = errMagSgnEnd\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAWrongScupInRangeIsDamage"
+    },
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestCleanupBitsAreThoseTheStandardReads"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

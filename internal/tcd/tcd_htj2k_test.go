@@ -39,7 +39,11 @@ func TestHTJ2KRoundTrip(t *testing.T) {
 
 			// Decode with HT decoder
 			htDec := entropy.NewHTDecoder(size.width, size.height)
-			decoded := htDec.Decode(encoded)
+			// To its last bit-plane, and with as many above it as there can be.
+			decoded, _, _, damage := htDec.DecodePlaced(encoded, 1, 73)
+			if damage != nil {
+				t.Fatal(damage)
+			}
 
 			if len(decoded) != len(data) {
 				t.Fatalf("Decoded length mismatch: got %d, want %d", len(decoded), len(data))

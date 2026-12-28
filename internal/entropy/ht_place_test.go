@@ -38,7 +38,7 @@ func TestHTDecodePlaced(t *testing.T) {
 		t.Fatal("the encoder produced no segment")
 	}
 	for planes := -1; planes <= 4; planes++ {
-		got, truncated, need, _ := NewHTDecoder(w, h).DecodePlaced(seg, planes)
+		got, truncated, need, _ := NewHTDecoder(w, h).DecodePlaced(seg, planes, maxExponent-2)
 		if want := 7 + max(planes, 1) - 1; need != want { // the largest is 64
 			t.Errorf("%d planes: the block is said to need %d bit-planes, want %d", planes, need, want)
 		}
@@ -74,7 +74,7 @@ func TestHTDecodePlaced(t *testing.T) {
 		t.Fatal("the encoder produced no wide segment")
 	}
 	for planes := 1; planes <= 3; planes++ {
-		got, need, _ := NewHTDecoder(2, 2).DecodePlaced64(seg64, planes)
+		got, need, _ := NewHTDecoder(2, 2).DecodePlaced64(seg64, planes, maxExponent-2)
 		if want := 35 + planes - 1; need != want {
 			t.Errorf("wide, %d planes: the block is said to need %d bit-planes, want %d", planes, need, want)
 		}
@@ -136,7 +136,7 @@ func TestHTDecodePlacedCountsWhatABlockNeeds(t *testing.T) {
 		{"one bit, 38 planes", encode(0, 0, -1, 0), 38, 38},
 		{"no segment", nil, 38, 0},
 	} {
-		got, _, need, _ := NewHTDecoder(2, 2).DecodePlaced(c.seg, c.planes)
+		got, _, need, _ := NewHTDecoder(2, 2).DecodePlaced(c.seg, c.planes, maxExponent-2)
 		if need != c.need {
 			t.Errorf("%s: needs %d bit-planes, want %d", c.name, need, c.need)
 		}
@@ -150,17 +150,17 @@ func TestHTDecodePlacedCountsWhatABlockNeeds(t *testing.T) {
 
 	// Coded to its last bit and past an int32 all the same.
 	seg := EncodeCleanup64([]int64{1 << 34, 0, 0, 3}, 2, 2)
-	if _, _, need, _ := NewHTDecoder(2, 2).DecodePlaced(seg, 1); need != 35 {
+	if _, _, need, _ := NewHTDecoder(2, 2).DecodePlaced(seg, 1, maxExponent-2); need != 35 {
 		t.Errorf("a coefficient of 2^34 with one plane left: needs %d bit-planes, want 35", need)
 	}
 
 	// The count is the block's own and not that of the one before it.
 	d := NewHTDecoder(2, 2)
-	d.DecodePlaced(encode(100, 0, -127, 3), 26)
-	if _, _, need, _ := d.DecodePlaced(encode(0, 0, -1, 0), 2); need != 2 {
+	d.DecodePlaced(encode(100, 0, -127, 3), 26, maxExponent-2)
+	if _, _, need, _ := d.DecodePlaced(encode(0, 0, -1, 0), 2, maxExponent-2); need != 2 {
 		t.Errorf("a decoder used again: needs %d bit-planes, want 2", need)
 	}
-	if _, _, need, _ := d.DecodePlaced(nil, 2); need != 0 {
+	if _, _, need, _ := d.DecodePlaced(nil, 2, maxExponent-2); need != 0 {
 		t.Errorf("a decoder used again on no segment: needs %d bit-planes, want 0", need)
 	}
 }

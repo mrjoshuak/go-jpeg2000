@@ -1,0 +1,31 @@
+{
+  "id": "ht-skipped-planes-not-given-progressive",
+  "codec": "HT",
+  "description": "The progressive decoder does not tell the HT block decoder how many bit-planes a block skips",
+  "spec": "ISO/IEC 15444-15 B.3: S_blk counts the zero bit-planes of the packet header. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "dec.DecodePlaced(cb.data, numbps, cb.zeroPlanes)",
+      "new": "dec.DecodePlaced(cb.data, numbps, 73)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAWrongScupInRangeIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

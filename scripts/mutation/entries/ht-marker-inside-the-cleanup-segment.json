@@ -1,0 +1,35 @@
+{
+  "id": "ht-marker-inside-the-cleanup-segment",
+  "codec": "HT",
+  "description": "Two bytes above 0xFF8F in the MagSgn part of a cleanup segment are decoded",
+  "spec": "ISO/IEC 15444-15 7.1.1: the segment \"shall not contain any consecutive pair of bytes\" above 0xFF8F. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "case next > 0x8F:",
+      "new": "case next > 0x8F && p >= pcup:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestCleanupBitsAreThoseTheStandardReads"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

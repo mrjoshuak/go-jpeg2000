@@ -2,7 +2,7 @@
   "id": "scup-past-4079-decoded",
   "codec": "HT",
   "description": "A Scup from 4,080 to the length of the cleanup segment is decoded",
-  "spec": "ISO/IEC 15444-15 7.3.5: 2 <= Scup <= min(Lcup, 4079). Defect 161: with 4,080 in a block of 16-bit noise 4,072 of 4,096 samples came back wrong with no error. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse it.",
+  "spec": "ISO/IEC 15444-15 7.1.1: 2 <= Scup <= min(Lcup, 4079). Defect 161: with 4,080 in a block of 16-bit noise 4,072 of 4,096 samples came back wrong with no error. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse it.",
   "symmetric": false,
   "edits": [
     {

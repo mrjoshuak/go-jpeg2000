@@ -1,0 +1,31 @@
+{
+  "id": "ht-skipped-planes-not-given-wide",
+  "codec": "HT",
+  "description": "The HT block decoder is not told how many bit-planes a block of 64-bit coefficients skips",
+  "spec": "ISO/IEC 15444-15 B.3: S_blk counts the zero bit-planes of the packet header. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "dec.DecodePlaced64(cb.data, mb-cb.zeroPlanes, cb.zeroPlanes)",
+      "new": "dec.DecodePlaced64(cb.data, mb-cb.zeroPlanes, 73)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAWrongScupInRangeIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

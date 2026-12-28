@@ -1,0 +1,39 @@
+{
+  "id": "ht-exponent-bound-past-the-block",
+  "codec": "HT",
+  "description": "The exponent bound of a quad is not held to the bit-planes its block has",
+  "spec": "ISO/IEC 15444-15 7.6 gives a magnitude S_blk + 1 bits, so by Table 1 no exponent is above S_blk + 2. Defect 182: a Scup that is wrong and in range was decoded to wrong samples with no error. opj_decompress 2.5.4 and ojph_expand 0.33.0 hold it to the same bound.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "if int(uq) > d.skipped+2 {",
+      "new": "if int(uq) > 2*maxExponent {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestAWrongScupInRangeIsDamage"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAWrongScupInRangeIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

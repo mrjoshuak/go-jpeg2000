@@ -336,3 +336,21 @@ func BenchmarkHTvsT1(b *testing.B) {
 		}
 	})
 }
+
+// Decode decodes one cleanup segment for the tests, which hold the coefficients as
+// the pass has them. The library goes through DecodePlaced, which knows how many
+// bit-planes the block skips. This does not, and holds the exponents to the largest
+// the standard has.
+func (d *HTDecoder) Decode(data []byte) []int32 {
+	return d.DecodeSegments(data, len(data))
+}
+
+// Decode64 is Decode into 64-bit coefficients.
+func (d *HTDecoder) Decode64(data []byte) []int64 {
+	return d.decodeWide(data, maxExponent-2)
+}
+
+// DecodeSegments is Decode of a cleanup segment of lcup bytes with others behind it.
+func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
+	return d.decodeSegments(data, lcup, maxExponent-2)
+}
