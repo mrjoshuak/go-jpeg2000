@@ -46,11 +46,12 @@ source: T.814 clause 7; ojph_compress -reversible false
 basis: source
 read-probe: ojph gray8 -reversible false ; lossy ; expect cod.sty=0x40 cod.xform=0
 read: within 1
-read-note: all 2623 samples equal the oracle's decode
+read-note: all 2623 8-bit samples of one file equal the oracle's decode
 write-probe: go gray8 Quality=90 HighThroughput=true ; via both ; expect cod.sty=0x40 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows; OpenJPH
-    decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding; OpenJPH decodes it within 1 of the source, inside the 1.0 its Quality allows
+    and half a count of rounding
 remark: OpenJPH makes a file lossy by its step sizes and still codes every block down to its lowest
     bit-plane. An encoder that meets a rate by stopping a block's cleanup pass above it writes what
     this grade was not measured on, and those blocks are refused (ht.placement).
@@ -61,7 +62,8 @@ source: T.814 clause 7
 basis: tool
 read-probe: ojph gray16@128x128 -reversible false ; lossy ; expect siz.depth=16 cod.xform=0
 read: within 1
-read-note: 35 of 16384 samples differ from the oracle's decode, none by more than 1
+read-note: 35 of 16384 16-bit samples of one file differ from the oracle's decode, none by more than
+    1
 write-probe: go gray16 Lossless=true HighThroughput=true ; via both ; expect siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
@@ -232,7 +234,7 @@ basis: tool
 covers: ojph_compress -qfactor
 read-probe: ojph rgb8 -reversible false -qfactor 85 -colour_trans false ; lossy ; expect cod.xform=0
 read: within 1
-read-note: all 7869 samples equal the oracle's decode
+read-note: all 7869 8-bit samples of one file equal the oracle's decode
 write: not offered
 defect: 13
 evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples
@@ -246,5 +248,5 @@ basis: tool
 covers: ojph_compress -qstep
 read-probe: ojph gray8 -reversible false -qstep 0.01 ; lossy ; expect cod.xform=0
 read: within 1
-read-note: all 2623 samples equal the oracle's decode
+read-note: all 2623 8-bit samples of one file equal the oracle's decode
 write: not offered

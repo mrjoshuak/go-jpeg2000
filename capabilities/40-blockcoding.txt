@@ -32,11 +32,12 @@ source: T.800 B.10.6, E.1.1.2 (reconstruction at the midpoint of the interval)
 basis: source
 read-probe: opj gray8 -I -r 10 ; lossy ; expect cod.xform=0
 read: within 1
-read-note: 5 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 5 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: not offered
 evidence: TestTruncatedPassesMatchOpenJPEG
-remark: The test compares sixteen files with OpenJPEG 2.5.4's decode of them. Eleven are irreversible: ten
-    of 8 bits, or of 12 and signed, are held to one count, and the one of 16 bits to three.
+remark: The test compares sixteen files with OpenJPEG 2.5.4's decode of them. Eleven are
+    irreversible: ten of 8 bits, or of 12 and signed, are held to one count, and the one of 16 bits
+    to three.
 
 id: mq.truncated.quality
 what: Layers cut at quality targets and not at rates
@@ -44,7 +45,7 @@ source: opj_compress -q; t2.c
 basis: tool
 read-probe: opj gray8 -I -q 28,34,40 ; lossy ; expect cod.layers=3
 read: within 1
-read-note: 3 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 3 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: not offered
 
 id: style.bypass

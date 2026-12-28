@@ -45,7 +45,8 @@ covers: opj_compress -cinema2K, ProfileCinema2K, OPJ_PROFILE_CINEMA_2K, OPJ_CINE
     OPJ_CINEMA2K_24, OPJ_CINEMA2K_48, OPJ_OFF, OPJ_IS_CINEMA, opj_cparameters_t.cp_cinema
 read-probe: opj rgb12@128x96 -cinema2K 24 ; lossy ; expect siz.rsiz=3
 read: within 1
-read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
+read-note: 618 of 36864 12-bit samples of one file differ from the oracle's decode, none by more
+    than 1
 write-probe: go rgba8 Lossless=true *Profile=ProfileCinema2K
 write: not offered
 write-note: refused: jpeg2000: writing Options.Profile 0x0003 is not supported (ISO/IEC 15444-1
@@ -64,7 +65,8 @@ covers: opj_compress -cinema4K, ProfileCinema4K, OPJ_PROFILE_CINEMA_4K, OPJ_CINE
     OPJ_CINEMA4K_24
 read-probe: opj rgb12@128x96 -cinema4K ; lossy ; expect siz.rsiz=4
 read: within 1
-read-note: 618 of 36864 samples differ from the oracle's decode, none by more than 1
+read-note: 618 of 36864 12-bit samples of one file differ from the oracle's decode, none by more
+    than 1
 write-probe: go rgba8 Lossless=true *Profile=ProfileCinema4K
 write: not offered
 write-note: refused: jpeg2000: writing Options.Profile 0x0004 is not supported (ISO/IEC 15444-1

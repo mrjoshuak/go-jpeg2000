@@ -33,7 +33,7 @@ source: opj_decompress -r
 basis: source
 read-probe: opj gray8 -I ; decode reduce=1 ; lossy
 read: within 1
-read-note: all 682 samples equal the oracle's decode
+read-note: all 682 8-bit samples of one file equal the oracle's decode
 write: -
 
 id: decode.reduce.tiles
@@ -226,7 +226,7 @@ source: opj_decompress -l
 basis: source
 read-probe: opj gray8 -I -r 20,10,5 ; decode layers=1 ; lossy ; expect cod.layers=3
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: -
 
 id: decode.area
@@ -259,7 +259,7 @@ source: opj_decompress -d
 basis: source
 read-probe: opj gray8@128x128 -I -n 3 ; decode area=10,20,90,100 ; lossy
 read: within 1
-read-note: 3 of 6400 samples differ from the oracle's decode, none by more than 1
+read-note: 3 of 6400 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: -
 
 id: decode.area.reduce

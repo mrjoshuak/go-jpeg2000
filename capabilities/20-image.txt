@@ -71,7 +71,7 @@ source: T.800 F.3 (the wavelet is applied at the image's own coordinates); opj_c
 basis: source
 read-probe: opj gray8 -d 7,5 -I ; lossy ; expect siz.x0=7 siz.y0=5 cod.xform=0
 read: within 1
-read-note: 2 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 2 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: not offered
 remark: Wrong until the wavelet took the image's own origin (defect 51, fixed with defect 9, whose
     cause it shared): 2,516 of 2,623 samples then.
@@ -82,7 +82,7 @@ source: T.800 F.3; ojph_compress -image_offset -reversible false
 basis: tool
 read-probe: ojph gray8 -reversible false -image_offset {7,5} ; lossy ; expect siz.x0=7 cod.xform=0
 read: within 1
-read-note: all 2623 samples equal the oracle's decode
+read-note: all 2623 8-bit samples of one file equal the oracle's decode
 write: not offered
 
 id: image.offset.ht
@@ -148,10 +148,11 @@ source: T.800 B.3, F.3 (the wavelet is applied in each tile's own coordinates)
 basis: source
 read-probe: opj gray8@96x64 -t 48,32 -I ; lossy ; expect tiles=4 cod.xform=0 cod.levels=5
 read: within 1
-read-note: 2 of 6144 samples differ from the oracle's decode, none by more than 1
+read-note: 2 of 6144 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go gray8@96x64 Quality=75 *TileSize=48,32 ; expect tiles=4 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows
+write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows and half a
+    count of rounding
 remark: The fixture's tiles start on an odd coefficient at the fourth of five levels, which is where
     a wavelet run from the wrong origin shows. It was wrong in both directions until the wavelet
     took each tile's own origin (defects 8 and 9, fixed); tiles whose origin stays even at every
@@ -164,12 +165,13 @@ basis: tool
 read-probe: ojph gray8@96x64 -reversible false -tile_size {48,32} ; lossy ; expect tiles=4
     cod.xform=0 cod.levels=5
 read: within 1
-read-note: all 6144 samples equal the oracle's decode
+read-note: all 6144 8-bit samples of one file equal the oracle's decode
 write-probe: go gray8@96x64 Quality=75 HighThroughput=true *TileSize=48,32 ; via both ; expect
     tiles=4 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows; OpenJPH
-    decodes it within 3 of the source, inside the 2.8 its Quality allows
+write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows and half a
+    count of rounding; OpenJPH decodes it within 3 of the source, inside the 2.8 its Quality allows
+    and half a count of rounding
 
 id: tiles.many
 what: More than 255 tiles (289 here), which a one-byte tile index cannot count
@@ -533,7 +535,8 @@ source: T.800 G.1 (no DC level shift for a signed component)
 basis: source
 read-probe: opj sgray12 -I ; lossy ; expect siz.signed=1 cod.xform=0
 read: within 1
-read-note: 36 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 36 of 2623 signed 12-bit samples of one file differ from the oracle's decode, none by
+    more than 1
 write: not offered
 remark: EncodeInt16 is always lossless.
 
@@ -691,11 +694,12 @@ source: T.800 F.3, B.2
 basis: source
 read-probe: opj c420@64x48 -I ; lossy ; expect cod.xform=0 siz.sub=1x1,2x2,2x2
 read: within 1
-read-note: 2 of 4608 samples differ from the oracle's decode, none by more than 1
+read-note: 2 of 4608 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go ycbcr444 Quality=90 *ComponentSubsampling=1,1/2,2/2,2 ; expect cod.xform=0
     siz.sub=1x1,2x2,2x2
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding
 
 id: subsampling.ht
 what: Subsampled components in an HT codestream

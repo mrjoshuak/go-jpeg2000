@@ -23,10 +23,11 @@ basis: source
 covers: opj_compress -I, opj_cparameters_t.irreversible
 read-probe: opj gray8 -I ; lossy ; expect cod.xform=0
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go gray8 Quality=90 ; expect cod.xform=0 qcd.style=2
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding
 
 id: wavelet.97.16bit
 what: Irreversible 9/7 wavelet, 15- and 16-bit samples
@@ -40,14 +41,15 @@ read-note: 64 files, none further from the source than OpenJPEG's decode by more
     apart
 write-probe: go gray16 Quality=90 ; expect cod.xform=0 siz.depth=16
 write: verified
-write-note: OpenJPEG decodes it within 237 of the source, inside the 256.0 its Quality allows
+write-note: OpenJPEG decodes it within 237 of the source, inside the 256.0 its Quality allows and
+    half a count of rounding
 remark: Held to the source and not to OpenJPEG's decode, because OpenJPEG is the outlier at these
     depths and nothing else here reads its files. dwt.c multiplies the highpass samples by
     1.625732422, which its comment calls a historic value, where 2/K is 1.625786, and at 16 bits
     that is counts: how many depends on the image, and what the note gives is these files and no
     bound. Files with the irreversible color transform are held here alone and by no number, since
-    the transform widens one count in a plane to three or four in a color. wavelet.97.16bit.source and wavelet.97.16bit.spread hold the same transform to one count,
-    of the source and of OpenJPH.
+    the transform widens one count in a plane to three or four in a color. wavelet.97.16bit.source
+    and wavelet.97.16bit.spread hold the same transform to one count, of the source and of OpenJPH.
 
 id: wavelet.97.16bit.source
 what: Irreversible 9/7 wavelet, 15- and 16-bit samples with every pass kept and no color transform
@@ -89,7 +91,8 @@ read: within 1
 read-note: 32 files, no sample further than 1 from the oracle's decode
 write-probe: go gray16 Quality=90 Precision=12 ; expect cod.xform=0 siz.depth=12
 write: verified
-write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows
+write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows and half
+    a count of rounding
 evidence: TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG
 remark: Claimed to 12 bits and five decomposition levels, which is what both encoders write unless
     asked for another number. The most OpenJPEG's highpass scale (wavelet.97.16bit) can move a
@@ -123,10 +126,11 @@ source: T.800 A.6.1 SGcod; opj_compress -mct 0 -I
 basis: source
 read-probe: opj rgb8 -mct 0 -I ; lossy ; expect cod.mct=0 cod.xform=0
 read: within 1
-read-note: 7 of 7869 samples differ from the oracle's decode, none by more than 1
+read-note: 7 of 7869 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Quality=90 *DisableColorTransform=true ; expect cod.mct=0 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding
 defect: 133
 
 id: mct.none.ht
@@ -225,10 +229,11 @@ source: T.800 G.3; mct.c opj_mct_decode_real
 basis: source
 read-probe: opj rgb8 -I ; lossy ; expect cod.mct=1 cod.xform=0
 read: within 1
-read-note: 8 of 7869 samples differ from the oracle's decode, none by more than 1
+read-note: 8 of 7869 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Quality=90 ; expect cod.mct=1 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding
 
 id: mct.ict.ht
 what: Irreversible color transform in an HT codestream
@@ -236,11 +241,12 @@ source: T.800 G.3; ojph_compress -colour_trans true -reversible false
 basis: tool
 read-probe: ojph rgb8 -reversible false ; lossy ; expect cod.mct=1 cod.xform=0
 read: within 1
-read-note: all 7869 samples equal the oracle's decode
+read-note: all 7869 8-bit samples of one file equal the oracle's decode
 write-probe: go ycbcr444 Quality=90 HighThroughput=true ; via both ; expect cod.mct=1 cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows; OpenJPH
-    decodes it within 1 of the source, inside the 1.0 its Quality allows
+write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows and half a
+    count of rounding; OpenJPH decodes it within 1 of the source, inside the 1.0 its Quality allows
+    and half a count of rounding
 
 id: mct.four-components
 what: A color transform on the first three of four or more components
@@ -283,10 +289,11 @@ source: T.800 A.6.4 Table A.28, E.1 Equation E-3; j2k.h J2K_CCP_QNTSTY_SEQNT
 basis: source
 read-probe: opj gray8 -I ; lossy ; expect qcd.style=2
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write-probe: go gray8 Quality=75 ; expect qcd.style=2
 write: verified
-write-note: OpenJPEG decodes it within 2 of the source, inside the 2.8 its Quality allows
+write-note: OpenJPEG decodes it within 2 of the source, inside the 2.8 its Quality allows and half a
+    count of rounding
 
 id: quant.derived
 what: Scalar quantization derived from one step size: QCD style 1
@@ -294,14 +301,14 @@ source: T.800 A.6.4 Table A.28, E.1 Equation E-5; j2k.h J2K_CCP_QNTSTY_SIQNT
 basis: source
 read-probe: opj gray8 -I -n 3 ; derive qderived steps ; lossy ; expect qcd.style=1 cod.levels=2
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: not offered
 defect: 36
 evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples, TestDequantize_ScalarDerived
 remark: Neither tool writes this style. The file is OpenJPEG's with its QCD cut down to the step of
     LL, which is another image, and OpenJPEG's decode of that is the reference. The two conformance
-    files that use it are refused for a region of interest. An exponent that Equation E-5 puts below 0
-    is refused by name (TestADerivedExponentBelowZeroIsRefusedByName): OpenJPEG takes it as 0.
+    files that use it are refused for a region of interest. An exponent that Equation E-5 puts below
+    0 is refused by name (TestADerivedExponentBelowZeroIsRefusedByName): OpenJPEG takes it as 0.
 
 id: quant.derived.one-band
 what: The derived style on a codestream with no decomposition, where one step size is all there is
@@ -309,7 +316,7 @@ source: T.800 E.1 Equation E-5 (with one subband, derived and expounded say the 
 basis: source
 read-probe: opj gray8 -I -n 1 ; derive qderived ; lossy ; expect qcd.style=1 cod.levels=0
 read: within 1
-read-note: all 2623 samples equal the oracle's decode
+read-note: all 2623 8-bit samples of one file equal the oracle's decode
 write: not offered
 remark: The style without a derived value in it.
 
@@ -459,7 +466,7 @@ source: T.800 E.1 (Mb = G + exponent - 1)
 basis: source
 read-probe: opj gray8 -I -GuardBits 4 ; lossy ; expect qcd.guard=4 qcd.style=2
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: not offered
 
 id: component.quantization
@@ -480,7 +487,7 @@ source: T.800 E.1.1.2; t1.c (oneplushalf)
 basis: source
 read-probe: opj gray8 -I -r 20,10,5 ; decode layers=1 ; lossy ; expect cod.layers=3
 read: within 1
-read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 1 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: -
 remark: The standard leaves r to the decoder. This library and OpenJPEG both take 1/2, which is why
     a truncated decode can be held to OpenJPEG's at all.
@@ -493,7 +500,8 @@ covers: Options.Quality
 read: -
 write-probe: go gray8 *Quality=50 ; baseline Quality=90 ; expect cod.xform=0
 write: verified
-write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows
+write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows and half
+    a count of rounding
 remark: Quality is the largest difference allowed between a decoded sample and the source, and the
     encoder takes the largest steps it measures to keep to it. Verified means OpenJPEG's decode is
     inside that difference. TestNoSampleIsFurtherThanQualityAllows holds it over every layout, the

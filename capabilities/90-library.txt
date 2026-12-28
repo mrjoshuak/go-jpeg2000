@@ -228,7 +228,7 @@ source: progressive.go
 basis: library
 read-probe: opj gray8 -I -n 3 -r 20,10,5 ; decode api=progressive ; lossy ; expect cod.xform=0
 read: within 1
-read-note: 2 of 2623 samples differ from the oracle's decode, none by more than 1
+read-note: 2 of 2623 8-bit samples of one file differ from the oracle's decode, none by more than 1
 write: -
 evidence: TestTruncatedPassesThroughProgressiveDecoder
 remark: The test holds the ten irreversible files of 8 bits, or of 12 and signed, to one count of
