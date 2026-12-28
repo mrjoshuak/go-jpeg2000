@@ -1547,11 +1547,14 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   often as the even: 599 of 1200 samples differed from OpenJPEG's decode, mean
   +0.50, and a signed file of one sample came back -1 for OpenJPEG's -2. An
   exact half is now rounded to even, which is what OpenJPEG's `lrintf` does,
-  and no sample of that file differs from OpenJPEG's decode. OpenJPH rounds a
-  half away from zero, so on such a file the two references differ from each
-  other, and this library from OpenJPH, by one count wherever the quantizer
-  index is even and not zero and the sample is not clipped: 557 of the 1,200
-  samples of `testdata/lossy/ojph_gray8_40x30_n1.j2c`. The standard leaves
+  and no sample of that file differs from OpenJPEG's decode. OpenJPH 0.33.0
+  rounds a half away from zero in the code an arm64 build runs (`ojph_round`)
+  and to even in its SSE2 and AVX2 code. So on such a file an arm64 build of
+  it differs from OpenJPEG, and from this library, by one count wherever the
+  quantizer index is even and not zero and the sample is not clipped: 557 of
+  the 1,200 samples of `testdata/lossy/ojph_gray8_40x30_n1.j2c`. An x86-64
+  build of it, run under Rosetta, returns this library's decode of that file
+  in every sample. The standard leaves
   the reconstruction point to the decoder (E.1.1.2) and gives no rule for the
   half. With one or more wavelet levels an exact half all but never occurs.
 - **A lossless encode of samples at both ends of their range could write a
@@ -1596,11 +1599,14 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   them. For one pair of an ink and a black of a CMYK file, `opj_decompress` as CI builds it on
   Linux writes a blue of 170 where the picture, from a clang build on macOS, has 171; OpenJPEG's
   build files compile it with `-ffast-math` where the compiler is GCC and the build a release,
-  and not under clang. OpenJPH's amd64 build decodes a 16-bit 9/7 file to other samples than its
-  arm64 builds do. The tool installed is now held to one count of the picture kept, and this
-  decoder to one count of the tool installed. Where this file counts the samples that differ
-  from a reference decoder's, the count was made against a build by `scripts/build-oracles.sh`
-  on macOS, with clang; another build can round a sample the other way.
+  and not under clang. A release build of it by GCC, made on macOS, differs from the picture in
+  270 of its 196,608 samples, each by one. OpenJPH's amd64 build decodes a 16-bit 9/7 file to
+  other samples than its arm64 builds do: an x86-64 build run under Rosetta differs from the
+  decode kept in 22 of 5,760 samples, each by one. The tool installed is now held to one count
+  of the picture kept, and this decoder to one count of the tool installed. Where this file
+  counts the samples that differ from a reference decoder's, the count was made against a clang
+  build for macOS on arm64, Homebrew's or the one `scripts/build-oracles.sh` makes, unless it
+  names another; another build can round a sample the other way.
 - **Fixtures are checked out byte for byte on every platform.** One rule in `.gitattributes` keeps
   every file under a `testdata` directory as it is stored; three lists of extensions, one in each
   of three directories, did that before, for the kinds of file each had been given. Git for
