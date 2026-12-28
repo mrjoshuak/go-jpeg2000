@@ -712,7 +712,15 @@ func (d *decoder) checkResolutions() error {
 	nx, ny := int(h.NumTilesX), int(h.NumTilesY)
 	var resolutions, packets uint64
 	tiles := 0
-	for tileIdx, parts := range d.tileParts {
+	// In tile order: the count stops early, and where tiles differ the figures of
+	// the refusal would be those of whichever tiles came first.
+	order := make([]int, 0, len(d.tileParts))
+	for t := range d.tileParts {
+		order = append(order, t)
+	}
+	sort.Ints(order)
+	for _, tileIdx := range order {
+		parts := d.tileParts[tileIdx]
 		if nx == 0 || tileIdx < 0 || tileIdx/nx >= ny {
 			continue
 		}

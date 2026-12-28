@@ -6,6 +6,8 @@ import (
 	"image"
 	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // A reader used to set up every precinct a tile's header describes before it
@@ -352,6 +354,46 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 				t.Errorf("refusing a %d-byte codestream allocated %d KiB, more than the %d KiB it may take", len(cs), grew>>10, limit>>10)
 			}
 		})
+	}
+}
+
+// TestTheResolutionBudgetIsPassedAtTheSameTile gives one tile in two a second
+// resolution. The count stops at the tile that passes the budget, and with the tiles
+// in the order of a map it said another number of them, resolutions and packets
+// from one run to the next.
+func TestTheResolutionBudgetIsPassedAtTheSameTile(t *testing.T) {
+	// Tiles of 2x2, since one of a single sample has nothing at a second resolution.
+	s := baseHeader(2*2049, 2)
+	s.xtsiz, s.ytsiz, s.tiles = 2, 2, 2049
+	s.comps, s.levels = 256, 0
+	s.psot, s.data = psotExact, []byte{0}
+	cs := s.codestream()
+	main := parseHeader(t, cs)
+	more := *main
+	more.CodingStyle.NumDecompositions = 1
+	first := ""
+	for i := 0; i < 10; i++ {
+		d := &decoder{codestream: cs, header: main, tileParts: map[int][][2]int{}, tileHeaders: map[int]*codestream.Header{}}
+		for tile := 0; tile < 2049; tile++ {
+			d.tileParts[tile] = [][2]int{{0, 1}}
+			if tile%2 == 1 {
+				d.tileHeaders[tile] = &more
+			}
+		}
+		err := d.checkResolutions()
+		if err == nil {
+			t.Fatal("not refused")
+		}
+		if first == "" {
+			first = err.Error()
+		}
+		if err.Error() != first {
+			t.Fatalf("run %d: %v\n  the first: %s", i, err, first)
+		}
+	}
+	// 256 components with one resolution and then two, by turns, pass 2^19 at tile 1,365.
+	if want := "the 1366 tile(s) counted"; !strings.Contains(first, want) {
+		t.Errorf("%s: want %q", first, want)
 	}
 }
 
