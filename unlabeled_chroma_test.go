@@ -91,6 +91,13 @@ var unlabeledFiles = []unlabeledFile{
 // opj_decompress returns, with no sample differing: what Config.MatchOpenJPEG
 // returns of a lossless file at full size, the pixels in front of the first
 // chroma sample among them.
+//
+// OpenJPEG converts in floating point, so a picture of its is one build's.
+// Each picture kept in testdata/oracle that an image is held to here is the
+// one OpenJPEG 2.5.4 writes when compiled by clang for arm64 with
+// -ffp-contract=off, which computes the C as it is written (testdata/README
+// names the other builds that write the same bytes). Where a test runs the
+// opj_decompress that is installed, rgb is that build's picture.
 func requireOpenJPEGsPicture(t *testing.T, what string, m image.Image, w, h, maxv int, rgb []int) {
 	t.Helper()
 	bits := 0

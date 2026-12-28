@@ -359,6 +359,13 @@ oracle/
       writes the same file whichever build it is. The test refuses to
       write the pictures of a build that does not compute the C as
       written.
+      The other pictures of opj_decompress's here that a test holds
+      Config.MatchOpenJPEG to with no sample differing (sycc.ppm,
+      esycc.ppm, the nolabel pictures, and the pictures of areas and of
+      -r 1 below) have no pixel of that kind: BUILD writes each, byte for
+      byte, and so do four other builds of 2.5.4 for arm64, clang's as it
+      comes, Homebrew's, and gcc 16's in the Release configuration with
+      and without -ffp-contract=off. No build for x86-64 was run here.
       TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic holds Decode with
       Config.MatchOpenJPEG to each picture with no sample differing, and
       where the tools are on PATH makes each file again and holds the
