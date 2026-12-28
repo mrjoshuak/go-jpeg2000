@@ -15,14 +15,14 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestHeaderExtremesCostNoMoreThanTheyDeclare"
-    },
-    {
-      "pkg": "./",
       "run": "TestDecodeRejectsOversizedImage"
     }
   ],
   "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHeaderExtremesCostNoMoreThanTheyDeclare"
+    },
     {
       "pkg": "./",
       "run": "TestAComponentCountAnImageCannotHoldIsRefusedBeforeTheWork/16/Decode"
