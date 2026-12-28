@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -410,7 +411,9 @@ func TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents(t *testing.T)
 // it converts nothing of it writes, under a label the option stores, what it
 // writes for the codestream alone. A palette that changes no value changes
 // nothing of its image, and with Cb and Cr in the other order its image is
-// that of the same file labeled sYCC. A restricted profile it applies after
+// that of the same file labeled sYCC. At a reduction it goes by the shape as
+// much, and the option's image is within one of its where the image has no
+// offset, and is not where it has one. A restricted profile it applies after
 // converting, which is another image, and the option's is that of the
 // codestream: that part needs the conformance files, for a profile.
 func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
@@ -501,6 +504,60 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 			w, h, maxv, rgb := colors(t, files["out.ppm"])
 			unlabeledFiles[len(unlabeledFiles)-1].requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
 		})
+	}
+
+	// At a reduction opj_decompress goes by the shape as much: under sRGB it
+	// writes what it writes for the codestream alone. Of an image with no
+	// offset the option's image is within one of it. Of an image with an
+	// offset it is not: opj_decompress pairs the samples of that resolution
+	// by whether the offset of the image is odd, as it pairs the whole
+	// image's, and the option gives each pixel the chroma sample over it on
+	// the grid of that resolution.
+	reduced := func(t *testing.T, data []byte, reduce int) []byte {
+		t.Helper()
+		dir := t.TempDir()
+		in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
+		if err := os.WriteFile(in, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := exec.Command(tool, "-i", in, "-o", out, "-r", fmt.Sprint(reduce)).CombinedOutput(); err != nil {
+			t.Fatalf("opj_decompress -r %d: %v\n%s", reduce, err, b[max(0, len(b)-600):])
+		}
+		ppm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ppm
+	}
+	for _, f := range convertedFiles() {
+		cs := f.codestream(t)
+		file := colorFile(t, "jp2 ", cs, enumColr(16))
+		for reduce := 1; reduce <= f.levels; reduce++ {
+			t.Run(fmt.Sprintf("%s, reduce %d", f.name, reduce), func(t *testing.T) {
+				ppm := reduced(t, file, reduce)
+				if !bytes.Equal(ppm, reduced(t, cs, reduce)) {
+					t.Fatal("opj_decompress does not write the codestream's image under sRGB")
+				}
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, ReduceResolution: reduce})
+				if err != nil {
+					t.Fatalf("with MatchOpenJPEG: %v", err)
+				}
+				w, h, _, rgb := colors(t, ppm)
+				if matched.Bounds() != image.Rect(0, 0, w, h) {
+					t.Fatalf("the image is %v, and OpenJPEG's is %dx%d", matched.Bounds(), w, h)
+				}
+				over := 0
+				for i, v := range imageColors(t, matched, f.bits) {
+					if d := v - rgb[i]; d < -1 || d > 1 {
+						over++
+					}
+				}
+				if offset := f.off != (image.Point{}); (over > 0) != offset {
+					t.Errorf("%d of %d samples are more than one from OpenJPEG's, of an image at %v", over, len(rgb), f.off)
+				}
+				t.Logf("an image at %v: %d of %d samples are more than one from OpenJPEG's", f.off, over, len(rgb))
+			})
+		}
 	}
 
 	t.Run("a restricted profile", func(t *testing.T) {

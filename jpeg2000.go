@@ -359,6 +359,12 @@ type Config struct {
 	// label of the list, under sRGB (16) and gray (17), under a number that
 	// names nothing, under a profile, and with no box; with the channels in
 	// the order a channel definition box gives them, and through a palette.
+	// Where the image has an offset the two part, for a file labeled sYCC as
+	// for any other: opj_decompress pairs luma with chroma by whether the
+	// offset is odd, so that a pixel in front of the first chroma sample has
+	// a chroma of 0 from it, and in a reduced decode others have a
+	// neighbor's, where this package gives each pixel the chroma sample over
+	// it, or the nearest.
 	// Without the option a decode believes the label. A restricted ICC
 	// profile (METH 2) opj_decompress goes on to apply to the RGB, which this
 	// package does not: the image is the one the same channels give with no
