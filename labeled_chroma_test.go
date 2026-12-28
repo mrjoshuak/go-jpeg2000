@@ -812,14 +812,27 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 				}
 				pw, ph, _, picture := rasterOf(t, files["out.ppm"])
 				w, h, got := f.atComponents(t, matched)
-				n, over, at := differing(got, picture)
-				switch {
-				case w != pw || h != ph:
+				if w != pw || h != ph {
 					t.Errorf("%s: opj_decompress writes %dx%d, and the components are %dx%d", what, pw, ph, w, h)
-				case n != 0 && (over != 0 || f.openjpegCannot(enumCS) || enumCS != 24):
-					t.Errorf("%s: %d of %d samples are not opj_decompress's, %d by more than one (the first in pixel %d)", what, n, len(picture), over, at/3)
-				case n != 0:
-					t.Logf("%s: this opj_decompress fuses a product of color_esycc_to_rgb, and %d of %d samples are one from it", what, n, len(picture))
+					continue
+				}
+				if enumCS == 24 && !f.openjpegCannot(enumCS) {
+					// It converts, in floats: its picture is held to what
+					// its source can give of the stored samples, which the
+					// planes have at the first pixel each covers.
+					stored, b := make([][]int32, 3), matched.Bounds()
+					for c, plane := range storedColors(t, file) {
+						for y := 0; y < b.Dy(); y += f.dy {
+							for x := 0; x < b.Dx(); x += f.dx {
+								stored[c] = append(stored[c], plane[y*b.Dx()+x])
+							}
+						}
+					}
+					requireABuildOfOpenJPEG(t, what, opjBandsOfTriples(24, stored, 8), picture, got)
+					continue
+				}
+				if n, _, at := differing(got, picture); n != 0 {
+					t.Errorf("%s: %d of %d samples are not opj_decompress's, which are the stored ones (the first in pixel %d)", what, n, len(picture), at/3)
 				}
 			}
 		}
@@ -837,9 +850,20 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 			t.Fatalf("sycc420-four.jp2, with MatchOpenJPEG: %v", err)
 		}
 		rgba, ok := matched.(*image.RGBA)
-		if !ok || !bytes.Equal(rgba.Pix, body) {
-			t.Errorf("with MatchOpenJPEG sycc420-four.jp2 is a %T that is not opj_decompress's picture", matched)
+		if !ok || len(rgba.Pix) != len(body) {
+			t.Fatalf("with MatchOpenJPEG sycc420-four.jp2 is a %T, and opj_decompress's picture has %d bytes", matched, len(body))
 		}
+		// The three it converts are held to what its source can give, and
+		// the fourth, which it converts nothing of, to the sample.
+		var theirs, ours []int
+		for i := 0; i < len(body); i += 4 {
+			theirs = append(theirs, int(body[i]), int(body[i+1]), int(body[i+2]))
+			ours = append(ours, int(rgba.Pix[i]), int(rgba.Pix[i+1]), int(rgba.Pix[i+2]))
+			if body[i+3] != rgba.Pix[i+3] {
+				t.Fatalf("with MatchOpenJPEG the fourth channel of pixel %d of sycc420-four.jp2 is %d, and opj_decompress's %d", i/4, rgba.Pix[i+3], body[i+3])
+			}
+		}
+		requireABuildOfOpenJPEG(t, "sycc420-four.jp2", opjBandsOf(t, four, 8, image.Rectangle{}, 0), theirs, ours)
 
 		// All four on one subsampled grid: it cannot convert, and writes
 		// the four as stored in one picture, which is the one checked in.

@@ -236,16 +236,19 @@ func requireABuildOfOpenJPEG(t *testing.T, what string, bands opjBands, tool, wr
 	if len(tool) != len(bands) || len(written) != len(bands) {
 		t.Fatalf("%s: opj_decompress wrote %d samples and the other picture has %d, of %d converted", what, len(tool), len(written), len(bands))
 	}
+	inside := true
 	if n, at := bands.outside(written); n != 0 {
+		inside = false
 		t.Errorf("%s: %d of %d samples are not what OpenJPEG's source gives; sample %d of pixel %d is %d, and its source gives %d to %d",
 			what, n, len(bands), at%3, at/3, written[at], bands[at].lo, bands[at].hi)
 	}
 	if n, at := bands.outside(tool); n != 0 {
+		inside = false
 		t.Errorf("%s: opj_decompress writes %d of %d samples that no evaluation of its source gives; sample %d of pixel %d is %d, and its source gives %d to %d",
 			what, n, len(bands), at%3, at/3, tool[at], bands[at].lo, bands[at].hi)
 	}
 	other, _, _ := differing(tool, written)
-	if other != 0 {
+	if other != 0 && inside {
 		t.Logf("%s: this opj_decompress cuts %d of %d samples the other way than its source as written, each within its rounding of the cut (%d of the %d are)",
 			what, other, len(bands), bands.two(), len(bands))
 	}
