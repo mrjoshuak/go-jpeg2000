@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -383,4 +384,43 @@ func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 	if n, _, _ := oracleDifference(predicted["this library"], predicted["OpenJPH"]); n != 557 {
 		t.Errorf("the two rules part at %d samples of this file, and the comment says 557", n)
 	}
+
+	// A picture kept is one build's. The opj_decompress here is held to one
+	// count of it, and this library to every sample of the opj_decompress here,
+	// on this file and on OpenJPEG's own of the same kind.
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		for _, f := range []struct{ codestream, picture string }{
+			{stem + ".j2c", stem + ".opj.pgm"},
+			{"opj_gray8_40x30_n1.j2k", "opj_gray8_40x30_n1.pgm"},
+		} {
+			in, out := filepath.Join("testdata", "lossy", f.codestream), filepath.Join(t.TempDir(), "out.pgm")
+			if text, err := exec.Command(tool, "-i", in, "-o", out).CombinedOutput(); err != nil {
+				t.Fatalf("opj_decompress, %s: %v\n%s", f.codestream, err, text)
+			}
+			_, _, chans, maxv, here := readOracleRaster(t, out)
+			kept := raster(f.picture)
+			cs, err := os.ReadFile(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := Decode(bytes.NewReader(cs))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ours := imageSamples(img, 1, 255)
+			if chans != 1 || maxv != 255 || len(here) != len(kept) || len(ours) != len(here) {
+				t.Fatalf("%s: opj_decompress wrote %d samples in %d channels of maxval %d, the picture kept has %d and Decode returns %d",
+					f.codestream, len(here), chans, maxv, len(kept), len(ours))
+			}
+			n, worst, _ := oracleDifference(here, kept)
+			t.Logf("%s: %d of %d samples from the opj_decompress here are not the ones kept, the largest by %d", f.codestream, n, len(kept), worst)
+			if worst > 1 {
+				t.Errorf("%s: the opj_decompress here is %d counts from the picture kept, want 1 at most", f.codestream, worst)
+			}
+			if n, worst, _ := oracleDifference(ours, here); n > 0 {
+				t.Errorf("%s: %d of %d samples are not the ones the opj_decompress here returns, the largest off by %d", f.codestream, n, len(here), worst)
+			}
+		}
+	})
 }
