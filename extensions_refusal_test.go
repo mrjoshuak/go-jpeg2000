@@ -128,6 +128,8 @@ var part2Cases = []extCase{
 	{"OpenJPEG's array-based transform", "mct-array.j2k", csEdits(), "a multiple component transform (", false, true},
 	{"an array by SGcod alone", extRGB, patched(codestream.COD, 4, 2), "a multiple component transform, array-based (SGcod 2", false, true},
 	{"a wavelet over the components", extRGB, csEdits(withRsiz(0x8100), patched(codestream.COD, 4, 4)), "a multiple component transform, wavelet-based (SGcod 4", false, true},
+	{"the reserved component transform 3", extRGB, patched(codestream.COD, 4, 3), "a reserved component transform (SGcod 3)", false, true},
+	{"the reserved component transform 5", extRGB, patched(codestream.COD, 4, 5), "a reserved component transform (SGcod 5)", false, true},
 	{"a reserved component transform", extRGB, patched(codestream.COD, 4, 9), "a reserved component transform (SGcod 9)", false, true},
 	{"MCC", extRGB, addMain(codestream.MCC, 0, 0), "a multiple component transform (MCC", false, true},
 	{"MCO", extRGB, addMain(codestream.MCO, 1, 1), "a multiple component transform (MCO", false, true},

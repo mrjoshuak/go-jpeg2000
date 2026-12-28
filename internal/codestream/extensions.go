@@ -281,10 +281,10 @@ func scodExtension(field string, scod uint8) string {
 	return ""
 }
 
-// componentTransformExtension describes a component transformation above 1
-// (Table A.8).
+// componentTransformExtension describes a component transformation above 1.
+// Table A.8 has 2, 4 and 6, and reserves the rest.
 func componentTransformExtension(v uint8) string {
-	if v > 6 {
+	if v > 6 || v&1 != 0 {
 		return fmt.Sprintf("a reserved component transform (SGcod %d)", v)
 	}
 	var kinds []string

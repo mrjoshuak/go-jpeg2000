@@ -1,0 +1,31 @@
+{
+  "id": "reserved-component-transform-named-as-an-array",
+  "codec": "decode",
+  "description": "SGcod 3 and 5 are reported as the array-based and the wavelet-based transform, which are 2 and 4",
+  "spec": "ISO/IEC 15444-2 Table A.8 has 0, 1, 2, 4 and 6, and reserves every other value, 3 and 5 among them. The file is refused either way; the error named a transform it does not ask for.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/extensions.go",
+      "count": 1,
+      "old": "\tif v > 6 || v&1 != 0 {",
+      "new": "\tif v > 6 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart2CodestreamsAreRefusedByName/an_array_by_SGcod_alone"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream",
+      "run": "TestUnsupportedExtension"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
