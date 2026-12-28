@@ -577,6 +577,22 @@ func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
 	return "", ""
 }
 
+// lumaChromaLabel reports whether a colorspace the caller names has a luma
+// and two color differences for its three colors: the labels Encode accepts
+// for three colors that are neither RGB nor CMY. The color transform is left
+// out for these (mctApplies), in a raw codestream as in a JP2 file, since
+// what the samples are does not depend on whether the file can say it.
+//
+// Every other value keeps the transform: no label, the RGB colorspaces, and
+// CMY, which is RGB counted from the other end and gains from it as much.
+func lumaChromaLabel(cs ColorSpace) bool {
+	switch cs {
+	case ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpaceYPbPr60, ColorSpaceYPbPr50:
+		return true
+	}
+	return false
+}
+
 // namesColorSpace reports whether the caller asked for a label.
 func (e *encoder) namesColorSpace() bool {
 	return e.options.ColorSpace != ColorSpaceUnspecified && e.options.ColorSpace != ColorSpaceUnknown

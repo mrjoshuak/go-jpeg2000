@@ -1,0 +1,409 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"math"
+	"reflect"
+	"testing"
+)
+
+// The color transform is for red, green and blue: defect 133.
+//
+// It was applied to any three components on one grid, whatever the caller said
+// they were, and could not be turned off. A photograph as luma and chroma
+// under the sYCC label came out 16% larger lossless and 60% larger at Quality
+// 75 than without it, and the inks of an image.CMYK 25% and 47% larger. ITU-T
+// T.800 I.5.3.6: "If a multiple component transform is specified within the
+// codestream, the image must be in an RGB colourspace".
+//
+// What is held here is the field of SGcod that says whether the transform was
+// used, read from the bytes, and that a reference decoder returns the samples
+// of the files. The sizes are in the record.
+
+// codestreamOf returns the codestream of a file Encode wrote: the file, or the
+// contents of its codestream box.
+func codestreamOf(t *testing.T, file []byte) []byte {
+	t.Helper()
+	if len(file) < 12 || string(file[4:8]) != "jP  " {
+		return file
+	}
+	for _, b := range splitJP2(t, file) {
+		if b.typ == "jp2c" {
+			return b.body
+		}
+	}
+	t.Fatal("the file has no codestream box")
+	return nil
+}
+
+// transformByte is the multiple component transformation field of SGcod
+// (ISO/IEC 15444-1 Table A.17): 1 where the transform was used.
+func transformByte(t *testing.T, file []byte) byte {
+	t.Helper()
+	return mainHeaderSegment(t, codestreamOf(t, file), 0xFF52)[4]
+}
+
+// transformLabels is every value of Options.ColorSpace Encode takes for three
+// colors, a depth it takes it at, and whether the transform goes with it: with
+// no label, the RGB colorspaces and CMY, and not with a luma and two color
+// differences.
+var transformLabels = []struct {
+	name      string
+	label     ColorSpace
+	precision int
+	transform byte
+}{
+	{"no label", ColorSpaceUnspecified, 0, 1},
+	{"unknown", ColorSpaceUnknown, 0, 1},
+	{"sRGB", ColorSpaceSRGB, 0, 1},
+	{"e-sRGB", ColorSpaceESRGB, 10, 1},
+	{"CMY", ColorSpaceCMY, 0, 1},
+	{"sYCC", ColorSpaceSYCC, 0, 0},
+	{"e-sYCC", ColorSpaceEYCC, 0, 0},
+	{"YCbCr(2)", ColorSpaceYCbCr2, 0, 0},
+	{"YCbCr(3)", ColorSpaceYCbCr3, 0, 0},
+	{"YPbPr(1125/60)", ColorSpaceYPbPr60, 10, 0},
+	{"YPbPr(1250/50)", ColorSpaceYPbPr50, 0, 0},
+}
+
+// transformCodings is both wavelets with both block coders, and tiles of a
+// few samples.
+var transformCodings = map[string]Options{
+	"5/3":               {Lossless: true},
+	"9/7":               {Quality: 60},
+	"5/3, HT":           {Lossless: true, HighThroughput: true},
+	"9/7, HT":           {Quality: 60, HighThroughput: true},
+	"5/3, tiles of 5x3": {Lossless: true, TileSize: image.Pt(5, 3), NumResolutions: 2},
+	"9/7, tiles of 5x3": {Quality: 60, TileSize: image.Pt(5, 3), NumResolutions: 2},
+}
+
+// TestTheColorTransformIsLeftOffLumaAndChroma reads the field out of a file
+// for each label, as a raw codestream, which has no label, and as a JP2 file.
+// With Options.DisableColorTransform it is 0 under every label.
+func TestTheColorTransformIsLeftOffLumaAndChroma(t *testing.T) {
+	opaque, _, _ := lossyTestImage("rgb8", 13, 7)
+	images := map[string]image.Image{"three colors": opaque, "three colors and an alpha": transformImage(13, 7)}
+	for _, l := range transformLabels {
+		for shape, img := range images {
+			for coding, o := range transformCodings {
+				for _, format := range []Format{FormatJ2K, FormatJP2} {
+					t.Run(fmt.Sprintf("%s/%s/%s/%s", l.name, shape, coding, format), func(t *testing.T) {
+						o := o
+						o.Format, o.ColorSpace, o.Precision = format, l.label, l.precision
+						var w, off bytes.Buffer
+						if err := Encode(&w, img, &o); err != nil {
+							t.Fatal(err)
+						}
+						if got := transformByte(t, w.Bytes()); got != l.transform {
+							t.Errorf("the multiple component transformation field is %d, want %d", got, l.transform)
+						}
+						o.DisableColorTransform = true
+						if err := Encode(&off, img, &o); err != nil {
+							t.Fatal(err)
+						}
+						if got := transformByte(t, off.Bytes()); got != 0 {
+							t.Errorf("with DisableColorTransform the field is %d", got)
+						}
+						if l.transform == 0 && !bytes.Equal(w.Bytes(), off.Bytes()) {
+							t.Error("DisableColorTransform changes a file the label had left the transform out of")
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// TestALumaChromaLabelMakesTheFileSmaller is the direction of the sizes, on
+// an image whose three colors go up and down together as a photograph's do:
+// as luma and chroma it is smaller without the transform, and as red, green
+// and blue smaller with it.
+func TestALumaChromaLabelMakesTheFileSmaller(t *testing.T) {
+	const w, h = 96, 64
+	rgb, ycc := &opaqueRGB{w: w, h: h, pix: make([]uint8, 3*w*h)}, &opaqueRGB{w: w, h: h, pix: make([]uint8, 3*w*h)}
+	for i := 0; i < w*h; i++ {
+		x, y := i%w, i/w
+		light := 128 + 90*math.Sin(float64(x)/9)*math.Cos(float64(y)/7) + float64(lossyTestSample(x, y, 0, w, h, 24))
+		r := uint8(min(max(light+20*math.Sin(float64(x+y)/23), 0), 255))
+		g := uint8(min(max(light, 0), 255))
+		b := uint8(min(max(light-25*math.Cos(float64(x-y)/19), 0), 255))
+		rgb.pix[3*i], rgb.pix[3*i+1], rgb.pix[3*i+2] = r, g, b
+		// IEC 61966-2-1 Amendment 1 Equation F.12, at 8 bits.
+		ycc.pix[3*i] = uint8(0.299*float64(r) + 0.587*float64(g) + 0.114*float64(b) + 0.5)
+		ycc.pix[3*i+1] = uint8(-0.1687*float64(r) - 0.3312*float64(g) + 0.5*float64(b) + 128.5)
+		ycc.pix[3*i+2] = uint8(0.5*float64(r) - 0.4187*float64(g) - 0.0813*float64(b) + 128.5)
+	}
+	size := func(img image.Image, o Options) int {
+		var buf bytes.Buffer
+		if err := Encode(&buf, img, &o); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Len()
+	}
+	for name, o := range map[string]Options{"lossless": {Lossless: true}, "quality 75": {Quality: 75}} {
+		o.Format = FormatJ2K
+		labeled, off := o, o
+		labeled.ColorSpace, off.DisableColorTransform = ColorSpaceSYCC, true
+		if with, without := size(ycc, o), size(ycc, labeled); without >= with {
+			t.Errorf("%s: luma and chroma take %d bytes under the sYCC label and %d with the transform", name, without, with)
+		}
+		if with, without := size(rgb, o), size(rgb, off); with >= without {
+			t.Errorf("%s: red, green and blue take %d bytes with the transform and %d without", name, with, without)
+		}
+	}
+}
+
+// transformEntry is one encode entry point on three components, their samples
+// as 32-bit words, and the decode that returns them.
+type transformEntry struct {
+	name   string
+	encode func(w *bytes.Buffer, o *Options) error
+	words  [][]uint32
+	decode func(file []byte) ([][]uint32, error)
+}
+
+// transformEntries is every encode entry point, on components of w by h
+// samples that have nothing to do with each other.
+func transformEntries(w, h int) []transformEntry {
+	n := w * h
+	noise := func(c int) []uint32 {
+		p, v := make([]uint32, n), uint32(7*c+1)
+		for i := range p {
+			v = v*1664525 + 1013904223
+			p[i] = v
+		}
+		return p
+	}
+	words := func(count int, word func(v uint32) uint32) [][]uint32 {
+		out := make([][]uint32, count)
+		for c := range out {
+			out[c] = noise(c)
+			for i, v := range out[c] {
+				out[c][i] = word(v)
+			}
+		}
+		return out
+	}
+	fromFloat := func(f *FloatImage, err error) ([][]uint32, error) {
+		if err != nil {
+			return nil, err
+		}
+		out := make([][]uint32, len(f.Components))
+		for c, p := range f.Components {
+			out[c] = make([]uint32, len(p))
+			for i, v := range p {
+				out[c][i] = uint32(int32(v))
+			}
+		}
+		return out, nil
+	}
+	integers := func(file []byte) ([][]uint32, error) { return fromFloat(DecodeFloat(bytes.NewReader(file))) }
+
+	eight := words(3, func(v uint32) uint32 { return v >> 24 })
+	rgb := &opaqueRGB{w: w, h: h, pix: make([]uint8, 3*n)}
+	four := words(4, func(v uint32) uint32 { return v >> 24 })
+	nrgba := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i < n; i++ {
+		for c := 0; c < 3; c++ {
+			rgb.pix[3*i+c] = uint8(eight[c][i])
+		}
+		for c := 0; c < 4; c++ {
+			nrgba.Pix[4*i+c] = uint8(four[c][i])
+		}
+	}
+
+	twelve := words(3, func(v uint32) uint32 { return uint32(int32(v) >> 20) }) // signed, 12 bits
+	signed := &Int16Image{Width: w, Height: h, BitDepth: 12}
+	// Finite values only: the top bit of the exponent is cleared, which leaves
+	// every other pattern, either sign.
+	halves := words(3, func(v uint32) uint32 { return v >> 16 & 0xBFFF })
+	half := &HalfImage{Width: w, Height: h}
+	floats := words(3, func(v uint32) uint32 { return v & 0xBFFFFFFF })
+	float := &FloatImage{Width: w, Height: h}
+	for c := 0; c < 3; c++ {
+		s, hp, fp := make([]int16, n), make([]uint16, n), make([]float32, n)
+		for i := 0; i < n; i++ {
+			s[i], hp[i], fp[i] = int16(int32(twelve[c][i])), uint16(halves[c][i]), math.Float32frombits(floats[c][i])
+		}
+		signed.Components, half.Components, float.Components = append(signed.Components, s), append(half.Components, hp), append(float.Components, fp)
+	}
+	return []transformEntry{
+		{"Encode, three components", func(b *bytes.Buffer, o *Options) error { return Encode(b, rgb, o) }, eight, integers},
+		{"Encode, four components", func(b *bytes.Buffer, o *Options) error { return Encode(b, nrgba, o) }, four, integers},
+		{"EncodeInt16", func(b *bytes.Buffer, o *Options) error { return EncodeInt16(b, signed, o) }, twelve, integers},
+		{"EncodeHalf", func(b *bytes.Buffer, o *Options) error { return EncodeHalf(b, half, o) }, halves,
+			func(file []byte) ([][]uint32, error) {
+				m, err := DecodeHalf(bytes.NewReader(file))
+				if err != nil {
+					return nil, err
+				}
+				out := make([][]uint32, len(m.Components))
+				for c, p := range m.Components {
+					for _, v := range p {
+						out[c] = append(out[c], uint32(v))
+					}
+				}
+				return out, nil
+			}},
+		{"EncodeFloat", func(b *bytes.Buffer, o *Options) error { return EncodeFloat(b, float, o) }, floats,
+			func(file []byte) ([][]uint32, error) {
+				m, err := DecodeFloat(bytes.NewReader(file))
+				if err != nil {
+					return nil, err
+				}
+				out := make([][]uint32, len(m.Components))
+				for c, p := range m.Components {
+					for _, v := range p {
+						out[c] = append(out[c], math.Float32bits(v))
+					}
+				}
+				return out, nil
+			}},
+	}
+}
+
+// TestDisableColorTransformInEveryEncoder sets the option in each entry point,
+// with each block coder, in each format and in tiles of a few samples: the
+// field says that no transform was used, and the samples come back. Without
+// the option the same call writes the transform.
+func TestDisableColorTransformInEveryEncoder(t *testing.T) {
+	for _, e := range transformEntries(13, 7) {
+		for coding, o := range map[string]Options{
+			"Part 1":            {Lossless: true},
+			"HT":                {Lossless: true, HighThroughput: true},
+			"tiles of 5x3":      {Lossless: true, TileSize: image.Pt(5, 3), NumResolutions: 2},
+			"HT, tiles of 5x3":  {Lossless: true, HighThroughput: true, TileSize: image.Pt(5, 3), NumResolutions: 2},
+			"one sample a tile": {Lossless: true, TileSize: image.Pt(1, 1), NumResolutions: 1},
+		} {
+			for _, format := range []Format{FormatJ2K, FormatJP2} {
+				for _, disable := range []bool{false, true} {
+					o.Format, o.DisableColorTransform = format, disable
+					t.Run(fmt.Sprintf("%s/%s/%s/disable=%t", e.name, coding, format, disable), func(t *testing.T) {
+						var w bytes.Buffer
+						if err := e.encode(&w, &o); err != nil {
+							t.Fatal(err)
+						}
+						want := byte(1)
+						if disable {
+							want = 0
+						}
+						if got := transformByte(t, w.Bytes()); got != want {
+							t.Errorf("the multiple component transformation field is %d, want %d", got, want)
+						}
+						got, err := e.decode(w.Bytes())
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !reflect.DeepEqual(got, e.words) {
+							t.Error("the decode returns other samples")
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// TestDisableColorTransformGoesWithEveryProfile: no profile of ISO/IEC
+// 15444-1 requires the transform. Of the tables of A.10 only A.46 has a row
+// for it, "All component transforms defined in this Recommendation |
+// International Standard may be used". So the option changes no verdict:
+// a profile takes or refuses an image as it does without it, with the same
+// words, and where it takes one of three components the file has no transform.
+func TestDisableColorTransformGoesWithEveryProfile(t *testing.T) {
+	bases := profileBases()
+	for _, p := range []Profile{ProfileCinema2K, ProfileCinema4K, ProfileCinemaS2K, ProfileCinemaS4K} {
+		bases[fmt.Sprintf("cinema 0x%04X", uint16(p))] = Options{Profile: p}
+	}
+	gray, color := optionNoise(200, 120), transformImage(200, 120)
+	taken := 0
+	for name, o := range bases {
+		for shape, img := range map[string]image.Image{"gray": gray, "color": color} {
+			t.Run(name+"/"+shape, func(t *testing.T) {
+				o := o
+				var with, without bytes.Buffer
+				errWith := Encode(&with, img, &o)
+				o.DisableColorTransform = true
+				errWithout := Encode(&without, img, &o)
+				if fmt.Sprint(errWith) != fmt.Sprint(errWithout) {
+					t.Fatalf("the option changes the verdict: %v without it, %v with it", errWith, errWithout)
+				}
+				if errWith != nil || img != image.Image(color) {
+					return
+				}
+				taken++
+				if a, b := transformByte(t, with.Bytes()), transformByte(t, without.Bytes()); a != 1 || b != 0 {
+					t.Errorf("the multiple component transformation field is %d, and %d with the option", a, b)
+				}
+				siz := mainHeaderSegment(t, without.Bytes(), 0xFF51)
+				if got := Profile(siz[0])<<8 | Profile(siz[1]); got != o.Profile {
+					t.Errorf("Rsiz is 0x%04X, want 0x%04X", uint16(got), uint16(o.Profile))
+				}
+			})
+		}
+	}
+	if taken != 2 {
+		t.Errorf("%d profiles took an image of three colors; Profile-0 and Profile-1 do", taken)
+	}
+}
+
+// TestOpenJPEGReadsFilesWithoutTheColorTransform has opj_decompress return
+// the samples of files the transform was left out of: by the option in each
+// entry point whose samples it reads, with both block coders and in tiles of
+// a few samples, and by a label. A lossy file of 8 bits at Quality 100 is
+// exact.
+func TestOpenJPEGReadsFilesWithoutTheColorTransform(t *testing.T) {
+	tool := openJPEG(t)
+	planes := func(words [][]uint32) [][]int32 {
+		out := make([][]int32, len(words))
+		for c, p := range words {
+			out[c] = make([]int32, len(p))
+			for i, v := range p {
+				out[c][i] = int32(v)
+			}
+		}
+		return out
+	}
+	entries := transformEntries(13, 7)[:3] // the integers
+	for _, e := range entries {
+		for coding, o := range map[string]Options{
+			"5/3":               {Lossless: true, DisableColorTransform: true},
+			"9/7":               {Quality: 100, DisableColorTransform: true},
+			"5/3, HT":           {Lossless: true, HighThroughput: true, DisableColorTransform: true},
+			"9/7, HT":           {Quality: 100, HighThroughput: true, DisableColorTransform: true},
+			"5/3, tiles of 5x3": {Lossless: true, TileSize: image.Pt(5, 3), NumResolutions: 2, DisableColorTransform: true},
+			"9/7, tiles of 5x3": {Quality: 100, TileSize: image.Pt(5, 3), NumResolutions: 2, DisableColorTransform: true},
+			"under sYCC":        {Lossless: true, ColorSpace: ColorSpaceSYCC},
+			"under YCbCr(3)":    {Quality: 100, ColorSpace: ColorSpaceYCbCr3},
+		} {
+			o.Format = FormatJ2K
+			t.Run(e.name+"/"+coding, func(t *testing.T) {
+				var w bytes.Buffer
+				if err := e.encode(&w, &o); err != nil {
+					t.Fatal(err)
+				}
+				if got := transformByte(t, w.Bytes()); got != 0 {
+					t.Fatalf("the multiple component transformation field is %d", got)
+				}
+				if got := opjPlanes(t, tool, w.Bytes(), len(e.words)); !reflect.DeepEqual(got, planes(e.words)) {
+					t.Error("opj_decompress returns other samples")
+				}
+			})
+		}
+	}
+
+	// And a JP2 file under a label OpenJPEG returns as stored: its colr box
+	// names the luma and chroma and its COD no transform.
+	e := entries[0]
+	for _, l := range []ColorSpace{ColorSpaceYCbCr2, ColorSpaceYPbPr50} {
+		var w bytes.Buffer
+		if err := e.encode(&w, &Options{Format: FormatJP2, Lossless: true, ColorSpace: l}); err != nil {
+			t.Fatal(err)
+		}
+		if got := opjPlanes(t, tool, w.Bytes(), 3); !reflect.DeepEqual(got, planes(e.words)) {
+			t.Errorf("%v as a JP2 file: opj_decompress returns other samples", l)
+		}
+	}
+}

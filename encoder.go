@@ -712,7 +712,8 @@ func (e *encoder) preprocess() error {
 		return e.preprocessWide()
 	}
 
-	// Apply MCT if we have 3+ components.
+	// Apply MCT where mctApplies says it is used: to three components that
+	// are not luma and chroma already, unless the caller wants none.
 	//
 	// The transform mixes the first three components sample by sample, so they
 	// must share a grid. Subsampling them differently makes that impossible,
@@ -1233,6 +1234,9 @@ func (e *encoder) generateCOD() []byte {
 	// produces a stream a conforming decoder rejects: OpenJPH reports the
 	// second and third components as (0,0)-(0,0) and refuses the tile. This
 	// was previously set unconditionally, contradicting its own comment.
+	//
+	// The field is written from the same answer preprocess transformed by,
+	// mctApplies, so it says what was done to the samples.
 	if e.numComponents >= 3 && e.mctApplies() {
 		buf[8] = 1
 	}

@@ -463,7 +463,21 @@ type Options struct {
 	// ColorSpace specifies the color space a JP2 file is labeled with. The
 	// samples are stored as given, not converted. ColorSpaceUnspecified and
 	// ColorSpaceUnknown label an image by its channels: gray, sRGB, or CMYK
-	// for an *image.CMYK. FormatJ2K has no label, and ignores this.
+	// for an *image.CMYK. FormatJ2K has no label, and takes from this only
+	// whether to use the color transform.
+	//
+	// The color transform of ISO/IEC 15444-1 Annex G is for red, green and
+	// blue: "If a multiple component transform is specified within the
+	// codestream, the image must be in an RGB colourspace" (ITU-T T.800
+	// I.5.3.6). It is left out where ColorSpace says the three colors are a
+	// luma and two color differences already, which it would mix again:
+	// ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3,
+	// ColorSpaceYPbPr60 and ColorSpaceYPbPr50. On the photographs measured
+	// such a file was 4 to 33% smaller without it with Lossless, and 13 to
+	// 54% smaller at Quality 75. It is applied with no label, with
+	// ColorSpaceSRGB and ColorSpaceESRGB, and with ColorSpaceCMY, which is
+	// red, green and blue counted from the other end. DisableColorTransform
+	// leaves it out under any of them.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
@@ -619,6 +633,22 @@ type Options struct {
 
 	// HTBlockHeight is the height of an HT code-block; see HTBlockWidth.
 	HTBlockHeight int
+
+	// DisableColorTransform leaves out the color transform of ISO/IEC 15444-1
+	// Annex G, in every Encode function and with every Profile.
+	//
+	// The transform is applied to the first three components where they are
+	// on one grid, the reversible one with Lossless and the irreversible one
+	// without. It takes red, green and blue apart into a luma and two color
+	// differences, which makes a file of those three smaller. Components that
+	// are something else it makes larger: luma and chroma, or three planes
+	// that have nothing to do with each other.
+	//
+	// False leaves the choice to ColorSpace: the transform is left out where
+	// that names a colorspace of luma and chroma (see ColorSpace), and
+	// applied for every other value. True leaves it out whatever ColorSpace
+	// says.
+	DisableColorTransform bool
 }
 
 // DefaultOptions returns the default encoding options.

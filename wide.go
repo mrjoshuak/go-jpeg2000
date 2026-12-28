@@ -104,7 +104,17 @@ func (e *encoder) preprocessWide() error {
 }
 
 // mctApplies reports whether the multiple component transform is used, which
-// generateCOD signals and the decoder inverts.
+// generateCOD signals and the decoder inverts. It is the one place that
+// decides, for every entry point, both block coders and both wavelets.
+//
+// The transform takes red, green and blue apart into a luma and two color
+// differences. It is left out where the caller says the components are that
+// already (lumaChromaLabel), or asks for none
+// (Options.DisableColorTransform): "If a multiple component transform is
+// specified within the codestream, the image must be in an RGB colourspace"
+// (ITU-T T.800 I.5.3.6), and of sYCC Table I.10 notes that the transform is
+// not recommended. Applied to luma and chroma it mixes them again: defect
+// 133.
 //
 // "The three components input into the RCT shall have the same separation on
 // the reference grid and the same bit-depth" (ISO/IEC 15444-1 G.2, and G.3 in
@@ -113,6 +123,9 @@ func (e *encoder) preprocessWide() error {
 // factor. Every component this encoder writes has the same depth.
 func (e *encoder) mctApplies() bool {
 	if e.numComponents < 3 {
+		return false
+	}
+	if e.options.DisableColorTransform || lumaChromaLabel(e.options.ColorSpace) {
 		return false
 	}
 	if len(e.compDX) < 3 {
