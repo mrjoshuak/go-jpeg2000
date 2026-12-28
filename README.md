@@ -28,6 +28,8 @@ library does not implement it refuses with an error that names the feature;
 what it is known to get wrong without an error is a numbered defect in
 [DEFECTS.md](DEFECTS.md), with its state: open, fixed and in which release,
 refused or held.
+[POLICY.md](POLICY.md) says what the library holds itself to and where to
+check each part of it.
 
 No cgo, no `unsafe`, no `//go:linkname` and no assembly: the gate fails on
 any of the first three outside a test file, and on an assembly file or a

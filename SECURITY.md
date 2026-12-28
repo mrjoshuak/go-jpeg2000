@@ -27,19 +27,13 @@ When reporting a vulnerability, please include:
 - Potential impact of the vulnerability
 - Any suggested fixes (if you have them)
 
-### Disclosure Policy
+### What counts
 
-- We will coordinate with you on disclosure timing
-- We will credit reporters in security advisories (unless you prefer anonymity)
-- We ask that you give us reasonable time to address the issue before public disclosure
-
-## Security Best Practices
-
-When using go-jpeg2000:
-
-- Always validate JPEG 2000 files from untrusted sources
-- Be aware that malformed JP2/J2K files could cause excessive memory allocation
-- Use appropriate resource limits when processing files from untrusted sources
+A crafted or damaged input that makes the library panic, hang, or use memory
+or time out of proportion to its bytes is a security defect. A fix is
+published when it exists; until then the defect is listed in
+[DEFECTS.md](DEFECTS.md) by its title alone. Reporters are credited in the
+advisory unless they ask not to be.
 
 ## Scope
 
