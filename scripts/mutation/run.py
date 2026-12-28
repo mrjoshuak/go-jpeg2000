@@ -98,6 +98,10 @@ GUARANTEES
   survival needs the test's own "--- PASS" line.  Every test and subtest the
   manifest names is also run on the unmutated tree first and has to pass there.
   An entry is exact names, not a pattern: see named_tests.
+* A run stopped by the time limit this gives go test is a kill too, and its
+  result line says so: "KILLED (time limit, 300 s)". No assertion decided it.
+  The mutant hung, or the test waits for a cost it could count or ask of a
+  smaller input, and every run of the manifest then waits out the limit.
 * The harness checks itself before a full run (self_test): planted entries
   whose mutant does not build, whose test does not exist and whose subtest
   matches nothing each have to come out as an error, beside ones that are
@@ -458,6 +462,13 @@ def classify(out, returncode, goarch):
     return "notfound", "go test ran no test matching this name"
 
 
+# What go test prints when its -timeout ends a run.
+TIMED_OUT_RE = re.compile(r"^panic: test timed out after ", re.M)
+
+# The -timeout of each test run under a mutation, in seconds.
+TIME_LIMIT = 300
+
+
 def run_one(pkg, exact, timeout, goarch, race):
     """Run one exact test. Returns (status, detail); see run_test."""
     returncode, out = go_test(pkg, run_pattern(exact), timeout, goarch, race)
@@ -470,6 +481,12 @@ def run_one(pkg, exact, timeout, goarch, race):
         return "fail", first_failure_line(out)
     if own == "SKIP":
         return "skip", "the test skipped itself"
+    parts = exact.split("/")
+    path = ["/".join(parts[:k]) for k in range(1, len(parts) + 1)]
+    started = set(RUN_RE.findall(out))
+    if (returncode != 0 and TIMED_OUT_RE.search(out) and any(p in started for p in path)
+            and not any(results.get(p) == "FAIL" for p in path)):
+        return "limit", f"time limit, {timeout} s"
     if own == "PASS":
         # Its own assertions held. A parent that failed in its own right, or
         # a process that died afterwards, still means the mutation was seen.
@@ -481,22 +498,22 @@ def run_one(pkg, exact, timeout, goarch, race):
     # printed that it started this test or something above it: the mutation
     # was reached and the run did not get through it. Otherwise the test was
     # not there to run, and nothing may be concluded from the exit status.
-    parts = exact.split("/")
-    path = ["/".join(parts[:k]) for k in range(1, len(parts) + 1)]
     if any(results.get(p) == "FAIL" for p in path[:-1]):
         return "fail", first_failure_line(out) or f"a test above {exact} failed before it was reached"
-    started = set(RUN_RE.findall(out))
     if returncode != 0 and any(p in started for p in path):
         return "fail", first_failure_line(out) or f"the run stopped inside {exact}"
     return "notrun", f"go test printed no result for {exact}"
 
 
-def run_test(pkg, name, timeout=300, goarch=None, race=False):
+def run_test(pkg, name, timeout=TIME_LIMIT, goarch=None, race=False):
     """Run the tests one manifest entry names. Returns (status, detail) where
-    status is pass | fail | skip | notrun | notfound | nobuild | unrunnable.
+    status is pass | fail | limit | skip | notrun | notfound | nobuild |
+    unrunnable.
 
     pass means every named test printed its own "--- PASS" line, and fail
-    that one of them failed or the run stopped inside it. The rest are not
+    that one of them failed or the run stopped inside it. limit is the last of
+    these where it was the timeout that stopped it and no test failed: a kill
+    too, and one that no assertion decided. The rest are not
     results: skip, notrun and notfound mean a named test did not run, and
     nobuild that nothing could, because the mutant did not compile. The
     caller reports each of those as an error.
@@ -509,7 +526,7 @@ def run_test(pkg, name, timeout=300, goarch=None, race=False):
     cannot execute that architecture is reported as such and not as a
     result."""
     worst = ("pass", "")
-    rank = {"pass": 0, "fail": 2}
+    rank = {"pass": 0, "limit": 1, "fail": 2}
     for exact in named_tests(name):
         status, detail = run_one(pkg, exact, timeout, goarch, race)
         if status not in rank:
@@ -607,8 +624,9 @@ def check_unmutated(mutations, say=print):
     return problems
 
 
-def run_mutations(mutations, phases, say=print):
-    """Apply each mutation and run the tests it names.
+def run_mutations(mutations, phases, say=print, timeout=TIME_LIMIT):
+    """Apply each mutation and run the tests it names, each for up to timeout
+    seconds.
 
     Returns (rows, errors). A row is one named test that ran, with whether it
     killed the mutation. An error is one that did not run, with the entry and
@@ -625,7 +643,7 @@ def run_mutations(mutations, phases, say=print):
         saved = apply_mutation(m)
         try:
             for phase, t in entries:
-                status, detail = run_test(t["pkg"], t["run"], goarch=t.get("goarch"),
+                status, detail = run_test(t["pkg"], t["run"], timeout, goarch=t.get("goarch"),
                                           race=bool(t.get("race")))
                 # Every test name in the manifest is verified against the
                 # source before any mutation is applied, so a name that reports
@@ -646,7 +664,7 @@ def run_mutations(mutations, phases, say=print):
                     say(f"   ARCH    {phase:8s} {t['pkg']} {t['run']}: {detail}, "
                         f"verified by the {t.get('goarch')} job")
                     continue
-                if status not in ("pass", "fail"):
+                if status not in ("pass", "fail", "limit"):
                     # Not a result. The mutant did not build, or the test did
                     # not run, or it skipped itself: nothing looked at the
                     # mutation, and either verdict would be a claim about a
@@ -654,7 +672,7 @@ def run_mutations(mutations, phases, say=print):
                     say(f"   ERROR   {phase:8s} {t['pkg']} {t['run']}: {detail}")
                     errors.append(f"{m['id']}: {phase} test {t['run']} in {t['pkg']}: {detail}")
                     continue
-                killed = status == "fail"
+                killed = status in ("fail", "limit")
                 rows.append({
                     "mutation": m["id"],
                     "codec": m["codec"],
@@ -665,7 +683,8 @@ def run_mutations(mutations, phases, say=print):
                     "killed": killed,
                     "detail": detail,
                 })
-                say(f"   {'KILLED ' if killed else '       '} {phase:8s} {t['pkg']} {t['run']}")
+                verdict = f"KILLED ({detail})" if status == "limit" else "KILLED " if killed else "       "
+                say(f"   {verdict} {phase:8s} {t['pkg']} {t['run']}")
         finally:
             restore(saved)
     return rows, errors
@@ -674,7 +693,8 @@ def run_mutations(mutations, phases, say=print):
 # ---- the harness's own check ------------------------------------------------
 #
 # A one-function module and the entries planted against it. The first three
-# are results and have to come out as results; the last three are the ways a
+# are results and have to come out as results. So is the fourth, which the time
+# limit stops, and its result line has to say so. The last three are the ways a
 # named test does not run, and each has to come out as an error that names the
 # entry and says why.
 
@@ -693,8 +713,12 @@ SELF_FILES = {
                       "func TestUnrelated(t *testing.T) {}\n",
 }
 
+# The time limit of the planted entries, in seconds. The fourth waits it out.
+SELF_TIME_LIMIT = 5
+
 # (what the case shows, the text that replaces "return x * 2", the test named,
-#  the outcome wanted, and for an error a phrase its reason has to carry)
+#  the outcome wanted, and a phrase: for an error one its reason has to carry,
+#  for a kill what its result line has to say it was, None for a plain one)
 SELF_CASES = [
     ("a mutant its test fails on is killed",
      "return x * 3", "TestDouble/small", "killed", None),
@@ -702,6 +726,8 @@ SELF_CASES = [
      "return x * 3", "TestUnrelated", "survived", None),
     ("a mutant that stops the run inside its test is killed",
      "panic(\"planted\")", "TestDouble/small", "killed", None),
+    ("a mutant that never returns is killed, by the time limit",
+     "for {\n\t}", "TestDouble/small", "killed", f"KILLED (time limit, {SELF_TIME_LIMIT} s) "),
     ("a mutant that does not build is an error",
      "return x * plantedAndUndefined", "TestDouble/small", "error", "does not build"),
     ("a test that does not exist is an error",
@@ -711,7 +737,7 @@ SELF_CASES = [
 ]
 
 
-def judge(mutations, phases, say=print):
+def judge(mutations, phases, say=print, timeout=TIME_LIMIT):
     """The whole of what the harness concludes about some entries: (rows,
     errors). An entry the manifest checks or the unmutated run reject is an
     error before any mutation is applied."""
@@ -721,7 +747,7 @@ def judge(mutations, phases, say=print):
     errors = check_unmutated(mutations, say)
     if errors:
         return [], errors
-    return run_mutations(mutations, phases, say)
+    return run_mutations(mutations, phases, say, timeout)
 
 
 # Planted manifest files: (file name, text, the phrase the problem with it has
@@ -824,7 +850,6 @@ def self_test(say=print):
     """Run the planted entries through judge. Returns True if each came out as
     it has to."""
     global REPO
-    quiet = lambda *a, **k: None
     ok = self_test_manifest(say)
     ok = self_test_shards(say) and ok
     repo = REPO
@@ -840,17 +865,22 @@ def self_test(say=print):
                     "edits": [{"file": "double.go", "old": "return x * 2", "new": new}],
                     "existing_tests": [], "added_tests": [{"pkg": "./", "run": test}],
                 }
-                rows, errors = judge([entry], ["added"], quiet)
+                lines = []
+                rows, errors = judge([entry], ["added"], lines.append, SELF_TIME_LIMIT)
+                said = [l for l in lines if l.startswith("   KILLED")]
                 if want == "error":
                     good = (not rows and len(errors) == 1
                             and entry["id"] in errors[0] and phrase in errors[0])
                 else:
                     good = (not errors and len(rows) == 1
-                            and rows[0]["killed"] == (want == "killed"))
+                            and rows[0]["killed"] == (want == "killed")
+                            and len(said) == (want == "killed")
+                            and all((phrase or "KILLED  ") in l for l in said))
                 if not good:
                     ok = False
                     say(f"self-test: {what}: NOT SO. It gave "
-                        f"{[('killed' if r['killed'] else 'survived') for r in rows]} and the errors {errors}")
+                        f"{[('killed' if r['killed'] else 'survived') for r in rows]}, the lines {said} "
+                        f"and the errors {errors}")
         finally:
             REPO = repo
     if ok:
