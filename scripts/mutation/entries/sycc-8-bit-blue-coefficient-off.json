@@ -1,0 +1,35 @@
+{
+  "id": "sycc-8-bit-blue-coefficient-off",
+  "codec": "JP2",
+  "description": "The 8-bit conversion of sYCC adds 1.777 of Cb to blue and not 1.7720",
+  "spec": "IEC 61966-2-1 Amendment 1 Equation F.3 gives 1.7720. The slip is worth 0.64 of a count at the end of the range, inside what the tests on a grid of colors and on OpenJPEG's file allow, and over all 2^24 triples it puts a converted color two counts from the one image.YCbCr gives for the same samples.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\t{1, 1.7720, 0},",
+      "new": "\t{1, 1.7770, 0},"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    },
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsConvertedAsIECAmendment1Defines"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestYCbCrColorsAreWithinOneOfTheConversion"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

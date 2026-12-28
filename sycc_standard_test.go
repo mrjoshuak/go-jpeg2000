@@ -199,3 +199,42 @@ func TestSYCCDecodeMatchesOpenJPEG(t *testing.T) {
 		t.Logf("%s: %d of %d samples are OpenJPEG's exactly, the rest within one", name, exact, 3*w*h)
 	}
 }
+
+// TestYCbCrColorsAreWithinOneOfTheConversion holds the two conversions of
+// 8-bit sYCC this library's callers can meet to one count of each other, over
+// all 2^24 triples of Y, Cb and Cr. Decode returns the planes in an
+// image.YCbCr, and At gives a pixel's color by package image's conversion,
+// color.YCbCrToRGB, which works in integers with JFIF's coefficients to
+// sixteen bits. convertSYCCToRGB is what Decode applied to such a file before
+// it returned the planes, and applies with Config.MatchOpenJPEG: Amendment 1's
+// Equation F.3, whose coefficients have four places. It says nothing of
+// OpenJPEG's own conversion, which is a third one.
+func TestYCbCrColorsAreWithinOneOfTheConversion(t *testing.T) {
+	planes := [][]int32{make([]int32, 1<<16), make([]int32, 1<<16), make([]int32, 1<<16)}
+	differ, worst := 0, 0
+	for y := 0; y < 256; y++ {
+		for i := range planes[0] {
+			planes[0][i], planes[1][i], planes[2][i] = int32(y), int32(i>>8), int32(i&255)
+		}
+		convertSYCCToRGB(planes, 8)
+		for i := range planes[0] {
+			r, g, b := color.YCbCrToRGB(uint8(y), uint8(i>>8), uint8(i))
+			for c, v := range [3]uint8{r, g, b} {
+				d := int(v) - int(planes[c][i])
+				if d < 0 {
+					d = -d
+				}
+				if d > 0 {
+					differ++
+				}
+				if d > worst {
+					worst = d
+				}
+			}
+		}
+	}
+	t.Logf("%d of %d samples differ, the largest by %d", differ, 3<<24, worst)
+	if worst > 1 {
+		t.Errorf("a color read through At is %d counts from the converted one, want 1 at most", worst)
+	}
+}
