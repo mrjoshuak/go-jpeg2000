@@ -1,0 +1,31 @@
+{
+  "id": "progressive-orders-the-received-packets-for-each-tile",
+  "codec": "decode",
+  "description": "ProgressiveDecoder.Reconstruct puts the received packets in order again at each tile",
+  "spec": "CONTRIBUTING: what a decode builds follows from what it is given. The image is the same either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\treceived, addrs = ofTile(addrs, tileIdx)\n",
+      "new": "\t\treceived, _ = ofTile(addrs, tileIdx)\n\t\taddrs = nil\n\t\tfor _, a := range d.ReceivedPackets() {\n\t\t\tif int(a.Tile) > tileIdx {\n\t\t\t\taddrs = append(addrs, a)\n\t\t\t}\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReconstructTakesTheReceivedPacketsInOrder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

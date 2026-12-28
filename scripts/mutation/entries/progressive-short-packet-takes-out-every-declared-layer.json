@@ -1,0 +1,31 @@
+{
+  "id": "progressive-short-packet-takes-out-every-declared-layer",
+  "codec": "decode",
+  "description": "A tolerant Reconstruct goes through every layer the header declares for each packet that is not whole",
+  "spec": "CONTRIBUTING: what a decode builds follows from what it is given. The image is the same either way.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\t\tif from, isShort := short[keyOf(addr)]; isShort && addr.Layer >= from {\n\t\t\tcontinue\n\t\t}\n\t\twhole.receivedPkts[addr] = data\n\t}\n",
+      "new": "\t\twhole.receivedPkts[addr] = data\n\t}\n\tfor k, from := range short {\n\t\tfor l := int(from); l < d.headerOf(k.tile).CodingStyle.Layers(); l++ {\n\t\t\tdelete(whole.receivedPkts, PacketAddress{Tile: k.tile, Resolution: k.res, Component: k.comp, Precinct: k.prec, Layer: uint16(l)})\n\t\t}\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAShortPacketIsFoundWhateverTheOrder"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReconstructOfShortPacketsAsksForNoLayerNotReceived"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

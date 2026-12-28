@@ -244,6 +244,7 @@ func (d *ProgressiveDecoder) FeedPacket(p Packet) error {
 // ReceivedPackets returns the addresses of the packets held, by tile,
 // resolution, layer, component and precinct.
 func (d *ProgressiveDecoder) ReceivedPackets() []PacketAddress {
+	goneThrough(len(d.receivedPkts))
 	addrs := make([]PacketAddress, 0, len(d.receivedPkts))
 	for addr := range d.receivedPkts {
 		addrs = append(addrs, addr)
@@ -265,6 +266,28 @@ func (d *ProgressiveDecoder) ReceivedPackets() []PacketAddress {
 		return a.Precinct < b.Precinct
 	})
 	return addrs
+}
+
+// countGoneThrough, where a test sets it, is told of the packets received
+// that a reconstruction goes through, each time it goes through them.
+var countGoneThrough func(packets int)
+
+func goneThrough(packets int) {
+	if countGoneThrough != nil {
+		countGoneThrough(packets)
+	}
+}
+
+// ofTile returns the addresses at the front of addrs that are of one tile, and
+// the rest. addrs is in the order of ReceivedPackets, by tile first, and holds
+// none of a tile before this one.
+func ofTile(addrs []PacketAddress, tile int) (these, rest []PacketAddress) {
+	n := 0
+	for n < len(addrs) && int(addrs[n].Tile) == tile {
+		n++
+	}
+	goneThrough(n)
+	return addrs[:n], addrs[n:]
 }
 
 // Complete reports whether every packet the codestream's headers describe has
@@ -356,11 +379,14 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	rct := &rctDecode{}
 	partial := !d.complete
 	hasData := d.tilesWithData()
+	addrs := d.ReceivedPackets()
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !hasData[uint16(tileIdx)] {
 			continue
 		}
+		var received []PacketAddress
+		received, addrs = ofTile(addrs, tileIdx)
 
 		// A tile whose tile-part headers replace part of the main header is
 		// decoded from its own.
@@ -401,10 +427,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		// packets, took 21 seconds to reconstruct where a whole decode takes
 		// a hundredth of one.
 		tables := map[[2]int]*precinctSet{}
-		for _, addr := range d.ReceivedPackets() {
-			if addr.Tile != uint16(tileIdx) {
-				continue
-			}
+		for _, addr := range received {
 			if int(addr.Resolution) > bestRes {
 				continue
 			}
@@ -485,10 +508,13 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 		res, comp uint8
 		prec      uint16
 	}
+	keyOf := func(a PacketAddress) precinctKey {
+		return precinctKey{a.Tile, a.Resolution, a.Component, a.Precinct}
+	}
 	seen := map[precinctKey]bool{}
-	var short []PacketAddress
+	short := map[precinctKey]uint16{} // the layer of the short packet
 	for _, addr := range d.ReceivedPackets() {
-		key := precinctKey{addr.Tile, addr.Resolution, addr.Component, addr.Precinct}
+		key := keyOf(addr)
 		if seen[key] {
 			continue
 		}
@@ -502,7 +528,7 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 				"is not whole: its header says it holds more than the %d bytes fed; feed the whole packet to replace it: %w",
 				at.Tile, at.Resolution, at.Layer, at.Component, at.Precinct, len(d.receivedPkts[at]), ErrTruncated)
 		}
-		short = append(short, at)
+		short[key] = at.Layer
 	}
 	if len(short) == 0 {
 		return d, nil
@@ -511,13 +537,10 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 	whole.complete = false
 	whole.receivedPkts = make(map[PacketAddress][]byte, len(d.receivedPkts))
 	for addr, data := range d.receivedPkts {
-		whole.receivedPkts[addr] = data
-	}
-	for _, addr := range short {
-		for l := int(addr.Layer); l < d.headerOf(addr.Tile).CodingStyle.Layers(); l++ {
-			addr.Layer = uint16(l)
-			delete(whole.receivedPkts, addr)
+		if from, isShort := short[keyOf(addr)]; isShort && addr.Layer >= from {
+			continue
 		}
+		whole.receivedPkts[addr] = data
 	}
 	return &whole, nil
 }
