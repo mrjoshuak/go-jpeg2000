@@ -9,6 +9,8 @@
 package entropy
 
 import (
+	"errors"
+	"fmt"
 	"math/bits"
 	"sync"
 )
@@ -31,6 +33,10 @@ type HTDecoder struct {
 	// magnitudes is every magnitude of the block or'ed together, before any is
 	// narrowed to the output word: its length in bits is that of the largest.
 	magnitudes uint64
+
+	// damage says why the last block is not one an encoder writes, or is nil.
+	// The output is then zero.
+	damage error
 
 	// MEL decoder state
 	mel melState
@@ -153,14 +159,31 @@ func (d *HTDecoder) clearOutput() {
 	}
 }
 
+// maxScup is the most bytes the MEL and VLC segments of a block have together:
+// "2 <= Scup <= min(Lcup, 4079)" (ISO/IEC 15444-15 7.3.5). The twelve bits of
+// Scup hold up to 4,095.
+const maxScup = 4079
+
+// errMELStuffing is for a byte the bit stuffing of a MEL segment never leaves.
+var errMELStuffing = errors.New("a byte above 0x8F follows a 0xFF in its MEL segment")
+
+// damaged is how DecodeSegments ends on a block that cannot be decoded: with the
+// output at zero and the reason kept, which DecodePlaced returns. It used to be
+// cleared and returned as a block of zeros (defect 161).
+func (d *HTDecoder) damaged(why error) []int32 {
+	d.clearOutput()
+	d.damage = why
+	return d.data
+}
+
 // DecodeSegments decodes an HTJ2K code block with optional SPP/MRP segments.
 // data contains all segments concatenated and lcup is the cleanup pass segment length.
 // When lcup < len(data), the remaining bytes (len2 = len(data) - lcup) contain
 // the SPP and MRP refinement data.
 func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
+	d.damage = nil
 	if len(data) < 2 {
-		d.clearOutput()
-		return d.data
+		return d.damaged(fmt.Errorf("it has %d bytes, and a cleanup segment ends in two that hold its Scup", len(data)))
 	}
 
 	if lcup <= 0 || lcup > len(data) {
@@ -175,17 +198,15 @@ func (d *HTDecoder) DecodeSegments(data []byte, lcup int) []int32 {
 	// bounds check below rejected them and the decoder returned all zeros —
 	// which is exactly what a conforming file decoded to.
 	scup := (int(data[lcup-1]) << 4) | int(data[lcup-2]&0x0F)
-	if scup < 2 || scup > lcup {
-		d.clearOutput()
-		return d.data
+	if most := min(lcup, maxScup); scup < 2 || scup > most {
+		return d.damaged(fmt.Errorf("its Scup is %d, which ISO/IEC 15444-15 7.3.5 has from 2 to %d in a cleanup segment of %d bytes", scup, most, lcup))
 	}
 
 	len2 := len(data) - lcup
 
 	// Initialize bitstream readers
 	if !d.initMEL(data, lcup, scup) {
-		d.clearOutput()
-		return d.data
+		return d.damaged(errMELStuffing)
 	}
 	d.initVLC(data, lcup, scup)
 	d.initMagSgn(data, lcup-scup)

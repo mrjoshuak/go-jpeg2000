@@ -32,6 +32,8 @@ write-probe: go ycbcr444 Lossless=true HighThroughput=true ; via both ; expect c
     cod.xform=1
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+defect: 161
+evidence: TestADamagedHTBlockIsRefusedOrLeftOut, TestADamagedHTBlockIsNotABlockOfZeros
 remark: Every block of the probe's file, and of every file OpenJPH writes, is coded down to its
     lowest bit-plane. The grade says nothing of a block that stops above it, which is refused
     (ht.placement).

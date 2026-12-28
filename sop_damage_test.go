@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -75,7 +76,9 @@ func packetsEmptied(t *testing.T, cs []byte, whole *PacketIndex, drop func(Packe
 //
 // Two kinds of change are not seen, or not where they were made, and are
 // counted. One that leaves every packet as long as it was loses no place: a
-// changed byte of a code-block is that. And one that leaves this packet as long
+// changed byte of a code-block is that. An HT code-block can be left one that
+// no encoder writes, which the block decoder sees and the packet index, which
+// reads no block, does not: those are counted by themselves. And one that leaves this packet as long
 // as it was, and changes what the next header of its precinct is read against,
 // is found there: the changed packet is in the image. So is one whose segment
 // was changed, where what is then read of it ends where it does.
@@ -213,11 +216,15 @@ func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
 
 // requireIndex holds the packet index of a changed file to what a decode finds:
 // by default it is refused where the decode is, and a tolerant one has no
-// packet where the file does not have one.
+// packet where the file does not have one. A damaged code-block is not where a
+// packet is, and the index has every packet of such a file.
 func (s *sopDamage) requireIndex(t *testing.T, what string, bad []byte, strictErr error) {
 	t.Helper()
 	_, err := BuildPacketIndex(bad)
 	_, extractErr := ExtractPackets(bad)
+	if damagedBlock(strictErr) {
+		strictErr = nil
+	}
 	if errors.Is(strictErr, ErrTruncated) != errors.Is(err, ErrTruncated) || (err == nil) != (extractErr == nil) {
 		t.Fatalf("%s: BuildPacketIndex returned %v, and ExtractPackets %v; a decode, %v", what, err, extractErr, strictErr)
 	}
@@ -235,6 +242,12 @@ func (s *sopDamage) requireIndex(t *testing.T, what string, bad []byte, strictEr
 			t.Fatalf("%s: a tolerant index has packet %+v at %+v; the file has it at %+v", what, a, got, want)
 		}
 	}
+}
+
+// damagedBlock reports whether err is that of an HT code-block whose bytes are
+// not those of one.
+func damagedBlock(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "an HT code-block is damaged")
 }
 
 // lastOfTile reports whether packet k is its tile's last.
@@ -262,7 +275,7 @@ func (s *sopDamage) underRace(k, i int) bool {
 }
 
 func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
-	var changes, silent, truncated, found, late, inSegment, unsupported int
+	var changes, silent, truncated, found, late, inSegment, unsupported, blocks int
 	at := 0
 	for k, a := range s.addrs {
 		r, _ := s.whole.Range(a)
@@ -302,6 +315,14 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 				if !errors.Is(strictErr, ErrTruncated) {
 					t.Fatalf("%s: a default decode returned %v; want ErrTruncated", what, strictErr)
 				}
+				if damagedBlock(strictErr) {
+					// Every packet was read, so there is nothing else to list.
+					if err != nil || len(report.Tolerated) == 0 || slices.ContainsFunc(report.Tolerated, func(e error) bool { return !damagedBlock(e) }) {
+						t.Fatalf("%s: a tolerant decode returned %v and reported %v; want damaged code-blocks", what, err, report.Tolerated)
+					}
+					blocks++
+					continue
+				}
 				if err != nil || len(report.Tolerated) == 0 || !errors.Is(report.Tolerated[0], ErrTruncated) {
 					t.Fatalf("%s: a tolerant decode returned %v and reported %v", what, err, report.Tolerated)
 				}
@@ -320,9 +341,9 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 			}
 		}
 	}
-	t.Logf("%d changes. Refused by default: %d, tolerated as the file without the packet; %d in a segment; %d found at a later packet of the precinct; %d as a feature not implemented. "+
+	t.Logf("%d changes. Refused by default: %d, tolerated as the file without the packet; %d in a segment; %d found at a later packet of the precinct; %d as a feature not implemented; %d as a damaged code-block. "+
 		"Not seen: %d that moved no packet, and %d that look like a truncated tile",
-		changes, found, inSegment, late, unsupported, silent, truncated)
+		changes, found, inSegment, late, unsupported, blocks, silent, truncated)
 	if found == 0 || inSegment == 0 {
 		t.Error("no change was found in a packet, or none in a segment")
 	}

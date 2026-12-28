@@ -37,7 +37,7 @@ const (
 	// goes on at the next SOP segment where the file has them, without that
 	// packet and the later packets of the precincts that lost one. An HT
 	// code-block whose coefficients need more bit-planes than this decoder
-	// has is left at zero. Nothing else this decoder does not implement is
+	// has, or whose bytes are not those of a code-block, is left at zero. Nothing else this decoder does not implement is
 	// tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -72,11 +72,13 @@ func SetDefaultTolerance(t Tolerance) {
 // packets end, which is what damage to a packet header or to a segment looks
 // like; the two packet functions do not look where PLT places the packets.
 //
-// A decode also returns it for a codestream with no tile-part of a tile that
-// holds samples, which the two packet functions do not: they list the tile's
-// packets as ones that are not there. For a decode, a codestream that ends with
-// an EOC marker is also cut short where a tile has fewer tile-parts than it
-// declares and the decode needs a packet from one that is not there. Where it needs none, as at a ReduceResolution whose
+// A decode also returns it for an HT code-block whose bytes cannot be those of
+// one, and for a codestream with no tile-part of a tile that holds samples. The
+// two packet functions return it for neither: they read no code-block, and they
+// list the tile's packets as ones that are not there. For a decode, a codestream
+// that ends with an EOC marker is also cut short where a tile has fewer
+// tile-parts than it declares and the decode needs a packet from one that is not
+// there. Where it needs none, as at a ReduceResolution whose
 // resolutions are all there, every sample is right and there is no error.
 //
 // Test for it with errors.Is. A codestream that ends inside its main header is
@@ -96,7 +98,8 @@ func SetDefaultTolerance(t Tolerance) {
 // either, and with lengths that agree, it cannot be told from a file written
 // that way, and decodes to a wrong image with no error. So does a file whose
 // damage leaves every packet as long as it was, SOP or not: bytes of
-// code-blocks changed in place are not seen.
+// code-blocks changed in place are seen only where an HT code-block is left
+// that no encoder writes.
 var ErrTruncated = errors.New("jpeg2000: codestream is cut short")
 
 // Report is what a tolerant decode went past.
@@ -107,6 +110,7 @@ type Report struct {
 	//
 	//   - ErrTruncated: the file ended early, or lost or damaged packets. What
 	//     they held is missing from the image, a tile's detail or all of it.
+	//     Or an HT code-block is damaged, one entry for each, and is zero.
 	//   - ErrUnsupportedFeature: the file holds an HT code-block this decoder
 	//     does not decode, one entry for each. The block is zero, so the
 	//     samples it reaches are wrong and the others are as they should be.

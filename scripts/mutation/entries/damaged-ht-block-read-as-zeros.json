@@ -1,0 +1,39 @@
+{
+  "id": "damaged-ht-block-read-as-zeros",
+  "codec": "HT",
+  "description": "An HT code-block that cannot be decoded comes back as a block of zeros, and nothing says so",
+  "spec": "ISO/IEC 15444-15 7.3.5 has 2 <= Scup <= min(Lcup, 4079). Defect 161: with less, with more than the segment has, with a segment under two bytes, or with a MEL byte bit stuffing does not leave, the output was cleared and returned, with no error and nothing in a tolerant Report. opj_decompress 2.5.4 and ojph_expand 0.33.0 refuse a Scup of 0, 1 and more than Lcup.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "\td.damage = why\n",
+      "new": "\t_ = why\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestHTDecodePlaced"
+    },
+    {
+      "pkg": "./",
+      "run": "TestHTBlocksPastTheCoefficientWordAreRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy/",
+      "run": "TestADamagedHTBlockIsNotABlockOfZeros"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADamagedHTBlockIsRefusedOrLeftOut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

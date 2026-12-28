@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tvar need int\n\t\t\t\t\t\t\t\tcoeffs, truncated, need = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)\n",
-      "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tvar need int\n\t\t\t\t\t\t\t\tcoeffs, truncated, need = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
+      "old": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tvar need int\n\t\t\t\t\t\t\t\tvar damage error\n\t\t\t\t\t\t\t\tcoeffs, truncated, need, damage = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)\n",
+      "new": "\t\t\t\t\t\t\t\thtDec = entropy.GetHTDecoder(w, hh)\n\t\t\t\t\t\t\t\tvar need int\n\t\t\t\t\t\t\t\tvar damage error\n\t\t\t\t\t\t\t\tcoeffs, truncated, need, damage = htDec.DecodePlaced(cb.data, mb-cb.zeroPlanes)\n\t\t\t\t\t\t\t\tentropy.PutHTDecoder(htDec)\n\t\t\t\t\t\t\t\thtDec = nil\n"
     }
   ],
   "existing_tests": [

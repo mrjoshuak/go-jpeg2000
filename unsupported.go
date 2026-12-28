@@ -569,6 +569,20 @@ func checkHTPlanes(need int, wide bool) error {
 	return nil
 }
 
+// checkHTBlock refuses an HT code-block that decoded to nothing because its bytes
+// are not those of one, and one checkHTPlanes refuses. Both came back as part of
+// an image with no error. A tolerant decode leaves either at zero and lists it.
+//
+// damage is the block decoder's reason. The error wraps ErrTruncated, as that of
+// every other kind of damaged bytes does: they are not what the encoder wrote,
+// and nothing this library could implement would decode them (defect 161).
+func checkHTBlock(damage error, need int, wide bool) error {
+	if damage != nil {
+		return fmt.Errorf("jpeg2000: an HT code-block is damaged: %v: %w", damage, ErrTruncated)
+	}
+	return checkHTPlanes(need, wide)
+}
+
 // maxSampleBits is the most bits an unsigned integer sample can have in the
 // int32 planes Decode builds its image from. A deeper one used to come back as
 // its highest 31 bits, or held at the end of the range.

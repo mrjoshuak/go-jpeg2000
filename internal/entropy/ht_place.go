@@ -51,13 +51,17 @@ import "math/bits"
 // placed. An int32 holds 31. Of a block that needs more, coeffs are not its
 // coefficients, and the caller has to refuse it. They used to be held at the
 // largest value, or to wrap, with nothing said (defect 153).
-func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, truncated []bool, need int) {
+//
+// damage is why data is not a block an encoder writes, or nil. The coefficients
+// of such a block are all zero, which the caller has to tell from a block that
+// holds zeros.
+func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, truncated []bool, need int, damage error) {
 	coeffs = d.Decode(data)
 	if planes <= 1 {
-		return coeffs, nil, d.planesNeeded(1)
+		return coeffs, nil, d.planesNeeded(1), d.damage
 	}
 	if need = d.planesNeeded(planes); need > 31 {
-		return coeffs, nil, need
+		return coeffs, nil, need, nil
 	}
 	shift := uint(planes - 1)
 	truncated = make([]bool, len(coeffs))
@@ -68,19 +72,19 @@ func (d *HTDecoder) DecodePlaced(data []byte, planes int) (coeffs []int32, trunc
 		coeffs[i] = int32(placeHT(int64(v), shift))
 		truncated[i] = true
 	}
-	return coeffs, truncated, need
+	return coeffs, truncated, need, d.damage
 }
 
 // DecodePlaced64 is DecodePlaced for a code-block whose coefficients need
 // more than 32 bits. Those are reversible, where dequantization adds no half
 // step to leave out, so there is nothing to mark. An int64 holds a need of 63.
-func (d *HTDecoder) DecodePlaced64(data []byte, planes int) (coeffs []int64, need int) {
+func (d *HTDecoder) DecodePlaced64(data []byte, planes int) (coeffs []int64, need int, damage error) {
 	coeffs = d.Decode64(data)
 	if planes <= 1 {
-		return coeffs, d.planesNeeded(1)
+		return coeffs, d.planesNeeded(1), d.damage
 	}
 	if need = d.planesNeeded(planes); need > 63 {
-		return coeffs, need
+		return coeffs, need, nil
 	}
 	shift := uint(planes - 1)
 	for i, v := range coeffs {
@@ -88,7 +92,7 @@ func (d *HTDecoder) DecodePlaced64(data []byte, planes int) (coeffs []int64, nee
 			coeffs[i] = placeHT(v, shift)
 		}
 	}
-	return coeffs, need
+	return coeffs, need, d.damage
 }
 
 // planesNeeded is how many magnitude bit-planes the largest coefficient of the

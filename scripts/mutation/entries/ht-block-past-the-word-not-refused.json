@@ -14,7 +14,7 @@
     {
       "file": "internal/entropy/ht_place.go",
       "count": 1,
-      "old": "\tif need = d.planesNeeded(planes); need > 31 {\n\t\treturn coeffs, nil, need\n\t}\n",
+      "old": "\tif need = d.planesNeeded(planes); need > 31 {\n\t\treturn coeffs, nil, need, nil\n\t}\n",
       "new": "\tneed = d.planesNeeded(planes)\n"
     },
     {
