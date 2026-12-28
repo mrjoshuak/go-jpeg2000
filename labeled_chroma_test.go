@@ -959,7 +959,10 @@ func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
 // and of a codestream of HT code-blocks it writes no picture of an area that
 // can be held to, the samples themselves being lost, so those two files are
 // held without it only, to its conversion of their own samples
-// (TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes).
+// (TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes), and
+// an area of HT code-blocks to the same area of a Part 1 codestream that
+// holds the same samples
+// (TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1).
 func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 	offsets := map[string]image.Point{}
 	for _, f := range convertedFiles() {
@@ -1120,6 +1123,270 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 		t.Logf("%d requests of codestreams of Part 1: opj_decompress -d writes a picture the option's image is held to for %d, "+
 			"fails for want of a chroma sample in %d, reads past its chroma in %d, and with this package decodes nothing of an area "+
 			"that holds no sample in %d", requests, equal, none, past, empty)
+	})
+}
+
+// htTwin is a codestream of HT code-blocks that holds the samples of a Part 1
+// codestream of opj_compress's, on the same grid and in the same tiles, coded
+// without loss by ojph_compress: the same image by the other block coder
+// (testdata/README).
+type htTwin struct {
+	name, of string // the twin, and the Part 1 codestream of unlabeledFiles
+	// What ojph_compress read: how many samples of each color difference
+	// plane are syccSample's, the others being 0; the samples in a row of
+	// such a component and its rows; and how many more it reads at the end
+	// of each row.
+	read, row, rows, pad int
+	args                 []string
+}
+
+// htTwins are 4:2:0 at (3,1) in tiles of 5x3, 4:2:2 at (1,0) in one tile, and
+// 4:2:0 of 12 bits at (2,2) in the same tiles.
+var htTwins = []htTwin{
+	{"nolabel-420-tiles-ht.j2c", "nolabel-420-tiles.j2k", 24, 6, 4, 0,
+		opjArgs("-dims {12,8} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {3,1} -tile_size {5,3} -tile_offset {1,1}")},
+	{"nolabel-422-off-ht.j2c", "nolabel-422-off.j2k", 42, 6, 7, 1,
+		opjArgs("-dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,1},{2,1} -reversible true -num_decomps 1 -image_offset {1,0}")},
+	{"nolabel-420-12-ht.j2c", "nolabel-420-12.j2k", 22, 7, 4, 0,
+		opjArgs("-dims {13,7} -num_comps 3 -signed false -bit_depth 12 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {2,2} -tile_size {5,3} -tile_offset {1,1}")},
+}
+
+// part1 is the file of unlabeledFiles the twin has the samples of.
+func (w htTwin) part1(t *testing.T) unlabeledFile {
+	t.Helper()
+	for _, f := range unlabeledFiles {
+		if f.name == w.of {
+			return f
+		}
+	}
+	t.Fatalf("%s is not one of unlabeledFiles", w.of)
+	return unlabeledFile{}
+}
+
+// yuv is the file ojph_compress wrote the twin from: the planes one after
+// the other, a sample deeper than eight bits in two bytes with the low one
+// first.
+func (w htTwin) yuv(f unlabeledFile) []byte {
+	var out []byte
+	put := func(c, i int, stored bool) {
+		v := 0
+		if stored && f.bits == 8 {
+			v = int(syccSample(c, i))
+		} else if stored {
+			v = int(syccSample(c, i))<<(f.bits-8) + c
+		}
+		if out = append(out, byte(v)); f.bits > 8 {
+			out = append(out, byte(v>>8))
+		}
+	}
+	for i := 0; i < f.w*f.h; i++ {
+		put(0, i, true)
+	}
+	for c := 1; c <= 2; c++ {
+		for i := 0; i < w.rows*(w.row+w.pad); i++ {
+			n := i/(w.row+w.pad)*w.row + i%(w.row+w.pad)
+			put(c, n, i%(w.row+w.pad) < w.row && n < w.read)
+		}
+	}
+	return out
+}
+
+// TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1: with
+// Config.MatchOpenJPEG a decode area of a codestream of HT code-blocks is
+// paired as the same area of a Part 1 codestream is. The pairing is of the
+// samples decoded and does not ask which block coder they came from.
+//
+// It is held on twins and not to a reference. opj_decompress -d 2.5.4 has no
+// picture of such an area: of a tile the area holds only a part of it
+// returns the middle of the range for every sample, in each component. Each
+// twin has the samples of a Part 1 codestream, which the test holds first,
+// plane for plane at each resolution; then each area of syccAreas and the
+// whole image, at each resolution, is with the option the image the same
+// request returns of the Part 1 codestream, sample for sample, or the same
+// refusal. The Part 1 one is what is held to opj_decompress -d
+// (TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt).
+//
+// The twins are an image at (3,1) in tiles of 5x3, one of 4:2:2 at (1,0) and
+// one of 12 bits at (2,2), so the areas begin at an even and at an odd
+// column and row of the reference grid in each of the four ways, which the
+// test counts; and of each twin an area is another image than that part of
+// the image of the whole file, as it is of a Part 1 codestream.
+//
+// Where the tools are on PATH: ojph_compress writes each twin again, byte for
+// byte; opj_decompress writes the same picture of the whole twin as of the
+// whole Part 1 file, at full size and a resolution down; and its -d of the
+// twin is still not its -d of the Part 1 file. Of an area at an even column
+// and row it has the middle of the range at each pixel whose samples are of
+// tiles the area holds a part of, and the Part 1 file's pixel where they are
+// of tiles it holds whole. When the two are one picture, the option's area
+// of an HT codestream is to be held to it.
+func TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1(t *testing.T) {
+	for _, w := range htTwins {
+		f := w.part1(t)
+		ht, part1 := readOracle(t, w.name), f.codestream(t)
+		if !parseHeader(t, ht).CodingStyle.UsesHT() || parseHeader(t, part1).CodingStyle.UsesHT() {
+			t.Fatalf("%s and %s: want HT code-blocks in the first only", w.name, w.of)
+		}
+		for reduce := 0; reduce <= f.levels; reduce++ {
+			cfg := &Config{ReduceResolution: reduce}
+			a, errA := DecodeFloatConfig(bytes.NewReader(ht), cfg)
+			b, errB := DecodeFloatConfig(bytes.NewReader(part1), cfg)
+			if errA != nil || errB != nil {
+				t.Fatalf("%s, %d down: %v; %s: %v", w.name, reduce, errA, w.of, errB)
+			}
+			if a.Width != b.Width || a.Height != b.Height || !reflect.DeepEqual(a.Components, b.Components) {
+				t.Fatalf("%s, %d down: its planes are not those of %s", w.name, reduce, w.of)
+			}
+		}
+
+		whole := image.Rect(0, 0, f.w, f.h)
+		corners, requests, images, apart := map[image.Point]int{}, 0, 0, 0
+		for reduce := 0; reduce <= f.levels; reduce++ {
+			all, err := DecodeConfig(bytes.NewReader(ht), &Config{MatchOpenJPEG: true, ReduceResolution: reduce})
+			if err != nil {
+				t.Fatalf("%s, %d down: %v", w.name, reduce, err)
+			}
+			for _, area := range append([]image.Rectangle{whole}, syccAreas...) {
+				what := fmt.Sprintf("%s, area %v, %d down", w.name, area, reduce)
+				cfg := &Config{MatchOpenJPEG: true, DecodeArea: &area, ReduceResolution: reduce}
+				requests++
+				a, errA := DecodeConfig(bytes.NewReader(ht), cfg)
+				b, errB := DecodeConfig(bytes.NewReader(part1), cfg)
+				if errA != nil || errB != nil {
+					if errA == nil || errB == nil || errA.Error() != errB.Error() {
+						t.Errorf("%s: %v, and of %s: %v", what, errA, w.of, errB)
+					}
+					continue
+				}
+				if !reflect.DeepEqual(a, b) {
+					n, _, _ := differing(imageColors(t, a, f.bits), imageColors(t, b, f.bits))
+					t.Errorf("%s: a %T of %v, and of %s a %T of %v: %d samples differ", what, a, a.Bounds(), w.of, b, b.Bounds(), n)
+					continue
+				}
+				images++
+				part := area.Intersect(whole)
+				corner := f.off.Add(part.Min)
+				corners[image.Pt(corner.X&1, corner.Y&1)]++
+				at := areaAt(f.off, part, reduce)
+				crop := interleaved(cropped(colorPlanes(imageColors(t, all, f.bits)), all.Bounds().Dx(), at))
+				if n, _, _ := differing(imageColors(t, a, f.bits), crop); n != 0 {
+					apart++
+				}
+			}
+		}
+		if len(corners) != 4 {
+			t.Errorf("%s: the areas returned begin at %v of the reference grid, by odd column and odd row: want each of the four", w.name, corners)
+		}
+		if apart == 0 {
+			t.Errorf("%s: every area is that part of the image of the whole file", w.name)
+		}
+		t.Logf("%s: %d of %d requests return an image, each the one of %s, and both refuse the others alike; "+
+			"%d of the images are not that part of the image of the whole file", w.name, images, requests, w.of, apart)
+	}
+
+	t.Run("ojph_compress", func(t *testing.T) {
+		for _, w := range htTwins {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "in.yuv"), w.yuv(w.part1(t)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			runQuantTool(t, dir, append([]string{"ojph_compress", "-i", "in.yuv", "-o", "out.j2c"}, w.args...)...)
+			if again := readOracleBytes(t, filepath.Join(dir, "out.j2c")); !bytes.Equal(again, readOracle(t, w.name)) {
+				t.Errorf("ojph_compress %s writes %d bytes that are not %s", strings.Join(w.args, " "), len(again), w.name)
+			}
+		}
+	})
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		// picture is what opj_decompress writes of a codestream with more
+		// arguments, or nil, and what it printed.
+		picture := func(t *testing.T, cs []byte, more ...string) ([]byte, string) {
+			t.Helper()
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
+			if err := os.WriteFile(in, cs, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			b, err := exec.Command(tool, append([]string{"-i", in, "-o", out}, more...)...).CombinedOutput()
+			if err != nil {
+				return nil, string(b)
+			}
+			return readOracleBytes(t, out), string(b)
+		}
+		for _, w := range htTwins {
+			f := w.part1(t)
+			ht, part1 := readOracle(t, w.name), f.codestream(t)
+			for _, more := range [][]string{nil, {"-r", "1"}} {
+				theirs, text := picture(t, ht, more...)
+				if of, _ := picture(t, part1, more...); theirs == nil || !bytes.Equal(theirs, of) {
+					t.Errorf("%s %v: opj_decompress writes %d bytes that are not its %d of %s\n%s", w.name, more, len(theirs), len(of), w.of, text[max(0, len(text)-600):])
+				}
+			}
+			// An area that holds a part of several tiles, or of the one.
+			// It begins at an even column and row of the reference grid,
+			// where no pixel is converted with a Cb and Cr of 0.
+			corner := f.off.Add(image.Pt(1, 1))
+			corner = corner.Add(image.Pt(corner.X&1, corner.Y&1))
+			area := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(7, 5))}
+			d := fmt.Sprintf("%d,%d,%d,%d", area.Min.X, area.Min.Y, area.Max.X, area.Max.Y)
+			theirs, text := picture(t, ht, "-d", d)
+			of, _ := picture(t, part1, "-d", d)
+			if of == nil || theirs == nil || bytes.Equal(theirs, of) {
+				t.Errorf("%s: opj_decompress -d %s writes its %d bytes of %s now: hold the option's area of HT code-blocks to it\n%s",
+					w.name, d, len(of), w.of, text[max(0, len(text)-600):])
+				continue
+			}
+			// What it writes instead: every sample of a tile the area
+			// holds only a part of is the middle of the range, in each
+			// component. So a pixel whose luma and whose color differences
+			// are both of such tiles is the middle of the range, which the
+			// conversion leaves as it is, and one whose samples are all of
+			// tiles the area holds whole is the pixel of the Part 1 file.
+			raster := func(ppm []byte) []int {
+				path := filepath.Join(t.TempDir(), "area.ppm")
+				if err := os.WriteFile(path, ppm, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				pw, ph, _, _, rgb := readOracleRaster(t, path)
+				if pw != area.Dx() || ph != area.Dy() {
+					t.Fatalf("%s: opj_decompress -d %s writes %dx%d", w.name, d, pw, ph)
+				}
+				return rgb
+			}
+			rgb, want := raster(theirs), raster(of)
+			h := parseHeader(t, ht)
+			tw, th, tx, ty := int(h.TileWidth), int(h.TileHeight), int(h.TileXOffset), int(h.TileYOffset)
+			bounds := image.Rectangle{Min: f.off, Max: f.off.Add(image.Pt(f.w, f.h))}
+			// inPart: the tile that holds (x, y) is not all in the area.
+			inPart := func(x, y int) bool {
+				left, top := tx+(x-tx)/tw*tw, ty+(y-ty)/th*th
+				return !bounds.Intersect(image.Rect(left, top, left+tw, top+th)).In(area)
+			}
+			parts, wholes, mid := 0, 0, 1<<(f.bits-1)
+			for i := 0; i < area.Dx()*area.Dy(); i++ {
+				x, y := area.Min.X+i%area.Dx(), area.Min.Y+i/area.Dx()
+				px := rgb[3*i : 3*i+3]
+				// From an even corner a pixel has the color differences
+				// of the sample at or before it.
+				luma, chroma := inPart(x, y), inPart(x-x%f.dx, y-y%f.dy)
+				switch {
+				case luma && chroma:
+					if parts++; px[0] != mid || px[1] != mid || px[2] != mid {
+						t.Fatalf("%s: opj_decompress -d %s has %v at (%d,%d), in a tile the area holds a part of: want %d in each", w.name, d, px, x, y, mid)
+					}
+				case !luma && !chroma:
+					if wholes++; !reflect.DeepEqual(px, want[3*i:3*i+3]) {
+						t.Fatalf("%s: opj_decompress -d %s has %v at (%d,%d), in a tile the area holds whole: want %v, as of %s", w.name, d, px, x, y, want[3*i:3*i+3], w.of)
+					}
+				}
+			}
+			if parts == 0 || tw < f.w && wholes == 0 {
+				t.Errorf("%s: the area %s has %d pixels of tiles it holds a part of and %d of tiles it holds whole: want some of each, in tiles", w.name, d, parts, wholes)
+			}
+			t.Logf("%s: opj_decompress -d %s: %d pixels of tiles the area holds a part of are the middle of the range, and %d of tiles it holds whole are those of %s",
+				w.name, d, parts, wholes, w.of)
+		}
 	})
 }
 

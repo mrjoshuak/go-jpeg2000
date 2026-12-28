@@ -516,7 +516,8 @@ remark: opj_decompress writes one image of three channels whose second and third
     in it opj_decompress fails to decode, and the option converts it with the sample over each
     pixel, or with the middle of the range where the resolution has none. Of HT code-blocks
     opj_decompress -d 2.5.4 returns the middle of the range for each tile the area holds a part
-    of, and the option's image is of the samples the file has. No probe measures an area: the
+    of, and the option pairs such an area as it pairs one of a Part 1 codestream, which is held
+    on twins and not to a reference (jp2.colr.chroma.openjpeg.ht). No probe measures an area: the
     runner has OpenJPEG's image of a whole codestream only. Where the tools are installed the
     tests ask ten areas at each resolution of seven Part 1 codestreams, alone and labeled sRGB,
     300 requests: the option's image is opj_decompress -d's picture with no sample differing in
@@ -588,6 +589,33 @@ remark: Where the corner of a 4:2:0 image, or of the area decoded, is at an even
     and whatever the tolerance; without the option, at full size, or of an area that ends before
     that row the decode is returned. Not every such image is read past, and the option goes
     through the loops to say which.
+
+id: jp2.colr.chroma.openjpeg.ht
+what: A decode area of a codestream of HT code-blocks at 4:2:2 or 4:2:0, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go openjpegPairing; color.c sycc422_to_rgb,
+    sycc420_to_rgb
+basis: library
+read: untested: not held to a reference: opj_decompress -d 2.5.4 has no picture of such an area,
+    returning the middle of the range for every sample of a tile the area holds only a part of
+write: -
+defect: 193
+evidence: TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1
+remark: The option pairs an area of HT code-blocks as it pairs one of a Part 1 codestream
+    (jp2.colr.chroma.openjpeg), from the area's own corner: the rule is opj_decompress's color
+    step, which does not ask which block coder the samples came from. That is not graded as
+    OpenJPEG's picture, there being none to compare with. The test holds it on twins: three
+    codestreams of ojph_compress's that hold, without loss, the samples of three Part 1 codestreams
+    of opj_compress's on the same grids and in the same tiles (4:2:0 at (3,1) in tiles of 5x3, 4:2:2
+    at (1,0), and 4:2:0 of 12 bits at (2,2) in those tiles). The planes of each twin are those of
+    its Part 1 file at each resolution, and of 66 requests, ten areas and the whole image at two
+    resolutions of each, the 61 that return an image return the one the Part 1 file returns, sample
+    for sample, and the other 5 are refused alike; the areas begin at an even and at an odd column
+    and row of the reference grid in each of the four ways. Where the tools are installed
+    opj_decompress writes the same picture of each whole twin as of its Part 1 file, at full size
+    and a resolution down, and of an area at an even corner the middle of the range at each pixel
+    of a tile the area holds a part of and the Part 1 file's pixel in a tile it holds whole. The
+    day its -d of a twin is its -d of the Part 1 file, that test fails and says to hold the option
+    to it.
 
 id: jp2.colr.esrgb
 what: Color specification: enumerated e-sRGB (20), converted to sRGB on decode

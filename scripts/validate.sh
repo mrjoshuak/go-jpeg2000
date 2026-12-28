@@ -2200,6 +2200,15 @@ PYEOF
 	else
 		fail "an area as OpenJPEG pairs it: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
 	fi
+	# An area of HT code-blocks is paired as an area of a Part 1 codestream
+	# is. That is held on twins, the same samples coded without loss by both
+	# block coders, and not to OpenJPEG, whose -d of HT code-blocks returns
+	# the middle of the range for a tile the area holds only a part of.
+	if named_tests TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1; then
+		pass "an area of HT code-blocks: with MatchOpenJPEG each area of three codestreams of OpenJPH's is the image of the same area of the Part 1 codestream that holds the same samples, from corners of each parity; not held to OpenJPEG, which has no picture of such an area"
+	else
+		fail "an area of HT code-blocks: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
 	# At a reduced resolution OpenJPEG's loops ask the corner at full size
 	# and go through samples of the reduced grid, and the option pairs as
 	# they do: its image of an image with an offset is opj_decompress -r's

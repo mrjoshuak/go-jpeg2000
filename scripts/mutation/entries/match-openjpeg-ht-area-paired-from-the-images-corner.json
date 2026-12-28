@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-ht-area-paired-from-the-images-corner",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode area of a codestream of HT code-blocks is paired from the corner of the whole image, where an area of a Part 1 codestream is paired from its own",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. opj_decompress -d makes a decode area the image: its corner on the reference grid is x0 and y0, and each component has the samples at or past it. The loops are opj_decompress's color step and do not ask which block coder the samples came from, and the option pairs an area of HT code-blocks by the same rule. There is no picture of OpenJPEG's to hold that to: opj_decompress -d 2.5.4 returns the middle of the range for every sample of a tile the area holds only a part of, in each component. testdata/oracle/nolabel-420-tiles-ht.j2c, nolabel-422-off-ht.j2c and nolabel-420-12-ht.j2c are ojph_compress's lossless codestreams of the samples of nolabel-420-tiles.j2k, nolabel-422-off.j2k and nolabel-420-12.j2k, on the same grids and in the same tiles, and each area of one is with the option the image of the same area of the other, which is the one held to opj_decompress -d.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tfull := image.Pt(int(d.header.ImageXOffset), int(d.header.ImageYOffset)).Add(d.areaCorner)\n",
+      "new": "\tfull := image.Pt(int(d.header.ImageXOffset), int(d.header.ImageYOffset))\n\tif !d.header.CodingStyle.UsesHT() {\n\t\tfull = full.Add(d.areaCorner)\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

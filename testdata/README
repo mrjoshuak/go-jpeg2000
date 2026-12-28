@@ -477,7 +477,36 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       with Config.MatchOpenJPEG, Config.DecodeArea and
       Config.ReduceResolution 1 to each with no sample differing.
 
-  alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
+  nolabel-420-tiles-ht.j2c,             the samples of nolabel-420-tiles.j2k,
+  nolabel-422-off-ht.j2c,               nolabel-422-off.j2k and
+  nolabel-420-12-ht.j2c                 nolabel-420-12.j2k in HT code-blocks,
+                                        on the same grid and in the same tiles
+      ht() { python3 -c "import sys; b, luma, n, row, rows, pad = [int(v) for v in sys.argv[1:]]; k = 1 if b == 8 else 2; s = lambda c, i: ((((i*(7+4*c) + c*61) % 251 + 3) << (b-8)) + (c if b > 8 else 0)).to_bytes(k, 'little'); z = bytes(k); sys.stdout.buffer.write(b''.join(s(0, i) for i in range(luma)) + b''.join(b''.join(s(c, j*row + i) if j*row + i < n else z for i in range(row)) + z*pad for c in (1, 2) for j in range(rows)))" "$@"; }
+      ht 8 96 24 6 4 0 > a.yuv; ojph_compress -i a.yuv -o oracle/nolabel-420-tiles-ht.j2c -dims {12,8} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {3,1} -tile_size {5,3} -tile_offset {1,1}
+      ht 8 91 42 6 7 1 > d.yuv; ojph_compress -i d.yuv -o oracle/nolabel-422-off-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,1},{2,1} -reversible true -num_decomps 1 -image_offset {1,0}
+      ht 12 91 22 7 4 0 > c.yuv; ojph_compress -i c.yuv -o oracle/nolabel-420-12-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 12 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {2,2} -tile_size {5,3} -tile_offset {1,1}
+      Written by OpenJPH 0.33.0, each from the samples its Part 1 twin
+      holds. ht's arguments are the depth; the luma samples; how many
+      samples of each color difference plane are the formula's, the others
+      being 0, as they are in nolabel-420-12.j2k, whose raw input was six
+      short of each such plane; the samples in a row of such a component;
+      its rows; and how many more ojph_compress reads at the end of each
+      row: of nolabel-422-off it reads ceil(13/2) = 7 to a row, where the
+      component at (1, 0) has 6. A sample of 12 bits is two bytes, the low
+      one first.
+      The twins are for Config.MatchOpenJPEG and a decode area, which has
+      no reference for HT code-blocks: opj_decompress -d 2.5.4 writes 128
+      for every sample of a tile the area holds only a part of, in each
+      component. Of the whole file, at full size and with -r 1,
+      opj_decompress writes for each twin the picture it writes for the
+      Part 1 file, which is the one kept above (the two builds of clang's
+      for arm64 named under arith-8.jp2, the one that fuses and the one
+      that does not). TestMatchOpenJPEGPairsAnAreaOfHTCodeBlocksAsOneOfPart1
+      holds the planes of each twin to those of the Part 1 file at each
+      resolution, and each area of the twin with the option to the same
+      area of the Part 1 file, which is held to opj_decompress -d.
+
+  alpha-straight.png                   24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha
   alpha-straight.jp2                    OpenJPEG's file of it: a channel
                                         definition box 0:0:1,1:0:2,2:0:3,3:1:0,

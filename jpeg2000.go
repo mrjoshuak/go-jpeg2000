@@ -334,17 +334,19 @@ type Config struct {
 	// What the option converts it computes as OpenJPEG's source is written:
 	// with its coefficients, in its order and its floating-point types, each
 	// product rounded by itself, and cut toward zero where it cuts. Of a
-	// file coded without loss the samples are then opj_decompress's, none
-	// differing, which is held at 8, 12 and 16 bits; and they are the same
-	// on every platform. That is of an opj_decompress built to compute what
-	// its source says. A compiler may fuse a product into the sum it is in,
-	// as clang's and gcc's for arm64 do unless told not to, and gcc may add
-	// in another order under the -ffast-math that OpenJPEG's Release
-	// configuration gives it. A build of that kind writes a sample one
-	// count from the option's where a sum is near a whole number, and none
-	// further, the two sums being a small part of a count apart before each
-	// is cut: of the 65,536 pairs of Cb and Cr at 8 bits, a build that
-	// fuses has the green of sYCC a count away in 14.
+	// file coded without loss the samples are then those of an
+	// opj_decompress built to compute what its source says, none differing,
+	// and they are the same on every platform. The build they were compared
+	// with, at 8, 12 and 16 bits, is OpenJPEG 2.5.4 compiled by clang for
+	// arm64 with -ffp-contract=off. Another build may compute otherwise. A
+	// compiler may fuse a product into the sum it is in, as clang's and
+	// gcc's for arm64 do unless told not to, and gcc may add in another
+	// order under the -ffast-math that OpenJPEG's Release configuration
+	// gives it. A build of that kind writes a sample one count from the
+	// option's where a sum is near a whole number, and none further, the
+	// two sums being a small part of a count apart before each is cut: of
+	// the 65,536 pairs of Cb and Cr at 8 bits, a build that fuses has the
+	// green of sYCC a count away in 14.
 	//
 	// Of a file coded with loss, by the 9-7 wavelet, the image is that
 	// conversion of this package's components, which are not always
@@ -439,10 +441,13 @@ type Config struct {
 	//     option returns an image, converted with the sample over each
 	//     pixel, or with the middle of the range where the resolution has no
 	//     sample of them at all.
-	//   - An area of a codestream of HT code-blocks. opj_decompress -d
-	//     2.5.4 returns the middle of the range for every sample of a tile
-	//     the area holds only a part of. The option's image is as above, of
-	//     the samples the file has.
+	//   - An area of a codestream of HT code-blocks. It is paired as an
+	//     area of a Part 1 codestream is, by the same rule from the area's
+	//     own corner, which does not ask which block coder the samples
+	//     came from. It is not held to OpenJPEG's picture, because
+	//     opj_decompress -d 2.5.4's own area of such a file is not a
+	//     picture of the file: it returns the middle of the range for
+	//     every sample of a tile the area holds only a part of.
 	//
 	// Under a restricted ICC profile (METH 2) the option converts such
 	// channels in the same way, and opj_decompress goes on to apply the
