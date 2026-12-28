@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-chroma-converted-by-its-label",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the conversion goes by the number in the color specification box where the channels are read as sYCC by their shape, so a file labeled CMY or YCbCr(2) over 4:2:0 comes back as stored",
+  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). The conversion is what reads the channels: colorConversion asks what the plan says they are (readAs) before it asks the box for a number, and the cases that return a file as stored or convert e-sYCC are of a file read by its label.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase !ok, p.colorSpace != d.getColorSpace():",
+      "new": "\tcase !ok:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -22,6 +22,10 @@
     {
       "pkg": "./",
       "run": "TestColorMethodsOfJPHAndJPX"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape"
     }
   ],
   "expect": {

@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-chroma-returned-as-stored",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a file labeled something other than sYCC over a luma and two color differences at 4:2:0 or 4:2:2 is returned as its label has it again (defect 193)",
+  "spec": "Config.MatchOpenJPEG: the samples opj_decompress 2.5.4 returns. opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). Returned as stored under sRGB, 282 of the 288 samples of that file are more than one from OpenJPEG's, by up to 246; read as sYCC every one is within one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tcase matchOpenJPEG && dx == 2 && dy <= 2:",
+      "new": "\tcase false:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

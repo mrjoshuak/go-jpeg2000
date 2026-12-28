@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-chroma-not-through-a-palette",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG channels that come out of a palette are not read by their shape, as they are not without it",
+  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). It goes by the components it has once the palette is applied: for testdata/oracle/sycc420.jp2 with each component sent through a column of a palette that holds the index, labeled sRGB or with no color specification box, it writes the bytes of nolabel-420.ppm.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif len(p.sources) != 3 || !d.lumaAndChroma(p) {",
+      "new": "\tif matchOpenJPEG && p.palette != nil || len(p.sources) != 3 || !d.lumaAndChroma(p) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
