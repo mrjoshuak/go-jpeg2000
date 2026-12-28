@@ -172,7 +172,8 @@ const lastFeature = 86
 // own header says the same and is judged by itself (Part 2 and HT
 // codestreams, 6, 72 and 86), or name a colorspace, which is judged where
 // samples are converted, or are deprecated, whose contribution a reader
-// ignores.
+// ignores, or are read (opacity, 9 and 10, and floating-point samples, 81), or
+// change no sample (0 and 62).
 var lackingFeatures = map[uint16]string{
 	2:  "multiple composition layers",
 	7:  "a JPEG codestream",

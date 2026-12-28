@@ -305,7 +305,8 @@ const CcapIrreversible uint16 = 0x0020
 
 // NLTMarker holds data from an NLT (Non-Linearity point Transform) marker.
 // NLT Type 3 is used for IEEE 754 float data encoded as int32 bit patterns,
-// applying a sign-magnitude to two's complement transform.
+// which a decoder gets back from the coded words by a two's complement to
+// sign-magnitude transform.
 type NLTMarker struct {
 	ComponentIndex uint16
 	BitDepth       uint8 // BDnlt: bit 7 = signed, bits 0-6 = depth-1
@@ -325,7 +326,7 @@ const (
 	NLTTypeNone             uint8 = 0 // no non-linearity for the component
 	NLTTypeGamma            uint8 = 1 // a gamma-style curve
 	NLTTypeLUT              uint8 = 2 // a lookup table
-	NLTTypeBinaryComplement uint8 = 3 // sign-magnitude to two's complement, as float samples use
+	NLTTypeBinaryComplement uint8 = 3 // two's complement to sign-magnitude on decoding, as float samples use
 )
 
 // NLTAllComponents is the Cnlt value that applies one NLT marker segment to

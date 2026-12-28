@@ -33,9 +33,10 @@ write-note: OpenJPEG decodes it exactly
 evidence: TestAFileHasOneHeaderBoxInFrontOfItsCodestream
 remark: The JP2 header box that holds it has to be there once and in front of the codestream (T.800
     I.5.3), and a JP2 or JPH file where it is not is refused as malformed by every read. A JPX file
-    that lists neither may have it anywhere at its top level or not at all (T.801 M.11.5), and it is
-    read where it is. Until defect 167 the last of two was used, and one behind the codestream was
-    not read, so the color of the file was not converted.
+    that lists neither, nor `jpxb` or `jhxb`, may have it anywhere at its top level or not at all
+    (T.801 M.11.5, M.9.2.7), and it is read where it is, in a file that lists those too. Until
+    defect 167 the last of two was used, and one behind the codestream was not read, so the color of
+    the file was not converted.
 
 id: jp2.ihdr.signed
 what: Image header box for signed samples (BPC bit 7)
@@ -834,19 +835,22 @@ remark: The box is ignored in every file, as T.801 Table M.22 has a reader do wi
 
 id: jp2.colr.several
 what: More than one color specification box: a reader uses the first and ignores the rest
-source: T.800 I.5.3.3; T.801 M.11.7.2; jp2.c opj_jp2_read_colr
+source: T.800 I.5.3.3, for a JP2 file; T.801 M.3.6, which lets a JPX reader use any; jp2.c
+    opj_jp2_read_colr
 basis: source
 read-probe: opj rgb8 ; derive jp2 colr2=18 ; decode api=image ; expect box.colr=2
 read: exact
 read-note: 10492 samples
 write: not offered
 defect: 94, 151
-remark: The box used is the first of a method the file's format has and this package reads: 1 or 2 in
-    a file of brand jp2, and 1, 2, 3 or 5 in a JPH or JPX file (TestColorMethodsOfJPHAndJPX), whose
-    PREC field is not consulted. The second box here names sYCC, so a reader that took it would
-    convert the sRGB samples. Until defect 94 was fixed the last box was used: the record's second box named gray, which converts
-    nothing, and the grade was exact by accident. ISO/IEC 15444-4's file5.jp2 and file7.jp2 hold a
-    profile and then a number; TestTheConformanceFilesUseTheirFirstColorSpecification reads them.
+remark: The box used is the first of a method the file's format has and this package reads: 1 or 2
+    in a file of brand jp2, and 1, 2, 3 or 5 in a JPH or JPX file (TestColorMethodsOfJPHAndJPX),
+    whose PREC field is not consulted. T.801 M.11.7.2 suggests, and does not require, the supported
+    method of highest PREC. The second box here names sYCC, so a reader that took it would convert
+    the sRGB samples. Until defect 94 was fixed the last box was used: the record's second box named
+    gray, which converts nothing, and the grade was exact by accident. ISO/IEC 15444-4's file5.jp2
+    and file7.jp2 hold a profile and then a number;
+    TestTheConformanceFilesUseTheirFirstColorSpecification reads them.
 
 id: jp2.colr.unknown-flag
 what: UnkC = 1 in the image header: the colorspace is not known

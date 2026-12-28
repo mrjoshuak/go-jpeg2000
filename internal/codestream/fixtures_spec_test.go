@@ -170,7 +170,8 @@ var opjReversibleROIHeader = specHex(
 //	ojph_compress -i in.pfm -o fr.j2c -num_decomps 2 -reversible true
 //
 // OpenJPH has no dump tool, so the fields are read off the bytes with the
-// tables of Annex A and the CAP and NLT definitions of ISO/IEC 15444-2:
+// tables of Annex A, CAP's among them, and the NLT definition of ISO/IEC
+// 15444-2 A.3.10:
 //
 //	ff51 0029                  SIZ, Lsiz = 41
 //	c200                       Rsiz

@@ -17,7 +17,9 @@ const (
 )
 
 // Box types of a JPX file (ISO/IEC 15444-2 Table M.13) that change what the
-// file shows. The rest of that table is metadata.
+// file shows. The rest of that table is boxes named elsewhere in this
+// package, parts of the boxes here, and boxes that do not change what Decode
+// returns.
 const (
 	TypeReaderReq        Type = 0x72726571 // "rreq" - Reader requirements box
 	TypeLayerHeader      Type = 0x6A706C68 // "jplh" - Compositing layer header super-box

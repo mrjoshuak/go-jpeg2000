@@ -608,7 +608,7 @@ func (p *Parser) readCOM() error {
 }
 
 // readCAP reads the CAP (extended capabilities) marker segment.
-// The CAP marker is defined in ISO/IEC 15444-2 (Part 2) and is required
+// The CAP marker is defined in ISO/IEC 15444-1 A.5.2 and is required
 // for HTJ2K (Part 15) to indicate High-Throughput mode.
 func (p *Parser) readCAP() error {
 	s, err := p.readSegment("CAP")

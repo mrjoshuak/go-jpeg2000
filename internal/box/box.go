@@ -352,13 +352,13 @@ type CodePoints struct {
 const (
 	CSBilevel1  = 0  // Bi-level (black and white)
 	CSYCbCr1    = 1  // YCbCr(1) - based on ITU-R BT.709-4, video ranges
-	CSYCbCr2    = 3  // YCbCr(2) - ITU-R BT.601-5 for 625-line systems
-	CSYCbCr3    = 4  // YCbCr(3) - ITU-R BT.601-5 for 525-line systems
+	CSYCbCr2    = 3  // YCbCr(2) - ITU-R BT.601-5's matrix, full range
+	CSYCbCr3    = 4  // YCbCr(3) - ITU-R BT.601-5's matrix, video ranges
 	CSPhotoYCC  = 9  // PhotoYCC (Kodak Photo CD)
 	CSCMY       = 11 // CMY (Cyan, Magenta, Yellow)
 	CSCMYK      = 12 // CMYK (Cyan, Magenta, Yellow, Key/Black)
-	CSYCCK      = 13 // YCCK (PhotoYCC with Key/Black)
-	CSCIELab    = 14 // CIELab (D50 illuminant)
+	CSYCCK      = 13 // YCCK (YCbCr(2)'s transform of inverted CMY, with K)
+	CSCIELab    = 14 // CIELab (the EP field names the illuminant)
 	CSBilevel2  = 15 // Bi-level(2) - alternative bi-level encoding
 	CSSRGB      = 16 // sRGB (IEC 61966-2-1)
 	CSGray      = 17 // Grayscale

@@ -392,8 +392,8 @@ func (d *decoder) readJP2() error {
 }
 
 // readHeaderBox reads the JP2 header box. There shall be "one and only one"
-// (T.800 I.5.3), which T.801 M.11.5 leaves so in a JPX file, and nothing says
-// which of two to believe.
+// (T.800 I.5.3). T.801 M.11.5 lets a JPX file have none and does not provide
+// for two, and nothing says which of two to believe.
 func (d *decoder) readHeaderBox(b *box.Box) error {
 	if d.jp2Header != nil {
 		return fmt.Errorf("jpeg2000: the file holds more than one JP2 header box (jp2h); T.800 I.5.3 allows one")

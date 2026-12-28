@@ -459,7 +459,7 @@ func convertYCCMatrix(componentData [][]int32, precision int, m [3][3]float64) {
 }
 
 // convertYCbCr601ToRGB converts YCbCr (ITU-R BT.601-5) to sRGB.
-// Used for YCbCr(2) (625-line) and YCbCr(3) (525-line).
+// The samples are full range: it is used for YCbCr(2).
 func convertYCbCr601ToRGB(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
@@ -658,10 +658,11 @@ func (e *encoder) checkColorSpaceLabel() error {
 
 // labelRefusal says why an image is not one a colorspace can be the label of,
 // and returns "" for both where it is. ISO/IEC 15444-1 Tables I.10 and I.18
-// and ISO/IEC 15444-2 Table M.25 give each colorspace its channels, all of
-// them unsigned: one for gray and bi-level, whose samples are one bit, four
-// for CMYK and YCCK, and three for every other. An opacity is a channel
-// besides (I.5.3.6), and is not the fourth ink.
+// and ISO/IEC 15444-2 Table M.25 give each colorspace its channels: one for
+// gray and bi-level, whose samples are one bit, four for CMYK and YCCK, and
+// three for every other. Table I.10 has those of 16, 17 and 18 unsigned; T.801
+// M.11.7.2 allows signed ones under the rest, which this package does not
+// write. An opacity is a channel besides (I.5.3.6), and is not the fourth ink.
 //
 // An image that says what its samples are by its type is asked first, and
 // takes the labels true of them alone: an image.CMYK is CMYK, and an

@@ -22,8 +22,8 @@ import (
 // them.
 
 func TestMarkerCodes_TableA2(t *testing.T) {
-	// ISO/IEC 15444-1 Table A.2 for the first twenty; ISO/IEC 15444-2 Table
-	// A.1 for CAP and the six extension markers after it.
+	// ISO/IEC 15444-1 Table A.2 for the first twenty and CAP; ISO/IEC 15444-2
+	// Table A.19 for the six extension markers after it.
 	cases := []struct {
 		marker Marker
 		code   uint16
@@ -775,7 +775,7 @@ func TestCOM_HandAssembled(t *testing.T) {
 }
 
 func TestCAP_HandAssembled(t *testing.T) {
-	// The CAP segment of ISO/IEC 15444-2, which 15444-15 requires: Lcap, a 32-bit Pcap,
+	// The CAP segment of ISO/IEC 15444-1 A.5.2, which 15444-15 requires: Lcap, a 32-bit Pcap,
 	// then one 16-bit Ccap for each bit set in Pcap. Bit i of Pcap, counted
 	// from the most significant bit as 1, stands for Part i, so Part 15 is
 	// 1 << 17. The coding style is that of HT code-blocks, which a Ccap15 with

@@ -253,9 +253,9 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 // checkNLT refuses a non-linearity this decoder does not apply.
 //
 // An NLT marker segment (ISO/IEC 15444-2 A.3.10) names its non-linearity in
-// Tnlt. This decoder applies one, type 3, which turns the sign-magnitude words
-// a float codestream carries back into the bit patterns of the floats. Until
-// this check it applied type 3 to a component with an NLT segment of any
+// Tnlt. This decoder applies one, type 3, which turns the two's complement words
+// a float codestream carries back into sign-magnitude, the bit patterns of the
+// floats (K.2.3). Until this check it applied type 3 to a component with an NLT segment of any
 // type, because nothing read Tnlt. Measured on a float file OpenJPH wrote,
 // with that one byte changed: for type 0, which says the component has no
 // non-linearity, every sample differed from OpenJPH's decode of the same

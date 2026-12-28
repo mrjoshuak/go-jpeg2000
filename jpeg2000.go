@@ -194,11 +194,12 @@ const (
 	// gray image it is coded from. OpenJPEG maps bi-level to unknown.
 	ColorSpaceBilevel // 6 (extension beyond OpenJPEG)
 
-	// ColorSpaceYCbCr2 is YCbCr for 625-line systems (enumcs 3).
-	// Uses ITU-R BT.601-5 matrix for PAL/SECAM.
+	// ColorSpaceYCbCr2 is YCbCr(2) of ISO/IEC 15444-2 (enumcs 3): ITU-R
+	// BT.601-5's matrix over the full range, Y, Cb and Cr each 0 to 255 at 8
+	// bits, with 128 for no chroma.
 	ColorSpaceYCbCr2 // 7
 
-	// ColorSpaceYCbCr3 is YCbCr for 525-line systems (enumcs 4): ITU-R
+	// ColorSpaceYCbCr3 is YCbCr(3) of ISO/IEC 15444-2 (enumcs 4): ITU-R
 	// BT.601-5's matrix in its video range, Y 16 to 235 and Cb, Cr 16 to 240
 	// at 8 bits. Decode converts it at 8 and 10 bits, the depths BT.601-5
 	// defines, and refuses it at others and with fewer than three components.
@@ -213,7 +214,8 @@ const (
 	ColorSpaceCMY // 10
 
 	// ColorSpaceYCCK is YCCK (enumcs 13).
-	// PhotoYCC-based CMYK representation.
+	// It is CMYK with C, M and Y inverted and put through the transformation
+	// of ColorSpaceYCbCr2, and K as it is.
 	ColorSpaceYCCK // 11
 
 	// ColorSpaceCIELab is CIE L*a*b* (enumcs 14). Decode refuses to convert
