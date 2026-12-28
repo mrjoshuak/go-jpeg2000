@@ -89,6 +89,11 @@ Clause numbers are cited from memory of the standards, whose text is not in this
 - **no API**: a decode-side control the references have and this library does not.
 - **untested**: no installed tool writes it and no conformance file carries it. Not known good.
 
+The counts in a measured note are of the build of the reference they were recorded with, a clang
+build for macOS on arm64: Homebrew's, or the one `scripts/build-oracles.sh` makes. Another build can
+differ by a count where the reference's arithmetic is floating point. The gate holds the grade on CI's
+builds, and not the counts.
+
 *Writing* is this library producing the feature.
 
 - **verified**: an oracle reads the file back exactly, or within the bound the file's own
