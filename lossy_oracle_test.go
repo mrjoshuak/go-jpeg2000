@@ -58,7 +58,7 @@ var lossyOracleFixtures = []struct {
 	// is exact in single precision as in double, so the two decoders round the
 	// same number by the same rule and no sample may differ.
 	{codestream: "opj_gray8_40x30_n1.j2k", raster: "opj_gray8_40x30_n1.pgm",
-		what: "Part 1, every sample an exact half", exact: true},
+		what: "Part 1, every nonzero sample an exact half", exact: true},
 	{codestream: "ojph_gray8_50x38_t19x13.j2c", raster: "ojph_gray8_50x38_t19x13.pgm",
 		what: "HT, tile origins odd at levels 1 and 2"},
 	{codestream: "ojph_rgb8_36x28_t20x12.j2c", raster: "ojph_rgb8_36x28_t20x12.ppm",
@@ -326,9 +326,11 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 // (E.1.1.2), and neither there nor in G.1.2 gives a rule for making that half an
 // integer. OpenJPEG 2.5.4 makes it the even neighbor, and so does this library.
 // OpenJPH 0.33.0 makes it the one further from zero. Where |q| is odd the two
-// are the same integer; where it is even they are one apart, and that is 557
-// of the 1,200 samples here. So there is no tolerance to hold this library to
-// OpenJPH within, and each decode is predicted from the source instead.
+// are the same integer; where it is even and not zero they are one apart,
+// unless both clip to the same end of the range: 562 samples here have such an
+// index, five of them clip to 0, and the other 557 differ. So there is no
+// tolerance to hold this library to OpenJPH within, and each decode is
+// predicted from the source instead.
 func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 	const stem = "ojph_gray8_40x30_n1"
 	raster := func(name string) []int {
