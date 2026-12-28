@@ -141,6 +141,10 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 	if err := checkHeaderDescribes(h); err != nil {
 		return nil, err
 	}
+	// SIZ allows a tile of up to 2^32-1, and a decode takes one on any target.
+	if uint64(max(h.TileWidth, h.TileHeight)) > math.MaxInt {
+		return nil, unsupportedf("Metadata of a tile of %dx%d, on a target where an int holds up to %d,", h.TileWidth, h.TileHeight, math.MaxInt)
+	}
 	m := &Metadata{
 		Format:           d.format,
 		Width:            int(h.ImageWidth - h.ImageXOffset),

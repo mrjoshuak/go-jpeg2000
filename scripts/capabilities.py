@@ -2852,6 +2852,16 @@ def derive_cap(data, args, ctx=None):
     return parts.build()
 
 
+def derive_tilesize(data, args, ctx=None):
+    """XTsiz and YTsiz set to a number that still makes one tile of the image (Table A.9)."""
+    parts = Parts(data)
+    i = parts.main_index("SIZ")
+    seg = bytearray(parts.main[i])
+    seg[22:30] = struct.pack(">II", int(args[0]), int(args[0]))
+    parts.main[i] = bytes(seg)
+    return parts.build()
+
+
 def derive_signed(data, args, ctx=None):
     """One component declared signed: the sign bit of its Ssiz set, and nothing else.
 
@@ -2986,7 +2996,7 @@ def derive_family(data, args, ctx=None):
 
 
 DERIVE = {"other": derive_other, "deep": derive_deep, "family": derive_family,
-          "signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
+          "signed": derive_signed, "codsty": derive_codsty, "qderived": derive_qderived, "cap": derive_cap, "tilesize": derive_tilesize, "unknown": derive_unknown, "combinary": derive_combinary, "pocmain": derive_pocmain, "merge": derive_merge, "coc": derive_coc, "qcc": derive_qcc, "tph": derive_tph, "crg": derive_crg,
           "reserved": derive_reserved, "plm": derive_plm, "ppt": derive_ppt, "ppm": derive_ppm,
           "interleave": derive_interleave, "psot0": derive_psot0, "tnsot0": derive_tnsot0, "jp2": derive_jp2,
           "tporder": derive_tporder, "pltswap": derive_pltswap, "sopsome": derive_sopsome,

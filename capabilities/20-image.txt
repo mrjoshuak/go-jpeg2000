@@ -177,6 +177,19 @@ write: verified
 write-note: OpenJPEG decodes it exactly
 evidence: TestTLMListsEveryTilePartBeyond256Tiles
 
+id: tiles.size
+what: A tile size over 2^31-1, up to 2^32-1
+source: T.800 Table A.9 (XTsiz, YTsiz)
+basis: source
+read-probe: opj gray8 -n 3 ; derive tilesize 4294967295 ; expect tiles=1
+read: exact
+read-note: 2623 samples
+write: not offered
+defect: 177
+evidence: TestATileLargerThanAnIntOf32BitsDecodes
+remark: On a target with a 32-bit int DecodeMetadata refuses such a file by name, since
+    Metadata.TileWidth cannot hold the size. A decode takes it there too.
+
 id: tiles.limit
 what: Up to 65535 tiles
 source: T.800 A.4.2 (Isot is 16 bits)

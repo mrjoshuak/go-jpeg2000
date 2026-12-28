@@ -1,0 +1,31 @@
+{
+  "id": "tile-size-held-to-an-int32",
+  "codec": "codestream",
+  "description": "A tile size over 2^31-1 is refused",
+  "spec": "ISO/IEC 15444-1 Table A.9 allows XTsiz and YTsiz up to 2^32-1. Defect 177: an 8x8 image in a tile of 2^31 was refused with a plain error, and opj_decompress 2.5.4 decodes it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif h.TileWidth == 0 || h.TileHeight == 0 {\n",
+      "new": "\tif h.TileWidth == 0 || h.TileHeight == 0 || h.TileWidth > MaxDimension || h.TileHeight > MaxDimension {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileLargerThanAnIntOf32BitsDecodes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

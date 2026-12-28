@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"image"
+	"math"
 	"os"
 	"reflect"
 	"strings"
@@ -518,5 +520,40 @@ func TestMetadataOfALongerPart2COD(t *testing.T) {
 	}
 	if want, err := DecodeMetadata(bytes.NewReader(oracleFile(t, extGray))); err != nil || m.Width != want.Width || m.Height != want.Height {
 		t.Errorf("described as %dx%d: %v", m.Width, m.Height, err)
+	}
+}
+
+// TestATileLargerThanAnIntOf32BitsDecodes holds defect 177. Table A.9 allows XTsiz
+// and YTsiz up to 2^32-1, and any size that covers the image from the tile origin
+// says the same thing: one tile. Over 2^31-1 it was refused as malformed.
+// opj_decompress 2.5.4 decodes these files, to the unedited file's samples.
+func TestATileLargerThanAnIntOf32BitsDecodes(t *testing.T) {
+	const xt, yt = 18, 22 // XTsiz and YTsiz in SIZ, from behind Lsiz
+	for _, base := range []string{"blocks16.j2k", "offset-97-61.j2k", "c420-RPCL-plt.j2k", "layers-tpr-RPCL.j2k"} {
+		cs := oracleFile(t, base)
+		if h, err := parseMainHeader(cs); err != nil || h.NumTilesX*h.NumTilesY != 1 {
+			t.Fatalf("%s is not a file of one tile (%v)", base, err)
+		}
+		for _, size := range [][2]uint32{{1 << 31, 1 << 31}, {1<<32 - 1, 1<<32 - 1}, {1<<32 - 1, 4096}, {4096, 1<<32 - 1}} {
+			name := fmt.Sprintf("%s in a tile of %dx%d", base, size[0], size[1])
+			big := patched(codestream.SIZ, xt, binary.BigEndian.AppendUint32(nil, size[0])...)(t, cs)
+			big = patched(codestream.SIZ, yt, binary.BigEndian.AppendUint32(nil, size[1])...)(t, big)
+			requireSame(t, name, planes(t, big), planes(t, cs))
+			for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
+				was, err := e.run(cs), e.run(big)
+				if (was == nil) != (err == nil) {
+					t.Errorf("%s, %s: %v, and of the unedited file %v", name, e.name, err, was)
+				}
+			}
+
+			m, err := DecodeMetadata(bytes.NewReader(big))
+			if uint64(max(size[0], size[1])) > math.MaxInt {
+				if !errors.Is(err, ErrUnsupportedFeature) {
+					t.Errorf("%s: DecodeMetadata: %v, of a size its field cannot hold", name, err)
+				}
+			} else if err != nil || uint64(m.TileWidth) != uint64(size[0]) || uint64(m.TileHeight) != uint64(size[1]) {
+				t.Errorf("%s: DecodeMetadata: %+v, %v", name, m, err)
+			}
+		}
 	}
 }

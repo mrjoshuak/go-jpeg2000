@@ -605,10 +605,8 @@ func (h *Header) validateSIZ() error {
 	if h.TileWidth == 0 || h.TileHeight == 0 {
 		return fmt.Errorf("invalid tile dimensions: %dx%d", h.TileWidth, h.TileHeight)
 	}
-	if h.TileWidth > MaxDimension || h.TileHeight > MaxDimension {
-		return fmt.Errorf("SIZ: tile dimensions %dx%d exceed the %d limit",
-			h.TileWidth, h.TileHeight, uint32(MaxDimension))
-	}
+	// Neither has a limit of ours: Table A.9 allows both up to 2^32-1, and
+	// TileBounds holds a tile to the image.
 
 	// XTOsiz <= XOsiz and XTOsiz + XTsiz > XOsiz (A.5.1). A tile origin past
 	// the image origin makes tile bounds run backwards, which then sizes a

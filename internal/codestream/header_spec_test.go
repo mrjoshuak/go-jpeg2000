@@ -468,10 +468,9 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"YOsiz = Ysiz-1", func(h *Header) { oneComponent(h); h.ImageYOffset = 99; h.TileYOffset = 99 }, ""},
 		{"XTsiz 0", func(h *Header) { h.TileWidth = 0 }, "invalid tile dimensions: 0x48"},
 		{"YTsiz 0", func(h *Header) { h.TileHeight = 0 }, "invalid tile dimensions: 64x0"},
-		{"XTsiz 2^31", func(h *Header) { h.TileWidth = 1 << 31 },
-			"SIZ: tile dimensions 2147483648x48 exceed the 2147483647 limit"},
-		{"YTsiz 2^31", func(h *Header) { h.TileHeight = 1 << 31 },
-			"SIZ: tile dimensions 64x2147483648 exceed the 2147483647 limit"},
+		{"XTsiz 2^31", func(h *Header) { h.TileWidth = 1 << 31 }, ""},
+		{"YTsiz 2^31", func(h *Header) { h.TileHeight = 1 << 31 }, ""},
+		{"XTsiz and YTsiz 2^32-1", func(h *Header) { h.TileWidth, h.TileHeight = 1<<32-1, 1<<32-1 }, ""},
 		// XTOsiz <= XOsiz and XTOsiz + XTsiz > XOsiz: the first tile must
 		// contain the image origin.
 		{"XTOsiz = XOsiz", func(h *Header) { h.TileXOffset = 7 }, ""},
