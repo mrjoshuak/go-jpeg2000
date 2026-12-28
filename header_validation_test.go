@@ -210,6 +210,15 @@ func headerCases() []headerCase {
 		{"TLM ST 3", rgb, addMain(codestream.TLM, 0, 0x30, 0, 0), "invalid ST value in TLM", inMain},
 		{"TLM an entry and a byte", rgb, addMain(codestream.TLM, 0, 0x50, 0, 0, 0, 0, 99, 0), "", inMain},
 
+		// CAP and the code-block style, ISO/IEC 15444-15 Tables A.2 and A.4: HT
+		// blocks said to be Part 1's, and Part 1 blocks said to be HT.
+		{"CAP all HT, COD none", "blocks16-ht.j2c", patched(cod, 8, 0), "CAP says that every code-block is an HT code-block", inMain},
+		{"CAP all HT, COC none", "blocks16-ht.j2c", ofCOD(false, coc(0, 0, 3, 0)), "CAP says that every code-block is an HT code-block", inMain},
+		{"CAP all HT, tile COD none", "blocks16-ht.j2c", tileCOD(8, 0), "CAP says that every code-block is an HT code-block", inTile},
+		{"CAP all HT over Part 1 code-blocks", rgb, afterSIZ(codestream.CAP, 0, 2, 0, 0, 0, 0), "CAP says that every code-block is an HT code-block", inMain},
+		{"CAP HT allowed, over Part 1 code-blocks", rgb, afterSIZ(codestream.CAP, 0, 2, 0, 0, 0x80, 0), "", inMain},
+		{"CAP with no Ccap15", rgb, afterSIZ(codestream.CAP, 0, 2, 0, 0), "", inMain},
+
 		// The component transform, G.2 and G.3. In an image of one component it is
 		// not done, and OpenJPEG reads the file as this library does.
 		{"COD component transform over 4:2:0", lay, patched(cod, 4, 1), "a component transform over components on different grids", inMain},

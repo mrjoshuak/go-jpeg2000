@@ -1,0 +1,31 @@
+{
+  "id": "cap-against-the-code-block-style",
+  "codec": "HT",
+  "description": "A CAP that says every code-block is HT is read beside a COD that says none is",
+  "spec": "ISO/IEC 15444-15 Table A.2 (Ccap15 00xx: \"All code-blocks are HT code-blocks\") and A.4 (bit 6 of SPcod 0: \"no code-blocks ... shall be HT code-blocks\"). Defect 166: HT code-blocks were read by the Part 1 decoder, and 10,701 of 10,800 samples came back wrong with no error. ojph_expand 0.33.0 refuses the file; opj_decompress 2.5.4 returns the same wrong samples.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif !ok || ccap>>14 != 0 {\n",
+      "new": "\tif ok || !ok {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

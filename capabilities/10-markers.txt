@@ -98,7 +98,7 @@ read-probe: opj rgb8 -t 32,32 -n 3 -r 4,2,1 ; derive tph cod levels+xform+prog+m
     tph.COD=4 ; names coding style that differs between tiles
 read: refused by name
 read-note: jpeg2000: a coding style that differs between tiles (COD or COC in a tile-part header: tile
-    0 has 2 decomposition levels against 3 in the main header) is not supported
+    0 has 2 decomposition levels against 1 in the main header) is not supported
 write: not offered
 defect: 13
 remark: The main header's COD is made wrong in decomposition levels, wavelet, progression order and
@@ -127,7 +127,7 @@ read-probe: opj rgb8 -t 32,32 -n 3 ; derive tph coc levels+xform ; expect tph.CO
     style that differs between tiles
 read: refused by name
 read-note: jpeg2000: a coding style that differs between tiles (COD or COC in a tile-part header: tile
-    0 has 2 decomposition levels against 3 in the main header) is not supported
+    0 has 2 decomposition levels against 1 in the main header) is not supported
 write: not offered
 defect: 13
 
@@ -545,6 +545,8 @@ write-probe: go gray8 Lossless=true HighThroughput=true ; via both ; expect main
     cap.pcap=0x20000
 write: verified
 write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
+defect: 166
+evidence: TestAHeaderIsHeldToAnnexA, TestBlockCoderFollowsTheCodeBlockStyle
 
 id: marker.cap.part1
 what: CAP in a codestream whose code-blocks are all Part 1

@@ -3,6 +3,7 @@ package codestream
 import (
 	"errors"
 	"fmt"
+	"math/bits"
 )
 
 // Header represents the main header of a JPEG 2000 codestream.
@@ -263,6 +264,19 @@ type CapabilitiesMarker struct {
 	CCAPi []uint16
 }
 
+// ccap returns the Ccap field of a part of the standard. There is one for each
+// bit set in Pcap, in the order of the parts, the first bit being Part 1's.
+func (c *CapabilitiesMarker) ccap(part int) (field uint16, ok bool) {
+	if c == nil || c.Pcap&(1<<(32-part)) == 0 {
+		return 0, false
+	}
+	i := bits.OnesCount32(c.Pcap >> (33 - part))
+	if i >= len(c.CCAPi) {
+		return 0, false
+	}
+	return c.CCAPi[i], true
+}
+
 // CapPcapHTJ2K is the bit in Pcap indicating HTJ2K (Part 15) is used.
 // When this bit is set, the codestream uses the High-Throughput block coder.
 //
@@ -512,7 +526,33 @@ func (h *Header) validateAcrossSegments() error {
 	if h.UnsupportedExtension() != "" {
 		return nil
 	}
+	if err := h.validateHTOnly(); err != nil {
+		return err
+	}
 	return h.validateComponentTransform()
+}
+
+// validateHTOnly refuses a codestream whose CAP says that every code-block is an
+// HT code-block and whose COD or COC says that a component has none: Ccap15 with
+// its two top bits clear (ISO/IEC 15444-15 Table A.2) and a code-block style with
+// bit 6 clear (A.4).
+//
+// The code-block style was believed. Where the blocks were HT the Part 1 decoder
+// read them, and 10,701 of 10,800 samples came back wrong with no error (defect
+// 166). Where it is the CAP that is wrong the file did decode, and is refused as
+// well: nothing in a header says which of the two is.
+func (h *Header) validateHTOnly() error {
+	ccap, ok := h.Capabilities.ccap(15)
+	if !ok || ccap>>14 != 0 {
+		return nil
+	}
+	for c := 0; c < int(h.NumComponents); c++ {
+		if style := h.CodingStyleFor(c).CodeBlockStyle; style&CodeBlockHT == 0 {
+			return fmt.Errorf("CAP says that every code-block is an HT code-block (Ccap15 0x%04X), and the coding style of component %d "+
+				"that none of its is (0x%02X); ISO/IEC 15444-15 Table A.2 and A.4 do not allow both", ccap, c, style)
+		}
+	}
+	return nil
 }
 
 // validateComponentTransform refuses the component transform over components on

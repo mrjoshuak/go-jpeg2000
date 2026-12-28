@@ -778,7 +778,9 @@ func TestCAP_HandAssembled(t *testing.T) {
 	// The CAP segment of ISO/IEC 15444-2, which 15444-15 requires: Lcap, a 32-bit Pcap,
 	// then one 16-bit Ccap for each bit set in Pcap. Bit i of Pcap, counted
 	// from the most significant bit as 1, stands for Part i, so Part 15 is
-	// 1 << 17.
+	// 1 << 17. The coding style is that of HT code-blocks, which a Ccap15 with
+	// its two top bits clear says every code-block is.
+	htCOD := strings.Replace(hexCOD, "04 04 00 01", "04 04 40 01", 1)
 	cases := []struct {
 		name     string
 		cap      string
@@ -792,7 +794,11 @@ func TestCAP_HandAssembled(t *testing.T) {
 		{"Part 17 alone", "ff50 0008 00008000 0001", 0x00008000, []uint16{0x0001}, false},
 	}
 	for _, c := range cases {
-		h := specReadHeader(t, specStream(hexSIZ1, c.cap, hexCOD, hexQCD))
+		cod := hexCOD
+		if c.wantHT {
+			cod = htCOD
+		}
+		h := specReadHeader(t, specStream(hexSIZ1, c.cap, cod, hexQCD))
 		if h.Capabilities == nil {
 			t.Errorf("%s: no CAP in the header", c.name)
 			continue

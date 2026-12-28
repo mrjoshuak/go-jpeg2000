@@ -145,6 +145,11 @@ func TestCodeBlockStylesDecodeExactly(t *testing.T) {
 // 1900 of 1920 samples wrong and no error. opj_decompress reads each of them
 // exactly, whatever the Ccap field holds and with or without the Part 15 bit
 // in Rsiz, and the coder is now chosen the way it chooses: by the style.
+//
+// The Ccap fields here are those that allow Part 1 code-blocks. One that says
+// every code-block is HT contradicts the style and is refused, though OpenJPEG
+// reads these files with it: over HT code-blocks the same headers gave a wrong
+// image (defect 166; see headerCases).
 func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
 	pix, w, h := readOraclePGM(t, "mixed48x40.pgm")
 	// withCAP puts a CAP marker segment after SIZ: Pcap with the bit for Part
@@ -158,7 +163,7 @@ func TestBlockCoderFollowsTheCodeBlockStyle(t *testing.T) {
 		return out
 	}
 	for _, file := range []string{"style-reset-causal-pterm-segsym.j2k", "style-causal.j2k", "poc.j2k"} {
-		for _, ccap := range []uint16{0x8000, 0x0000, 0xC000} {
+		for _, ccap := range []uint16{0x8000, 0xC000} {
 			cs := withCAP(readOracle(t, file), ccap)
 			hdr, err := parseMainHeader(cs)
 			if err != nil {

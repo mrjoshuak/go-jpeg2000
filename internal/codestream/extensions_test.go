@@ -44,7 +44,7 @@ func TestUnsupportedExtension(t *testing.T) {
 		{"Rsiz 0x8100", specStream(hexSIZWith("8100"), hexCOD, hexQCD), "a multiple component transform (Rsiz 0x8100", false},
 		{"Rsiz 0x9000", specStream(hexSIZWith("9000"), hexCOD, hexQCD), "a reserved capability (Rsiz 0x9000", true},
 		{"Rsiz 0x0101, no Part 2", specStream(hexSIZWith("0101"), hexCOD, hexQCD), "", true},
-		{"CAP, Parts 2, 11 and 15", specStream(hexSIZ1, "ff50 000c 40220000 0000 0000 0000", hexCOD, hexQCD), "", true},
+		{"CAP, Parts 2, 11 and 15", specStream(hexSIZ1, "ff50 000c 40220000 0000 0000 8000", hexCOD, hexQCD), "", true},
 		{"CAP, Part 8", specStream(hexSIZ1, "ff50 0008 01000000 0000", hexCOD, hexQCD), "a capability of ISO/IEC 15444-8", true},
 		{"CAP, Part 17", specStream(hexSIZ1, "ff50 0008 00008000 0000", hexCOD, hexQCD), "a capability of ISO/IEC 15444-17", true},
 		{"EPC, technique 0", specStream(hexSIZ1, hexCOD, hexQCD, "ff68 000e 0000 00000000 80 0000 0001 07"), "", true},

@@ -2224,9 +2224,13 @@ def decoy_cod(cod, field="cblk"):
         if name == "cblk":
             body[6] = body[6] - 1 if body[6] > 0 else body[6] + 1
         elif name == "levels":
-            body[5] += 1
+            # One fewer: with one more the QCD would be short of steps for it,
+            # and the main header malformed in itself (A.6.4).
+            if body[5] == 0:
+                raise Broken("the COD has no decomposition level to take away")
+            body[5] -= 1
             if body[0] & 1:
-                body.append(body[-1])
+                body.pop()
         elif name == "xform":
             body[9] ^= 1
         elif name == "style":
@@ -2840,10 +2844,11 @@ def derive_qderived(data, args, ctx=None):
 def derive_cap(data, args, ctx=None):
     """A CAP segment in a codestream whose code-blocks are all Part 1.
 
-    Pcap announces Part 15 and Ccap15 says nothing more. A decoder has to take
-    the block coder from each COD and COC, not from the presence of CAP."""
+    Pcap announces Part 15 and Ccap15 says that HT code-blocks may be there
+    (T.814 Table A.2). A decoder has to take the block coder from each COD and
+    COC, not from the presence of CAP."""
     parts = Parts(data)
-    parts.insert_main("SIZ", "CAP", marker_segment(0xFF50, struct.pack(">IH", 0x00020000, 0)))
+    parts.insert_main("SIZ", "CAP", marker_segment(0xFF50, struct.pack(">IH", 0x00020000, 0x8000)))
     return parts.build()
 
 

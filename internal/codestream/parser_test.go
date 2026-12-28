@@ -3416,7 +3416,7 @@ func TestParser_ReadCAP_WithCCAPi(t *testing.T) {
 	binary.Write(buf, binary.BigEndian, uint16(CAP))
 	binary.Write(buf, binary.BigEndian, uint16(10))           // Length: 2 + 4 + 4
 	binary.Write(buf, binary.BigEndian, uint32(CapPcapHTJ2K)) // Pcap
-	binary.Write(buf, binary.BigEndian, uint16(0x2020))       // CCAPi[0]
+	binary.Write(buf, binary.BigEndian, uint16(0xA020))       // CCAPi[0]: HT code-blocks may be there
 	binary.Write(buf, binary.BigEndian, uint16(0x4040))       // CCAPi[1]
 
 	binary.Write(buf, binary.BigEndian, uint16(SOT))
@@ -3433,8 +3433,8 @@ func TestParser_ReadCAP_WithCCAPi(t *testing.T) {
 	if len(header.Capabilities.CCAPi) != 2 {
 		t.Fatalf("CCAPi length = %d, want 2", len(header.Capabilities.CCAPi))
 	}
-	if header.Capabilities.CCAPi[0] != 0x2020 {
-		t.Errorf("CCAPi[0] = 0x%04X, want 0x2020", header.Capabilities.CCAPi[0])
+	if header.Capabilities.CCAPi[0] != 0xA020 {
+		t.Errorf("CCAPi[0] = 0x%04X, want 0xA020", header.Capabilities.CCAPi[0])
 	}
 	if header.Capabilities.CCAPi[1] != 0x4040 {
 		t.Errorf("CCAPi[1] = 0x%04X, want 0x4040", header.Capabilities.CCAPi[1])
