@@ -1,9 +1,14 @@
 id: 132
 title: Below 8 bits a lossy file is exact and several times its lossless size
 kind: other
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: The difference Quality allows is scaled by the depth, and below half a count every file
-    decodes exactly: a 1-bit photograph at Quality 75 is 11,458 bytes and exact, where Lossless
-    takes 1,328. At 2 and 4 bits Quality 100 is larger than the raw image.
+fixed-by: 7bde106
+fixed-in: unreleased
+tests: TestErrorBudgetStopsAtHalfACount, TestUnder8BitsNoBytesBuyLessThanHalfACount,
+    TestNoSampleUnder8BitsIsFurtherThanQualityAllows,
+    TestOpenJPEGFindsNoSampleUnder8BitsFurtherThanQualityAllows,
+    TestOpenJPHFindsNoSampleUnder8BitsFurtherThanQualityAllows
+note: The difference Quality allows was scaled by the depth with no end, and under half a count
+    nothing is lost: a 1-bit photograph at Quality 75 was 11,458 bytes and exact. It stops at half
+    a count now: 2,688 bytes, exact by OpenJPEG. Lossless takes 1,328; see 187. 8 bits up: same.

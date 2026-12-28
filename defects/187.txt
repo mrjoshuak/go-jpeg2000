@@ -1,0 +1,9 @@
+id: 187
+title: A lossy file that decodes exactly is larger than the lossless file of the same image
+kind: other
+status: open
+found: 2026-12-27
+target: unscheduled
+note: Where Quality allows half a count the file comes back exactly, and is 1.6 to 2.0 times the
+    Lossless file: 95,869 against 60,283 bytes for a photograph at 8 bits and Quality 100, 2,688
+    against 1,328 at 1 bit. The comment on Quality says to use Lossless for an exact image.

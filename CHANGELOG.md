@@ -176,6 +176,12 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   bits; at 16 bits it allows 128 counts of 65,535, where files were within about 3. For an exact
   image use `Lossless`, which is also the smaller file for 8-bit images above about Quality 80.
   Lossless files do not change.
+- **Below 8 bits `Quality` no longer asks for less than half a count** (defect 132). A difference
+  under half a count is gone when a decoder rounds to a sample, so the top of the scale bought
+  bytes and no fidelity: a 1-bit photograph at Quality 75 was 11,458 bytes and exact, and is 2,688
+  now, still exact. Every Quality from 100 down to 90 at 7 bits, 60 at 4 and 30 at 1 writes the
+  same file. Files of 8 bits and more do not change by a byte, and neither do lossless files, which
+  are still the smaller exact ones (1,328 bytes for that photograph).
 - **Lossy encoding takes a different time.** It is faster on several cores, and for Part 1 on one.
   HT on one core takes about as long as before, up to 1.5 times on some images, and an image of a
   few thousand pixels takes up to three times as long, a fraction of a millisecond.

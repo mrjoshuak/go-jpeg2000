@@ -289,6 +289,11 @@ go test ./internal/entropy/         # one package
 go test -bench=. -benchmem ./...    # benchmarks
 ```
 
+A decode runs on one goroutine, so a test that sweeps many files or cuts through
+one reads a part of them under the race detector (`underRaceDetector`) and all of
+them without it, and says in its comment what the race build still holds there.
+The gate and CI run both.
+
 A fuzz run is a tree of processes, so it goes under `scripts/fused`:
 
 ```bash
