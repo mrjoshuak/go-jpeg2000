@@ -1371,7 +1371,7 @@ func lastTilePartEnd(cs []byte) int {
 // It reads the main header and then every tile-part header, since a feature
 // may appear only there: the standard's conformance codestreams carry RGN, POC,
 // PPT and QCD in tile-part headers and nowhere else. On success header is the
-// main header with its per-component marker segments folded in, and tileHeaders
+// main header with its COC marker segments folded in, and tileHeaders
 // holds the header of each tile that has its own.
 func (d *decoder) checkSupported() error {
 	if d.supportChecked {

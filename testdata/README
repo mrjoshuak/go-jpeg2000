@@ -857,6 +857,27 @@ oracle/
       those, whose PLT has an Lplt of 3 and lists nothing. Table A.37 of ISO/IEC
       15444-1 has 4 or more.
       Read by TestAPLTThatListsNothingIsRead.
+  quant-unlike-97.j2c                   components quantized differently, of
+  quant-unlike-53.j2c                   unlike depths and grids, with an image
+                                        offset and tiles of 11x7, by OpenJPH
+      ojph_compress -i unlike.yuv -o oracle/quant-unlike-97.j2c -dims "{61,37}" -num_comps 3 -signed false -bit_depth 8,12,10 -downsamp "{1,1},{2,1},{1,3}" -image_offset "{5,3}" -tile_offset "{2,1}" -tile_size "{11,7}" -num_decomps 2 -prog_order CPRL -reversible false -qstep 0.01
+      The second ends -reversible true.
+  quant-ict-ht.j2c                      -qfactor, whose QCC sets each component
+                                        apart under the color transform
+      ojph_compress -i rgb.ppm -o oracle/quant-ict-ht.j2c -reversible false -colour_trans true -qfactor 60 -num_decomps 3 -tile_size "{19,17}"
+  quant-tiles.j2k                       a QCC in the main header, and a QCC, a
+                                        QCD, and both in tile-part headers
+      opj_compress -i rgb.ppm -o quant-tiles.j2k -I -r 4 -n 3 -t 20,18
+  quant-signed.j2k                      signed samples of 12 bits, with two QCCs
+      opj_compress -i signed.raw -o quant-signed.j2k -F 33,29,3,12,s -I -r 6 -n 3 -mct 0
+      The sources, and the marker segments put into the last two after
+      opj_compress wrote them, are in component_quant_test.go.
+      TestTheQuantFixturesAreWhatTheirCommandsMake makes every one again where
+      the tools are on PATH, and with J2K_WRITE_QUANT_FIXTURES set writes them
+      here. NAME.ref.raw is what the reference returns for the file, and
+      NAME.r1.raw the same one resolution level down: each component's own
+      samples, two bytes each with the high one first. That is ojph_expand for
+      quant-ict-ht.j2c and opj_decompress for the others.
 
 releases/
   Files written by past releases of this library, in forms of the format

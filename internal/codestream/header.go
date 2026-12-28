@@ -44,8 +44,17 @@ type Header struct {
 	// Optional per-component coding styles (COC markers)
 	ComponentCodingStyles map[uint16]CodingStyleComponent
 
-	// Optional per-component quantization (QCC markers)
+	// Optional per-component quantization (QCC markers). In the header of a
+	// tile it holds the QCCs of the tile's own tile-part headers; see
+	// QuantizationFor, which is what says which is in force.
 	ComponentQuantization map[uint16]QuantizationComponent
+
+	// mainQuantization is, in the header of a tile without a QCD of its own,
+	// the QCCs of the main header, which come after the tile's.
+	mainQuantization map[uint16]QuantizationComponent
+
+	// wide is WideSamples once SettleWideSamples has worked it out.
+	wide *bool
 
 	// CAP marker data (extended capabilities)
 	Capabilities *CapabilitiesMarker
@@ -415,11 +424,14 @@ func (h *Header) CodingStyleFor(component int) CodingStyleDefault {
 	return cs
 }
 
-// QuantizationFor returns the quantization in force for one component: its
-// QCC where it has one, the QCD otherwise (A.6.5).
+// QuantizationFor returns the quantization in force for one component, and is
+// the one place that says which it is. A QCC of the tile comes before a QCD of
+// the tile, that before a QCC of the main header, and the main header's QCD is
+// last (ISO/IEC 15444-1 A.6.4 and A.6.5). ForTile leaves out of a tile's header
+// what a QCD of the tile's own comes before.
 func (h *Header) QuantizationFor(component int) QuantizationDefault {
-	qcc, ok := h.ComponentQuantization[uint16(component)]
-	if !ok || component < 0 || component > 0xFFFF {
+	qcc, ok := h.qccFor(component)
+	if !ok {
 		return h.Quantization
 	}
 	return QuantizationDefault{
@@ -427,6 +439,18 @@ func (h *Header) QuantizationFor(component int) QuantizationDefault {
 		NumGuardBits:      qcc.NumGuardBits,
 		StepSizes:         qcc.StepSizes,
 	}
+}
+
+// qccFor returns the QCC in force for a component, or false where the QCD is.
+func (h *Header) qccFor(component int) (QuantizationComponent, bool) {
+	if component < 0 || component > 0xFFFF {
+		return QuantizationComponent{}, false
+	}
+	if qcc, ok := h.ComponentQuantization[uint16(component)]; ok {
+		return qcc, true
+	}
+	qcc, ok := h.mainQuantization[uint16(component)]
+	return qcc, ok
 }
 
 // ForTile returns the header in force for a tile whose tile-part headers
@@ -451,13 +475,15 @@ func (h *Header) ForTile(t *TilePartHeader) *Header {
 		out.ComponentCodingStyles[c] = coc
 	}
 
-	out.ComponentQuantization = make(map[uint16]QuantizationComponent)
+	// The main header's QCCs are shared and not copied. A tile's header is
+	// kept for the read, and a codestream may have as many tiles as it has
+	// QCCs.
+	out.wide = nil
+	out.ComponentQuantization = make(map[uint16]QuantizationComponent, len(t.ComponentQuantization))
 	if t.Quantization != nil {
 		out.Quantization = *t.Quantization
 	} else {
-		for c, qcc := range h.ComponentQuantization {
-			out.ComponentQuantization[c] = qcc
-		}
+		out.mainQuantization = h.ComponentQuantization
 	}
 	for c, qcc := range t.ComponentQuantization {
 		out.ComponentQuantization[c] = qcc
@@ -781,7 +807,7 @@ func (h *Header) validateQuantization() error {
 	most := -1 // the most levels of a component without a QCC
 	for c := 0; c < int(h.NumComponents); c++ {
 		levels := int(h.CodingStyleFor(c).NumDecompositions)
-		if _, ok := h.ComponentQuantization[uint16(c)]; !ok {
+		if _, ok := h.qccFor(c); !ok {
 			most = max(most, levels)
 			continue
 		}
@@ -931,7 +957,7 @@ func saturateTileCount(n uint64) uint32 {
 	return uint32(n)
 }
 
-// BandMb returns Mb for a subband: the number of bit-planes the band's
+// BandMb returns Mb for a subband of a component: the number of bit-planes the band's
 // coefficients may occupy, which is the quantisation exponent plus the guard
 // bits less one.
 //
@@ -949,18 +975,20 @@ func saturateTileCount(n uint64) uint32 {
 // ojph_expand returns the source from such a file, and so do the releases of this library.
 // The allowance is held to what that encoder writes. A Part 1 block in a band of none
 // is zeros to OpenJPEG and here, and any other HT block in one is refused.
-func (h *Header) BandMb(res, band int) int {
-	if q := h.Quantization; h.CodingStyle.UsesHT() && h.CodingStyle.NumDecompositions == 0 &&
+func (h *Header) BandMb(component, res, band int) int {
+	q := h.QuantizationFor(component)
+	if h.CodingStyle.UsesHT() && h.CodingStyle.NumDecompositions == 0 &&
 		q.Style() == QuantizationNone && q.GuardBits() == 1 && q.exponent(0) == 0 {
 		return 1
 	}
 	if res == 0 {
-		return h.Quantization.bitPlanes(0)
+		return q.bitPlanes(0)
 	}
-	return h.Quantization.bitPlanes(1 + (res-1)*3 + band)
+	return q.bitPlanes(1 + (res-1)*3 + band)
 }
 
-// MaxBandMb returns the largest Mb any subband of this codestream declares.
+// MaxBandMb returns the largest Mb any subband of any component declares. The
+// components without a QCC have the QCD's, which is looked at once for them all.
 func (h *Header) MaxBandMb() int {
 	numRes := h.CodingStyle.NumResolutions()
 	if numRes < 1 {
@@ -969,11 +997,18 @@ func (h *Header) MaxBandMb() int {
 	if numRes > MaxDecompositionLevels+1 {
 		numRes = MaxDecompositionLevels + 1
 	}
-	m := h.BandMb(0, 0)
-	for res := 1; res < numRes; res++ {
-		for band := 0; band < 3; band++ {
-			if v := h.BandMb(res, band); v > m {
-				m = v
+	m, sawQCD := 0, false
+	for c := 0; c < max(int(h.NumComponents), 1); c++ {
+		if _, own := h.qccFor(c); !own {
+			if sawQCD {
+				continue
+			}
+			sawQCD = true
+		}
+		m = max(m, h.BandMb(c, 0, 0))
+		for res := 1; res < numRes; res++ {
+			for band := 0; band < 3; band++ {
+				m = max(m, h.BandMb(c, res, band))
 			}
 		}
 	}
@@ -1002,7 +1037,13 @@ func (h *Header) MaxBandMb() int {
 // coefficients may all fit 31 bits, and the lowpass values its synthesis goes
 // through on the way back may still not: an image of 1e37 beside 1e30 passed
 // 2^31 there, and 2,036 of its 4,096 samples came back wrong (defect 114).
+//
+// It is one answer for every component. One that needs the wide words puts the
+// others in them, where their coefficients are the same numbers.
 func (h *Header) WideSamples() bool {
+	if h.wide != nil {
+		return *h.wide
+	}
 	if !h.CodingStyle.IsReversible() {
 		return false
 	}
@@ -1015,4 +1056,13 @@ func (h *Header) WideSamples() bool {
 		}
 	}
 	return false
+}
+
+// SettleWideSamples works out WideSamples and keeps it. It takes a pass over
+// every component that has a QCC, and a decode asks for it at every tile. The
+// quantization, the coding style and the components must not change after it.
+func (h *Header) SettleWideSamples() {
+	h.wide = nil
+	wide := h.WideSamples()
+	h.wide = &wide
 }

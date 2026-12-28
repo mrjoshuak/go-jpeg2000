@@ -117,7 +117,7 @@ func TestBandMb_EquationE2(t *testing.T) {
 	for _, c := range cases {
 		h := specReadHeader(t, c.header)
 		for _, b := range c.bands {
-			if got := h.BandMb(b.res, b.detail); got != b.want {
+			if got := h.BandMb(0, b.res, b.detail); got != b.want {
 				t.Errorf("%s: BandMb(res=%d, band=%d) = %d, want %d", c.name, b.res, b.detail, got, b.want)
 			}
 		}
@@ -154,7 +154,7 @@ func TestBandMb_ScalarDerived(t *testing.T) {
 	want := []struct{ res, mb int }{{0, 14}, {1, 14}, {2, 13}, {3, 12}}
 	for _, w := range want {
 		for detail := 0; detail < 3; detail++ {
-			if got := h.BandMb(w.res, detail); got != w.mb {
+			if got := h.BandMb(0, w.res, detail); got != w.mb {
 				t.Errorf("BandMb(res=%d, band=%d) = %d, want %d", w.res, detail, got, w.mb)
 			}
 		}
@@ -185,6 +185,45 @@ func TestWideSamples_Boundary(t *testing.T) {
 	if irreversible.MaxBandMb() != 32 || irreversible.WideSamples() {
 		t.Errorf("9/7 with M_b 32: MaxBandMb = %d, WideSamples = %v; want 32, false",
 			irreversible.MaxBandMb(), irreversible.WideSamples())
+	}
+}
+
+// TestTheWidestComponentSaysTheWordOfThemAll has a QCD of 9 bit-planes and QCCs
+// of 32 and of 10, and asks for each: G = 2 with an exponent of 8, 3 with 30 and
+// 3 with 8 (Equation E-2).
+func TestTheWidestComponentSaysTheWordOfThemAll(t *testing.T) {
+	qcd, narrow := "ff5c 0007 40 40 40 40 40", "ff5d 0008 01 60 40 40 40 40"
+	for _, c := range []struct {
+		header []byte
+		planes [3]int
+		wide   bool
+	}{
+		{specStream(hexSIZ3, hexCOD, qcd), [3]int{9, 9, 9}, false},
+		{specStream(hexSIZ3, hexCOD, qcd, narrow), [3]int{9, 10, 9}, false},
+		{specStream(hexSIZ3, hexCOD, qcd, "ff5d 0008 02 60 40 40 40 f0"), [3]int{9, 9, 32}, true},
+		{specStream(hexSIZ3, hexCOD, qcd, narrow, "ff5d 0008 00 60 40 40 40 f0"), [3]int{32, 10, 9}, true},
+	} {
+		h := specReadHeader(t, c.header)
+		most := 0
+		for comp, want := range c.planes {
+			if got := h.BandMb(comp, 1, DetailHH); got != want {
+				t.Errorf("component %d: BandMb = %d, want %d", comp, got, want)
+			}
+			most = max(most, want)
+		}
+		if h.MaxBandMb() != most || h.WideSamples() != c.wide {
+			t.Errorf("MaxBandMb = %d, WideSamples = %v; want %d, %v", h.MaxBandMb(), h.WideSamples(), most, c.wide)
+		}
+		h.SettleWideSamples()
+		if h.WideSamples() != c.wide {
+			t.Errorf("WideSamples = %v once settled, want %v", h.WideSamples(), c.wide)
+		}
+		// A tile's own QCD puts them all back in 32 bits.
+		tile := h.ForTile(&TilePartHeader{Quantization: &QuantizationDefault{NumGuardBits: 0x40,
+			StepSizes: []StepSize{{Exponent: 8}, {Exponent: 8}, {Exponent: 8}, {Exponent: 8}}}})
+		if tile.WideSamples() || tile.MaxBandMb() != 9 {
+			t.Errorf("under a QCD of the tile's own: MaxBandMb = %d, WideSamples = %v", tile.MaxBandMb(), tile.WideSamples())
+		}
 	}
 }
 
@@ -742,7 +781,7 @@ func TestOneBandHasABitPlaneMoreThanItsQCDGives(t *testing.T) {
 		for i := range h.Quantization.StepSizes {
 			h.Quantization.StepSizes[i].Exponent = uint8(c.exponent)
 		}
-		if got := h.BandMb(0, 0); got != c.want {
+		if got := h.BandMb(0, 0, 0); got != c.want {
 			t.Errorf("%s: %d bit-planes, want %d", c.name, got, c.want)
 		}
 	}

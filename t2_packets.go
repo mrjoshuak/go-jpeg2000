@@ -1471,7 +1471,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 							// against the coefficient word being decoded into. The
 							// HT decoder is given the count itself, since what a
 							// block needs of the word takes both it and the block.
-							mb := h.BandMb(res, b)
+							mb := h.BandMb(tc.Index, res, b)
 							if roiShift > 0 {
 								if err := checkROIBlock(roiShift, tc.Index, mb-cb.zeroPlanes, cb.numPasses, ht); err != nil {
 									return err

@@ -96,8 +96,8 @@ func tilePartHeaderError(tile int, err error) error {
 // featureScope says what a refusal is protecting. Decoding samples needs every
 // parameter to be honored. Locating packets — BuildPacketIndex and
 // ExtractPackets — needs only the ones that decide where a packet's bytes are,
-// so a codestream whose components are quantized differently is indexed
-// correctly even though it cannot be decoded.
+// so a codestream whose components have different wavelets is indexed correctly
+// even though it cannot be decoded.
 type featureScope int
 
 const (
@@ -196,76 +196,43 @@ func codingDifference(a, b codestream.CodingStyleDefault, scope featureScope) st
 	return ""
 }
 
-// quantizationDifference describes the first way two components' quantization
-// differs over the subbands numDecomp decomposition levels produce, or returns
-// "". Step sizes past the last subband are not compared: QCD and QCC may carry
-// more than the component uses.
-func quantizationDifference(a, b codestream.QuantizationDefault, numDecomp int) string {
-	if a.Style() != b.Style() {
-		return fmt.Sprintf("quantization style %d against %d", a.Style(), b.Style())
-	}
-	if a.GuardBits() != b.GuardBits() {
-		return fmt.Sprintf("%d guard bits against %d", a.GuardBits(), b.GuardBits())
-	}
-	n := 1 + 3*numDecomp
-	if a.Style() == codestream.QuantizationScalarDerived {
-		n = 1
-	}
-	if len(a.StepSizes) < n || len(b.StepSizes) < n {
-		if len(a.StepSizes) != len(b.StepSizes) {
-			return fmt.Sprintf("%d step sizes against %d", len(a.StepSizes), len(b.StepSizes))
-		}
-		n = len(a.StepSizes)
-	}
-	for i := 0; i < n; i++ {
-		if a.StepSizes[i] != b.StepSizes[i] {
-			return fmt.Sprintf("step size %d: exponent %d mantissa %d against exponent %d mantissa %d", i,
-				a.StepSizes[i].Exponent, a.StepSizes[i].Mantissa, b.StepSizes[i].Exponent, b.StepSizes[i].Mantissa)
-		}
-	}
-	return ""
-}
-
-// foldComponents returns h with its COC and QCC marker segments folded into
-// the COD and QCD, which is possible exactly when every component ends up with
-// the same parameters: a COC or QCC that repeats the default, one on the only
-// component of an image, or one on every component saying the same thing. In
-// each case A.6.2 and A.6.5 say which value is in force, and a decoder that
-// reads the defaults alone reads something else.
+// foldComponents returns h with its COC marker segments folded into the COD,
+// which is possible exactly when every component ends up with the same
+// parameters: a COC that repeats the default, one on the only component of an
+// image, or one on every component saying the same thing. In each case A.6.2
+// says which value is in force, and a decoder that reads the default alone
+// reads something else.
 //
 // Components that differ are refused. Decoding them needs a separate
-// resolution count, code-block grid, precinct partition, wavelet and step-size
-// table for each component, all the way down the tile decoder, and this
-// decoder carries one of each.
+// resolution count, code-block grid, precinct partition and wavelet for each
+// component, all the way down the tile decoder, and this decoder carries one
+// of each.
+//
+// Quantization that differs is not refused, and a QCC is left where it is: a
+// step size and a count of bit-planes are asked of the header by component
+// (codestream.Header.QuantizationFor and BandMb), and nothing else depends on
+// them but the width of the coefficients, which is settled here for them all.
 func foldComponents(h *codestream.Header, scope featureScope) (*codestream.Header, error) {
-	if len(h.ComponentCodingStyles) == 0 && len(h.ComponentQuantization) == 0 {
-		return h, nil
-	}
-	cs0 := h.CodingStyleFor(0)
-	q0 := h.QuantizationFor(0)
-	for c := 1; c < int(h.NumComponents); c++ {
-		if d := codingDifference(h.CodingStyleFor(c), cs0, scope); d != "" {
-			return nil, unsupportedf("a coding style that differs between components "+
-				"(COC: component %d has %s on component 0)", c, d)
-		}
-		if scope == scopeLayout {
-			continue
-		}
-		if d := quantizationDifference(h.QuantizationFor(c), q0, int(cs0.NumDecompositions)); d != "" {
-			return nil, unsupportedf("quantization that differs between components "+
-				"(QCC: component %d has %s on component 0)", c, d)
-		}
-	}
 	out := *h
-	out.CodingStyle = cs0
-	out.Quantization = q0
-	out.ComponentCodingStyles = map[uint16]codestream.CodingStyleComponent{}
-	out.ComponentQuantization = map[uint16]codestream.QuantizationComponent{}
+	if len(h.ComponentCodingStyles) > 0 {
+		cs0 := h.CodingStyleFor(0)
+		for c := 1; c < int(h.NumComponents); c++ {
+			if d := codingDifference(h.CodingStyleFor(c), cs0, scope); d != "" {
+				return nil, unsupportedf("a coding style that differs between components "+
+					"(COC: component %d has %s on component 0)", c, d)
+			}
+		}
+		out.CodingStyle = cs0
+		out.ComponentCodingStyles = map[uint16]codestream.CodingStyleComponent{}
+	}
+	if scope == scopeSamples {
+		out.SettleWideSamples()
+	}
 	return &out, nil
 }
 
-// checkFeatures refuses what a header, with its per-component marker segments
-// already folded away, asks for and this decoder does not do.
+// checkFeatures refuses what a header, with its COC marker segments already
+// folded away, asks for and this decoder does not do.
 func checkFeatures(h *codestream.Header, scope featureScope) error {
 	// PPM takes every packet header out of the tile data and lists them in the
 	// main header instead (A.7.4). The packet reader finds each header in
@@ -285,8 +252,10 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 	// epsilon_0 - N_L + n_b (E.1.1.1, Equation E-5). The dequantizer derives
 	// nothing, and has the one entry there is. With no decomposition levels
 	// there is only the LL band, and nothing to derive.
-	if h.Quantization.Style() == codestream.QuantizationScalarDerived && h.CodingStyle.NumDecompositions > 0 {
-		return unsupportedf("scalar derived quantization (Sqcd or Sqcc style 1)")
+	for c := 0; c < int(h.NumComponents) && h.CodingStyle.NumDecompositions > 0; c++ {
+		if h.QuantizationFor(c).Style() == codestream.QuantizationScalarDerived {
+			return unsupportedf("scalar derived quantization (Sqcd or Sqcc style 1)")
+		}
 	}
 
 	return checkNLT(h)
@@ -334,7 +303,7 @@ func checkNLT(h *codestream.Header) error {
 }
 
 // imageHeader returns the header a decode of the whole image works from — the
-// main header with its COC and QCC folded in — after refusing anything in it
+// main header with its COC folded in — after refusing anything in it
 // that this decoder does not implement.
 func imageHeader(main *codestream.Header, scope featureScope) (*codestream.Header, error) {
 	if err := checkExtensions(main); err != nil {

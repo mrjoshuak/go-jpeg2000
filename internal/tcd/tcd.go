@@ -480,7 +480,8 @@ func RoundSample(v float64) int32 {
 }
 
 // dequantize expands the quantization indices in tc.Data into coefficients in
-// tc.DataFloat, using the step sizes from QCD.
+// tc.DataFloat, using the step sizes in force for the component: its QCC's, or
+// the QCD's.
 //
 // ISO/IEC 15444-1 E.1.1 reconstructs the center of the quantization bin: a
 // nonzero index q becomes sign(q)·(|q| + 1/2)·Δ_b, and a zero index becomes
@@ -512,7 +513,7 @@ func (d *TileDecoder) dequantize(tc *TileComponent, width, height, numLevels int
 	if tc.Index >= 0 && tc.Index < len(h.ComponentInfo) {
 		prec = h.ComponentInfo[tc.Index].Precision()
 	}
-	steps := h.Quantization.StepSizes
+	steps := h.QuantizationFor(tc.Index).StepSizes
 	codestream.ForEachSubbandAt(tc.X0, tc.Y0, tc.X0+width, tc.Y0+height, numLevels+1, func(sb codestream.SubbandRect) {
 		delta := steps[sb.Index].Delta(prec + codestream.BandGainLog2(sb.Res, sb.Detail))
 		for y := 0; y < sb.H; y++ {

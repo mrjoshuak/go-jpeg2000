@@ -824,7 +824,7 @@ func decodePacketsIntoTile(
 				if w <= 0 || hh <= 0 {
 					continue
 				}
-				numbps := h.BandMb(res, b) - cb.zeroPlanes
+				numbps := h.BandMb(comp, res, b) - cb.zeroPlanes
 				if roiShift > 0 {
 					if err := checkROIBlock(roiShift, comp, numbps, cb.numPasses, ht); err != nil {
 						return err

@@ -404,20 +404,6 @@ func refusalCases() []refusalCase {
 			return inMainHeader(t, cs, cocFor(3, 0, sp...))
 		}, "a coding style that differs between components (COC: component 3 has wavelet transform 0 against 1 on component 0) is not supported", false, true},
 
-		// QCC (A.6.5): component 1 with one more guard bit.
-		{"QCC with different guard bits", func(t *testing.T) []byte {
-			cs := rgbaLossless(t)
-			q := qcdBody(t, cs)
-			q[0] += 1 << 5
-			return inMainHeader(t, cs, qccFor(1, q...))
-		}, "quantization that differs between components (QCC: component 1 has 3 guard bits against 2 on component 0) is not supported", false, true},
-		{"QCC with a different exponent", func(t *testing.T) []byte {
-			cs := rgbaLossless(t)
-			q := qcdBody(t, cs)
-			q[2] += 1 << 3
-			return inMainHeader(t, cs, qccFor(3, q...))
-		}, "quantization that differs between components (QCC: component 3 has step size 1:", false, true},
-
 		// PPM (A.7.4): Zppm, then the packed headers. One with none is enough
 		// to say the packet headers are not where the reader looks.
 		{"PPM", func(t *testing.T) []byte {
@@ -468,12 +454,6 @@ func refusalCases() []refusalCase {
 			sp[0]--
 			return inTilePartHeader(t, cs, 0, cocFor(0, 0, sp...))
 		}, "a coding style that differs between tiles (COD or COC in a tile-part header: tile 0 has 1 decomposition levels against 2 in the main header) is not supported", true, false},
-		{"QCC in a tile-part header for one of several components", func(t *testing.T) []byte {
-			cs := rgbaLossless(t)
-			q := qcdBody(t, cs)
-			q[0] += 1 << 5
-			return inTilePartHeader(t, cs, 0, qccFor(2, q...))
-		}, "quantization that differs between components (QCC: component 2 has 3 guard bits against 2 on component 0), in tile 0, is not supported", false, false},
 	}
 }
 
@@ -796,15 +776,13 @@ func editedInputs(t *testing.T) map[string][]byte {
 	inputs := map[string][]byte{}
 	keep := map[string]bool{
 		"COC with different decomposition levels": true,
-		"QCC with a different exponent":           true,
-		"PPM":                                     true,
-		"PPT":                                     true,
-		"scalar derived quantization":             true,
-		"region of interest, main header":         true,
-		"region of interest, tile-part header":    true,
+		"PPM":                                  true,
+		"PPT":                                  true,
+		"scalar derived quantization":          true,
+		"region of interest, main header":      true,
+		"region of interest, tile-part header": true,
 		"COD in a tile-part header with another layer count":        true,
 		"COC in a tile-part header with other decomposition levels": true,
-		"QCC in a tile-part header for one of several components":   true,
 		"HT mixed with Part 1 code-blocks":                          true,
 	}
 	for _, c := range refusalCases() {
@@ -825,6 +803,10 @@ func editedInputs(t *testing.T) map[string][]byte {
 	pos, n := mainSegment(t, base, codestream.QCD)
 	inputs["QCD and RGN in a tile-part header"] = inTilePartHeader(t,
 		inTilePartHeader(t, base, 0, base[pos:pos+n]), 0, rgnFor(0, 4))
+	steps := qcdBody(t, rgbaLossless(t))
+	steps[2] += 1 << 3
+	inputs["QCC with a different exponent"] = inMainHeader(t, rgbaLossless(t), qccFor(3, steps...))
+	inputs["QCC in a tile-part header for one of several components"] = inTilePartHeader(t, rgbaLossless(t), 0, qccFor(2, steps...))
 	inputs["COC and QCC on every component"] = inMainHeader(t, inMainHeader(t, grayLossless(t),
 		cocFor(0, 0, codSPcod(t, grayLossless(t))...)), qccFor(0, qcdBody(t, grayLossless(t))...))
 	return inputs
