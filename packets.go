@@ -72,6 +72,7 @@ type PacketIndex struct {
 	// second by the third.
 	tiles       int
 	resolutions uint64
+	sampled     *sampledComponents
 	described   uint64
 
 	// tails are the packets the headers describe and the codestream does not
@@ -1073,7 +1074,10 @@ func (idx *PacketIndex) indexTilePackets(
 		// all the tiles opened so far, and a codestream that cannot be
 		// complete is held to the budget the decoders hold it to
 		// (resolutionRefusal). A prefix of a real file is far inside it.
-		resolutions, precincts := tileResolutions(header, tx0, ty0, tx1, ty1)
+		if idx.sampled == nil {
+			idx.sampled = newSampledComponents(header)
+		}
+		resolutions, precincts := tileResolutions(header, idx.sampled.in(tx0, ty0, tx1, ty1), tx0, ty0, tx1, ty1)
 		idx.tiles++
 		idx.resolutions = addSat(idx.resolutions, resolutions)
 		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))

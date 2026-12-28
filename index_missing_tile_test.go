@@ -286,7 +286,7 @@ func TestMissingTilesCostTheIndexNoMoreThanTheGrid(t *testing.T) {
 		want := uint64(0)
 		for tile := 0; tile < tiles; tile++ {
 			x0, y0, x1, y1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))
-			_, n := tileResolutions(h, x0, y0, x1, y1)
+			_, n := tileResolutions(h, newSampledComponents(h).in(x0, y0, x1, y1), x0, y0, x1, y1)
 			want += n
 		}
 		if uint64(idx.Len()) != want {

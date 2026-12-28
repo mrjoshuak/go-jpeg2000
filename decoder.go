@@ -35,6 +35,12 @@ type decoder struct {
 	headersOnly bool
 	opened      io.Reader
 
+	// sampled says which components each tile is set up for (componentsIn),
+	// and layers is layersDescribed of the main header (packetsOf). Each is
+	// made on first use.
+	sampled *sampledComponents
+	layers  []int
+
 	// tileParts maps a tile index to the byte ranges of its tile-parts' data,
 	// in tile-part order, built once on first use. tilePartErr holds, for a
 	// tile whose tile-parts are out of order, the error its decode returns.
@@ -694,11 +700,11 @@ func (d *decoder) planeDimensions(cfg *Config, reduce int) (width, height, numCo
 // through before it allocates a plane, so the refusal comes before anything
 // is built.
 //
-// A tile is counted when the codestream holds data for it, because a tile
-// with none is left as it was initialized and nothing is set up for it. The
-// counts are the header's (tileResolutions), over every component and
-// resolution: a decode at a reduced resolution, or of a region, still sets up
-// the whole tile.
+// What is counted is what is built: a tile the codestream holds data for
+// (tileHeld), and of it the components that have a sample there
+// (componentsIn). decodeTile sets up by the same two. The counts are the
+// header's (tileResolutions), over every resolution: a decode at a reduced
+// resolution, or of a region, still sets up the whole tile.
 func (d *decoder) checkResolutions() error {
 	h := d.header
 	if d.tileParts == nil {
@@ -711,11 +717,7 @@ func (d *decoder) checkResolutions() error {
 		if nx == 0 || tileIdx < 0 || tileIdx/nx >= ny {
 			continue
 		}
-		held := false
-		for _, part := range parts {
-			held = held || part[1] > part[0]
-		}
-		if !held {
+		if !tileHeld(parts) {
 			continue
 		}
 		th := h
@@ -723,7 +725,7 @@ func (d *decoder) checkResolutions() error {
 			th = t
 		}
 		tx0, ty0, tx1, ty1 := h.TileBounds(tileIdx%nx, tileIdx/nx)
-		n, precincts := tileResolutions(th, tx0, ty0, tx1, ty1)
+		n, precincts := tileResolutions(th, d.componentsIn(tileIdx), tx0, ty0, tx1, ty1)
 		resolutions = addSat(resolutions, n)
 		packets = addSat(packets, mulSat(precincts, uint64(th.CodingStyle.Layers())))
 		tiles++
@@ -737,6 +739,32 @@ func (d *decoder) checkResolutions() error {
 		}
 	}
 	return resolutionRefusal(tiles, resolutions, packets, len(d.codestream))
+}
+
+// tileHeld reports whether the codestream holds data for a tile, given the
+// data of each of its tile-parts. One without is not set up.
+func tileHeld(parts [][2]int) bool {
+	for _, part := range parts {
+		if part[1] > part[0] {
+			return true
+		}
+	}
+	return false
+}
+
+// componentsIn returns the components a tile is set up for, in order: those
+// with a sample in it. They are good until the next call.
+func (d *decoder) componentsIn(tile int) []int {
+	nx := int(d.header.NumTilesX)
+	return d.sampledIn().in(d.header.TileBounds(tile%nx, tile/nx))
+}
+
+// sampledIn makes sampled, the first time.
+func (d *decoder) sampledIn() *sampledComponents {
+	if d.sampled == nil {
+		d.sampled = newSampledComponents(d.header)
+	}
+	return d.sampled
 }
 
 // minBytesPerTile is the smallest number of codestream bytes a tile can
@@ -954,11 +982,29 @@ func (d *decoder) decodeTile(
 	h := d.header
 	if th := d.tileHeaders[tileIdx]; th != nil {
 		h = th
-		tileDecoder = d.newTileDecoder(th, tileDecoder.ReduceResolution())
+	}
+	qualityLimit := 0
+	if cfg != nil && cfg.QualityLayers > 0 {
+		qualityLimit = cfg.QualityLayers
+	}
+
+	// A tile with no data has every coefficient zero, and so every sample,
+	// which is what the planes hold already.
+	if d.tileParts == nil {
+		d.tileParts = d.indexTileParts()
+	}
+	if !tileHeld(d.tileParts[tileIdx]) {
+		if err := d.tileWithoutData(h, tileIdx, qualityLimit); err != nil {
+			return fmt.Errorf("decoding tile data: %w", err)
+		}
+		return nil
+	}
+	if h != d.header {
+		tileDecoder = d.newTileDecoder(h, tileDecoder.ReduceResolution())
 	}
 
 	// Initialize tile (TileDecoder handles resolution reduction internally)
-	if err := tileDecoder.InitTile(tileIdx); err != nil {
+	if err := tileDecoder.InitTileOf(tileIdx, d.componentsIn(tileIdx)); err != nil {
 		return err
 	}
 
@@ -968,10 +1014,6 @@ func (d *decoder) decodeTile(
 	}
 
 	// Decode tile data from codestream (fill subband coefficients)
-	qualityLimit := 0
-	if cfg != nil && cfg.QualityLayers > 0 {
-		qualityLimit = cfg.QualityLayers
-	}
 	if err := d.decodeTileData(h, tile, tileIdx, qualityLimit); err != nil {
 		return fmt.Errorf("decoding tile data: %w", err)
 	}
@@ -991,9 +1033,9 @@ func (d *decoder) decodeTile(
 	}
 
 	// Apply inverse DWT and copy tile data to output
-	for c := 0; c < len(tile.Components) && c < len(componentData); c++ {
-		tc := tile.Components[c]
-		if tc == nil || tc.Outside {
+	for _, tc := range tile.Components {
+		c := tc.Index
+		if tc.Outside || c >= len(componentData) {
 			continue
 		}
 
@@ -1368,9 +1410,8 @@ func (d *decoder) checkMissing() error {
 		return nil // the grid is refused for itself, where the tiles are decoded
 	}
 	var gone listed
-	looked := 0
 	for t := 0; t < tiles; t++ {
-		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil && tileHasSamples(d.header, t, &looked) {
+		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil && d.tileHasSamples(t) {
 			gone.add("%d", t)
 		}
 	}
@@ -1381,21 +1422,10 @@ func (d *decoder) checkMissing() error {
 		gone.n, tiles, gone.String(), ErrTruncated))
 }
 
-// tileHasSamples reports whether a sample of any component is in a tile. looked
-// counts the components looked at over all the tiles. Past
-// maxDecodedResolutions of them it is taken that there is one: a header may
-// have 16,384 components with none in any of 65,535 tiles.
-func tileHasSamples(h *codestream.Header, tile int, looked *int) bool {
-	nx := int(h.NumTilesX)
-	x0, y0, x1, y1 := h.TileBounds(tile%nx, tile/nx)
-	for _, c := range h.ComponentInfo {
-		dx, dy := int(c.SubsamplingX), int(c.SubsamplingY)
-		if *looked++; *looked > maxDecodedResolutions ||
-			ceilDivInt(x0, dx) < ceilDivInt(x1, dx) && ceilDivInt(y0, dy) < ceilDivInt(y1, dy) {
-			return true
-		}
-	}
-	return false
+// tileHasSamples reports whether a sample of any component is in a tile.
+func (d *decoder) tileHasSamples(tile int) bool {
+	nx := int(d.header.NumTilesX)
+	return d.sampledIn().any(d.header.TileBounds(tile%nx, tile/nx))
 }
 
 // packetAt is a place in the packets of a tile, by its layer and resolution.
@@ -1585,11 +1615,16 @@ func (d *decoder) decodeTileData(h *codestream.Header, tile *tcd.Tile, tileIdx i
 	if err := d.tilePartErr[tileIdx]; err != nil {
 		return err
 	}
-	if len(tileData) == 0 {
-		d.leftOut = d.leftOut || tileHasSamples(h, tileIdx, new(int))
-		return d.checkParts(h, tileIdx, qualityLimit, &packetAt{}) // No tile data
-	}
 	return d.decodeStandardTileData(h, tile, tileIdx, tileData, qualityLimit)
+}
+
+// tileWithoutData is decodeTileData for a tile the codestream holds no data of.
+func (d *decoder) tileWithoutData(h *codestream.Header, tileIdx, qualityLimit int) error {
+	if err := d.tilePartErr[tileIdx]; err != nil {
+		return err
+	}
+	d.leftOut = d.leftOut || d.tileHasSamples(tileIdx)
+	return d.checkParts(h, tileIdx, qualityLimit, &packetAt{})
 }
 
 // clampBitPlanes bounds a file-supplied magnitude bit-plane count against the

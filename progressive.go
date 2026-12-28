@@ -386,6 +386,7 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	partial := !d.complete
 	hasData := d.tilesWithData()
 	addrs := d.ReceivedPackets()
+	sampled := newSampledComponents(h)
 
 	for tileIdx := 0; tileIdx < numTiles; tileIdx++ {
 		if !hasData[uint16(tileIdx)] {
@@ -404,7 +405,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 			tileDec.SetSampleLimit(limit)
 		}
 
-		if err := tileDec.InitTile(tileIdx); err != nil {
+		comps := sampled.in(h.TileBounds(tileIdx%int(h.NumTilesX), tileIdx/int(h.NumTilesX)))
+		if err := tileDec.InitTileOf(tileIdx, comps); err != nil {
 			return nil, fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err)
 		}
 		tile := tileDec.Tile()
@@ -454,13 +456,13 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 				}
 				layers = append(layers, pktData)
 			}
-			if comp < len(tile.Components) && tile.Components[comp] != nil {
+			if tc := tile.Component(comp); tc != nil {
 				set, built := tables[[2]int{comp, res}]
 				if !built {
-					set = precinctSetOf(h, tile.Components[comp], res)
+					set = precinctSetOf(h, tc, res)
 					tables[[2]int{comp, res}] = set
 				}
-				if err := decodePacketsIntoTile(h, tile.Components[comp], comp, res, int(addr.Precinct), layers, set); err != nil {
+				if err := decodePacketsIntoTile(h, tc, comp, res, int(addr.Precinct), layers, set); err != nil {
 					return nil, fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err)
 				}
 			}
@@ -469,9 +471,9 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		imgXOff := codestream.CeilShift(int(h.ImageXOffset), reduce)
 		imgYOff := codestream.CeilShift(int(h.ImageYOffset), reduce)
 
-		for c := 0; c < len(tile.Components) && c < numComp; c++ {
-			tc := tile.Components[c]
-			if tc == nil {
+		for _, tc := range tile.Components {
+			c := tc.Index
+			if c >= numComp {
 				continue
 			}
 
@@ -641,6 +643,7 @@ func precinctSetOf(h *codestream.Header, tc *tcd.TileComponent, res int) *precin
 func (d *ProgressiveDecoder) checkResolutions() error {
 	nx, ny := int(d.header.NumTilesX), int(d.header.NumTilesY)
 	seen := map[int]bool{}
+	sampled := newSampledComponents(d.header)
 	var resolutions uint64
 	for addr := range d.receivedPkts {
 		tile := int(addr.Tile)
@@ -653,7 +656,7 @@ func (d *ProgressiveDecoder) checkResolutions() error {
 			h = th
 		}
 		tx0, ty0, tx1, ty1 := d.header.TileBounds(tile%nx, tile/nx)
-		n, _ := tileResolutions(h, tx0, ty0, tx1, ty1)
+		n, _ := tileResolutions(h, sampled.in(tx0, ty0, tx1, ty1), tx0, ty0, tx1, ty1)
 		resolutions = addSat(resolutions, n)
 	}
 	return resolutionRefusal(len(seen), resolutions, 0, -1)

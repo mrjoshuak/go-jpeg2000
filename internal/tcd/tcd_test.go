@@ -80,6 +80,15 @@ func TestNewTileDecoder(t *testing.T) {
 }
 
 // TestTileDecoderInitTile tests tile initialization for decoding.
+// InitTile is InitTileOf for every component of the image.
+func (d *TileDecoder) InitTile(tileIndex int) error {
+	comps := make([]int, len(d.header.ComponentInfo))
+	for c := range comps {
+		comps[c] = c
+	}
+	return d.InitTileOf(tileIndex, comps)
+}
+
 func TestTileDecoderInitTile(t *testing.T) {
 	header := createTestHeader()
 	decoder := NewTileDecoder(header)

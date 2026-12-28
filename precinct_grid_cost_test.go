@@ -49,7 +49,7 @@ func TestWhatATileSetsAsideIsCounted(t *testing.T) {
 		counted := uint64(0)
 		for tile := range idx.headers {
 			x0, y0, x1, y1 := idx.header.TileBounds(int(tile), 0)
-			n, _ := tileResolutions(idx.header, x0, y0, x1, y1)
+			n, _ := tileResolutions(idx.header, newSampledComponents(idx.header).in(x0, y0, x1, y1), x0, y0, x1, y1)
 			counted += n
 		}
 		allowed := 4<<20 + 200*counted + 2048*uint64(c.there)

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 	"github.com/mrjoshuak/go-jpeg2000/internal/dwt"
@@ -150,7 +151,9 @@ func (d *TileDecoder) Tile() *Tile {
 	return d.tile
 }
 
-// InitTile initializes a tile for decoding.
+// InitTileOf initializes a tile for decoding, with the components given, in
+// order, and no others: the ones the tile holds samples of, where the caller
+// knows them.
 //
 // Every quantity used here comes from the file: the tile grid, the tile and
 // image origins, the per-component subsampling factors and the number of
@@ -159,7 +162,7 @@ func (d *TileDecoder) Tile() *Tile {
 // under the decoder's sample limit. A header that cannot describe a decodable
 // tile produces an error instead of a panic, a negative-length make, or an
 // allocation the input could not justify.
-func (d *TileDecoder) InitTile(tileIndex int) error {
+func (d *TileDecoder) InitTileOf(tileIndex int, comps []int) error {
 	h := d.header
 
 	numTilesX := int(h.NumTilesX)
@@ -218,14 +221,14 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 		Y0:         y0,
 		X1:         x1,
 		Y1:         y1,
-		Components: make([]*TileComponent, h.NumComponents),
+		Components: make([]*TileComponent, 0, len(comps)),
 	}
 
 	limit := d.SampleLimit()
 	total := 0
 
 	// Initialize components
-	for c := 0; c < int(h.NumComponents); c++ {
+	for _, c := range comps {
 		comp := h.ComponentInfo[c]
 		if comp.SubsamplingX == 0 || comp.SubsamplingY == 0 {
 			return fmt.Errorf("tcd: component %d has zero subsampling %dx%d",
@@ -259,7 +262,7 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 			FullY1: fy1,
 		}
 
-		tile.Components[c] = tc
+		tile.Components = append(tile.Components, tc)
 
 		// A tile-component may hold no samples, and that is not an error. Its
 		// corners are ceilings (Equations B-12 and B-14), and two ceilings can
@@ -306,6 +309,16 @@ func (d *TileDecoder) InitTile(tileIndex int) error {
 
 	d.tile = tile
 	return nil
+}
+
+// Component returns the tile's component with the given number, or nil for one
+// it was not initialized with.
+func (t *Tile) Component(index int) *TileComponent {
+	i := sort.Search(len(t.Components), func(i int) bool { return t.Components[i].Index >= index })
+	if i == len(t.Components) || t.Components[i].Index != index {
+		return nil
+	}
+	return t.Components[i]
 }
 
 // ApplyInverseDWT applies the inverse wavelet transform.

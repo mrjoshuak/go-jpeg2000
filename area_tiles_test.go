@@ -263,7 +263,7 @@ func TestTheTilesAnAreaReachesAreTheOnesBuiltAndCounted(t *testing.T) {
 		td := d.newTileDecoder(d.header, reduce)
 		sum := uint64(0)
 		for tile := 0; tile < int(d.header.NumTilesX*d.header.NumTilesY); tile++ {
-			if err := td.InitTile(tile); err != nil {
+			if err := td.InitTileOf(tile, []int{0, 1, 2}); err != nil {
 				t.Fatal(err)
 			}
 			for c, tc := range td.Tile().Components {

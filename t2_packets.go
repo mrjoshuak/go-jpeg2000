@@ -800,6 +800,30 @@ type posInfo struct {
 	dx, dy             []int // per component subsampling
 	ppx, ppy           []int // per resolution precinct exponents
 	gridW              []int // precincts across, per component and resolution
+	// comps is the numbers of the components, where the walk is of some of
+	// the codestream's and calls them 0, 1 and on: those a tile has samples
+	// of. It is nil where the walk is of them all. A progression order change
+	// names components by number.
+	comps []int
+}
+
+// named returns the components a progression order change names, from start up
+// to end, as the walk calls them. numComp is how many the walk has.
+//
+// CEpoc is one byte for fewer than 257 components, so the value that means
+// "through the last component" does not fit and is written as zero (Table A.32).
+func (pi *posInfo) named(start, end, numComp int) (int, int) {
+	if pi != nil && pi.comps != nil {
+		start, _ = slices.BinarySearch(pi.comps, start)
+		if end != 0 {
+			end, _ = slices.BinarySearch(pi.comps, end)
+			return start, end
+		}
+	}
+	if end == 0 || end > numComp {
+		end = numComp
+	}
+	return start, end
 }
 
 // newPosInfo describes one tile to the positional progression orders, from the
@@ -1364,24 +1388,23 @@ func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(r
 	stop := false
 	for _, poc := range h.ProgressionOrderChanges {
 		rg := packetRange{
-			layEnd:    min(int(poc.LayerEnd), numLayers),
-			resStart:  int(poc.ResolutionStart),
-			resEnd:    min(int(poc.ResolutionEnd), numRes),
-			compStart: int(poc.ComponentStart),
-			compEnd:   int(poc.ComponentEnd),
+			layEnd:   min(int(poc.LayerEnd), numLayers),
+			resStart: int(poc.ResolutionStart),
+			resEnd:   min(int(poc.ResolutionEnd), numRes),
 		}
-		// CEpoc is one byte for fewer than 257 components, so the value that
-		// means "through the last component" does not fit and is written as
-		// zero (Table A.32).
-		if rg.compEnd == 0 || rg.compEnd > numComp {
-			rg.compEnd = numComp
-		}
+		rg.compStart, rg.compEnd = pos.named(int(poc.ComponentStart), int(poc.ComponentEnd), numComp)
 		// An entry that names no resolution, or no component, adds nothing.
 		// The loop below charges the budget for each resolution of each
 		// component, so it charged such an entry nothing while it went
 		// through every component of its range: 29,124 entries of 16,384
 		// components each, over four tiles, kept the index 2.7 s.
 		if rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd {
+			// One whose components are not in the walk counts as looked at.
+			if pos != nil && pos.comps != nil {
+				if skipped++; skipped > budget {
+					break
+				}
+			}
 			continue
 		}
 
@@ -1450,6 +1473,30 @@ func pocBudget(n int) int {
 	return 8*n + 4096
 }
 
+// packetsOf is packetsDescribed for a tile that is set up, whose components are
+// some of the codestream's. The layers are worked out once for the tiles that
+// have the main header's progressions.
+func (d *decoder) packetsOf(h *codestream.Header, tile *tcd.Tile, numPrec func(res, comp int) int) int {
+	main := d.header
+	numRes := h.CodingStyle.NumResolutions()
+	own := !sameProgressions(h, main) || numRes != main.CodingStyle.NumResolutions() ||
+		h.CodingStyle.Layers() != main.CodingStyle.Layers()
+	layers := d.layers
+	if own || layers == nil {
+		layers = layersDescribed(h, numRes, len(h.ComponentInfo))
+	}
+	if !own {
+		d.layers = layers
+	}
+	total := uint64(0)
+	for c, tc := range tile.Components {
+		for r := 0; r < numRes; r++ {
+			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layers[tc.Index*numRes+r])))
+		}
+	}
+	return int(min(total, uint64(math.MaxInt)))
+}
+
 // decodeStandardTileData decodes conforming T2 packets for one tile and writes
 // the recovered coefficients into the tile components.
 //
@@ -1490,12 +1537,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// arithmetic. A precinct is built when a packet that is not empty is
 	// read for it (see readPacketInto), so what a tile costs follows what
 	// its data holds and not what its header describes.
+	//
+	// The tile's components are those with a sample in it, and c below is a
+	// place among them.
 	grid := newPrecinctGrid(len(tile.Components), numRes, cbWidth, cbHeight,
 		func(c int) (int, int, int, int, bool) {
 			tc := tile.Components[c]
-			if tc == nil {
-				return 0, 0, 0, 0, false
-			}
 			return tc.FullX0, tc.FullY0, tc.FullX1, tc.FullY1, true
 		},
 		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
@@ -1511,14 +1558,22 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	// was read against the wrong grid from its second packet onward.
 	numPrec := grid.count
 
-	pos := headerPosInfo(h, tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes)
+	pos := newPosInfo(tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes,
+		func(c int) (int, int) { return subsampling(h, tile.Components[c].Index) },
+		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
+	if len(tile.Components) < len(h.ComponentInfo) {
+		pos.comps = make([]int, len(tile.Components))
+		for i, tc := range tile.Components {
+			pos.comps[i] = tc.Index
+		}
+	}
 
 	var perr error
 	// The SOP segments the data holds keep the walk in its place: sopWalk
 	// says what is gone by.
 	sops := sopWalk{r: r, limit: -1}
 	if r.useSOP {
-		sops.total = packetsDescribed(h, numRes, len(tile.Components), numPrec)
+		sops.total = d.packetsOf(h, tile, numPrec)
 	}
 	parts := tilePartWalk{d: d, r: r, sops: &sops, tile: tileIdx, data: tileData}
 	// log is the packets read since the walk last knew its place, any of
@@ -1714,16 +1769,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	}
 
 	// Decode every contributing code-block and scatter its coefficients.
-	for c := 0; c < len(tile.Components); c++ {
-		tc := tile.Components[c]
-		if tc == nil {
-			continue
-		}
+	for c, tc := range tile.Components {
 		tcW := tc.X1 - tc.X0
 		tcH := tc.Y1 - tc.Y0
 		roiShift := 0
-		if c < len(h.ROIShift) {
-			roiShift = int(h.ROIShift[c])
+		if tc.Index < len(h.ROIShift) {
+			roiShift = int(h.ROIShift[tc.Index])
 		}
 		for res := 0; res < numRes; res++ {
 			// The precincts that were built, in their order. One that was
@@ -1791,7 +1842,7 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 							// block needs of the word takes both it and the block.
 							mb := h.BandMb(res, b)
 							if roiShift > 0 {
-								if err := checkROIBlock(roiShift, c, mb-cb.zeroPlanes, cb.numPasses, ht); err != nil {
+								if err := checkROIBlock(roiShift, tc.Index, mb-cb.zeroPlanes, cb.numPasses, ht); err != nil {
 									return err
 								}
 							}

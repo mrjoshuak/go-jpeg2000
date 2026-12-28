@@ -1,6 +1,8 @@
 package jpeg2000
 
 import (
+	"slices"
+
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
@@ -200,21 +202,97 @@ func precinctCount(h *codestream.Header, tx0, ty0, tx1, ty1, comp, res int) uint
 	return uint64(pw) * uint64(ph)
 }
 
-// tileResolutions returns how many resolutions of components a tile has that
-// hold samples, and how many precincts those have between them, by the header
-// alone (B.5, B.6). The first is what a reader still sets up for a tile
+// sampledComponents says which components of a codestream have a sample in a
+// tile. A tile is set up for those and no others, and they are what is counted
+// against the budget: the decoders ask here for both.
+//
+// A component has a sample in a tile where there is a multiple of XRsiz in its
+// columns and one of YRsiz in its rows (B-12), so the components are kept by
+// their subsampling.
+type sampledComponents struct {
+	columns [256][]int // of each XRsiz, the YRsiz found with it, in order
+	rows    [256]bool  // the YRsiz there are
+	comps   map[[2]int][]int
+	room    []int // what in returned last
+}
+
+// newSampledComponents reads the subsampling of the components from SIZ, which
+// no tile's header changes.
+func newSampledComponents(h *codestream.Header) *sampledComponents {
+	s := &sampledComponents{comps: map[[2]int][]int{}}
+	for c, ci := range h.ComponentInfo {
+		dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
+		at := [2]int{dx, dy}
+		if s.comps[at] == nil {
+			s.columns[dx] = append(s.columns[dx], dy)
+			s.rows[dy] = true
+		}
+		s.comps[at] = append(s.comps[at], c)
+	}
+	return s
+}
+
+// each visits the components with a sample in the tile with these corners on
+// the reference grid, those of one subsampling at a time, until visit returns
+// false.
+func (s *sampledComponents) each(tx0, ty0, tx1, ty1 int, visit func(comps []int) bool) {
+	var rows [256]bool
+	some := false
+	for dy, there := range s.rows {
+		rows[dy] = there && ceilDivInt(ty0, dy) < ceilDivInt(ty1, dy)
+		some = some || rows[dy]
+	}
+	if !some {
+		return
+	}
+	for dx, column := range s.columns {
+		if len(column) == 0 || ceilDivInt(tx0, dx) >= ceilDivInt(tx1, dx) {
+			continue
+		}
+		for _, dy := range column {
+			if rows[dy] && !visit(s.comps[[2]int{dx, dy}]) {
+				return
+			}
+		}
+	}
+}
+
+// in returns the components with a sample in a tile, in order. They are good
+// until the next call.
+func (s *sampledComponents) in(tx0, ty0, tx1, ty1 int) []int {
+	comps, sets := s.room[:0], 0
+	s.each(tx0, ty0, tx1, ty1, func(of []int) bool {
+		comps = append(comps, of...)
+		sets++
+		return true
+	})
+	if sets > 1 {
+		slices.Sort(comps)
+	}
+	s.room = comps
+	return comps
+}
+
+// any reports whether any component has a sample in a tile.
+func (s *sampledComponents) any(tx0, ty0, tx1, ty1 int) bool {
+	found := false
+	s.each(tx0, ty0, tx1, ty1, func([]int) bool {
+		found = true
+		return false
+	})
+	return found
+}
+
+// tileResolutions returns how many resolutions the given components of a tile
+// have that hold samples, and how many precincts those have between them, by
+// the header alone (B.5, B.6). comps is what the tile is set up for: see
+// sampledComponents. The first is what a reader still sets up for a tile
 // before it reads a packet; the second times the layers is the tile's
 // packets. The sum is held at the largest number 64 bits have if it passes
 // it.
-func tileResolutions(h *codestream.Header, tx0, ty0, tx1, ty1 int) (resolutions, precincts uint64) {
+func tileResolutions(h *codestream.Header, comps []int, tx0, ty0, tx1, ty1 int) (resolutions, precincts uint64) {
 	numRes := h.CodingStyle.NumResolutions()
-	for c, ci := range h.ComponentInfo {
-		// A component with no sample in the tile has none at any resolution
-		// (B-12, B-14), so its resolutions are not asked one by one.
-		dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
-		if ceilDivInt(tx0, dx) >= ceilDivInt(tx1, dx) || ceilDivInt(ty0, dy) >= ceilDivInt(ty1, dy) {
-			continue
-		}
+	for _, c := range comps {
 		for r := 0; r < numRes; r++ {
 			n := precinctCount(h, tx0, ty0, tx1, ty1, c, r)
 			if n == 0 {

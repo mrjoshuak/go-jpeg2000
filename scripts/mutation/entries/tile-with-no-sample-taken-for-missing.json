@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "&& tileHasSamples(d.header, t, &looked) {",
-      "new": "&& (tileHasSamples(d.header, t, &looked) || true) {"
+      "old": "&& d.tileHasSamples(t) {",
+      "new": "&& (d.tileHasSamples(t) || true) {"
     }
   ],
   "existing_tests": [
