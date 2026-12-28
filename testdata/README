@@ -632,6 +632,24 @@ oracle/
       TestDeepIrreversibleHTFileDecodesAsOpenJPH, which holds every reader
       to within 1 of ojph_expand.
 
+  deep12-97-worst.pgm                   64x64, 12-bit, samples of 0 and 4095: the
+                                        image OpenJPEG's 9/7 is furthest off on
+  deep12-97-worst.j2k                   the same by OpenJPEG, irreversible, and
+  deep12-97-worst.opj.pgm               opj_decompress's decode of it
+  deep12-97-worst-ht.j2c                the same by OpenJPH, irreversible, and
+  deep12-97-worst-ht.opj.pgm            opj_decompress's decode of it
+      opj_compress -i oracle/deep12-97-worst.pgm -o oracle/deep12-97-worst.j2k -I -n 6
+      ojph_compress -i oracle/deep12-97-worst.pgm -o oracle/deep12-97-worst-ht.j2c -reversible false -num_decomps 5 -qstep 0.0001
+      opj_decompress -i oracle/deep12-97-worst.j2k -o oracle/deep12-97-worst.opj.pgm
+      opj_decompress -i oracle/deep12-97-worst-ht.j2c -o oracle/deep12-97-worst-ht.opj.pgm
+      The inverse 9/7 is linear, so scaling its highpass by 1 - e adds e
+      times a linear map of the image. The source has 0 where the map's
+      weight of a pixel in the last sample, (63, 63), is negative or zero and
+      4095 elsewhere. At one level the map is P x I + I x P, P being the 1-D
+      projection on the highpass, and each further level adds the same of the
+      lowpass band. The header comment is taken out of the two decodes. Read
+      by TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG.
+
   noguard.j2k                           68x70, 1-bit noise by OpenJPEG with no
                                         guard bits
   noguard.opj.raw                       opj_decompress's decode of it, a byte

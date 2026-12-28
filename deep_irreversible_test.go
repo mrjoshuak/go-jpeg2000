@@ -139,3 +139,88 @@ func TestDeepIrreversibleHTFileDecodesAsOpenJPH(t *testing.T) {
 		}
 	})
 }
+
+// TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG holds the decode of a
+// 12-bit 9-7 file to opj_decompress's, to one count, on an image built to put
+// the two furthest apart. TestDeepIrreversibleHTFileDecodesAsOpenJPH says why
+// they differ. The inverse transform is linear, so of all images the one that
+// moves the last sample most is known: 0 at each pixel whose weight in it is
+// negative, and 4095 at the others. At this size and five decomposition levels
+// that is by 0.97, before quantization and rounding. Deeper samples or more
+// levels can pass one count, so the claim stops here. The file is held to one
+// count of its source as well.
+func TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG(t *testing.T) {
+	const name = "deep12-97-worst"
+	raster := func(name string) []int {
+		t.Helper()
+		w, h, chans, maxv, v := readOracleRaster(t, filepath.Join("testdata", "oracle", name))
+		if w != 64 || h != 64 || chans != 1 || maxv != 4095 {
+			t.Fatalf("%s is %dx%d of %d channels to %d", name, w, h, chans, maxv)
+		}
+		return v
+	}
+	source := raster(name + ".pgm")
+	for file, reference := range map[string]string{
+		name + ".j2k":    name + ".opj.pgm",
+		name + "-ht.j2c": name + "-ht.opj.pgm",
+	} {
+		cs := readOracle(t, file)
+		siz, _ := mainSegment(t, cs, codestream.SIZ)
+		cod, _ := mainSegment(t, cs, codestream.COD)
+		if depth, levels, transform := cs[siz+40]+1, cs[cod+9], cs[cod+13]; depth != 12 || levels != 5 || transform != 0 {
+			t.Fatalf("%s: %d bits, %d levels and transform %d, want 12, 5 and 9-7", file, depth, levels, transform)
+		}
+		opj := raster(reference)
+		hold := func(how string, got []int) {
+			t.Helper()
+			for _, ref := range []struct {
+				what string
+				want []int
+			}{{"opj_decompress's", opj}, {"the source's", source}} {
+				beyond, most := 0, 0
+				for i, v := range got {
+					d := min(max(v, 0), 4095) - ref.want[i]
+					if d = max(d, -d); d > 1 {
+						beyond++
+					}
+					most = max(most, d)
+				}
+				if beyond > 0 {
+					t.Errorf("%s, %s: %d of %d samples are more than 1 from %s, the furthest by %d",
+						file, how, beyond, len(got), ref.what, most)
+				}
+			}
+		}
+
+		for how, cfg := range map[string]*Config{"DecodeConfig": {}, "MatchOpenJPEG": {MatchOpenJPEG: true}} {
+			img, err := DecodeConfig(bytes.NewReader(cs), cfg)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", file, how, err)
+			}
+			g, ok := img.(*image.Gray16)
+			if !ok || g.Rect != image.Rect(0, 0, 64, 64) {
+				t.Fatalf("%s, %s: returned %T of %v", file, how, img, img.Bounds())
+			}
+			got := make([]int, 64*64)
+			for i := range got {
+				got[i] = int(g.Gray16At(i%64, i/64).Y >> 4)
+			}
+			hold(how, got)
+		}
+		f, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		got := make([]int, 0, 64*64)
+		for _, v := range f.Components[0] {
+			got = append(got, int(v))
+		}
+		if len(got) != len(opj) {
+			t.Fatalf("%s: DecodeFloat returned %d samples, want %d", file, len(got), len(opj))
+		}
+		hold("DecodeFloat", got)
+		if err := progressiveMatches(cs); err != nil {
+			t.Errorf("%s, ProgressiveDecoder: %v", file, err)
+		}
+	}
+}
