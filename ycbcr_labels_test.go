@@ -83,6 +83,9 @@ func opjPicture(t *testing.T, tool string, file []byte) (w, h int, rgb []int) {
 //
 // Before, the file under this label held RGB and both readers converted that
 // again: a mean of 59 counts off on a photograph, and up to 156.
+//
+// The half with opj_decompress is a subtest, which skips where OpenJPEG is not
+// installed; what Decode returns is checked everywhere.
 func TestOpenJPEGShowsAnImageYCbCrWrittenUnderSYCCInItsColors(t *testing.T) {
 	sources := []struct {
 		name string
@@ -127,29 +130,31 @@ func TestOpenJPEGShowsAnImageYCbCrWrittenUnderSYCCInItsColors(t *testing.T) {
 	}
 
 	// OpenJPEG: the file as it is, to the image's colors.
-	tool := openJPEG(t)
-	for i, s := range sources {
-		b := s.src.Bounds()
-		w, h, rgb := opjPicture(t, tool, files[i])
-		if w != b.Dx() || h != b.Dy() {
-			t.Fatalf("%s: opj_decompress returns %dx%d, want %dx%d", s.name, w, h, b.Dx(), b.Dy())
-		}
-		differ, worst := 0, 0
-		for p := 0; p < w*h; p++ {
-			px := s.src.YCbCrAt(b.Min.X+p%w, b.Min.Y+p/w)
-			r, g, bl := color.YCbCrToRGB(px.Y, px.Cb, px.Cr)
-			for c, want := range []uint8{r, g, bl} {
-				d := rgb[3*p+c] - int(want)
-				if d != 0 {
-					differ++
+	t.Run("OpenJPEG", func(t *testing.T) {
+		tool := openJPEG(t)
+		for i, s := range sources {
+			b := s.src.Bounds()
+			w, h, rgb := opjPicture(t, tool, files[i])
+			if w != b.Dx() || h != b.Dy() {
+				t.Fatalf("%s: opj_decompress returns %dx%d, want %dx%d", s.name, w, h, b.Dx(), b.Dy())
+			}
+			differ, worst := 0, 0
+			for p := 0; p < w*h; p++ {
+				px := s.src.YCbCrAt(b.Min.X+p%w, b.Min.Y+p/w)
+				r, g, bl := color.YCbCrToRGB(px.Y, px.Cb, px.Cr)
+				for c, want := range []uint8{r, g, bl} {
+					d := rgb[3*p+c] - int(want)
+					if d != 0 {
+						differ++
+					}
+					worst = max(worst, d, -d)
 				}
-				worst = max(worst, d, -d)
+			}
+			if worst > 1 {
+				t.Errorf("%s: opj_decompress shows %d of %d samples another color than the image's, by up to %d: want within 1", s.name, differ, 3*w*h, worst)
 			}
 		}
-		if worst > 1 {
-			t.Errorf("%s: opj_decompress shows %d of %d samples another color than the image's, by up to %d: want within 1", s.name, differ, 3*w*h, worst)
-		}
-	}
+	})
 }
 
 // TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel goes through every value

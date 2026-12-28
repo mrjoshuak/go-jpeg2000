@@ -495,7 +495,8 @@ func TestOpenJPEGReadsFilesWithoutTheColorTransform(t *testing.T) {
 // TestTheColorTransformIsLeftOffInks: an image.CMYK is stored as its four
 // inks, which are no RGB colorspace, and the transform took the first three.
 // The field is 0 with either wavelet and either block coder, and OpenJPEG
-// returns the inks from the codestream.
+// returns the inks from the codestream. That half is a subtest, which skips
+// where OpenJPEG is not installed; the field is checked everywhere.
 func TestTheColorTransformIsLeftOffInks(t *testing.T) {
 	m := image.NewCMYK(image.Rect(0, 0, 24, 16))
 	want := make([][]int32, 4)
@@ -519,12 +520,14 @@ func TestTheColorTransformIsLeftOffInks(t *testing.T) {
 			files[coding] = codestreamOf(t, w.Bytes())
 		}
 	}
-	tool := openJPEG(t)
-	for coding, cs := range files {
-		if got := opjPlanes(t, tool, cs, 4); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: opj_decompress returns other samples", coding)
+	t.Run("OpenJPEG", func(t *testing.T) {
+		tool := openJPEG(t)
+		for coding, cs := range files {
+			if got := opjPlanes(t, tool, cs, 4); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: opj_decompress returns other samples", coding)
+			}
 		}
-	}
+	})
 }
 
 // TestTheColorTransformStaysOnRGBEncodeMade: where Encode stores an
