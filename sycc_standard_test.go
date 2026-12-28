@@ -207,8 +207,9 @@ func TestSYCCDecodeMatchesOpenJPEG(t *testing.T) {
 // color.YCbCrToRGB, which works in integers with JFIF's coefficients to
 // sixteen bits. convertSYCCToRGB is what Decode applied to such a file before
 // it returned the planes, and applies with Config.MatchOpenJPEG: Amendment 1's
-// Equation F.3, whose coefficients have four places. It says nothing of
-// OpenJPEG's own conversion, which is a third one.
+// Equation F.3, whose coefficients have four places. Both are this library's
+// side of the comparison: this is not a statement about OpenJPEG, whose own
+// conversion is a third one and is not run or replayed here.
 func TestYCbCrColorsAreWithinOneOfTheConversion(t *testing.T) {
 	planes := [][]int32{make([]int32, 1<<16), make([]int32, 1<<16), make([]int32, 1<<16)}
 	differ, worst := 0, 0

@@ -1045,7 +1045,8 @@ lossy/
           rounding halves and nothing else.
       ojph_gray8_40x30_n1
           The same from OpenJPH, with OpenJPEG's decode of it as well as
-          OpenJPH's. Read by TestExactHalvesAgainstOpenJPH.
+          OpenJPH's, and g40.pgm, its source, as .source.pgm. Read by
+          TestExactHalvesAreRoundedByEachDecodersRule.
       ojph_gray16_40x30_t19x13
           Sixteen bits. From OpenJPH because OpenJPEG 2.5.4's own decode of a
           16-bit irreversible file is up to three counts from the source, where

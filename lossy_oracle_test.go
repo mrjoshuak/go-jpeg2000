@@ -82,8 +82,8 @@ var lossyOracleFixtures = []struct {
 // OpenJPH fixtures is one count away from OpenJPH's on 3 to 12 samples.
 //
 // lossyOracleMaxDiffering: how many samples may sit that close to a half. The
-// most measured on any fixture is 13 of 3024, or 0.43%; it has to be under 1%. Each
-// defect these fixtures were written for is far outside it — a tile
+// most measured on any fixture is 13 of 3024, or 0.43%; it has to be
+// under 1%. Each defect these fixtures were written for is far outside it — a tile
 // dequantized at the wrong origin moved 59% to 79% of the samples, rounding
 // before the color transform as well as after it 39%, and the wrong rule for
 // halves 50%.
@@ -316,37 +316,69 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 	}
 }
 
-// TestExactHalvesAgainstOpenJPH decodes an OpenJPH codestream with no wavelet
-// levels and a unit step, where every nonzero sample reconstructs at an exact
-// half. OpenJPH rounds a half away from zero, and this library and OpenJPEG
-// round it to even, so about half the samples differ from OpenJPH's decode, by
-// one count and with no bias, and none from OpenJPEG's decode of the same
-// bytes. That is why this file is not among lossyOracleFixtures.
-func TestExactHalvesAgainstOpenJPH(t *testing.T) {
+// TestExactHalvesAreRoundedByEachDecodersRule holds three decodes of one file
+// to what each decoder's rule makes of an exact half, in every sample.
+//
+// The file is OpenJPH's, of 8 bits, with no wavelet levels and a step of one.
+// The quantizer index of a sample is then the sample less 128, exactly, and
+// with r = 1/2 ISO/IEC 15444-1 Equation E-6 reconstructs an index q other than
+// zero at a magnitude of |q| + 1/2. The standard leaves r to the decoder
+// (E.1.1.2), and neither there nor in G.1.2 gives a rule for making that half an
+// integer. OpenJPEG 2.5.4 makes it the even neighbor, and so does this library.
+// OpenJPH 0.33.0 makes it the one further from zero. Where |q| is odd the two
+// are the same integer; where it is even they are one apart, and that is 557
+// of the 1,200 samples here. So there is no tolerance to hold this library to
+// OpenJPH within, and each decode is predicted from the source instead.
+func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 	const stem = "ojph_gray8_40x30_n1"
+	raster := func(name string) []int {
+		_, _, chans, maxv, samples := readOracleRaster(t, filepath.Join("testdata", "lossy", name))
+		if chans != 1 || maxv != 255 {
+			t.Fatalf("%s has %d channels of maxval %d", name, chans, maxv)
+		}
+		return samples
+	}
 	cs, err := os.ReadFile(filepath.Join("testdata", "lossy", stem+".j2c"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, chans, maxv, openjph := readOracleRaster(t, filepath.Join("testdata", "lossy", stem+".pgm"))
-	_, _, _, _, openjpeg := readOracleRaster(t, filepath.Join("testdata", "lossy", stem+".opj.pgm"))
 	img, err := Decode(bytes.NewReader(cs))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := imageSamples(img, chans, maxv)
-	if len(got) != len(openjph) || len(got) != len(openjpeg) {
-		t.Fatalf("decoded %d samples, the references %d and %d", len(got), len(openjph), len(openjpeg))
+	source := raster(stem + ".source.pgm")
+	even := func(q int) int { return q + q%2 }
+	away := func(q int) int { return q + 1 }
+	predicted := map[string][]int{}
+	for _, c := range []struct {
+		decoder string
+		got     []int
+		rule    func(q int) int
+	}{
+		{"this library", imageSamples(img, 1, 255), even},
+		{"OpenJPEG", raster(stem + ".opj.pgm"), even},
+		{"OpenJPH", raster(stem + ".pgm"), away},
+	} {
+		want := make([]int, len(source))
+		for i, v := range source {
+			switch q := v - 128; {
+			case q > 0:
+				want[i] = min(128+c.rule(q), 255)
+			case q < 0:
+				want[i] = max(128-c.rule(-q), 0)
+			default:
+				want[i] = 128
+			}
+		}
+		predicted[c.decoder] = want
+		if len(c.got) != len(want) {
+			t.Fatalf("%s decoded %d samples of %d", c.decoder, len(c.got), len(want))
+		}
+		if n, worst, _ := oracleDifference(c.got, want); n > 0 {
+			t.Errorf("%s: %d of %d samples are not the half its rule rounds, the largest off by %d", c.decoder, n, len(want), worst)
+		}
 	}
-	if n, worst, _ := oracleDifference(got, openjpeg); n > 0 {
-		t.Errorf("%d of %d samples differ from OpenJPEG's decode, the largest by %d", n, len(got), worst)
-	}
-	n, worst, bias := oracleDifference(got, openjph)
-	t.Logf("%d of %d samples differ from OpenJPH's decode, the largest by %d, mean signed difference %+.4f", n, len(got), worst, bias)
-	if worst > 1 || bias > lossyOracleMaxBias || bias < -lossyOracleMaxBias {
-		t.Errorf("OpenJPH's decode is up to %d counts away with a mean signed difference of %+.4f, want one count and none", worst, bias)
-	}
-	if share := float64(n) / float64(len(got)); share < 0.4 || share > 0.6 {
-		t.Errorf("%d of %d samples differ from OpenJPH's decode, and the rule for halves decides about half", n, len(got))
+	if n, _, _ := oracleDifference(predicted["this library"], predicted["OpenJPH"]); n != 557 {
+		t.Errorf("the two rules part at %d samples of this file, and the comment says 557", n)
 	}
 }

@@ -114,5 +114,6 @@ ojph ojph_gray16_40x30_t19x13 "$TMP/w40.pgm" -reversible false -num_decomps 3 -t
 ojph ojph_gray8_40x30_n1 "$TMP/g40.pgm" -reversible false -num_decomps 0 -qstep 0.00390625
 opj_decompress -i "$OUT/ojph_gray8_40x30_n1.j2c" -o "$OUT/ojph_gray8_40x30_n1.opj.pgm" >/dev/null
 control "$TMP/g40.pgm" "$OUT/ojph_gray8_40x30_n1.opj.pgm"
+cp "$TMP/g40.pgm" "$OUT/ojph_gray8_40x30_n1.source.pgm"
 
 ls -l "$OUT"

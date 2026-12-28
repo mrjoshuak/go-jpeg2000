@@ -29,7 +29,7 @@
     },
     {
       "pkg": "./",
-      "run": "TestExactHalvesAgainstOpenJPH"
+      "run": "TestExactHalvesAreRoundedByEachDecodersRule"
     }
   ],
   "expect": {
