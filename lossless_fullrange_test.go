@@ -334,8 +334,17 @@ func fullRangeCases() []fullRangeCase {
 // both references refused them — which is what
 // TestLosslessQCDDeclaresEveryBitPlane and the gate's reference decodes are
 // for.
+//
+// Under the race detector it is one case in five, of every kind of image and of
+// samples and both block coders. The encoder shares its blocks among goroutines in
+// the same way for each; what that build still holds is that they share nothing
+// unguarded, and that pooled buffers overwritten at their return change no
+// sample. Every case is encoded without it.
 func TestLosslessFullRangeRoundTripsExactly(t *testing.T) {
-	for _, c := range fullRangeCases() {
+	for i, c := range fullRangeCases() {
+		if underRaceDetector && i%5 != 0 {
+			continue
+		}
 		c := c
 		t.Run(c.String(), func(t *testing.T) {
 			want := c.planes()

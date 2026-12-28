@@ -487,12 +487,21 @@ func highpassNorms(n, origin, level int) (high, low float64) {
 // done here, and have the most, 7.377 at the third. The fourth and fifth were
 // done the same way once (7.358 and 7.281) and the sixth to the ninth on lines
 // taken at random (7.256 and less); their worst lines are here.
+//
+// Under the race detector it is one length in thirteen at each origin of the
+// first three levels, and every line of the others. Each is transformed on one
+// goroutine, in which the detector has nothing to find; what that build still
+// holds is that scratch overwritten at its return takes no line past the bound.
+// Every length is done without it.
 func TestHighpassSpreadIsABound(t *testing.T) {
 	type line struct{ n, origin int }
 	lines := map[int][]line{4: {{86, 5}, {50, 5}}, 5: {{173, 11}, {104, 0}}, 6: {{776, 40}, {681, 17}}}
 	for level := 1; level <= 3; level++ {
 		for origin := 0; origin < 1<<level; origin++ {
 			for n := 1; n <= 14<<level; n++ {
+				if underRaceDetector && (n+origin)%13 != 1 {
+					continue
+				}
 				lines[level] = append(lines[level], line{n, origin})
 			}
 		}
@@ -617,12 +626,23 @@ func worstImage(r *rand.Rand, n, tile, levels, comps int, amp float64) image.Ima
 // OpenJPEG's decode from the same decode in 64 bits, with and without fused
 // operations, on noise and on the images its constant moves most. The most
 // found has to be within a quarter of what openjpegFloatBits leaves.
+//
+// Under the race detector it is one image in seven, of one component and of
+// three and of each amount of noise among them, with and without fused
+// operations. The steps are chosen on several goroutines in the same way for
+// each; what that build still holds is that they share nothing unguarded, and
+// that pooled buffers overwritten at their return take no sample past the room.
+// Every image is decoded without it.
 func TestOpenJPEGsFloatsStayInTheirRoom(t *testing.T) {
 	r := rand.New(rand.NewSource(197))
 	most := 0.0
+	tried := 0
 	for levels := 1; levels <= 8; levels++ {
 		for _, comps := range []int{1, 3} {
 			for _, amp := range []float64{0, 0.01, 1} {
+				if tried++; underRaceDetector && tried%7 != 1 {
+					continue
+				}
 				o := Options{Format: FormatJ2K, NumResolutions: levels + 1, Precision: 16}
 				img := worstImage(r, 64, 64, levels, comps, amp)
 				c := newQualityCase(t, img, o)

@@ -163,9 +163,18 @@ func requireSamePixels(t *testing.T, got, want image.Image) {
 // where the format has that grid, labeled sYCC and with no color transform.
 // Decode returns an image.YCbCr of the same ratio whose At is the source's at
 // every pixel, and whose planes are the source's where the grid is.
+//
+// Under the race detector it is three rectangles of each ratio, in every coding,
+// and every rectangle with some ratio. Encode shares its blocks among goroutines
+// in the same way for each; what that build still holds is that they share
+// nothing unguarded, and that pooled buffers overwritten at their return change
+// no sample. Every rectangle of every ratio is encoded without it.
 func TestAnImageYCbCrComesBackFromALosslessFile(t *testing.T) {
-	for _, ratio := range yccRatios {
-		for _, r := range yccRects {
+	for i, ratio := range yccRatios {
+		for j, r := range yccRects {
+			if underRaceDetector && (i+j)%5 != 0 {
+				continue
+			}
 			src := yccImageOf(r, ratio.ratio)
 			dx, dy := yccGrid(r, ratio.dx, ratio.dy)
 			for coding, o := range yccCodings {
@@ -227,9 +236,18 @@ func TestAnImageYCbCrComesBackFromALosslessFile(t *testing.T) {
 // TestAnImageNYCbCrAComesBackFromALosslessFile is the same with an alpha,
 // which is a fourth component at every sample of the image, declared a
 // straight opacity.
+//
+// Under the race detector it is three rectangles of each ratio, in every coding,
+// and every rectangle with some ratio. Encode shares its blocks among goroutines
+// in the same way for each; what that build still holds is that they share
+// nothing unguarded, and that pooled buffers overwritten at their return change
+// no sample. Every rectangle of every ratio is encoded without it.
 func TestAnImageNYCbCrAComesBackFromALosslessFile(t *testing.T) {
-	for _, ratio := range yccRatios {
-		for _, r := range yccRects {
+	for i, ratio := range yccRatios {
+		for j, r := range yccRects {
+			if underRaceDetector && (i+j)%5 != 0 {
+				continue
+			}
 			whole := image.NewNYCbCrA(r.Inset(-3), ratio.ratio)
 			yccNoise(uint32(r.Max.X*7+r.Min.Y+99), whole.Y, whole.Cb, whole.Cr, whole.A)
 			src := whole.SubImage(r).(*image.NYCbCrA)
@@ -493,8 +511,15 @@ func TestComponentSubsamplingOfAnImageYCbCrIsTheCallers(t *testing.T) {
 // each plane comes back within the documented budget, half a count at 100 and
 // twice that for each ten points below with half a count for the decoder's
 // rounding, and exactly at 100.
+//
+// Under the race detector it is one encode in seven, of every ratio, layout and
+// quality. Encode measures and codes on several goroutines in the same way for
+// each; what that build still holds is that they share nothing unguarded, and
+// that pooled buffers overwritten at their return take no sample past the
+// budget. Every encode is made without it.
 func TestQualityBoundsTheYCbCrOfAnImageYCbCr(t *testing.T) {
 	const w, h = 97, 61
+	tried := 0
 	for _, ratio := range yccRatios {
 		src := image.NewYCbCr(image.Rect(0, 0, w, h), ratio.ratio)
 		for c, plane := range [][]uint8{src.Y, src.Cb, src.Cr} {
@@ -508,6 +533,9 @@ func TestQualityBoundsTheYCbCrOfAnImageYCbCr(t *testing.T) {
 		}
 		for _, o := range []Options{{}, {HighThroughput: true}, {TileSize: image.Pt(32, 32)}, {TileSize: image.Pt(19, 19), NumResolutions: 2, HighThroughput: true}, {NumResolutions: 1}} {
 			for _, q := range []int{100, 87, 75, 50, 21, 1} {
+				if tried++; underRaceDetector && tried%7 != 1 {
+					continue
+				}
 				o.Format, o.Quality = FormatJP2, q
 				name := fmt.Sprintf("%v, tiles %v, %d resolutions, HT %v, quality %d", ratio.ratio, o.TileSize, o.NumResolutions, o.HighThroughput, q)
 				var buf bytes.Buffer
@@ -569,9 +597,18 @@ func yccPlanes(src *image.YCbCr, dx, dy int) [][]int32 {
 // one at a time, the components of the files Encode writes for an
 // image.YCbCr, with both block coders and in tiles of a few samples: each is
 // the plane the image has, sample for sample, at the size SIZ gives it.
+//
+// Under the race detector it is one image in four, in every coding, the one from
+// an odd corner among them. Encode shares its blocks among goroutines in the same
+// way for each, and the reader is another program; what that build still holds is
+// that they share nothing unguarded, and that pooled buffers overwritten at their
+// return change no sample. Every image is read without it.
 func TestOpenJPEGReadsThePlanesOfAnImageYCbCr(t *testing.T) {
 	tool := openJPEG(t)
-	for _, src := range yccOracleImages() {
+	for i, src := range yccOracleImages() {
+		if underRaceDetector && i%4 != 0 {
+			continue
+		}
 		var ratio struct{ dx, dy int }
 		for _, r := range yccRatios {
 			if r.ratio == src.SubsampleRatio {

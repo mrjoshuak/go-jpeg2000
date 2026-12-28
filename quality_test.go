@@ -159,6 +159,13 @@ func TestEveryTileAndComponentIsMeasured(t *testing.T) {
 // the one the encoder chose and requires each to be over the budget. The error
 // is taken the long way, by reconstructing whole tile-components with the
 // wavelet the decoder uses, and not with the encoder's own meter.
+//
+// Under the race detector it is three of the 36, which have between them gray and
+// color, one tile and several, each quality, and a precision below the image's.
+// The encoder measures on several goroutines, in the same way for each; what
+// that build still holds is that they share nothing unguarded, and that pooled
+// buffers overwritten at their return change no choice of steps. All 36 are
+// tried without it.
 func TestStepsAreTheLargestThatKeepTheBudget(t *testing.T) {
 	tried := 0
 	for _, c := range []struct {
@@ -168,8 +175,7 @@ func TestStepsAreTheLargestThatKeepTheBudget(t *testing.T) {
 		kind := c.kind
 		for _, tile := range []int{0, 19} {
 			for _, q := range []int{100, 75, 40} {
-				// Under the race detector, one encode in eleven.
-				if tried++; underRaceDetector && tried%11 != 1 {
+				if tried++; underRaceDetector && tried != 1 && tried != 8 && tried != 24 {
 					continue
 				}
 				o := Options{Format: FormatJ2K, NumResolutions: 4, TileSize: image.Pt(tile, tile), Quality: q, Precision: c.depth}

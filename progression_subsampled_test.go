@@ -554,14 +554,23 @@ func TestPositionOrdersAreWrittenOnTheSubsampledGrid(t *testing.T) {
 // OpenJPEG refused most such files and decoded the rest wrong: 45,531 of the
 // 65,536 samples of an RPCL file in 62x62 tiles of a 128x128 image with 8x8
 // precincts.
+//
+// Under the race detector it is one order of each case, another at each. Encode
+// shares its blocks among goroutines in the same way for each; what that build
+// still holds is that they share nothing unguarded, and that pooled buffers
+// overwritten at their return move no packet. Every order of every case is
+// written without it.
 func TestPositionOrdersAreWrittenWhereATileComponentBeginsOnAPrecinct(t *testing.T) {
 	cases := []posCase{
 		{name: "4:2:0", w: 94, h: 94, dx: 2, dy: 2, tw: 62, th: 62},
 		{name: "4:2:2", w: 94, h: 94, dx: 2, dy: 1, tw: 62, th: 62},
 		{name: "4:2:0, HT block coder", w: 94, h: 94, dx: 2, dy: 2, tw: 62, th: 62, ht: true},
 	}
-	for _, pc := range cases {
-		for _, po := range []ProgressionOrder{RPCL, PCRL, CPRL} {
+	for i, pc := range cases {
+		for j, po := range []ProgressionOrder{RPCL, PCRL, CPRL} {
+			if underRaceDetector && i != j {
+				continue
+			}
 			t.Run(pc.name+"/"+po.String(), func(t *testing.T) { checkWrittenPositionOrder(t, pc, po) })
 		}
 	}

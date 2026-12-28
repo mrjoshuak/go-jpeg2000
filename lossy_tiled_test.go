@@ -204,10 +204,20 @@ var lossyTiledCases = []struct {
 // The same image is encoded untiled as well, and each is held to its own
 // bound: the tiled error has no claim to be smaller than the untiled one, but
 // it is entitled to no more room.
+//
+// Under the race detector it is one case in five, of every kind of image with
+// both block coders, and every case with some kind. Encode measures and codes on
+// several goroutines in the same way for each; what that build still holds is
+// that they share nothing unguarded, and that pooled buffers overwritten at their
+// return take no sample past the bound. Every case is encoded without it.
 func TestLossyTiledRoundTripWithinQCDBound(t *testing.T) {
+	tried := 0
 	for _, kind := range []string{"gray8", "gray16", "rgb8", "rgba16"} {
 		for _, ht := range []bool{false, true} {
 			for _, c := range lossyTiledCases {
+				if tried++; underRaceDetector && tried%5 != 1 {
+					continue
+				}
 				name := fmt.Sprintf("%s_%dx%d_t%dx%d_ht%v_res%d_q%d",
 					kind, c.w, c.h, c.tile.X, c.tile.Y, ht, c.numRes, c.quality)
 				t.Run(name, func(t *testing.T) {
