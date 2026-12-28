@@ -109,7 +109,8 @@ not, so one reader serves every fixture.
 
 Measured for the last row: the same source written with `-I` alone decodes
 0.84 counts RMS from the source through OpenJPEG and 0.18 through this
-library, and the two decodes differ by up to 3.
+library, and on that image the two decodes differ by up to 3. Another 16-bit image
+can differ by more.
 
 `truncKnownShortfalls` in the test is a ratchet for a fixture that is outside
 its bound for a reason other than truncation: a listed fixture that comes

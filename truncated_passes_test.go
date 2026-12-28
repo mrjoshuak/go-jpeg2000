@@ -67,10 +67,11 @@ var truncFixtures = []truncFixture{
 // OpenJPEG's 9/7 synthesis multiplies the highpass samples by 1.625732422,
 // where 2/K is 1.625786 (dwt.c, two_invK), which is counts at 16 bits: with
 // that constant in this decoder the fixture is within one count of OpenJPEG.
-// Measured on the same 16-bit source encoded with every pass kept ("opj_compress -I"),
-// OpenJPEG's decode is 0.84 counts RMS from the source and biased by +0.11,
-// where this library's is 0.18 and unbiased, and the two differ from each
-// other by up to 3. The truncated fixture differs by up to 3 as well, on the
+// Measured on the same 16-bit source encoded with every pass kept
+// ("opj_compress -I"), OpenJPEG's decode is 0.84 counts RMS from the source and
+// biased by +0.11, where this library's is 0.18 and unbiased, and the two
+// differ from each other by up to 3 on that image; on another they can differ
+// by more. The truncated fixture differs by up to 3 as well, on the
 // same number of samples. Three counts in 65536 still separates a correct
 // decode from the defect, which moved these samples by hundreds.
 var truncOracleBound = map[string]int{

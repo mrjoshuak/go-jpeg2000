@@ -2024,15 +2024,15 @@ def measure_set(tools, probe, stem):
         return "wrong", f"{len(beyond)} of {files} files, the first {beyond[0]}"
     if bounded:
         return f"within {tol} of the source", (f"{files} files, no sample further than {own_peak} from the source, and "
-                                               f"OpenJPEG's decode of them is up to {its_peak} from it")
+                                               f"on these files OpenJPEG's decode is up to {its_peak} from it")
     if probe["held"]:
         return "as near the source", (f"{files} files, none further from the source than OpenJPEG's decode by more than "
                                       f"chance allows (no_further in the runner) and {nearer} nearer on average; "
-                                      f"the two decoders are up to {apart} apart")
+                                      f"on these files the two decoders are up to {apart} apart")
     note = f"{files} files, no sample further than {peak} from the oracle's decode"
     if probe["kind"] == "ojph":
-        note += (f"; OpenJPEG's decode of them is up to {oracles_apart} from OpenJPH's and up to {apart} from this "
-                 "library's")
+        note += (f"; on these files OpenJPEG's decode is up to {oracles_apart} from OpenJPH's and up to {apart} "
+                 "from this library's")
     return f"within {tol}", note
 
 

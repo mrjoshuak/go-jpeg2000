@@ -18,9 +18,9 @@ import (
 // and 65535, with an offset and in tiles.
 //
 // One count is what rounding in two right decoders can differ by, and the
-// width of the samples is what makes it a test: opj_decompress 2.5.4 is up to
-// 4 from ojph_expand on this file and more than 1 from it in 2,217 of the
-// 5,760 samples, because its inverse transform multiplies the highpass samples
+// width of the samples is what makes it a test: opj_decompress 2.5.4 is more
+// than 1 from ojph_expand in 2,217 of the 5,760 samples of this file, and
+// further on other images, because its inverse transform multiplies the highpass samples
 // by 1.625732422 where 2/K is 1.625786 (dwt.c, two_invK). This decoder with
 // that constant is as far away, in 2,215 samples.
 func TestDeepIrreversibleHTFileDecodesAsOpenJPH(t *testing.T) {

@@ -627,8 +627,8 @@ oracle/
       ojph_compress -i ends.ppm -o oracle/deep16-97-ht.j2c -reversible false -num_decomps 3 -image_offset "{9,5}" -tile_offset "{4,2}" -tile_size "{29,27}"
       ojph_expand -i oracle/deep16-97-ht.j2c -o oracle/deep16-97-ht.ppm
       Written and read by OpenJPH 0.33.0, whose decode is within 2 of the
-      source. opj_decompress 2.5.4 is up to 4 from ojph_expand on it, and
-      more than 1 from it in 2,217 of the 5,760 samples. Read by
+      source. opj_decompress 2.5.4 is more than 1 from ojph_expand in
+      2,217 of its 5,760 samples. Read by
       TestDeepIrreversibleHTFileDecodesAsOpenJPH, which holds every reader
       to within 1 of ojph_expand.
 
