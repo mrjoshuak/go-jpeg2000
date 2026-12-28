@@ -430,30 +430,109 @@ func constantsWorst(high, low [][][]float64, sx, sy int) []float64 {
 	return row
 }
 
-// TestHighpassSpreadIsABound holds highpassSpread to the largest sum over
-// images of the highpass part, for lines of 1 to 64 samples from an even and an
-// odd origin and every number of levels that splits them.
+// highpassNorms returns the most that the highpass part of a level, and the
+// lowpass part it splits, put into any sample of a line of n from origin, for
+// samples no larger than 1.
+func highpassNorms(n, origin, level int) (high, low float64) {
+	highs, lows := make([]float64, n), make([]float64, n)
+	x, h := make([]float64, n), make([]float64, n)
+	split := codestream.CeilShift(origin+n, level) - codestream.CeilShift(origin, level)
+	whole := codestream.CeilShift(origin+n, level-1) - codestream.CeilShift(origin, level-1)
+	for at := 0; at < n; at++ {
+		clear(x)
+		clear(h)
+		x[at] = 1
+		dwt.DecomposeMultiLevel97Tile(x, n, 1, origin, 0, level)
+		clear(x[whole:])
+		if whole > 1 { // one sample is not split
+			copy(h[split:whole], x[split:whole])
+		}
+		dwt.ReconstructMultiLevel97Tile(h, n, 1, origin, 0, level)
+		dwt.ReconstructMultiLevel97Tile(x, n, 1, origin, 0, level)
+		for i := range h {
+			highs[i] += math.Abs(h[i])
+			lows[i] += math.Abs(x[i])
+		}
+	}
+	for i := range highs {
+		high, low = max(high, highs[i]), max(low, lows[i])
+	}
+	return high, low
+}
+
+// TestHighpassSpreadIsABound computes how large the highpass part of an image
+// can be. The transform is linear, so it is the largest sum of magnitudes over
+// what a sample takes from the others. In two dimensions a level's part is
+// highpass along one axis or the other, HH in both, which is at most twice the
+// product of what the highpass part and the part it splits come to along a line.
+//
+// A sample takes from fewer than 7<<level to either side, and the filters fall
+// alike on origins 1<<level apart. So every origin below that, at every length
+// to 14<<level, has every case there is at a level. The first three levels are
+// done here, and have the most, 7.377 at the third. The fourth and fifth were
+// done the same way once (7.358 and 7.281) and the sixth to the ninth on lines
+// taken at random (7.256 and less); their worst lines are here.
 func TestHighpassSpreadIsABound(t *testing.T) {
-	most := 0.0
-	for _, n := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 16, 17, 24, 31, 32, 33, 48, 63, 64} {
-		for origin := 0; origin < 2; origin++ {
-			for levels := 1; levels <= 7; levels++ {
-				high, low := highpassParts(n, origin, levels)
-				for _, sy := range []int{0, n / 2, n - 1} {
-					for sx := 0; sx < n; sx++ {
-						sum := 0.0
-						for _, v := range constantsWorst(high, low, sx, sy) {
-							sum += math.Abs(v)
-						}
-						most = max(most, sum/float64(levels))
-					}
-				}
+	type line struct{ n, origin int }
+	lines := map[int][]line{4: {{86, 5}, {50, 5}}, 5: {{173, 11}, {104, 0}}, 6: {{776, 40}, {681, 17}}}
+	for level := 1; level <= 3; level++ {
+		for origin := 0; origin < 1<<level; origin++ {
+			for n := 1; n <= 14<<level; n++ {
+				lines[level] = append(lines[level], line{n, origin})
 			}
 		}
 	}
-	t.Logf("at most %.3f for each level", most)
-	if most > highpassSpread {
-		t.Errorf("the highpass part is up to %.3f times the largest sample for each level, and highpassSpread is %d", most, highpassSpread)
+	for level := 1; level <= 6; level++ {
+		high, low := 0.0, 0.0
+		for _, l := range lines[level] {
+			h, w := highpassNorms(l.n, l.origin, level)
+			high, low = max(high, h), max(low, w)
+		}
+		t.Logf("level %d: highpass %.4f, the part it splits %.4f, twice the product %.4f", level, high, low, 2*high*low)
+		if 2*high*low > highpassSpread {
+			t.Errorf("level %d: the highpass part is up to %.4f times the largest sample, and highpassSpread is %d", level, 2*high*low, highpassSpread)
+		}
+	}
+}
+
+// TestConstantMovesColorsAsItMovesPlanes holds what the constant does to red,
+// green and blue through the color transform to what it does to each as a gray
+// image, which is why openjpegRoom has no gain for color. They differ by the
+// constant's share of colorMismatch.
+func TestConstantMovesColorsAsItMovesPlanes(t *testing.T) {
+	r := rand.New(rand.NewSource(5))
+	noise := make([]uint16, 3*33*33)
+	for i := range noise {
+		noise[i] = uint16(r.Intn(2) * 65535)
+	}
+	color := deepRGB{33, 33, func(x, y, c int) uint16 { return noise[3*(y*33+x)+c] }}
+	o := Options{Format: FormatJ2K, NumResolutions: 5, Precision: 16}
+	moved := func(img image.Image) [][]float64 {
+		c := newQualityCase(t, img, o)
+		with, without := c.decode(asOpenJPEGUnrounded, nil), c.decode(asTheStandard, nil)
+		for k := range with {
+			for i := range with[k] {
+				with[k][i] -= without[k][i]
+			}
+		}
+		return with
+	}
+	together := moved(color)
+	most := 0.0
+	for k := range together {
+		g := image.NewGray16(image.Rect(0, 0, 33, 33))
+		for i := 0; i < 33*33; i++ {
+			g.Pix[2*i], g.Pix[2*i+1] = uint8(noise[3*i+k]>>8), uint8(noise[3*i+k])
+		}
+		for i, v := range moved(g)[0] {
+			most = max(most, math.Abs(v))
+			if math.Abs(v-together[k][i]) > 0.001 {
+				t.Fatalf("sample %d of component %d moves by %.4f in color and %.4f alone", i, k, together[k][i], v)
+			}
+		}
+	}
+	if most < 1 {
+		t.Errorf("the most a sample moves is %.4f counts, too little to compare", most)
 	}
 }
 

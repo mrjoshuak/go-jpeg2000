@@ -447,17 +447,21 @@ type Options struct {
 	// stored as its planes (see Encode) those are Y, Cb and Cr, each held to
 	// it, and not the red, green and blue a viewer makes of them.
 	//
-	// The difference is held for a decoder that puts a coefficient in the
-	// middle of its quantization step and inverts the 9-7 wavelet as the
-	// standard has it, as this package and OpenJPH do, with 1/8192 of the range
-	// to spare for its arithmetic. OpenJPEG 2.5.4 scales the wavelet's highpass
-	// part by another constant, and its decode is held to the same difference,
-	// at any number of levels: the encoder works out what that constant does to
-	// each sample of the image. What 32-bit floating point adds to its decode
-	// is measured, and not bounded, and has 6 times the most found. No other
-	// decoder has been measured. Two limits can widen the steps past what was asked at deep
-	// decompositions: the five-bit QCD exponent field, and the 30 bit-plane
-	// ceiling the block coder imposes.
+	// The difference is held for three decoders: this package, OpenJPH and
+	// OpenJPEG 2.5.4. No other has been measured. One that puts a coefficient in
+	// the middle of its quantization step and inverts the 9-7 wavelet as the
+	// standard has it, as the first two do, has 1/8192 of the range to spare for
+	// its arithmetic.
+	//
+	// OpenJPEG scales part of the wavelet by a constant that is not the
+	// standard's. What that does to each sample is worked out for the image being
+	// encoded and allowed for, at any number of levels. What its 32-bit
+	// arithmetic adds is measured and not proven: the most found was 0.077 counts
+	// at 16 bits, and 0.5 is left for it.
+	//
+	// Two limits can widen the steps past what was asked at deep decompositions:
+	// the five-bit QCD exponent field, and the 30 bit-plane ceiling the block
+	// coder imposes.
 	Quality int
 
 	// CompressionRatio is not implemented: any value but 0 is refused. Quality

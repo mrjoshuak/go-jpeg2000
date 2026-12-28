@@ -73,14 +73,23 @@ const (
 	colorMismatch = 1.615e-5
 
 	// highpassSpread bounds, for each level, how much larger the highpass part
-	// of an error can be in a sample than the error is in any.
-	highpassSpread = 4
+	// of an error can be in a sample than the error is in any, HH counted
+	// twice. The most is 7.38, at the third level. That is computed for a tile
+	// of any size and origin at the first five levels, which is a bound, and
+	// for a sample of them at the sixth to the ninth, where it is 7.26:
+	// TestHighpassSpreadIsABound.
+	highpassSpread = 8
 )
 
 // openjpegRoom is how much of the budget is left for what replaying OpenJPEG's
 // constant does not show: its 32-bit arithmetic, the color matrices, and the
 // constant's effect on the error of quantization, which is no more than the
 // budget in any sample.
+//
+// The last needs no ictErrorGain in color. The constant does the same linear
+// thing to each of Y, Cb and Cr, so doing it before the inverse color transform
+// is doing it to red, green and blue after, whose errors are the ones the budget
+// is for.
 func openjpegRoom(budget float64, levels, prec int, color bool) float64 {
 	share := math.Ldexp(1, -openjpegFloatBits)
 	if color {
@@ -197,8 +206,11 @@ type errorBlock struct {
 
 // movedBlock is how far OpenJPEG's constant moves each sample of a rectangle,
 // row by row, in each of the parts of its block. It is kept only for a block
-// where that is more than strayBits leaves, and is a float64 for each of its
-// samples, so all of them are at most one more plane for each component.
+// where that is more than strayBits leaves beyond openjpegRoom, and is a float64
+// for each of its samples, so all of them are at most one more plane for each
+// component. All are kept where openjpegRoom, which grows with the budget, is
+// itself more than strayBits leaves: at five levels, from Quality 45 down in
+// gray and 47 in color, at 8 bits and more.
 type movedBlock struct {
 	r      dwt.Rect
 	planes [3][]float64
