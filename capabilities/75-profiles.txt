@@ -73,7 +73,9 @@ write-note: refused: jpeg2000: writing Options.Profile 0x0004 is not supported (
 defect: 142
 evidence: TestEncodeRefusesAProfileTheFileDoesNotMeet
 remark: Reading: a cinema file is 12-bit irreversible with the color transform, and the 4K profile
-    carries a POC. Writing is refused by name: the profile requires three components, each in
+    carries a POC. The file read here has five decomposition levels. A 4K file may have six, where
+    OpenJPEG's highpass constant alone can move a sample by 1.17 (wavelet.97.12bit), so one count is
+    not claimed there. Writing is refused by name: the profile requires three components, each in
     tile-parts of its own (Table A.46).
 
 id: profile.cinema-scalable
