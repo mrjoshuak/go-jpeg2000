@@ -8,8 +8,8 @@
     {
       "file": "quant_search.go",
       "count": 1,
-      "old": "\tmeter.replayOpenJPEG(limit, budget-openjpegRoom(budget, numRes-1, prec, color))\n",
-      "new": ""
+      "old": "\tif !b.replayed && most+m.constantMost > m.openjpeg {\n",
+      "new": "\tif !b.replayed && most > m.openjpeg {\n"
     }
   ],
   "existing_tests": [

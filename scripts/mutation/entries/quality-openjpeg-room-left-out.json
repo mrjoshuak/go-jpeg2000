@@ -8,7 +8,7 @@
     {
       "file": "quant_search.go",
       "count": 1,
-      "old": "budget-openjpegRoom(budget, numRes-1, prec, color)",
+      "old": "budget - openjpegRoom(budget, numRes-1, prec, color)",
       "new": "budget"
     }
   ],

@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-most-halved",
+  "codec": "quant",
+  "description": "The most the constant can move a sample is taken for half of what it is, so a block is let through with no replay where it may need one",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. A sample is up to half the range from its middle, and the highpass part of the image up to 7.4 times that for each level.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "float64(levels), prec-1)",
+      "new": "float64(levels), prec-2)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHighpassSpreadIsABound"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

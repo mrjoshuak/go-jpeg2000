@@ -79,6 +79,9 @@ const (
 	// for a sample of them at the sixth to the ninth, where it is 7.26:
 	// TestHighpassSpreadIsABound.
 	highpassSpread = 8
+
+	// boundLevels is the most levels highpassSpread is proven for.
+	boundLevels = 5
 )
 
 // openjpegRoom is how much of the budget is left for what replaying OpenJPEG's
@@ -130,7 +133,7 @@ func (e *encoder) chooseSteps(parts []irrevPart, bandMax []float64, numRes, prec
 	}
 
 	meter := newErrorMeter(parts, e.numComponents, color, numRes, prec)
-	meter.replayOpenJPEG(limit, budget-openjpegRoom(budget, numRes-1, prec, color))
+	meter.holdOpenJPEG(budget - openjpegRoom(budget, numRes-1, prec, color))
 	for down := 0; ; down++ {
 		deltas := balancedStepSizes(float64(top*budgetBelow(quality, prec, down)), numRes)
 		proven := true
@@ -193,6 +196,8 @@ type errorMeter struct {
 	hot          errorBlock                 // the samples around the last one found over
 	pool         sync.Pool                  // *errorScratch
 	openjpeg     float64                    // the most a sample of OpenJPEG's decode may be out
+	constantMost float64                    // the most its constant can move a sample
+	scales       [][]float64                // of each part, what openjpegScales returns
 }
 
 // errorBlock is a rectangle of samples of one part, or of the three parts of a
@@ -201,16 +206,19 @@ type errorBlock struct {
 	parts [3]int
 	n     int // how many of parts are used
 	r     dwt.Rect
-	moved *movedBlock // nil where OpenJPEG's constant moves no sample enough to matter
+
+	replayed bool        // replayOpenJPEG has been asked about it
+	moved    *movedBlock // nil where OpenJPEG's constant moves no sample enough to matter
 }
 
 // movedBlock is how far OpenJPEG's constant moves each sample of a rectangle,
 // row by row, in each of the parts of its block. It is kept only for a block
 // where that is more than strayBits leaves beyond openjpegRoom, and is a float64
 // for each of its samples, so all of them are at most one more plane for each
-// component. All are kept where openjpegRoom, which grows with the budget, is
-// itself more than strayBits leaves: at five levels, from Quality 45 down in
-// gray and 47 in color, at 8 bits and more.
+// component. Every block that is replayed is kept where openjpegRoom, which
+// grows with the budget, is itself more than strayBits leaves: at five levels,
+// from Quality 45 down in gray and 47 in color, at 8 bits and more. Few are
+// replayed there.
 type movedBlock struct {
 	r      dwt.Rect
 	planes [3][]float64
@@ -257,46 +265,63 @@ func newErrorMeter(parts []irrevPart, comps int, color bool, numRes, prec int) *
 	return m
 }
 
-// replayOpenJPEG works out how far OpenJPEG's constant moves every sample of
-// this image, and has over hold OpenJPEG's error to openjpeg from then on. It
-// is done once: what the constant does to the image does not depend on the
-// steps, and openjpegRoom has what it does to their error.
+// holdOpenJPEG has over hold OpenJPEG's error to openjpeg from then on, as well
+// as the standard's to its limit.
 //
-// Where a sample moves by no more than openjpeg-limit, an error within limit is
-// within openjpeg after it, and there is nothing to keep.
-func (m *errorMeter) replayOpenJPEG(limit, openjpeg float64) {
+// OpenJPEG's error in a sample is the standard's and what the constant does to
+// the sample, which has to be worked out for the image. It is only where it
+// could matter: a block whose largest error leaves room for the most the
+// constant can do to any image needs no more, and at a low Quality that is
+// nearly all of them.
+func (m *errorMeter) holdOpenJPEG(openjpeg float64) {
 	m.openjpeg = openjpeg
-	if m.numRes == 1 {
-		return
-	}
-	scales := make([][]float64, len(m.parts))
+	m.constantMost = openjpegMost(m.numRes-1, m.prec)
+	m.scales = make([][]float64, len(m.parts))
 	for i, p := range m.parts {
-		scales[i] = openjpegScales(p, m.numRes)
+		m.scales[i] = openjpegScales(p, m.numRes)
 	}
-	inParallel(len(m.blocks), func(i int) {
-		b := &m.blocks[i]
-		s := m.pool.Get().(*errorScratch)
-		defer m.pool.Put(s)
-		planes := m.reconstruct(s, b, func(dst, coefs []float64, part, band int) {
-			scale := scales[part][band]
-			for i, v := range coefs {
-				dst[i] = float64(v * scale)
-			}
-		})
-		most := 0.0
-		for _, plane := range planes[:b.n] {
-			for _, v := range plane {
-				most = max(most, math.Abs(v))
-			}
-		}
-		if most <= openjpeg-limit {
-			return
-		}
-		b.moved = &movedBlock{r: b.r}
-		for i, plane := range planes[:b.n] {
-			b.moved.planes[i] = append([]float64(nil), plane...)
+}
+
+// openjpegMost is the most OpenJPEG's constant can move a sample of any image:
+// the samples are within half the range of its middle, and highpassSpread is
+// how much larger their highpass part can be. That is proven to boundLevels, and
+// past it there is no most.
+func openjpegMost(levels, prec int) float64 {
+	if levels > boundLevels {
+		return math.Inf(1)
+	}
+	return math.Ldexp(highpassSpread*(1-openjpegHighpass)*float64(levels), prec-1)
+}
+
+// replayOpenJPEG works out how far OpenJPEG's constant moves each sample of b.
+// It is done once for a block: what the constant does to the image does not
+// depend on the steps, and openjpegRoom has what it does to their error.
+//
+// Where no sample moves by more than openjpeg-limit, an error within limit is
+// within openjpeg after it, and there is nothing to keep.
+func (m *errorMeter) replayOpenJPEG(b *errorBlock, limit float64) {
+	b.replayed = true
+	s := m.pool.Get().(*errorScratch)
+	defer m.pool.Put(s)
+	planes := m.reconstruct(s, b, func(dst, coefs []float64, part, band int) {
+		scale := m.scales[part][band]
+		for i, v := range coefs {
+			dst[i] = float64(v * scale)
 		}
 	})
+	most := 0.0
+	for _, plane := range planes[:b.n] {
+		for _, v := range plane {
+			most = max(most, math.Abs(v))
+		}
+	}
+	if most <= m.openjpeg-limit {
+		return
+	}
+	b.moved = &movedBlock{r: b.r}
+	for i, plane := range planes[:b.n] {
+		b.moved.planes[i] = append([]float64(nil), plane...)
+	}
 }
 
 // openjpegScales returns what OpenJPEG's constant adds to a coefficient of each
@@ -342,7 +367,7 @@ func (m *errorMeter) reconstruct(s *errorScratch, b *errorBlock, fill func(dst, 
 }
 
 // over reports whether steps move any sample by more than limit, or any sample
-// of OpenJPEG's decode by more than replayOpenJPEG was given.
+// of OpenJPEG's decode by more than holdOpenJPEG was given.
 func (m *errorMeter) over(steps []codestream.StepSize, limit float64) bool {
 	deltas := make([]float64, len(steps))
 	for res := 0; res < m.numRes; res++ {
@@ -390,6 +415,7 @@ func (m *errorMeter) toFront(i, at int) {
 	x := b.r.X0 + at%(b.r.X1-b.r.X0) - errorPatchSize/2
 	y := b.r.Y0 + at/(b.r.X1-b.r.X0) - errorPatchSize/2
 	m.hot = b
+	m.hot.replayed = true // it is a first look, and the block decides
 	m.hot.r = dwt.Rect{X0: max(x, b.r.X0), Y0: max(y, b.r.Y0),
 		X1: min(x+errorPatchSize, b.r.X1), Y1: min(y+errorPatchSize, b.r.Y1)}
 }
@@ -403,15 +429,23 @@ func (m *errorMeter) firstOver(b *errorBlock, deltas []float64, limit float64) i
 	planes := m.reconstruct(s, b, func(dst, coefs []float64, _, band int) {
 		quantizationErrors(dst, coefs, deltas[band])
 	})
-	for i, plane := range planes[:b.n] {
+	most := 0.0
+	for _, plane := range planes[:b.n] {
 		for at, v := range plane {
-			if math.Abs(v) > limit {
+			v = math.Abs(v)
+			if v > limit {
 				return at
 			}
+			most = max(most, v)
 		}
-		if b.moved == nil {
-			continue
-		}
+	}
+	if !b.replayed && most+m.constantMost > m.openjpeg {
+		m.replayOpenJPEG(b, limit)
+	}
+	if b.moved == nil {
+		return -1
+	}
+	for i, plane := range planes[:b.n] {
 		w, stride := b.r.X1-b.r.X0, b.moved.r.X1-b.moved.r.X0
 		moved := b.moved.planes[i][(b.r.Y0-b.moved.r.Y0)*stride+b.r.X0-b.moved.r.X0:]
 		for at, v := range plane {

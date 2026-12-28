@@ -482,6 +482,7 @@ func TestHighpassSpreadIsABound(t *testing.T) {
 			}
 		}
 	}
+	sum := 0.0
 	for level := 1; level <= 6; level++ {
 		high, low := 0.0, 0.0
 		for _, l := range lines[level] {
@@ -491,6 +492,14 @@ func TestHighpassSpreadIsABound(t *testing.T) {
 		t.Logf("level %d: highpass %.4f, the part it splits %.4f, twice the product %.4f", level, high, low, 2*high*low)
 		if 2*high*low > highpassSpread {
 			t.Errorf("level %d: the highpass part is up to %.4f times the largest sample, and highpassSpread is %d", level, 2*high*low, highpassSpread)
+		}
+		// openjpegMost is to be no less than the levels come to together.
+		sum += 2 * high * low
+		if got, want := openjpegMost(level, 16), 32768*sum*(1-openjpegHighpass); got < want {
+			t.Errorf("%d levels: openjpegMost is %.4f counts, and the constant can move a sample by %.4f", level, got, want)
+		}
+		if level > boundLevels && !math.IsInf(openjpegMost(level, 16), 1) {
+			t.Errorf("%d levels: openjpegMost is %.4f, and nothing is proven there", level, openjpegMost(level, 16))
 		}
 	}
 }
@@ -621,6 +630,78 @@ func TestOpenJPEGsFloatsStayInTheirRoom(t *testing.T) {
 	}
 }
 
+// TestReplayIsLeftOutOnlyWhereItCannotMatter takes the steps the encoder tries,
+// from the largest down, and requires the meter to say the same of each as one
+// that replays OpenJPEG's constant on every block, and the encoder to choose the
+// first both let through. Some blocks have to be left out, and some replayed.
+func TestReplayIsLeftOutOnlyWhereItCannotMatter(t *testing.T) {
+	type try struct {
+		name string
+		img  image.Image
+		o    Options
+	}
+	var tries []try
+	for _, f := range qualityFixtures {
+		tries = append(tries, try{f.name, f.image(t), f.options()})
+	}
+	r := rand.New(rand.NewSource(6))
+	for i, q := range []int{100, 97, 90, 75, 50, 30, 10, 1} {
+		for _, depth := range []int{4, 8, 12, 16} {
+			levels := 1 + (i+depth/4)%6
+			tile := []int{0, 33}[i%2]
+			o := Options{Format: FormatJ2K, NumResolutions: levels + 1, Quality: q, Precision: depth, TileSize: image.Pt(tile, tile)}
+			name := fmt.Sprintf("%d bits, Quality %d, %d levels, tiles %d", depth, q, levels, tile)
+			tries = append(tries, try{name, worstImage(r, 96, orDefault(tile, 96), levels, 1+2*(i/2%2), []float64{0.02, 1}[depth/8%2]), o})
+		}
+	}
+	left, replayed := 0, 0
+	for i, c := range tries {
+		if underRaceDetector && i%7 != 0 {
+			continue
+		}
+		q := newQualityCase(t, c.img, c.o)
+		numRes, budget := q.levels+1, errorBudget(c.o.Quality, q.prec)
+		limit := budget - math.Ldexp(1, q.prec-strayBits)
+		meter := func() *errorMeter {
+			m := newErrorMeter(q.parts, q.comps, q.color, numRes, q.prec)
+			m.holdOpenJPEG(budget - openjpegRoom(budget, q.levels, q.prec, q.color))
+			return m
+		}
+		m, always := meter(), meter()
+		always.constantMost = math.Inf(1)
+		top := searchTop
+		if q.color {
+			top = searchTopColor
+		}
+		for down := 0; ; down++ {
+			steps := packStepSizes(balancedStepSizes(top*budgetBelow(c.o.Quality, q.prec, down), numRes), numRes, q.prec)
+			got, want := m.over(steps, limit), always.over(steps, limit)
+			if got != want {
+				t.Fatalf("%s: grid point %d is over: %v, and %v where every block is replayed", c.name, down, got, want)
+			}
+			if !got {
+				if chosen := chosenSteps(t, c.img, c.o); chosen[0] != steps[0] {
+					t.Errorf("%s: the encoder chose %v, and grid point %d is the first within the limits, %v", c.name, chosen[0], down, steps[0])
+				}
+				break
+			}
+			if down == 200 {
+				t.Fatalf("%s: no steps are within the limits", c.name)
+			}
+		}
+		for _, b := range m.blocks {
+			if b.replayed {
+				replayed++
+			} else {
+				left++
+			}
+		}
+	}
+	if left == 0 || replayed == 0 {
+		t.Errorf("%d blocks were left out and %d replayed, want some of each", left, replayed)
+	}
+}
+
 // TestOpenJPEGsRoomIsLeft holds openjpegRoom to its three terms, and OpenJPEG's
 // decode of an image, in 64 bits, to the limit less the room for its 32-bit
 // arithmetic. The image was found by a search with the room left out: the steps
@@ -718,7 +799,10 @@ func TestMeterMovesSamplesAsOpenJPEG(t *testing.T) {
 					c := newQualityCase(t, worstImage(r, size, tile, levels, comps, 1), o)
 					with, without := c.decode(asOpenJPEGUnrounded, nil), c.decode(asTheStandard, nil)
 					m := newErrorMeter(c.parts, c.comps, c.color, levels+1, c.prec)
-					m.replayOpenJPEG(1, 0) // nothing is small enough to leave out
+					m.holdOpenJPEG(0)
+					for i := range m.blocks {
+						m.replayOpenJPEG(&m.blocks[i], 1) // nothing is small enough to leave out
+					}
 					tiles, seen := len(c.parts)/c.comps, 0
 					for _, b := range m.blocks {
 						w := b.r.X1 - b.r.X0
