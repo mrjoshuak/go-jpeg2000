@@ -688,3 +688,62 @@ func TestESRGBIsConvertedAtThePalettesDepth(t *testing.T) {
 		}
 	}
 }
+
+// TestAPaletteEntryDeeperThanItsColumnIsRefused holds defect 176. T.800 I.5.3.4
+// stores a value in the low-order bits of whole bytes, "padded with zeros". One
+// with a bit set above them was taken for a value past the column's largest, and
+// came out white, or, where the bit was the 32nd, negative, and black. Every
+// depth that leaves padding is tried with its lowest and its highest padding bit,
+// in a palette of three columns and the last of its entries.
+func TestAPaletteEntryDeeperThanItsColumnIsRefused(t *testing.T) {
+	g := image.NewGray(image.Rect(0, 0, 2, 1))
+	g.Pix[1] = 1
+	src := encodeJP2(t, g, 0)
+	file := func(depth int, pad uint64) []byte {
+		b := byte(depth - 1)
+		pal := pclrBody(2, []byte{b, b, b}, func(e, c int) uint64 {
+			v := uint64(1)<<depth - 1
+			if e == 1 && c == 2 {
+				return v | pad
+			}
+			return v
+		})
+		return editJP2(t, src, edits(withBox("pclr", pal), replacedBox("colr", enumColr(16)),
+			withBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2}))))
+	}
+	for depth := 1; depth <= 38; depth++ {
+		bits := (depth + 7) / 8 * 8
+		if depth <= 31 {
+			// The largest value of the column is not padding.
+			img, err := Decode(bytes.NewReader(file(depth, 0)))
+			if err != nil {
+				t.Fatalf("depth %d: %v", depth, err)
+			}
+			if r, gg, b, _ := img.At(1, 0).RGBA(); r != 0xFFFF || gg != 0xFFFF || b != 0xFFFF {
+				t.Errorf("depth %d: the largest value is %v, want white", depth, img.At(1, 0))
+			}
+		}
+		for _, bit := range []int{depth, bits - 1} {
+			if bit >= bits || bit < depth {
+				continue
+			}
+			f := file(depth, 1<<bit)
+			_, derr := Decode(bytes.NewReader(f))
+			_, _, cerr := image.DecodeConfig(bytes.NewReader(f))
+			_, terr := DecodeConfig(bytes.NewReader(f), &Config{Tolerance: Tolerant, MatchOpenJPEG: true})
+			for how, err := range map[string]error{"Decode": derr, "image.DecodeConfig": cerr, "DecodeConfig": terr} {
+				if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "entry 1 of column 2 of the palette box (pclr)") {
+					t.Errorf("depth %d, bit %d: %s: %v; want a fault of the palette", depth, bit, how, err)
+				}
+			}
+			// The index is the component, and no palette is applied to it.
+			p, err := DecodeFloat(bytes.NewReader(f))
+			if err != nil || p.Components[0][0] != 0 || p.Components[0][1] != 1 {
+				t.Errorf("depth %d, bit %d: DecodeFloat: %v", depth, bit, err)
+			}
+			if _, err := DecodeMetadata(bytes.NewReader(f)); err != nil {
+				t.Errorf("depth %d, bit %d: DecodeMetadata: %v", depth, bit, err)
+			}
+		}
+	}
+}

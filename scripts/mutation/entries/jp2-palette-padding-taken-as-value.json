@@ -1,0 +1,35 @@
+{
+  "id": "jp2-palette-padding-taken-as-value",
+  "codec": "JP2",
+  "description": "A palette entry with a bit set above its column's depth is taken as a value past the largest, or as negative",
+  "spec": "ITU-T T.800 I.5.3.4: 'If the value of Bi is not a multiple of 8, then each Cji value is padded with zeros to a multiple of 8 bits and the actual value shall be stored in the low-order bits of the padded value.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/channels.go",
+      "count": 1,
+      "old": "if v>>p.Depth[c] != 0 {",
+      "new": "if v>>p.Depth[c] != 0 && ne < 1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestJP2ColorBoxesAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteEntryDeeperThanItsColumnIsRefused"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

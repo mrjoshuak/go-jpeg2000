@@ -83,6 +83,10 @@ func ParsePalette(data []byte) (*PaletteBox, error) {
 			for _, b := range body[pos : pos+n] {
 				v = v<<8 | uint64(b)
 			}
+			if v>>p.Depth[c] != 0 {
+				return nil, fmt.Errorf("jpeg2000: entry %d of column %d of the palette box (pclr) is 0x%X, more than the "+
+					"column's %d bits; T.800 I.5.3.4 pads a value with zeros", e, c, v, p.Depth[c])
+			}
 			p.Entries[c][e] = v
 			pos += n
 		}

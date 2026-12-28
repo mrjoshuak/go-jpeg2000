@@ -511,7 +511,9 @@ remark: Decode applies the palette through the component mapping box and returns
     returns a file that stores them, the channel definition box included; until defect 48 was fixed
     it returned the indices as gray. ISO/IEC 15444-4's file9.jp2 is held to its reference image by
     TestPaletteConformanceFile. An image.Paletted given to Encode is expanded to RGB before it is
-    coded.
+    coded. A palette entry with a bit set above its column's depth is refused as malformed, since
+    T.800 I.5.3.4 pads a value with zeros; until defect 176 it came out white or black
+    (TestAPaletteEntryDeeperThanItsColumnIsRefused).
 
 id: jp2.cdef.alpha
 what: Channel definition box: an opacity channel, straight or premultiplied
