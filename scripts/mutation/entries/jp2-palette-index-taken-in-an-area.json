@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-taken-in-an-area",
+  "codec": "JP2",
+  "description": "A decode area is taken for a request that makes the samples approximate, so that a part of a file is read where the whole is refused",
+  "spec": "An area returns the samples of the whole decode (Config.DecodeArea), so an index without an entry is the file's fault in it too (ITU-T T.800 I.5.3.4).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if reduce > 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {",
+      "new": "if d.region != nil || reduce > 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOfAPaletteFileIsThatPartOfTheWhole"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

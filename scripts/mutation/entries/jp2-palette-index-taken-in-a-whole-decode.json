@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-taken-in-a-whole-decode",
+  "codec": "JP2",
+  "description": "A whole decode takes the last entry for a sample past it, and says nothing",
+  "spec": "ITU-T T.800 I.5.3.4: the palette has NE entries and a component's value is an index into them; in a whole decode a value with no entry is the file's fault, which is refused by default and listed by a tolerant decode.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if reduce > 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {",
+      "new": "if reduce >= 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

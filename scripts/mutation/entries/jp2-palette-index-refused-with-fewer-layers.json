@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-refused-with-fewer-layers",
+  "codec": "JP2",
+  "description": "A valid palette file is refused at a layer limit, where its samples pass the last entry",
+  "spec": "OpenJPEG 2.5.4 opj_jp2_apply_pclr: an index past the last entry takes the last, whatever was asked for. ITU-T T.800 I.5.3.4 gives such an index no color.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if reduce > 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {",
+      "new": "if reduce > 0 || cfg != nil && cfg.MatchOpenJPEG {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

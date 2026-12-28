@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-takes-the-first-entry",
+  "codec": "JP2",
+  "description": "A sample past the palette's last entry takes the first",
+  "spec": "OpenJPEG 2.5.4 opj_jp2_apply_pclr: an index past the last entry takes the last, whatever was asked for. ITU-T T.800 I.5.3.4 gives such an index no color.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "v = clampInt32(v, 0, int32(len(col)-1))",
+      "new": "v = 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

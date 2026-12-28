@@ -1,0 +1,31 @@
+{
+  "id": "layer-limit-of-every-layer-taken-for-fewer",
+  "codec": "JP2",
+  "description": "A layer limit equal to the file's number of layers is taken for fewer, and a whole decode for an approximate one",
+  "spec": "ISO/IEC 15444-1 B.10: with every layer decoded the samples are the file's own.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "cfg.QualityLayers < d.header.CodingStyle.Layers()",
+      "new": "cfg.QualityLayers <= d.header.CodingStyle.Layers()"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestALayerLimitThatLeavesNoneOutIsAWholeDecode"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

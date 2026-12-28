@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-listed-for-each-sample",
+  "codec": "JP2",
+  "description": "A tolerant decode lists each sample past the palette's last entry, which is as many errors as the image has pixels",
+  "spec": "Report.Tolerated lists a component's samples past the last entry once.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "asked[s.comp] = true",
+      "new": "asked[s.comp] = false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-tolerated-unlisted",
+  "codec": "JP2",
+  "description": "A tolerant decode takes the last entry for a sample past it and does not list it",
+  "spec": "Report.Tolerated holds the error a strict decode would have returned for each deviation a tolerant one went past.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\treturn d.tolerate\n",
+      "new": "\treturn func(err error) error {\n\t\tif d.tolerant {\n\t\t\treturn nil\n\t\t}\n\t\treturn err\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
