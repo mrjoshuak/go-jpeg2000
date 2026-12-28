@@ -848,6 +848,15 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An image.Image is one, three or four channels, and any other count is
+	// refused here, before a plane is allocated or a tile set up. It used to
+	// be refused by createImage, which is the last thing a decode does: a
+	// 12,381-byte header declaring 4,096 components of 256x256 was decoded
+	// in full, 2.2 GiB of it, and then turned away. The count is of the
+	// image's channels.
+	if err := plan.checkCount(); err != nil {
+		return nil, err
+	}
 	// A region decode allocates the region, not the image. That is most of the
 	// point: a 256-row band of a 32768-row image should cost a 256-row buffer.
 	if width, height, err = d.takeArea(cfg, reduce, width, height); err != nil {
@@ -1834,11 +1843,15 @@ func (d *decoder) imagePlan() (*channelPlan, error) {
 	if err := checkImageComponents(d.header); err != nil {
 		return nil, err
 	}
-	return d.planChannels(len(d.header.ComponentInfo), false)
+	plan, err := d.planChannels(len(d.header.ComponentInfo), false)
+	if err != nil {
+		return nil, err
+	}
+	return plan, plan.checkCount()
 }
 
 // imageComponentCount refuses a component count that createImage has no
-// image.Image for. planChannels asks before there is any work, and createImage
+// image.Image for. decodeTiles asks before it does any work, and createImage
 // answers with the same error for a count that reaches it.
 func imageComponentCount(numComp int) error {
 	switch numComp {

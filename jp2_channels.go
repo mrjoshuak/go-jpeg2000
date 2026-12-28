@@ -98,10 +98,10 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if err := p.checkShape(colors, d.jp2Header != nil && len(d.jp2Header.ChannelDef) > 0); err != nil {
 		return nil, err
 	}
-	// The count, before the label: what the colorspace makes of channels that
-	// no image holds is not asked.
-	if err := p.checkCount(); err != nil {
-		return nil, err
+	// What the colorspace makes of a count of channels that no image holds is
+	// not asked: the caller refuses the plan by checkCount.
+	if p.checkCount() != nil {
+		return p, nil
 	}
 	if err := d.checkBilevelDepth(p.precision, matchOpenJPEG); err != nil {
 		return nil, err
@@ -115,9 +115,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 }
 
 // checkCount refuses a count of channels no image type holds: an image.Image
-// is one, three or four. It used to be refused by createImage, which is the
-// last thing a decode does: a 12,381-byte header declaring 4,096 components of
-// 256x256 was decoded in full, 2.2 GiB of it, and then turned away.
+// is one, three or four.
 func (p *channelPlan) checkCount() error {
 	return imageComponentCount(len(p.sources))
 }
