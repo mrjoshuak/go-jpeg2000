@@ -576,6 +576,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **A header with more than one component at fault is always refused for the lowest of them.**
   The error named any one of them, and could be `ErrUnsupportedFeature` in one run and not in
   the next.
+- **A file whose PLT marker segments and packet headers give a packet two lengths is refused**
+  (defect 185), with an error that names both and wraps `ErrTruncated`. It decoded to a wrong
+  image with no error. `Tolerant` reads on by the headers and lists it, and
+  `ProgressiveDecoder.Reconstruct` refuses a packet that has more bytes than its header says.
+- **A subband that its QCD gives no bit-plane is read as having none** (defect 186). A 1-bit image
+  that OpenJPEG writes with no guard bits has one, and 101 of 4,760 samples of such a file were
+  not the ones OpenJPEG returns.
 - **A code-block whose length is written in more than 32 bits is decoded right** (defect 173).
   It was read from the wrong bit and gave wrong samples with no error.
 - **A packet header that gives a code-block more bytes than any codeword segment can have is

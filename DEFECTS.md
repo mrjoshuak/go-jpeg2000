@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**174 defects: 7 open, 141 fixed, 25 refused, 1 held. 167 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**175 defects: 6 open, 143 fixed, 25 refused, 1 held. 169 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,15 +19,14 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                      | Kind       | What you would see                                                                                  | Known since | Planned for |
-| ---------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                   | 2026-12-27  | unscheduled |
-| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                                     | 2026-12-27  | v1.6.0      |
-| [185](defects/185.txt) | wrong-data | A packet whose header contradicts the file's own packet lengths (PLT) is decoded as the header says | 2026-12-27  | v1.6.0      |
-| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
-| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                               | 2026-12-26  | unscheduled |
-| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                              | 2026-12-27  | v1.6.0      |
-| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger                   | 2026-12-27  | v1.6.0      |
+| #                      | Kind       | What you would see                                                                | Known since | Planned for |
+| ---------------------- | ---------- | --------------------------------------------------------------------------------- | ----------- | ----------- |
+| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage | 2026-12-27  | unscheduled |
+| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                   | 2026-12-27  | v1.6.0      |
+| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses               | 2026-12-19  | unscheduled |
+| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                             | 2026-12-26  | unscheduled |
+| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size            | 2026-12-27  | v1.6.0      |
+| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger | 2026-12-27  | v1.6.0      |
 
 ## Fixed, not yet released
 
@@ -121,6 +120,8 @@ without the fix.
 | [181](defects/181.txt) | wrong-data | Decode returns a file whose channels are not those of the colorspace it is labeled with             | [d4a9064] | `TestAFileHasTheChannelsOfItsColorspace`                                                                                                                                                                                   |
 | [182](defects/182.txt) | wrong-data | An HT code-block whose Scup is wrong and in range can decode to wrong samples with no error         | [49c7269] | `TestAWrongScupInRangeIsRefusedOrLeftOut`, `TestAWrongScupInRangeIsDamage`                                                                                                                                                 |
 | [183](defects/183.txt) | wrong-data | The decode and the packet index disagree where TNsot contradicts the tile-parts or EOC comes early  | [40fece9] | `TestEveryReaderHasOneVerdictOnTileParts`, `TestNoReaderGoesPastEOC`                                                                                                                                                       |
+| [185](defects/185.txt) | wrong-data | A packet whose header contradicts the file's own packet lengths (PLT) is decoded as the header says | [61938ec] | `TestAPacketThatContradictsItsPLTIsRefused`, `TestATolerantDecodeListsAPacketThatContradictsItsPLT`, `TestAPacketLongerThanItsHeaderIsNotReconstructed`                                                                    |
+| [186](defects/186.txt) | wrong-data | A subband that the QCD gives no bit-plane is decoded as if it had one                               | [3eaf0bf] | `TestPart1BandOfNoBitPlaneDecodesAsOpenJPEGDoes`, `TestOneBandHasABitPlaneMoreThanItsQCDGives`                                                                                                                             |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                    |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                            |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                    |
@@ -249,6 +250,7 @@ still there.
 [3a40359]: https://github.com/mrjoshuak/go-jpeg2000/commit/3a40359
 [3c2e108]: https://github.com/mrjoshuak/go-jpeg2000/commit/3c2e108
 [3cd6f06]: https://github.com/mrjoshuak/go-jpeg2000/commit/3cd6f06
+[3eaf0bf]: https://github.com/mrjoshuak/go-jpeg2000/commit/3eaf0bf
 [3ef1924]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef1924
 [3ef3100]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef3100
 [40fece9]: https://github.com/mrjoshuak/go-jpeg2000/commit/40fece9
@@ -267,6 +269,7 @@ still there.
 [5b08b58]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b08b58
 [5b0b486]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b0b486
 [5fdf7d0]: https://github.com/mrjoshuak/go-jpeg2000/commit/5fdf7d0
+[61938ec]: https://github.com/mrjoshuak/go-jpeg2000/commit/61938ec
 [61ad533]: https://github.com/mrjoshuak/go-jpeg2000/commit/61ad533
 [6683000]: https://github.com/mrjoshuak/go-jpeg2000/commit/6683000
 [692a42b]: https://github.com/mrjoshuak/go-jpeg2000/commit/692a42b
