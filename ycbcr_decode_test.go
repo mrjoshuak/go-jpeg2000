@@ -327,7 +327,21 @@ type syccConstruct struct {
 	name string
 	file []byte
 	want string // the type, or "" for a refusal
+	// matched is what Config.MatchOpenJPEG makes of the colors, which is what
+	// opj_decompress 2.5.4 does with the channels (openjpegSYCC).
+	matched string
 }
+
+const (
+	// asDecode: what Decode returns without the option, or of a file Decode
+	// returns as planes the standard's conversion of them. opj_decompress
+	// writes the components of these apart, or goes by the label as we do.
+	asDecode = ""
+	// asOpenJPEGsSYCC: the stored channels converted by OpenJPEG's sycc_to_rgb.
+	asOpenJPEGsSYCC = "OpenJPEG's conversion"
+	// asStored: the stored channels.
+	asStored = "the stored samples"
+)
 
 func syccConstructs(t *testing.T) []syccConstruct {
 	t.Helper()
@@ -345,45 +359,45 @@ func syccConstructs(t *testing.T) []syccConstruct {
 		return editJP2(t, file, replacedBox("colr", colr))
 	}
 	return []syccConstruct{
-		{"4:2:0", sub, "*image.YCbCr"},
-		{"4:4:4", readOracle(t, "sycc.jp2"), "*image.YCbCr"},
-		{"a grid package image has no ratio for", readOracle(t, "sycc-2x4.jp2"), "*image.YCbCr"},
-		{"an image offset between two chroma samples", readOracle(t, "sycc420-off11.jp2"), "*image.YCbCr"},
-		{"a JPH file", colorFile(t, "jph ", ht, enumColr(18)), "*image.YCbCr"},
-		{"a JPX file", colorFile(t, "jpx ", ht, enumColr(18)), "*image.YCbCr"},
-		{"Cb and Cr in the other order", cdef(sub, row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)), "*image.YCbCr"},
-		{"a straight opacity", cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)), "*image.NYCbCrA"},
-		{"a straight opacity stored first", cdef(readOracle(t, "sycc420-four.jp2"), row(3, 0, 1), row(1, 0, 2), row(2, 0, 3), row(0, 1, 0)), "*image.NYCbCrA"},
+		{"4:2:0", sub, "*image.YCbCr", asOpenJPEGsSYCC},
+		{"4:4:4", readOracle(t, "sycc.jp2"), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"a grid package image has no ratio for", readOracle(t, "sycc-2x4.jp2"), "*image.YCbCr", asDecode},
+		{"an image offset between two chroma samples", readOracle(t, "sycc420-off11.jp2"), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"a JPH file", colorFile(t, "jph ", ht, enumColr(18)), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"a JPX file", colorFile(t, "jpx ", ht, enumColr(18)), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"Cb and Cr in the other order", cdef(sub, row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"a straight opacity", cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)), "*image.NYCbCrA", asOpenJPEGsSYCC},
+		{"a straight opacity stored first", cdef(readOracle(t, "sycc420-four.jp2"), row(3, 0, 1), row(1, 0, 2), row(2, 0, 3), row(0, 1, 0)), "*image.NYCbCrA", asOpenJPEGsSYCC},
 
-		{"a premultiplied opacity", cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 2, 0)), "*image.RGBA"},
-		{"a fourth component nothing describes", four, "*image.RGBA"},
-		{"the luma subsampled", cdef(sub, row(0, 0, 2), row(1, 0, 1), row(2, 0, 3)), "*image.RGBA"},
-		{"the luma subsampled with the chroma", readOracle(t, "sycc-luma-2x2.jp2"), "*image.RGBA"},
-		{"Cb and Cr on two grids", readOracle(t, "sycc-apart.jp2"), "*image.RGBA"},
-		{"12 bits", readOracle(t, "sycc420-12.jp2"), "*image.RGBA64"},
-		{"signed", readOracle(t, "sycc-signed.jp2"), ""},
-		{"a palette", label(readOracle(t, "pclr.jp2"), 18), "*image.RGBA"},
-		{"labeled sRGB", label(sub, 16), "*image.RGBA"},
-		{"labeled YCbCr(2)", label(sub, 3), "*image.RGBA"},
-		{"labeled e-sYCC", label(sub, 24), "*image.RGBA"},
+		{"a premultiplied opacity", cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 2, 0)), "*image.RGBA", asOpenJPEGsSYCC},
+		{"a fourth component nothing describes", four, "*image.RGBA", asOpenJPEGsSYCC},
+		{"the luma subsampled", cdef(sub, row(0, 0, 2), row(1, 0, 1), row(2, 0, 3)), "*image.RGBA", asDecode},
+		{"the luma subsampled with the chroma", readOracle(t, "sycc-luma-2x2.jp2"), "*image.RGBA", asStored},
+		{"Cb and Cr on two grids", readOracle(t, "sycc-apart.jp2"), "*image.RGBA", asDecode},
+		{"12 bits", readOracle(t, "sycc420-12.jp2"), "*image.RGBA64", asOpenJPEGsSYCC},
+		{"signed", readOracle(t, "sycc-signed.jp2"), "", asDecode},
+		{"a palette", label(readOracle(t, "pclr.jp2"), 18), "*image.RGBA", asOpenJPEGsSYCC},
+		{"labeled sRGB", label(sub, 16), "*image.RGBA", asOpenJPEGsSYCC},
+		{"labeled YCbCr(2)", label(sub, 3), "*image.RGBA", asOpenJPEGsSYCC},
+		{"labeled e-sYCC", label(sub, 24), "*image.RGBA", asOpenJPEGsSYCC},
 
-		{"no label", codestreamOf(t, sub), "*image.YCbCr"},
-		{"no label, an HT codestream", ht, "*image.YCbCr"},
-		{"no label, an image offset between two chroma samples", readOracle(t, "nolabel-420-tiles.j2k"), "*image.YCbCr"},
-		{"no label, a grid package image has no ratio for", codestreamOf(t, readOracle(t, "sycc-2x4.jp2")), "*image.YCbCr"},
-		{"no color specification box", editJP2(t, sub, withoutBox("colr")), "*image.YCbCr"},
-		{"a color specification box of a method a JP2 file has not", label(sub, 18, 3), "*image.YCbCr"},
-		{"no color specification box, Cb and Cr in the other order", editJP2(t, cdef(sub, row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)), withoutBox("colr")), "*image.YCbCr"},
+		{"no label", codestreamOf(t, sub), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"no label, an HT codestream", ht, "*image.YCbCr", asOpenJPEGsSYCC},
+		{"no label, an image offset between two chroma samples", readOracle(t, "nolabel-420-tiles.j2k"), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"no label, a grid package image has no ratio for", codestreamOf(t, readOracle(t, "sycc-2x4.jp2")), "*image.YCbCr", asDecode},
+		{"no color specification box", editJP2(t, sub, withoutBox("colr")), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"a color specification box of a method a JP2 file has not", label(sub, 18, 3), "*image.YCbCr", asOpenJPEGsSYCC},
+		{"no color specification box, Cb and Cr in the other order", editJP2(t, cdef(sub, row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)), withoutBox("colr")), "*image.YCbCr", asOpenJPEGsSYCC},
 
-		{"no label, 4:4:4", codestreamOf(t, readOracle(t, "sycc.jp2")), "*image.RGBA"},
-		{"no label, 12 bits", readOracle(t, "nolabel-420-12.j2k"), "*image.RGBA64"},
-		{"no label, a fourth component", codestreamOf(t, four), "*image.RGBA"},
-		{"no label, the luma subsampled with the chroma", codestreamOf(t, readOracle(t, "sycc-luma-2x2.jp2")), "*image.RGBA"},
-		{"no label, Cb and Cr on two grids", codestreamOf(t, readOracle(t, "sycc-apart.jp2")), "*image.RGBA"},
-		{"no label, signed", codestreamOf(t, readOracle(t, "sycc-signed.jp2")), ""},
-		{"no color specification box, a straight opacity", editJP2(t, cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)), withoutBox("colr")), "*image.NRGBA"},
-		{"labeled by a profile", editJP2(t, sub, replacedBox("colr", append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...))), "*image.RGBA"},
-		{"labeled with a number that names nothing", label(sub, 99), "*image.RGBA"},
+		{"no label, 4:4:4", codestreamOf(t, readOracle(t, "sycc.jp2")), "*image.RGBA", asDecode},
+		{"no label, 12 bits", readOracle(t, "nolabel-420-12.j2k"), "*image.RGBA64", asOpenJPEGsSYCC},
+		{"no label, a fourth component", codestreamOf(t, four), "*image.RGBA", asDecode},
+		{"no label, the luma subsampled with the chroma", codestreamOf(t, readOracle(t, "sycc-luma-2x2.jp2")), "*image.RGBA", asDecode},
+		{"no label, Cb and Cr on two grids", codestreamOf(t, readOracle(t, "sycc-apart.jp2")), "*image.RGBA", asDecode},
+		{"no label, signed", codestreamOf(t, readOracle(t, "sycc-signed.jp2")), "", asDecode},
+		{"no color specification box, a straight opacity", editJP2(t, cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)), withoutBox("colr")), "*image.NRGBA", asDecode},
+		{"labeled by a profile", editJP2(t, sub, replacedBox("colr", append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...))), "*image.RGBA", asOpenJPEGsSYCC},
+		{"labeled with a number that names nothing", label(sub, 99), "*image.RGBA", asOpenJPEGsSYCC},
 	}
 }
 
@@ -460,9 +474,32 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 			_, isPlanes := first.(*image.YCbCr)
 			_, withAlpha := first.(*image.NYCbCrA)
 			if !isPlanes && !withAlpha {
-				if !reflect.DeepEqual(matched, first) && (meta.ColorSpace == ColorSpaceSYCC || meta.ColorSpace == ColorSpaceUnspecified) {
-					t.Errorf("with MatchOpenJPEG the image is not the %T Decode returns", first)
+				if c.matched == asDecode {
+					if !reflect.DeepEqual(matched, first) && (meta.ColorSpace == ColorSpaceSYCC || meta.ColorSpace == ColorSpaceUnspecified) {
+						t.Errorf("with MatchOpenJPEG the image is not the %T Decode returns", first)
+					}
+					return
 				}
+				// The channels as stored are what Decode returns of the same
+				// file where it says they are red, green and blue.
+				var called []byte
+				if bytes.HasPrefix(c.file, []byte{0xFF, 0x4F}) {
+					called = colorFile(t, "jp2 ", c.file, enumColr(16))
+				} else {
+					called = editJP2(t, c.file, replacedBox("colr", enumColr(16)))
+				}
+				stored, bits := decodeBytes(t, called), 8
+				if _, deep := stored.(*image.RGBA64); deep {
+					bits = meta.BitsPerComponent[0]
+				}
+				want := make([][]int32, 3)
+				for i, v := range imageColors(t, stored, bits) {
+					want[i%3] = append(want[i%3], int32(v))
+				}
+				if c.matched == asOpenJPEGsSYCC {
+					convertSYCCAsOpenJPEG(want, bits)
+				}
+				requireColors(t, "with MatchOpenJPEG, "+c.matched, matched, bits, want)
 				return
 			}
 			named := ColorSpaceSYCC
@@ -479,8 +516,9 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 				t.Error("DecodeHalf returns the samples of an integer file")
 			}
 
-			// With the option, the RGB of the same planes by the conversion
-			// that was applied before, and an alpha as it is stored.
+			// With the option, the RGB of the same planes, by OpenJPEG's
+			// conversion where it converts them and by the standard's where
+			// it writes the components apart, and an alpha as it is stored.
 			channels := make([][]int32, len(planes.Components))
 			order := []int{0, 1, 2, 3}[:len(channels)]
 			switch c.name {
@@ -495,7 +533,12 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 					channels[i][j] = int32(v)
 				}
 			}
-			convertSYCCToRGB(channels, 8)
+			if c.matched == asOpenJPEGsSYCC {
+				copy(channels, opjPairs(t, c.file, channels[:3]))
+				convertSYCCAsOpenJPEG(channels, 8)
+			} else {
+				convertSYCCToRGB(channels, 8)
+			}
 			want := "*image.RGBA"
 			if withAlpha {
 				want = "*image.NRGBA"

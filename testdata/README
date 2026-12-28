@@ -121,7 +121,8 @@ oracle/
       OpenJPEG 2.5.4 converts sYCC with BT.601's inverse matrix to three
       places, truncating. TestSYCCDecodeMatchesOpenJPEG holds Decode of
       sycc.jp2 to within one of it: the color of each pixel of the
-      image.YCbCr Decode returns, and convertSYCCToRGB of its planes.
+      image.YCbCr Decode returns, and convertSYCCToRGB of its planes; and
+      Decode with Config.MatchOpenJPEG to it with no sample differing.
 
   sycc420.jp2, sycc422.jp2,             JP2 files OpenJPEG labels sYCC whose
   sycc440.jp2, sycc411.jp2,             chroma is subsampled: 12x8, with Cb
@@ -186,6 +187,28 @@ oracle/
       opacity, put on in the test, the first is returned as an
       image.NYCbCrA.
 
+  sycc-luma-2x1.jp2,                    the same with all three components
+  sycc-luma-1x2.jp2,                    at 2x1, at 1x2 and at 4x4, and
+  sycc-luma-4x4.jp2,                    opj_decompress's picture of each and
+  sycc-luma-2x2.ppm,                    of sycc-luma-2x2.jp2: the stored
+  sycc-luma-2x1.ppm,                    samples, at the components' size
+  sycc-luma-1x2.ppm,
+  sycc-luma-4x4.ppm
+      raw 12 8 2 1 2 1 2 1 > l21.raw; opj_compress -i l21.raw -o oracle/sycc-luma-2x1.jp2 -F 12,8,3,8,u@2x1:2x1:2x1 -n 2
+      raw 12 8 1 2 1 2 1 2 > l12.raw; opj_compress -i l12.raw -o oracle/sycc-luma-1x2.jp2 -F 12,8,3,8,u@1x2:1x2:1x2 -n 2
+      raw 12 8 4 4 4 4 4 4 > l44.raw; opj_compress -i l44.raw -o oracle/sycc-luma-4x4.jp2 -F 12,8,3,8,u@4x4:4x4:4x4 -n 1
+      for n in 2x2 2x1 1x2 4x4; do opj_decompress -i oracle/sycc-luma-$n.jp2 -o oracle/sycc-luma-$n.ppm; done
+      opj_decompress 2.5.4 reads three components labeled sYCC as sYCC,
+      prints "color_sycc_to_rgb CAN NOT CONVERT" of these, where the first
+      is subsampled with the others, and writes one picture of the stored
+      samples: 6x4, 6x8, 12x4 and 3x2. At 2x2 and 4x4 it does the same
+      whatever the file names, and with no file; at 2x1 and 1x2 it goes by
+      the label, and converts one labeled e-sYCC with color_esycc_to_rgb.
+      TestMatchOpenJPEGReturnsOneSubsampledGridAsStored holds Decode with
+      Config.MatchOpenJPEG to the pictures, at the pixel each sample
+      begins at, and where opj_decompress is on PATH to what it writes and
+      prints under each label.
+
   sycc420-odd-ht.j2c,                   HT codestreams of OpenJPH's, 13x7 at
   sycc420-tiles-ht.j2c                  4:2:0: whole, and at (2, 2) in tiles
                                         of 5x3 from (1, 1)
@@ -240,11 +263,14 @@ oracle/
       and 7 of nolabel-422-off.ppm are in front of the first chroma sample
       of their row or column, and 16 and 7 of them are other colors than
       Decode's. The tests leave those pixels out of the comparison and
-      hold them to the planes. For the same planes at 4:4:0 it
+      hold them to the planes. With Config.MatchOpenJPEG those pixels have
+      OpenJPEG's chroma of 0, and the image is the .ppm with no sample
+      differing. For the same planes at 4:4:0 it
       writes the three components as .pgm files and prints nothing, and at
       4:1:1, 4:1:0 and 2x4 the same after "CAN NOT CONVERT".
       TestACodestreamOfLumaAndChromaIsReadAsSYCC holds Decode of each
-      codestream to within one of its .ppm, and of the ones opj_decompress
+      codestream to within one of its .ppm, Decode with
+      Config.MatchOpenJPEG to the .ppm itself, and of the ones opj_decompress
       returns no image for to the samples they were made from;
       TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere makes each
       codestream and each .ppm again with the tools and requires the same
@@ -269,8 +295,8 @@ oracle/
       are OpenJPEG's own. OpenJPEG 2.5.4 converts e-sYCC with sYCC's matrix
       (color_esycc_to_rgb), not PIMA 7667 Annex B's.
       TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes holds Decode with
-      Config.MatchOpenJPEG to within one of esycc.ppm, and without it to the
-      standard's conversion.
+      Config.MatchOpenJPEG to esycc.ppm with no sample differing, and
+      without it to the standard's conversion.
 
   esycc-cdef.jp2                        esycc.jp2 with a channel definition
   esycc-cdef.ppm                        box 0:0:3,1:0:2,2:0:1 (stored Cr, Cb,
@@ -280,7 +306,43 @@ oracle/
       OpenJPEG applies the box (opj_jp2_apply_cdef) and then converts, so
       the PPM differs from esycc.ppm. TestESYCCIsConvertedInTheChannelDefinitionsOrder
       holds Decode to the standard's conversion of the reordered planes, and
-      with Config.MatchOpenJPEG to within one of the PPM.
+      with Config.MatchOpenJPEG to the PPM with no sample differing.
+
+  arith-8.jp2, arith-12.jp2,            JP2 files OpenJPEG labels sYCC, 8x4,
+  arith-16.jp2                          three components on one grid at 8,
+                                        12 and 16 bits, of pixels chosen for
+                                        the arithmetic of its conversions
+  arith-N-sycc.ppm,                     opj_decompress's conversion of each,
+  arith-N-esycc.ppm                     and of each labeled e-sYCC (EnumCS
+                                        24), by a build that rounds each
+                                        product
+      PATH=BUILD/bin:$PATH J2K_WRITE_ARITH_FIXTURES=1 go test -run 'TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic$' .
+      which runs, for N of 8, 12 and 16, on the planes arithFile.planes
+      gives (openjpeg_arith_test.go), a byte a sample at 8 bits and two
+      above with the high one first:
+      opj_compress -i N.raw -o oracle/arith-N.jp2 -F 8,4,3,N,u -mct 0 -n 1
+      opj_decompress -i oracle/arith-N.jp2 -o oracle/arith-N-sycc.ppm
+      python3 -c "import sys; d = bytearray(open(sys.argv[1], 'rb').read()); i = d.index(b'colr'); d[i+7:i+11] = (24).to_bytes(4, 'big'); open(sys.argv[2], 'wb').write(d)" oracle/arith-N.jp2 e.jp2; opj_decompress -i e.jp2 -o oracle/arith-N-esycc.ppm
+      BUILD is OpenJPEG 2.5.4 built with -ffp-contract=off
+      (cmake -DCMAKE_C_FLAGS=-ffp-contract=off), so that each product of
+      sycc_to_rgb and color_esycc_to_rgb is rounded before it is added, as
+      the C says and as a build for x86-64 computes. clang and gcc for
+      arm64 fuse a product into the sum it is in unless told not to, and
+      their builds write other samples where the sum is near a whole
+      number: of each file's 32 pixels, six are ones where the green of
+      sycc_to_rgb, y - (int)(0.344*cb + 0.714*cr), is one count off in
+      such a build, and six ones where color_esycc_to_rgb is, found in the
+      pictures three builds wrote of 65,536 pixels and more (clang with
+      -ffp-contract=off, clang for arm64, gcc for arm64). Eight are the
+      corners of the range, where the conversions clip, and twelve are
+      ((i+1)*(2c+3)*40503) modulo 2^N for sample c of pixel i. opj_compress
+      writes the same file whichever build it is. The test refuses to
+      write the pictures of a build that fuses.
+      TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic holds Decode with
+      Config.MatchOpenJPEG to each picture with no sample differing, and
+      where the tools are on PATH makes each file again and holds the
+      installed opj_decompress to the pictures, or to the green a fused
+      product gives.
 
   alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha

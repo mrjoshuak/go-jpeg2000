@@ -137,6 +137,14 @@ func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConve
 	if cp := d.codePoints(); cp != nil {
 		return codePointsConversion(cp)
 	}
+	if matchOpenJPEG {
+		switch d.openjpegSYCC(p) {
+		case openjpegConverts:
+			return convertSYCCAsOpenJPEG
+		case openjpegKeeps:
+			return nil
+		}
+	}
 	cs, ok := d.enumCS()
 	switch {
 	case !ok, p.colorSpace != d.getColorSpace():
@@ -258,21 +266,72 @@ func openjpegStores(enumcs uint32) bool {
 // convertEYCCAsOpenJPEG converts e-sYCC as OpenJPEG 2.5.4's
 // color_esycc_to_rgb does (src/bin/common/color.c, adopted from Ghostscript):
 // with its coefficients for the inverse of sYCC's matrix, which give half the
-// chroma PIMA 7667 Annex B defines. It rounds to the nearest, where OpenJPEG
-// computes in float32 and truncates, so a sample may differ from its by one.
+// chroma PIMA 7667 Annex B defines, and with its arithmetic, so that the
+// samples are its own and not near them. Each coefficient is a double cut to
+// a float32, each sample a float32, each product and each sum a float32 in
+// the order the C has them, a half added last, and the result cut toward
+// zero and clipped to the range.
+//
+// Each operation is rounded by itself: the conversions to float32 are what
+// keep a compiler from fusing a product into the sum after it, as arm64's
+// does (convertYCCMatrix). That is what the C says and what a build of
+// OpenJPEG for x86-64 computes. A build whose compiler fuses, as clang's and
+// gcc's for arm64 do unless told not to, has other samples where a sum falls
+// on a whole number.
 func convertEYCCAsOpenJPEG(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return
 	}
-	convertYCCMatrix(componentData, precision, openjpegESYCCInverse)
+	var c [8]float32
+	for i, v := range openjpegESYCC {
+		c[i] = float32(v)
+	}
+	maxVal, flip := int32(1)<<precision-1, int32(1)<<(precision-1)
+	for i := range componentData[0] {
+		y := float32(componentData[0][i])
+		cb := float32(componentData[1][i] - flip)
+		cr := float32(componentData[2][i] - flip)
+		r := float32(float32(y-float32(c[0]*cb))+float32(c[1]*cr)) + 0.5
+		g := float32(float32(float32(c[2]*y)-float32(c[3]*cb))-float32(c[4]*cr)) + 0.5
+		b := float32(float32(float32(c[5]*y)+float32(c[6]*cb))-float32(c[7]*cr)) + 0.5
+		componentData[0][i] = min(max(int32(float32(r)), 0), maxVal)
+		componentData[1][i] = min(max(int32(float32(g)), 0), maxVal)
+		componentData[2][i] = min(max(int32(float32(b)), 0), maxVal)
+	}
 }
 
-// openjpegESYCCInverse is the matrix of OpenJPEG 2.5.4's color_esycc_to_rgb,
-// by row: R, G and B from Y, Cb and Cr.
-var openjpegESYCCInverse = [3][3]float64{
-	{1, -0.0000368, 1.40199},
-	{1.0003, -0.344125, -0.7141128},
-	{0.999823, 1.77204, -0.000008},
+// openjpegESYCC is the coefficients of OpenJPEG 2.5.4's color_esycc_to_rgb in
+// the order it uses them: two for R, three for G and three for B. They are
+// variables so that each is a double first, as the C's are, and a float32
+// from that.
+var openjpegESYCC = [8]float64{0.0000368, 1.40199, 1.0003, 0.344125, 0.7141128, 0.999823, 1.77204, 0.000008}
+
+// convertSYCCAsOpenJPEG converts sYCC as OpenJPEG 2.5.4's sycc_to_rgb does
+// (src/bin/common/color.c), so that the samples are its own and not near
+// them: with its four coefficients, 1.402, 0.344, 0.714 and 1.772, at every
+// depth, where IEC 61966-2-1 has six decimal places above 8 bits
+// (convertSYCCToRGB); each color difference less 2^(precision-1) and through
+// a float32; each product a double, and the two of the green added; the
+// result cut toward zero, where the standard's is rounded, and added to the
+// luma or taken from it; and that clipped to the range.
+//
+// The two products of the green are each rounded before they are added, for
+// the reason and with the consequence convertEYCCAsOpenJPEG gives: of the
+// 65,536 pairs of color differences at 8 bits, an opj_decompress built for
+// arm64 has 14 greens one count from these.
+func convertSYCCAsOpenJPEG(componentData [][]int32, precision int) {
+	if len(componentData) < 3 {
+		return
+	}
+	upb, offset := int32(1)<<precision-1, int32(1)<<(precision-1)
+	for i := range componentData[0] {
+		y := componentData[0][i]
+		cb := float64(float32(componentData[1][i] - offset))
+		cr := float64(float32(componentData[2][i] - offset))
+		componentData[0][i] = min(max(y+int32(1.402*cr), 0), upb)
+		componentData[1][i] = min(max(y-int32(float64(0.344*cb)+float64(0.714*cr)), 0), upb)
+		componentData[2][i] = min(max(y+int32(1.772*cb), 0), upb)
+	}
 }
 
 // convertSYCCToRGB converts sYCC to sRGB as IEC 61966-2-1 Amendment 1 Annex F

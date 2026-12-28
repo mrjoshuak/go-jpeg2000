@@ -17,7 +17,7 @@ import (
 // e-sYCC with sYCC's matrix, where PIMA 7667 Annex B halves the chroma.
 //
 //   - With the option, DecodeConfig and DecodeConfigCost return OpenJPEG's
-//     samples within one count: it truncates in float32, this rounds.
+//     samples, none differing: its coefficients in float32, cut toward zero.
 //   - Without it, and through image.Decode, which cannot set it, the samples
 //     are the standard's conversion of the file's own planes, and far from
 //     OpenJPEG's: the control that the option is what changed them.
@@ -93,7 +93,7 @@ func TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if furthest, _ := measure(rgba(t, m)); furthest > 1 {
+			if furthest, _ := measure(rgba(t, m)); furthest != 0 {
 				t.Errorf("differs from opj_decompress's conversion by up to %d", furthest)
 			}
 		})

@@ -162,17 +162,120 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // it, and the answer is the one given without the option.
 func (d *decoder) readAs(p *channelPlan, matchOpenJPEG bool) ColorSpace {
 	cs := d.getColorSpace()
+	if matchOpenJPEG && d.openjpegSYCC(p) == openjpegConverts {
+		return ColorSpaceSYCC
+	}
 	if len(p.sources) != 3 || !d.lumaAndChroma(p) {
 		return cs
 	}
-	dx, dy := subsampling(d.header, p.sources[1].comp)
-	switch {
-	case matchOpenJPEG && dx == 2 && dy <= 2:
-		return ColorSpaceSYCC
-	case cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1:
+	if dx, dy := subsampling(d.header, p.sources[1].comp); cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1 {
 		return cs
 	}
 	return ColorSpaceSYCC
+}
+
+// openjpegReading is what opj_decompress 2.5.4 makes of three channels it
+// reads as sYCC.
+type openjpegReading int
+
+const (
+	// openjpegByLabel: it does not read the channels as sYCC, or it reads
+	// them so, converts nothing and writes three components apart, which is
+	// no picture to match. Config.MatchOpenJPEG goes by the label.
+	openjpegByLabel openjpegReading = iota
+	// openjpegConverts: it converts them with its sycc_to_rgb.
+	openjpegConverts
+	// openjpegKeeps: it prints that it cannot convert them and writes the
+	// stored samples as one picture.
+	openjpegKeeps
+)
+
+// openjpegSYCC returns what opj_decompress 2.5.4 does with a plan's channels
+// by the grids of the three, for Config.MatchOpenJPEG to do the same. It is
+// taken from what the tool writes and prints of each shape under each label,
+// and its source agrees (src/bin/jp2/opj_decompress.c, and color_sycc_to_rgb
+// of src/bin/common/color.c).
+//
+// It reads the first three channels as sYCC where the file names sYCC (EnumCS
+// 18), and three channels that are all there are whatever the file names,
+// where the first is subsampled as much across as down, not at all included,
+// and the second is subsampled across. Of those it converts three shapes:
+// none subsampled, which only a file that names sYCC is, and a first that is
+// not under a second and third subsampled by two across and by one or two
+// down, 4:2:2 and 4:2:0. Of three on one subsampled grid it prints
+// "color_sycc_to_rgb CAN NOT CONVERT" and writes one picture, of the stored
+// samples. Of any other it prints the same and writes a file for each
+// component.
+func (d *decoder) openjpegSYCC(p *channelPlan) openjpegReading {
+	n, named := len(p.sources), d.getColorSpace() == ColorSpaceSYCC
+	if n < 3 || n > 3 && !named {
+		return openjpegByLabel
+	}
+	var g [3][2]int
+	for i := range g {
+		g[i][0], g[i][1] = subsampling(d.header, p.sources[i].comp)
+	}
+	if !named && (g[0][0] != g[0][1] || g[1][0] == 1) {
+		return openjpegByLabel
+	}
+	one, two := [2]int{1, 1}, [2]int{2, 1}
+	switch {
+	case g[1] != g[2]:
+		return openjpegByLabel
+	case g[0] == one && (g[1] == one || g[1] == two || g[1] == [2]int{2, 2}):
+		return openjpegConverts
+	case g[0] == g[1] && n == 3:
+		return openjpegKeeps
+	}
+	return openjpegByLabel
+}
+
+// openjpegChromaOfNone gives the pixels opj_decompress 2.5.4 converts with a
+// Cb and Cr of 0 that value in the planes of a decode at full size, width by
+// height, for Config.MatchOpenJPEG to return its picture.
+//
+// Its sycc422_to_rgb and sycc420_to_rgb (src/bin/common/color.c) pair each
+// luma sample with the chroma sample over it, as placeSamples does, but for
+// the column and the row in front of the first chroma sample, which an image
+// offset that is odd makes. placeSamples gives those the nearest sample
+// (firstSample). OpenJPEG converts them with 0 for Cb and for Cr, the stored
+// value and not the middle of the range: the first row of 4:2:0 where the
+// offset down is odd; and the first column where the offset across is odd,
+// in every row of 4:2:2, and of 4:2:0 in the upper row of each two it
+// converts together after that first row and in a last row alone. The lower
+// row of two has the first chroma sample there, as here.
+//
+// At a reduced resolution of an image with an offset it pairs otherwise, by
+// whether the offset of the whole image is odd, and nothing is changed here:
+// the option's image is not OpenJPEG's there.
+func (d *decoder) openjpegChromaOfNone(p *channelPlan, planes [][]int32, width, height int) {
+	if d.reduceRes != 0 || d.openjpegSYCC(p) != openjpegConverts {
+		return
+	}
+	dx, dy := subsampling(d.header, p.sources[1].comp)
+	oddX := dx == 2 && d.header.ImageXOffset&1 == 1
+	oddY := dy == 2 && d.header.ImageYOffset&1 == 1
+	var corner image.Point
+	if d.region != nil {
+		corner = d.region.Min
+	}
+	for y := 0; y < height; y++ {
+		row := y + corner.Y
+		n := 0
+		switch {
+		case oddY && row == 0:
+			n = width
+		case oddY:
+			row--
+			fallthrough
+		default:
+			if oddX && corner.X == 0 && (dy == 1 || row%2 == 0) {
+				n = min(width, 1)
+			}
+		}
+		clear(planes[1][y*width : y*width+n])
+		clear(planes[2][y*width : y*width+n])
+	}
 }
 
 // lumaAndChroma reports whether the first three channels of a plan have the
@@ -801,6 +904,9 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	}
 	if p.ycc {
 		return d.yccImage(p, planes, width, height), nil
+	}
+	if matchOpenJPEG {
+		d.openjpegChromaOfNone(p, planes, width, height)
 	}
 	if conv := d.colorConversion(p, matchOpenJPEG); conv != nil {
 		conv(planes, precision)

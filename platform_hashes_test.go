@@ -276,8 +276,9 @@ func TestResultsAreTheSameOnEveryPlatform(t *testing.T) {
 // that computes in floating point to a hash of what it returns for the same
 // 100,000 pixels at each depth. The hashes are what the amd64 build of commit
 // 527f4b3 returned, before the products were made explicit; arm64 differed
-// then in sYCC, YCbCr(2) and e-sYCC. Those of the H.273 rows are what arm64 and
-// amd64 builds both returned when the conversion was written.
+// then in sYCC, YCbCr(2) and e-sYCC. Those of the H.273 rows, and of the two
+// conversions as OpenJPEG computes them, are what arm64 and amd64 builds both
+// returned when the conversion was written.
 func TestColorConversionsAreTheSameOnEveryPlatform(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -290,7 +291,8 @@ func TestColorConversionsAreTheSameOnEveryPlatform(t *testing.T) {
 		{"BT.709 video", convertBT709VideoToRGB, "2cc51186c5b81a2bde5ec76ec945b536"},
 		{"e-sRGB", convertESRGBToRGB, "e02012800e68a93c7655ea5e927d2604"},
 		{"e-sYCC", convertEYCCToRGB, "7d7a0757bbed39f3b8007b7b7c0bdec8"},
-		{"e-sYCC as OpenJPEG", convertEYCCAsOpenJPEG, "5089f947e9e94dd39652aaebcf68843e"},
+		{"sYCC as OpenJPEG", convertSYCCAsOpenJPEG, "6e4fc138484ce543ebd37219ec798103"},
+		{"e-sYCC as OpenJPEG", convertEYCCAsOpenJPEG, "53faf3927e34a97be82e385a79da3736"},
 		{"H.273 matrix 1, full range true", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: true}), "4002d61064292de5153b1b1e2d9ad5be"},
 		{"H.273 matrix 1, full range false", codePointsConversion(&box.CodePoints{Matrix: 1, FullRange: false}), "ea25e867cb1f8547c18d61cc49675e60"},
 		{"H.273 matrix 4, full range true", codePointsConversion(&box.CodePoints{Matrix: 4, FullRange: true}), "15daa14792d7e8ec8513fe606506a9bc"},

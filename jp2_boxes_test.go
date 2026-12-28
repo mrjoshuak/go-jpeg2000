@@ -708,8 +708,8 @@ func TestJP2ColorBoxesCostWhatTheFileHolds(t *testing.T) {
 // converted on the channels in the order the box gives. Decode converts them
 // as PIMA 7667 Annex B defines (convertEYCCToRGB of the planes in that
 // order), and with Config.MatchOpenJPEG as opj_decompress 2.5.4 does, which
-// applies the box (opj_jp2_apply_cdef) and then its own conversion: within
-// one count of its decode, esycc-cdef.ppm, which is not esycc.ppm.
+// applies the box (opj_jp2_apply_cdef) and then its own conversion: its
+// decode, esycc-cdef.ppm, with no sample differing, which is not esycc.ppm.
 func TestESYCCIsConvertedInTheChannelDefinitionsOrder(t *testing.T) {
 	data := readOracle(t, "esycc-cdef.jp2")
 	w, h, opj := oraclePPM(t, "esycc-cdef.ppm")
@@ -752,7 +752,7 @@ func TestESYCCIsConvertedInTheChannelDefinitionsOrder(t *testing.T) {
 			}
 		}
 	}
-	if furthest > 1 {
+	if furthest != 0 {
 		t.Errorf("with MatchOpenJPEG a sample is %d from OpenJPEG's decode", furthest)
 	}
 	if standard == 3*w*h {

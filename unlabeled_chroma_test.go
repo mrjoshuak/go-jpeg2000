@@ -85,6 +85,26 @@ var unlabeledFiles = []unlabeledFile{
 		"nolabel-420.ppm", opjImage, opjArgs("-F 12,8,3,8,u@1x1:2x2:2x2 -n 3")},
 }
 
+// requireOpenJPEGsPicture holds the colors of m to rgb, the image
+// opj_decompress returns, with no sample differing: what Config.MatchOpenJPEG
+// returns of a lossless file at full size, the pixels in front of the first
+// chroma sample among them.
+func requireOpenJPEGsPicture(t *testing.T, what string, m image.Image, w, h, maxv int, rgb []int) {
+	t.Helper()
+	bits := 0
+	for 1<<bits-1 < maxv {
+		bits++
+	}
+	if m.Bounds() != image.Rect(0, 0, w, h) {
+		t.Fatalf("%s: the image is %v, and OpenJPEG's is %dx%d", what, m.Bounds(), w, h)
+	}
+	got := imageColors(t, m, bits)
+	if n, _, at := differing(got, rgb); n != 0 {
+		t.Errorf("%s: %d of %d samples are not OpenJPEG's; pixel (%d,%d) is %v and its %v",
+			what, n, len(rgb), at/3%w, at/3/w, got[at/3*3:at/3*3+3], rgb[at/3*3:at/3*3+3])
+	}
+}
+
 // codestream returns the codestream, which no box is around.
 func (f unlabeledFile) codestream(t *testing.T) []byte {
 	t.Helper()
@@ -245,24 +265,18 @@ func TestACodestreamOfLumaAndChromaIsReadAsSYCC(t *testing.T) {
 					t.Fatalf("%s is not an image of three channels", f.ppm)
 				}
 				f.requireOpenJPEGsColors(t, "Decode", got, w, h, maxv, rgb)
-				f.requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+				requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
 			}
-			if f.bits != 8 {
-				if !reflect.DeepEqual(matched, got) {
-					t.Error("with MatchOpenJPEG the image is not the one Decode returns")
-				}
-				return
+			// With the option, the conversion of the stored planes: OpenJPEG's
+			// own where it converts them, and the standard's where it writes
+			// the components apart and there is no picture of its to match.
+			ch := storedColors(t, cs)
+			if f.opj == opjImage {
+				ch = asOpenJPEGConverts(t, cs, f.bits)
+			} else {
+				convertSYCCToRGB(ch, f.bits)
 			}
-			planes, rgba := got.(*image.YCbCr), matched.(*image.RGBA)
-			for i := 0; i < f.w*f.h; i++ {
-				x, y := i%f.w, i/f.w
-				c := planes.YCbCrAt(x, y)
-				ch := [][]int32{{int32(c.Y)}, {int32(c.Cb)}, {int32(c.Cr)}}
-				convertSYCCToRGB(ch, 8)
-				if px, want := rgba.RGBAAt(x, y), (color.RGBA{R: uint8(ch[0][0]), G: uint8(ch[1][0]), B: uint8(ch[2][0]), A: 255}); px != want {
-					t.Fatalf("with MatchOpenJPEG pixel (%d,%d) is %v, and the conversion of its %v is %v", x, y, px, c, want)
-				}
-			}
+			requireColors(t, "with MatchOpenJPEG", matched, f.bits, ch)
 		})
 	}
 }
@@ -399,7 +413,7 @@ func TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore(t *testing.T) {
 			for i, v := range imageColors(t, got, 8) {
 				want[i%3] = append(want[i%3], int32(v))
 			}
-			convertSYCCToRGB(want, 8)
+			convertSYCCAsOpenJPEG(want, 8)
 			requireColors(t, "with MatchOpenJPEG", matched, 8, want)
 		})
 	}

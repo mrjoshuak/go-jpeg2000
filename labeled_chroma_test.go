@@ -164,7 +164,7 @@ func TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 		}
 		if f.ppm != "" {
 			w, h, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", f.ppm))
-			f.requireOpenJPEGsColors(t, f.name+" alone, with MatchOpenJPEG", alone, w, h, maxv, rgb)
+			requireOpenJPEGsPicture(t, f.name+" alone, with MatchOpenJPEG", alone, w, h, maxv, rgb)
 		}
 		unlabeled := decodeBytes(t, cs)
 		for _, l := range chromaLabels() {
@@ -259,7 +259,15 @@ func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testin
 							want[c][i] = int32(v)
 						}
 					}
-					convertSYCCToRGB(want, f.bits)
+					convertSYCCAsOpenJPEG(want, f.bits)
+					if reduce == 0 {
+						// At full size, that part of OpenJPEG's own picture.
+						part := image.Rect(0, 0, f.w, f.h)
+						if !area.Empty() {
+							part = part.Intersect(area)
+						}
+						want = cropped(asOpenJPEGConverts(t, file, f.bits), f.w, part)
+					}
 					if got.Bounds() != image.Rect(0, 0, planes.Width, planes.Height) {
 						t.Fatalf("%s: the image is %v, and the planes %dx%d", name, got.Bounds(), planes.Width, planes.Height)
 					}
@@ -465,7 +473,7 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 					t.Fatalf("with MatchOpenJPEG: %v", err)
 				}
 				w, h, maxv, rgb := colors(t, files["out.ppm"])
-				f.requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+				requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
 			})
 		}
 	}
@@ -502,14 +510,14 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 				t.Fatalf("with MatchOpenJPEG: %v", err)
 			}
 			w, h, maxv, rgb := colors(t, files["out.ppm"])
-			unlabeledFiles[len(unlabeledFiles)-1].requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+			requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
 		})
 	}
 
 	// At a reduction opj_decompress goes by the shape as much: under sRGB it
 	// writes what it writes for the codestream alone. Of an image with no
-	// offset the option's image is within one of it. Of an image with an
-	// offset it is not: opj_decompress pairs the samples of that resolution
+	// offset the option's image is that one, no sample differing. Of an
+	// image with an offset it is not: opj_decompress pairs the samples of that resolution
 	// by whether the offset of the image is odd, as it pairs the whole
 	// image's, and the option gives each pixel the chroma sample over it on
 	// the grid of that resolution.
@@ -546,16 +554,11 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 				if matched.Bounds() != image.Rect(0, 0, w, h) {
 					t.Fatalf("the image is %v, and OpenJPEG's is %dx%d", matched.Bounds(), w, h)
 				}
-				over := 0
-				for i, v := range imageColors(t, matched, f.bits) {
-					if d := v - rgb[i]; d < -1 || d > 1 {
-						over++
-					}
+				n, over, _ := differing(imageColors(t, matched, f.bits), rgb)
+				if offset := f.off != (image.Point{}); (n > 0) != offset || (over > 0) != offset {
+					t.Errorf("%d of %d samples are not OpenJPEG's, %d by more than one, of an image at %v", n, len(rgb), over, f.off)
 				}
-				if offset := f.off != (image.Point{}); (over > 0) != offset {
-					t.Errorf("%d of %d samples are more than one from OpenJPEG's, of an image at %v", over, len(rgb), f.off)
-				}
-				t.Logf("an image at %v: %d of %d samples are more than one from OpenJPEG's", f.off, over, len(rgb))
+				t.Logf("an image at %v: %d of %d samples are not OpenJPEG's, %d by more than one", f.off, n, len(rgb), over)
 			})
 		}
 	}
@@ -586,6 +589,225 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 		want, werr := DecodeConfig(bytes.NewReader(cs), &Config{MatchOpenJPEG: true})
 		if err != nil || werr != nil || !reflect.DeepEqual(matched, want) {
 			t.Errorf("with MatchOpenJPEG the image is not the one of the codestream alone (%v, %v)", err, werr)
+		}
+	})
+}
+
+// oneGridFile is a file of opj_compress, 12x8, whose three components are on
+// one grid that is subsampled, the first with the others. opj_decompress
+// 2.5.4 reads the three as sYCC and cannot convert them: where the grid is as
+// far apart across as down (everyLabel) whatever the file names, and
+// otherwise where it names sYCC. It says so ("color_sycc_to_rgb CAN NOT
+// CONVERT") and writes one picture, of the stored samples at the components'
+// size.
+type oneGridFile struct {
+	name       string
+	dx, dy     int
+	everyLabel bool
+	levels     int // decomposition levels opj_compress was asked for, less one: -n
+}
+
+var oneGridFiles = []oneGridFile{
+	{"sycc-luma-2x1.jp2", 2, 1, false, 2},
+	{"sycc-luma-1x2.jp2", 1, 2, false, 2},
+	{"sycc-luma-4x4.jp2", 4, 4, true, 1},
+	{"sycc-luma-2x2.jp2", 2, 2, true, 2},
+}
+
+// remade has opj_compress write the file again from the samples it was made
+// from (testdata/README): sample i of plane c is syccSample(c, i).
+func (f oneGridFile) remade(t *testing.T) []byte {
+	t.Helper()
+	compress, err := exec.LookPath("opj_compress")
+	if err != nil {
+		t.Skip("opj_compress is not on PATH")
+	}
+	var raw []byte
+	for c := 0; c < 3; c++ {
+		for i := 0; i < 12*8/(f.dx*f.dy); i++ {
+			raw = append(raw, syccSample(c, i))
+		}
+	}
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in.raw"), filepath.Join(dir, "out.jp2")
+	if err := os.WriteFile(in, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	grid := fmt.Sprintf("%dx%d", f.dx, f.dy)
+	text, err := exec.Command(compress, "-i", in, "-o", out, "-F", "12,8,3,8,u@"+grid+":"+grid+":"+grid, "-n", fmt.Sprint(f.levels)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("opj_compress: %v\n%s", err, text[max(0, len(text)-600):])
+	}
+	return readOracleBytes(t, out)
+}
+
+// oneGridLabels are what such a file names: sYCC as opj_compress wrote it,
+// sRGB, gray, e-sYCC, CMY, a number that names nothing, and nothing.
+var oneGridLabels = []int{18, 16, 17, 24, 11, 99, -1}
+
+func (f oneGridFile) labeled(t *testing.T, enumCS int) []byte {
+	t.Helper()
+	file := readOracle(t, f.name)
+	if enumCS < 0 {
+		return codestreamOf(t, file)
+	}
+	return editJP2(t, file, replacedBox("colr", enumColr(uint32(enumCS))))
+}
+
+// openjpegCannot reports whether opj_decompress says it cannot convert the
+// file under a label.
+func (f oneGridFile) openjpegCannot(enumCS int) bool { return f.everyLabel || enumCS == 18 }
+
+// matched is what Config.MatchOpenJPEG returns for the file under a label:
+// the stored samples, but under e-sYCC over a grid opj_decompress does not
+// take for sYCC's, where it converts with color_esycc_to_rgb.
+func (f oneGridFile) matched(t *testing.T, file []byte, enumCS int) [][]int32 {
+	t.Helper()
+	want := storedColors(t, file)
+	if enumCS == 24 && !f.everyLabel {
+		convertEYCCAsOpenJPEG(want, 8)
+	}
+	return want
+}
+
+// atComponents returns the colors of an image at the first pixel each sample
+// of the components covers: the picture opj_decompress writes, which has the
+// components' size.
+func (f oneGridFile) atComponents(t *testing.T, m image.Image) (w, h int, rgb []int) {
+	t.Helper()
+	all, b := imageColors(t, m, 8), m.Bounds()
+	for y := 0; y < b.Dy(); y += f.dy {
+		for x := 0; x < b.Dx(); x += f.dx {
+			rgb = append(rgb, all[3*(y*b.Dx()+x):3*(y*b.Dx()+x)+3]...)
+		}
+	}
+	return ceilDiv(b.Dx(), f.dx), ceilDiv(b.Dy(), f.dy), rgb
+}
+
+// TestMatchOpenJPEGReturnsOneSubsampledGridAsStored: three components that
+// are all subsampled alike are with Config.MatchOpenJPEG the stored samples
+// wherever opj_decompress cannot convert them, a file that names sYCC or
+// e-sYCC among them, which is the one picture it writes; and under e-sYCC
+// over 2x1 or 1x2, where it converts with color_esycc_to_rgb, that
+// conversion. The image keeps the size of the image, each sample at the
+// pixels it covers, where OpenJPEG's has the size of the components: the
+// picture checked in is the image at every second, or fourth, pixel.
+//
+// Without the option nothing changes: a file that names sYCC or e-sYCC is
+// converted as the standard has it, and any other is as it is stored.
+func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
+	for _, f := range oneGridFiles {
+		for _, enumCS := range oneGridLabels {
+			t.Run(fmt.Sprintf("%s, EnumCS %d", f.name, enumCS), func(t *testing.T) {
+				file := f.labeled(t, enumCS)
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				if err != nil {
+					t.Fatalf("with MatchOpenJPEG: %v", err)
+				}
+				if matched.Bounds() != image.Rect(0, 0, 12, 8) {
+					t.Fatalf("with MatchOpenJPEG the image is %v, and the file's is 12x8", matched.Bounds())
+				}
+				requireColors(t, "with MatchOpenJPEG", matched, 8, f.matched(t, file, enumCS))
+				if costed, _, err := DecodeConfigCost(bytes.NewReader(file), &Config{MatchOpenJPEG: true}); err != nil || !reflect.DeepEqual(costed, matched) {
+					t.Errorf("DecodeConfigCost with MatchOpenJPEG does not return the image DecodeConfig returns (%v)", err)
+				}
+				if f.openjpegCannot(enumCS) || enumCS != 24 {
+					pw, ph, _, _, picture := readOracleRaster(t, filepath.Join("testdata", "oracle", strings.TrimSuffix(f.name, ".jp2")+".ppm"))
+					w, h, got := f.atComponents(t, matched)
+					if n, _, at := differing(got, picture); w != pw || h != ph || n != 0 {
+						t.Errorf("with MatchOpenJPEG the image has %dx%d samples of which %d are not those of OpenJPEG's picture of %dx%d (the first in pixel %d)", w, h, n, pw, ph, at/3)
+					}
+				}
+
+				// Without the option, as before: gray over three channels
+				// is refused, and any other is the label's conversion of
+				// the stored samples, or those where it has none.
+				got, err := Decode(bytes.NewReader(file))
+				if enumCS == 17 {
+					if err == nil || !strings.Contains(err.Error(), "the color specification box names (EnumCS 17) has 1") {
+						t.Errorf("Decode says %v of three channels called gray", err)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("Decode: %v", err)
+				}
+				md, err := DecodeMetadata(bytes.NewReader(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := storedColors(t, file)
+				if conv := getColorConversion(md.ColorSpace); conv != nil {
+					conv(want, 8)
+				}
+				if converts := enumCS == 18 || enumCS == 24 || enumCS == 11; converts == reflect.DeepEqual(want, storedColors(t, file)) {
+					t.Errorf("Decode converts the samples: %v", !converts)
+				}
+				requireColors(t, "Decode", got, 8, want)
+			})
+		}
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		for _, f := range oneGridFiles {
+			if again := f.remade(t); !bytes.Equal(again, readOracle(t, f.name)) {
+				t.Errorf("opj_compress writes %d bytes that are not %s", len(again), f.name)
+			}
+			for _, enumCS := range oneGridLabels {
+				file := f.labeled(t, enumCS)
+				what := fmt.Sprintf("%s, EnumCS %d", f.name, enumCS)
+				text, files := opjOutput(t, tool, file)
+				if files["out.ppm"] == nil || len(files) != 1 {
+					t.Fatalf("%s: opj_decompress wrote %d files\n%s", what, len(files), text)
+				}
+				if said := strings.Contains(text, "color_sycc_to_rgb") && strings.Contains(text, "CAN NOT CONVERT"); said != f.openjpegCannot(enumCS) {
+					t.Errorf("%s: opj_decompress says it cannot convert: %v\n%s", what, said, text)
+				}
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				if err != nil {
+					t.Fatalf("%s, with MatchOpenJPEG: %v", what, err)
+				}
+				pw, ph, _, picture := rasterOf(t, files["out.ppm"])
+				w, h, got := f.atComponents(t, matched)
+				n, over, at := differing(got, picture)
+				switch {
+				case w != pw || h != ph:
+					t.Errorf("%s: opj_decompress writes %dx%d, and the components are %dx%d", what, pw, ph, w, h)
+				case n != 0 && (over != 0 || f.openjpegCannot(enumCS) || enumCS != 24):
+					t.Errorf("%s: %d of %d samples are not opj_decompress's, %d by more than one (the first in pixel %d)", what, n, len(picture), over, at/3)
+				case n != 0:
+					t.Logf("%s: this opj_decompress fuses a product of color_esycc_to_rgb, and %d of %d samples are one from it", what, n, len(picture))
+				}
+			}
+		}
+
+		// Four components of which the file calls the first three sYCC:
+		// opj_decompress converts those and writes the fourth with them.
+		four := readOracle(t, "sycc420-four.jp2")
+		text, files := opjOutput(t, tool, four)
+		d := files["out.ppm"]
+		end := bytes.Index(d, []byte("ENDHDR\n"))
+		if len(files) != 1 || !bytes.HasPrefix(d, []byte("P7\n")) || end < 0 || !bytes.Contains(d[:end], []byte("WIDTH 12\nHEIGHT 8\nDEPTH 4\nMAXVAL 255\n")) {
+			t.Fatalf("opj_decompress does not write sycc420-four.jp2 as one picture of four channels, 12x8\n%s", text)
+		}
+		body := d[end+len("ENDHDR\n"):]
+		matched, err := DecodeConfig(bytes.NewReader(four), &Config{MatchOpenJPEG: true})
+		if err != nil {
+			t.Fatalf("sycc420-four.jp2, with MatchOpenJPEG: %v", err)
+		}
+		rgba, ok := matched.(*image.RGBA)
+		if !ok || len(rgba.Pix) != len(body) {
+			t.Fatalf("with MatchOpenJPEG sycc420-four.jp2 is a %T, and opj_decompress wrote %d bytes", matched, len(body))
+		}
+		differ := 0
+		for i := range body {
+			if body[i] != rgba.Pix[i] {
+				differ++
+			}
+		}
+		if differ != 0 {
+			t.Errorf("sycc420-four.jp2: %d of %d samples are not opj_decompress's", differ, len(body))
 		}
 	})
 }
