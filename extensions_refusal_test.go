@@ -374,3 +374,30 @@ func TestPart1BlocksPastTheCoefficientWordAreRefused(t *testing.T) {
 		checkRefusal(t, e.name, e.run(cs), "magnitude bit-planes (the Part 1 block decoder holds 31)")
 	}
 }
+
+// TestTheLowestComponentIsTheOneNamed holds a header with more than one component
+// at fault to being refused in the same words each time. The components come from a
+// map, and the error named whichever came first out of it.
+func TestTheLowestComponentIsTheOneNamed(t *testing.T) {
+	coc := func(component, levels byte) extEdit {
+		return addMain(codestream.COC, component, 0, levels, 2, 2, 0, 1)
+	}
+	for _, c := range []struct {
+		name string
+		edit extEdit
+		want string
+	}{
+		{"a decomposition of Part 2", csEdits(coc(2, 0x81), coc(1, 0x81), coc(0, 0x81)), "COC component 0 "},
+		{"too many levels", csEdits(coc(2, 33), coc(1, 33), coc(0, 33)), "COC component 0:"},
+		{"one of each", csEdits(coc(2, 0x81), coc(1, 33)), "COC component 1:"},
+	} {
+		cs := c.edit(t, oracleFile(t, extRGB))
+		for i := 0; i < 20; i++ {
+			for name, err := range everyReader(cs) {
+				if err == nil || !strings.Contains(err.Error(), c.want) {
+					t.Fatalf("%s, run %d, %s: %v, want an error saying %q", c.name, i, name, err, c.want)
+				}
+			}
+		}
+	}
+}

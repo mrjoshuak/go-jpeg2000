@@ -1,0 +1,35 @@
+{
+  "id": "component-at-fault-not-the-lowest",
+  "codec": "codestream",
+  "description": "Of several components at fault in a header, the error does not name the lowest",
+  "spec": "No clause: a file is refused in the same words each time. The components come from a map, which is gone through in no fixed order, and the error named another of them from one run to the next.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "return out[i] < out[j]",
+      "new": "return out[i] > out[j]"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestValidate_FieldRanges"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheLowestComponentIsTheOneNamed"
+    },
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestTheLowestComponentOutOfRangeIsTheOneNamed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

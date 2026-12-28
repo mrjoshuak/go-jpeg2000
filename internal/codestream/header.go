@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"sort"
 )
 
 // Header represents the main header of a JPEG 2000 codestream.
@@ -693,7 +694,8 @@ func (h *Header) validateCodingStyles() error {
 		return err
 	}
 
-	for idx, coc := range h.ComponentCodingStyles {
+	for _, idx := range byComponent(h.ComponentCodingStyles) {
+		coc := h.ComponentCodingStyles[idx]
 		if int(idx) >= int(h.NumComponents) {
 			return fmt.Errorf("COC: component index %d is out of range (%d components)",
 				idx, h.NumComponents)
@@ -705,6 +707,19 @@ func (h *Header) validateCodingStyles() error {
 		}
 	}
 	return nil
+}
+
+// byComponent returns the components m has something of, lowest first, so that a
+// header with more than one at fault is always refused for the same one. A map is
+// gone through in no fixed order, and the error named another of them from one run
+// to the next.
+func byComponent[V any](m map[uint16]V) []uint16 {
+	out := make([]uint16, 0, len(m))
+	for c := range m {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // validateCodingParams checks the SPcod/SPcoc parameters shared by COD and COC.
@@ -754,7 +769,7 @@ func validateCodingParams(what string, style, numDecomp, cbwExp, cbhExp uint8, p
 // Nothing is asked of a header that uses another part of the standard: Part 2
 // has decompositions with other subbands, and the codestream is not decoded.
 func (h *Header) validateQuantization() error {
-	for idx := range h.ComponentQuantization {
+	for _, idx := range byComponent(h.ComponentQuantization) {
 		if idx >= h.NumComponents {
 			return fmt.Errorf("QCC: component index %d is out of range (%d components)",
 				idx, h.NumComponents)

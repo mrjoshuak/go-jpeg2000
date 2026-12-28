@@ -696,3 +696,23 @@ func TestValidate_FieldRanges(t *testing.T) {
 		}
 	}
 }
+
+// TestTheLowestComponentOutOfRangeIsTheOneNamed holds the same for the COC and QCC
+// of components the image does not have.
+func TestTheLowestComponentOutOfRangeIsTheOneNamed(t *testing.T) {
+	h := &Header{NumComponents: 1,
+		ComponentCodingStyles: map[uint16]CodingStyleComponent{9: {}, 5: {}, 7: {}},
+		ComponentQuantization: map[uint16]QuantizationComponent{8: {}, 4: {}, 6: {}},
+	}
+	h.CodingStyle.NumLayers = 1
+	for i := 0; i < 50; i++ {
+		for want, err := range map[string]error{
+			"COC: component index 5 ": h.validateCodingStyles(),
+			"QCC: component index 4 ": h.validateQuantization(),
+		} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("run %d: %v, want an error saying %q", i, err, want)
+			}
+		}
+	}
+}
