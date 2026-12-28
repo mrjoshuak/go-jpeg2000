@@ -477,8 +477,9 @@ type Options struct {
 	// 54% smaller at Quality 75. Nor is it applied to the inks of an
 	// *image.CMYK. It is applied with no label, with ColorSpaceSRGB and
 	// ColorSpaceESRGB, and with ColorSpaceCMY, which is red, green and blue
-	// counted from the other end. DisableColorTransform leaves it out under
-	// any of them.
+	// counted from the other end; and under any label to an image Encode
+	// stores as the RGB of its colors, as it does an *image.YCbCr.
+	// DisableColorTransform leaves it out in every case.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
