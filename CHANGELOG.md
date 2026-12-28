@@ -1439,11 +1439,12 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   OpenJPH's decodes is then at most one count, on under 1% of samples, with
   no bias, and the truncated-pass tests' other known shortfall (`rgb8_i_r12`)
   is off their list as well.
-- **A reconstructed sample that was an exact half was rounded upward.** With a
-  step size of one and no wavelet levels, which is what `opj_compress -I -n 1`
-  writes, every nonzero sample reconstructs at an exact half, and
-  `floor(v + 0.5)` sent every positive one up and left every negative one
-  alone: 599 of 1200 samples differed from OpenJPEG's decode, mean +0.50. An
+- **A reconstructed sample that was an exact half was rounded upward** (defect
+  189). With a step size of one and no wavelet levels, which is what
+  `opj_compress -I -n 1` writes, every nonzero sample reconstructs at an exact
+  half, and `floor(v + 0.5)` sent each to the integer above, the odd one as
+  often as the even: 599 of 1200 samples differed from OpenJPEG's decode, mean
+  +0.50, and a signed file of one sample came back -1 for OpenJPEG's -2. An
   exact half is now rounded to even, which is what OpenJPEG's `lrintf` does,
   and the difference is zero. OpenJPH rounds a half away from zero, so on such
   a file from OpenJPH about half the samples still differ from its decode by

@@ -1,0 +1,12 @@
+id: 189
+title: A 9/7 sample that reconstructs at an exact half was rounded up, one count above OpenJPEG's
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: e968960
+fixed-in: unreleased
+tests: TestLossyOracleFixturesDecode,
+    TestLossyOracleFixturesOtherEntryPoints
+note: A 9/7 file with no wavelet level can hold samples at exact halves, and each was rounded up:
+    v1.5.12 returns 237 where OpenJPEG returns 236, on 8 of the 16 samples of a 4x4 file. A half
+    is rounded to even now, as OpenJPEG does. The fix is the one for 14; the record was missing.
