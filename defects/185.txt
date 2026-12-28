@@ -1,0 +1,9 @@
+id: 185
+title: A packet whose header contradicts the file's own packet lengths (PLT) is decoded as the header says
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A decode does not read PLT. With the first header byte of one packet zeroed, 17 of 24 edits
+    gave wrong samples and no error, strict and tolerant: 61,390 of 65,536 where PLT gives the
+    packet 142 bytes and the header takes 1. opj_decompress returns the same samples, exit 0.

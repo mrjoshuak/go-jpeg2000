@@ -1,0 +1,12 @@
+id: 183
+title: The decode and the packet index disagree where TNsot contradicts the tile-parts or EOC comes early
+kind: wrong-data
+status: fixed
+found: 2026-12-27
+fixed-by: 40fece9
+fixed-in: unreleased
+tests: TestEveryReaderHasOneVerdictOnTileParts,
+    TestNoReaderGoesPastEOC
+note: With TNsot 1, 3, 3 the index held 2 of 6 packets and the decode read all, as ojph_expand does.
+    Past an EOC the decode read on; opj_decompress and ojph_expand stop there. Now the index
+    holds all 6 of the first, and every reader stops at EOC (A.4.4).

@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**171 defects: 14 open, 131 fixed, 25 refused, 1 held. 157 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**174 defects: 7 open, 141 fixed, 25 refused, 1 held. 167 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,22 +19,15 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                      | Kind       | What you would see                                                                                      | Known since | Planned for |
-| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                       | 2026-12-27  | unscheduled |
-| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                                         | 2026-12-27  | v1.6.0      |
-| [165](defects/165.txt) | wrong-data | SOP or EPH markers that Scod does not declare are read as packet data, with no error                    | 2026-12-27  | v1.6.0      |
-| [170](defects/170.txt) | wrong-data | A tile-part whose Psot is too short decodes wrong, and the readers disagree on one too long             | 2026-12-27  | v1.6.0      |
-| [180](defects/180.txt) | wrong-data | A subsampled component under an image offset comes back mid-gray along its top row and left column      | 2026-12-27  | v1.6.0      |
-| [181](defects/181.txt) | wrong-data | Decode returns a file whose channels are not those of the colorspace it is labeled with                 | 2026-12-27  | v1.6.0      |
-| [182](defects/182.txt) | wrong-data | An HT code-block whose Scup is wrong and in range can decode to wrong samples with no error             | 2026-12-27  | v1.6.0      |
-| [163](defects/163.txt) | security   | A planar decode of a small file can take a very long time (details follow with the fix)                 | 2026-12-27  | v1.6.0      |
-| [171](defects/171.txt) | security   | Indexing or decoding a file of about a megabyte can take most of a minute (details follow with the fix) | 2026-12-27  | v1.6.0      |
-| [172](defects/172.txt) | refusal    | A valid codestream whose POC spans resolutions with no packets is refused as revisiting them            | 2026-12-27  | v1.6.0      |
-| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                     | 2026-12-19  | unscheduled |
-| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                                   | 2026-12-26  | unscheduled |
-| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                                  | 2026-12-27  | v1.6.0      |
-| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger                       | 2026-12-27  | v1.6.0      |
+| #                      | Kind       | What you would see                                                                                  | Known since | Planned for |
+| ---------------------- | ---------- | --------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                   | 2026-12-27  | unscheduled |
+| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                                     | 2026-12-27  | v1.6.0      |
+| [185](defects/185.txt) | wrong-data | A packet whose header contradicts the file's own packet lengths (PLT) is decoded as the header says | 2026-12-27  | v1.6.0      |
+| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                 | 2026-12-19  | unscheduled |
+| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                               | 2026-12-26  | unscheduled |
+| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                              | 2026-12-27  | v1.6.0      |
+| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger                   | 2026-12-27  | v1.6.0      |
 
 ## Fixed, not yet released
 
@@ -110,18 +103,24 @@ without the fix.
 | [147](defects/147.txt) | wrong-data | The packet index returns misread packets from a damaged file with SOP markers                       | [74ac87c] | `TestDamageInAFileWithSOPIsRefusedOrLeftOut`                                                                                                                                                                               |
 | [151](defects/151.txt) | wrong-data | Color given by METH 3 or 5 in a JPH or JPX file is dropped, and YCbCr comes back as RGB             | [9fc1152] | `TestColorMethodsOfJPHAndJPX`, `TestCodePointsAreAppliedToTheChannels`                                                                                                                                                     |
 | [152](defects/152.txt) | wrong-data | A COD segment that says 0 layers is read as 1 layer, and the image can be wrong                     | [c5996ad] | `TestZeroQualityLayersAreRefused`                                                                                                                                                                                          |
-| [160](defects/160.txt) | wrong-data | A QCD or POC segment with values the standard does not allow is read on to a wrong or blank image   | [3eaf0bf] | `TestAHeaderIsHeldToAnnexA`, `TestTheMainHeaderEndsWhereItsSegmentLengthsSay`                                                                                                                                              |
+| [160](defects/160.txt) | wrong-data | A QCD or POC segment with values the standard does not allow is read on to a wrong or blank image   | [10078e2] | `TestAHeaderIsHeldToAnnexA`, `TestTheMainHeaderEndsWhereItsSegmentLengthsSay`, `TestTheIndexRefusesThePOCADecodeDoes`                                                                                                      |
 | [161](defects/161.txt) | wrong-data | A damaged HT code-block whose Scup is outside its bounds decodes with no error                      | [018d568] | `TestADamagedHTBlockIsRefusedOrLeftOut`, `TestADamagedHTBlockIsNotABlockOfZeros`                                                                                                                                           |
 | [164](defects/164.txt) | wrong-data | An NLT segment in a tile-part header is passed over, and a half file comes back as integers         | [dc25bfd] | `TestAnNLTSegmentInATilePartHeaderIsRefused`                                                                                                                                                                               |
+| [165](defects/165.txt) | wrong-data | SOP or EPH markers that Scod does not declare are read as packet data, with no error                | [61ad533] | `TestUndeclaredPacketMarkersAreRefusedByName`, `TestDeclaredPacketMarkersThatAreNotThereAreNoError`                                                                                                                        |
 | [166](defects/166.txt) | wrong-data | A codestream whose CAP says all blocks are HT and whose COD says none decodes silently              | [a774b29] | `TestAHeaderIsHeldToAnnexA`                                                                                                                                                                                                |
 | [167](defects/167.txt) | wrong-data | A JP2 header box that is second, or behind the codestream, changes or loses the color silently      | [d1425a3] | `TestAFileHasOneHeaderBoxInFrontOfItsCodestream`                                                                                                                                                                           |
 | [168](defects/168.txt) | wrong-data | An scRGB file (colorspace 25 or 26) is returned as if it were sRGB or gray                          | [e384ae9] | `TestScRGBIsRefusedInEachFormOfAFile`, `TestColorspacesWithoutAReadableDefinitionAreRefusedByName`                                                                                                                         |
 | [169](defects/169.txt) | wrong-data | The component transform is undone over components on different grids, with no error                 | [46c72cb] | `TestAHeaderIsHeldToAnnexA`                                                                                                                                                                                                |
+| [170](defects/170.txt) | wrong-data | A wrong Psot, or bytes between tile-parts, decodes wrong in one reader and is refused by another    | [73b7a88] | `TestEveryReaderTakesATilePartToEndInOnePlace`, `TestAStrayByteIsNotTakenForAPacket`                                                                                                                                       |
 | [173](defects/173.txt) | wrong-data | A valid packet whose Lblock passes 32 is read from the wrong bit, with no error                     | [893439a] | `TestLblockHasNoLimit`                                                                                                                                                                                                     |
 | [174](defects/174.txt) | wrong-data | A code-block length over 32 bits loses its high bits, and one past its tile-part reads as blank     | [92e68de] | `TestTheLongestLengthAPacketCanGive`                                                                                                                                                                                       |
 | [175](defects/175.txt) | wrong-data | More than 74 zero bit-planes in a packet header put the rest of the header out of place             | [c29b599] | `TestZeroBitPlanesPastAnyBandAreRefused`                                                                                                                                                                                   |
 | [176](defects/176.txt) | wrong-data | A palette entry with a bit set above its column's depth comes out white or black                    | [fb4e940] | `TestAPaletteEntryDeeperThanItsColumnIsRefused`                                                                                                                                                                            |
 | [179](defects/179.txt) | wrong-data | Metadata.NumResolutions is read from the COD alone and is wrong where a COC says otherwise          | [f9a3cea] | `TestMetadataGivesTheResolutionsADecodeHas`                                                                                                                                                                                |
+| [180](defects/180.txt) | wrong-data | A subsampled component under an image offset comes back mid-gray along its top row and left column  | [56c6a5c] | `TestASubsampledComponentReachesTheImagesCorner`, `TestAnAreaBeforeTheFirstSampleIsThatPartOfTheFullDecode`, `TestOpenJPEGUpsamplesTheSameInside`                                                                          |
+| [181](defects/181.txt) | wrong-data | Decode returns a file whose channels are not those of the colorspace it is labeled with             | [d4a9064] | `TestAFileHasTheChannelsOfItsColorspace`                                                                                                                                                                                   |
+| [182](defects/182.txt) | wrong-data | An HT code-block whose Scup is wrong and in range can decode to wrong samples with no error         | [49c7269] | `TestAWrongScupInRangeIsRefusedOrLeftOut`, `TestAWrongScupInRangeIsDamage`                                                                                                                                                 |
+| [183](defects/183.txt) | wrong-data | The decode and the packet index disagree where TNsot contradicts the tile-parts or EOC comes early  | [40fece9] | `TestEveryReaderHasOneVerdictOnTileParts`, `TestNoReaderGoesPastEOC`                                                                                                                                                       |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                    |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                            |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                    |
@@ -143,6 +142,8 @@ without the fix.
 | [157](defects/157.txt) | security   | Listing the packets of a small file can take a very long time                                       | [83ba670] | `TestListingAbsentPacketsCostsWhatItLists`, `TestProgressionsAreGoneThroughOnceForAllTiles`                                                                                                                                |
 | [158](defects/158.txt) | security   | A small file can make BuildPacketIndex use far more memory than the stated bound                    | [5fdf7d0] | `TestWhatATileSetsAsideIsCounted`                                                                                                                                                                                          |
 | [159](defects/159.txt) | security   | Feeding one packet of a small file to the progressive decoder can take a very long time             | [d86b1cd] | `TestFeedingAPacketLooksForNoOther`, `TestFeedingATileWithItsOwnProgressionsCostsAsMuch`, `TestReconstructingLooksThroughNoProgressions`                                                                                   |
+| [163](defects/163.txt) | security   | Decoding or indexing a small file can take a very long time                                         | [0538ae5] | `TestWhatIsCountedOfATileIsWhatIsSetUp`, `TestTheSetupOfATilesComponentsFollowsWhatIsCounted`, `TestTheWalkOfATilesComponentsIsTheWalkOfThemAll`                                                                           |
+| [171](defects/171.txt) | security   | Indexing or decoding a file of about a megabyte can take most of a minute                           | [10078e2] | `TestPOCProgressionsThatAddNothingCostNothing`, `TestATileCostsTheSameWithAnyProgressions`                                                                                                                                 |
 | [178](defects/178.txt) | security   | Reconstructing a small file with the progressive decoder can take a very long time                  | [1a5c34a] | `TestReconstructTakesTheReceivedPacketsInOrder`, `TestReconstructOfShortPacketsAsksForNoLayerNotReceived`                                                                                                                  |
 | [31](defects/031.txt)  | refusal    | A decode failed where a tile or a subsampled component held no samples                              | [e558e45] | `TestReducedDecodeWhereATileReducesToNothing`, `TestInitTile_ComponentWithNoSamples`                                                                                                                                       |
 | [35](defects/035.txt)  | refusal    | A COC segment with precinct sizes was read two bytes too long, and the header failed to parse       | [fba38e3] | `TestCOCPrecinctSizesEndWithTheSegment`                                                                                                                                                                                    |
@@ -153,6 +154,7 @@ without the fix.
 | [155](defects/155.txt) | refusal    | A decode area of an image of more than 2^28 samples is refused, however small the area              | [42fd6db] | `TestAnAreaOfAnImagePastTheLimitIsDecoded`, `TestAnAreaOfALargeHeaderCostsTheTilesItReaches`, `TestAnAreaInTilesIsThatPartOfTheFullDecode`                                                                                 |
 | [156](defects/156.txt) | refusal    | A JPH file with several channels of one color is refused as malformed                               | [692a42b] | `TestSeveralChannelsOfOneColorAreRefusedByFormat`, `TestAChannelOfApplicationColorIsRefusedByFormat`                                                                                                                       |
 | [162](defects/162.txt) | refusal    | A legal channel definition box is refused as malformed, and a faulty one is called unsupported      | [3ef3100] | `TestChannelDefinitionsAreFaultsOrUnsupported`                                                                                                                                                                             |
+| [172](defects/172.txt) | refusal    | A valid codestream whose POC spans resolutions with no packets is refused as revisiting them        | [10078e2] | `TestAProgressionOverEverythingIsReadWhereATileHasLittle`                                                                                                                                                                  |
 | [177](defects/177.txt) | refusal    | A tile size over 2^31 - 1 is refused, though the standard allows it and the image is small          | [b6c6db2] | `TestATileLargerThanAnIntOf32BitsDecodes`, `TestAnImagePastTheLimitIsUnsupported`                                                                                                                                          |
 | [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution was within one count, not exact                  | [b153e13] | `TestOneResolutionColorIsExactAtQuality100`, `TestNoSampleIsFurtherThanQualityAllows`                                                                                                                                      |
 | [24](defects/024.txt)  | other      | The PLT writer dropped packet lengths past its 256th segment, with no error                         | [0f7911b] | `TestGeneratePLTRefusesWhatItCannotWrite`                                                                                                                                                                                  |
@@ -174,6 +176,7 @@ without the fix.
 | [146](defects/146.txt) | other      | A lossy HT file declares itself reversible in its capability marker                                 | [f0b0d25] | `TestCAPSaysWhatAnHTFileHolds`, `TestOpenJPHReadsTheHTFiles`                                                                                                                                                               |
 | [150](defects/150.txt) | other      | The packet index of a codestream that lacks a whole tile does not say so                            | [47e20ac] | `TestAnIndexListsThePacketsOfAMissingTile`, `TestTheProgressiveDecoderIsToldOfAMissingTile`                                                                                                                                |
 | [154](defects/154.txt) | other      | EncodeFloat and EncodeHalf write an NLT segment that Rsiz does not declare                          | [111e8e4] | `TestAFileWithNLTDeclaresItInRsiz`, `TestTheProfileOfAFileIsTakenForItsReEncode`                                                                                                                                           |
+| [184](defects/184.txt) | other      | A tile-part of a tile the image does not have is passed over with no error                          | [1040503] | `TestATilePartOfATileTheImageDoesNotHaveIsRefused`                                                                                                                                                                         |
 
 ## Fixed, by release
 
@@ -219,11 +222,14 @@ still there.
 
 [002440f]: https://github.com/mrjoshuak/go-jpeg2000/commit/002440f
 [018d568]: https://github.com/mrjoshuak/go-jpeg2000/commit/018d568
+[0538ae5]: https://github.com/mrjoshuak/go-jpeg2000/commit/0538ae5
 [0643e4d]: https://github.com/mrjoshuak/go-jpeg2000/commit/0643e4d
 [086c063]: https://github.com/mrjoshuak/go-jpeg2000/commit/086c063
 [0ba43d8]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ba43d8
 [0ec3992]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ec3992
 [0f7911b]: https://github.com/mrjoshuak/go-jpeg2000/commit/0f7911b
+[10078e2]: https://github.com/mrjoshuak/go-jpeg2000/commit/10078e2
+[1040503]: https://github.com/mrjoshuak/go-jpeg2000/commit/1040503
 [111e8e4]: https://github.com/mrjoshuak/go-jpeg2000/commit/111e8e4
 [1233b6c]: https://github.com/mrjoshuak/go-jpeg2000/commit/1233b6c
 [15d1645]: https://github.com/mrjoshuak/go-jpeg2000/commit/15d1645
@@ -243,25 +249,29 @@ still there.
 [3a40359]: https://github.com/mrjoshuak/go-jpeg2000/commit/3a40359
 [3c2e108]: https://github.com/mrjoshuak/go-jpeg2000/commit/3c2e108
 [3cd6f06]: https://github.com/mrjoshuak/go-jpeg2000/commit/3cd6f06
-[3eaf0bf]: https://github.com/mrjoshuak/go-jpeg2000/commit/3eaf0bf
 [3ef1924]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef1924
 [3ef3100]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef3100
+[40fece9]: https://github.com/mrjoshuak/go-jpeg2000/commit/40fece9
 [42fd6db]: https://github.com/mrjoshuak/go-jpeg2000/commit/42fd6db
 [4362433]: https://github.com/mrjoshuak/go-jpeg2000/commit/4362433
 [45bba54]: https://github.com/mrjoshuak/go-jpeg2000/commit/45bba54
 [461659d]: https://github.com/mrjoshuak/go-jpeg2000/commit/461659d
 [46c72cb]: https://github.com/mrjoshuak/go-jpeg2000/commit/46c72cb
 [47e20ac]: https://github.com/mrjoshuak/go-jpeg2000/commit/47e20ac
+[49c7269]: https://github.com/mrjoshuak/go-jpeg2000/commit/49c7269
 [4a01f4e]: https://github.com/mrjoshuak/go-jpeg2000/commit/4a01f4e
 [524afd2]: https://github.com/mrjoshuak/go-jpeg2000/commit/524afd2
 [5581ed6]: https://github.com/mrjoshuak/go-jpeg2000/commit/5581ed6
 [562d574]: https://github.com/mrjoshuak/go-jpeg2000/commit/562d574
+[56c6a5c]: https://github.com/mrjoshuak/go-jpeg2000/commit/56c6a5c
 [5b08b58]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b08b58
 [5b0b486]: https://github.com/mrjoshuak/go-jpeg2000/commit/5b0b486
 [5fdf7d0]: https://github.com/mrjoshuak/go-jpeg2000/commit/5fdf7d0
+[61ad533]: https://github.com/mrjoshuak/go-jpeg2000/commit/61ad533
 [6683000]: https://github.com/mrjoshuak/go-jpeg2000/commit/6683000
 [692a42b]: https://github.com/mrjoshuak/go-jpeg2000/commit/692a42b
 [6b90086]: https://github.com/mrjoshuak/go-jpeg2000/commit/6b90086
+[73b7a88]: https://github.com/mrjoshuak/go-jpeg2000/commit/73b7a88
 [74ac87c]: https://github.com/mrjoshuak/go-jpeg2000/commit/74ac87c
 [7516679]: https://github.com/mrjoshuak/go-jpeg2000/commit/7516679
 [769cb19]: https://github.com/mrjoshuak/go-jpeg2000/commit/769cb19
@@ -318,6 +328,7 @@ still there.
 [cd4d6a1]: https://github.com/mrjoshuak/go-jpeg2000/commit/cd4d6a1
 [cdd88ca]: https://github.com/mrjoshuak/go-jpeg2000/commit/cdd88ca
 [d1425a3]: https://github.com/mrjoshuak/go-jpeg2000/commit/d1425a3
+[d4a9064]: https://github.com/mrjoshuak/go-jpeg2000/commit/d4a9064
 [d4f713c]: https://github.com/mrjoshuak/go-jpeg2000/commit/d4f713c
 [d54fbcc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d54fbcc
 [d6e19fc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d6e19fc

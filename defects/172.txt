@@ -1,9 +1,11 @@
 id: 172
 title: A valid codestream whose POC spans resolutions with no packets is refused as revisiting them
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: One POC entry over 256 components and 33 resolutions, most of them empty, with every packet
-    present: refused with "revisit more than 4104 packets", though none is revisited. The budget
-    charges for each place it looks at. T.800 A.6.6 and B.12.2 allow the entry; OpenJPEG decodes it.
+fixed-by: 10078e2
+fixed-in: unreleased
+tests: TestAProgressionOverEverythingIsReadWhereATileHasLittle
+note: One POC entry over 256 components and 33 resolutions, most of them with no packet in a tile,
+    was refused as revisiting more than 4,104 packets, though none is revisited. T.800 A.6.6 and
+    B.12.2 allow it. A tile's walk now visits only the packets it has.

@@ -3,10 +3,11 @@ title: A QCD or POC segment with values the standard does not allow is read on t
 kind: wrong-data
 status: fixed
 found: 2026-12-27
-fixed-by: 3eaf0bf
+fixed-by: 10078e2
 fixed-in: unreleased
 tests: TestAHeaderIsHeldToAnnexA,
-    TestTheMainHeaderEndsWhereItsSegmentLengthsSay
+    TestTheMainHeaderEndsWhereItsSegmentLengthsSay,
+    TestTheIndexRefusesThePOCADecodeDoes
 note: A POC entry outside T.800 Table A.32, or a QCD short of steps, gave a blank or wrong image and
     no error. A header field outside Annex A is refused by name, by every reader and under
     Tolerant. Not caught: a POC that fits the table and not the packets (10 of 5,350 such files).

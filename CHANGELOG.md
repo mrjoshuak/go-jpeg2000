@@ -542,6 +542,40 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **Decoding or indexing a small file no longer takes minutes** (defect 163). What a decode sets
+  up for a tile, and the packets it and the packet index look for there, follow what the tile
+  holds. A file of 30 KB took `DecodeFloat` 25 s.
+- **Decoding or indexing a file with many tiles and many POC entries takes time that follows its
+  packets** (defect 171). A file of 1.04 MB took up to 52 s, and takes about half a second.
+- **A codestream whose packets have SOP or EPH markers that its coding style does not declare is
+  refused as malformed** (defect 165). It decoded to a wrong image with no error.
+- **A wrong tile-part length (Psot), or bytes between tile-parts, is refused by every decode and
+  packet function alike** (defect 170). Some decoded to wrong samples with no error, and the
+  packet index refused what a decode read. `Tolerant` reads on and lists it.
+- **A packet index no longer loses packets where a tile-part count (TNsot) is too small, and
+  nothing after an EOC marker is read** (defect 183).
+- **A tile-part of a tile the image does not have is refused** (defect 184). It was passed over
+  with no error. `Tolerant` still passes over it, and lists it.
+- **A codestream whose POC covers resolutions with no packets is read** (defect 172). It was
+  refused as revisiting packets, though none is revisited.
+- **`BuildPacketIndex`, `ExtractPackets` and a `ProgressiveDecoder` made from a codestream refuse
+  the POC a decode refuses** (defect 160): one that leaves out packets of a tile that holds more
+  data. They took it without an error, or with SOP segments called the file damaged.
+- **A subsampled component in an image whose offset is no multiple of the subsampling no longer
+  comes back mid-gray along the top rows and left columns** (defect 180). Those places have the
+  component's nearest sample; OpenJPEG leaves them at 0. `PacketsForRegion` returns the packets
+  an area at that edge is made from.
+- **`Decode` refuses a file of one, three or four channels that are not as many as the colors of
+  the colorspace it is labeled with** (defect 181), and a bi-level one of more than one bit, as
+  malformed. It returned some of them with the wrong colors. One gray component labeled sRGB is
+  returned as gray. A file of two channels, or of five and more, is refused with
+  `ErrUnsupportedFeature` whatever its label.
+- **A damaged HT code-block that decoded to wrong samples with no error is refused in most
+  cases** (defect 182), by the rules ISO/IEC 15444-15 sets for its cleanup segment, or left at
+  zero and listed under `Tolerant`.
+- **A header with more than one component at fault is always refused for the lowest of them.**
+  The error named any one of them, and could be `ErrUnsupportedFeature` in one run and not in
+  the next.
 - **A code-block whose length is written in more than 32 bits is decoded right** (defect 173).
   It was read from the wrong bit and gave wrong samples with no error.
 - **A packet header that gives a code-block more bytes than any codeword segment can have is

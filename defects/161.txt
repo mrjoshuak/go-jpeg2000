@@ -7,6 +7,6 @@ fixed-by: 018d568
 fixed-in: unreleased
 tests: TestADamagedHTBlockIsRefusedOrLeftOut,
     TestADamagedHTBlockIsNotABlockOfZeros
-note: T.814 7.3.5 has 2 <= Scup <= min(Lcup, 4079). Outside it the block came back as zeros or as
+note: T.814 7.1.1 has 2 <= Scup <= min(Lcup, 4079). Outside it the block came back as zeros or as
     wrong samples (4,072 of 4,096), with no error in either mode. It is refused by name with
     ErrTruncated; Tolerant leaves the block at zero and lists it. Both references refuse it.

@@ -1,7 +1,13 @@
 id: 163
-title: A planar decode of a small file can take a very long time
+title: Decoding or indexing a small file can take a very long time
 kind: security
-status: open
-embargo: until-release
+status: fixed
 found: 2026-12-27
-target: v1.6.0
+fixed-by: 0538ae5
+fixed-in: unreleased
+tests: TestWhatIsCountedOfATileIsWhatIsSetUp,
+    TestTheSetupOfATilesComponentsFollowsWhatIsCounted,
+    TestTheWalkOfATilesComponentsIsTheWalkOfThemAll
+note: Two causes. A planar decode set up every component of every tile, and the budget counted fewer.
+    Every decode and the index stepped through layers, resolutions and components that have no
+    packet: a 30 KB file took DecodeFloat 25 s, and takes 0.02 s. Both follow what a tile holds.

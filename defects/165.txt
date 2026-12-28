@@ -1,9 +1,12 @@
 id: 165
 title: SOP or EPH markers that Scod does not declare are read as packet data, with no error
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: T.800 A.8.1 and A.8.2 forbid them undeclared, so the file is malformed, but no packet header
-    begins with 0xFF91 and no body with 0xFF92. Part 1: 10,787 and 10,723 of 10,800 samples are
-    wrong, no error, nothing in a tolerant Report; OpenJPEG the same. HT: a misleading refusal.
+fixed-by: 61ad533
+fixed-in: unreleased
+tests: TestUndeclaredPacketMarkersAreRefusedByName,
+    TestDeclaredPacketMarkersThatAreNotThereAreNoError
+note: T.800 A.8.1 and A.8.2 forbid them undeclared. No packet header begins with 0xFF91 and nothing
+    after one with 0xFF92, so it can be told: every decode, the index and the progressive decoder
+    refuse the file as malformed, tolerant or not. Behind PLT the index checks a tile's first packet.

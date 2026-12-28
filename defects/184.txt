@@ -1,0 +1,11 @@
+id: 184
+title: A tile-part of a tile the image does not have is passed over with no error
+kind: other
+status: fixed
+found: 2026-12-27
+fixed-by: 1040503
+fixed-in: unreleased
+tests: TestATilePartOfATileTheImageDoesNotHaveIsRefused
+note: Isot numbers a tile of the image (A.4.2). opj_decompress exits 1, "Invalid tile number", unless
+    it is the last tile-part; ojph_expand exits 255, "wrong tile index". No sample was wrong.
+    Now every reader refuses it by name, and Tolerant passes over it and lists it.

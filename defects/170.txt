@@ -1,9 +1,12 @@
 id: 170
-title: A tile-part whose Psot is too short decodes wrong, and the readers disagree on one too long
+title: A wrong Psot, or bytes between tile-parts, decodes wrong in one reader and is refused by another
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-27
-target: v1.6.0
-note: Understated: the decode returns 1,005 of 1,024 samples wrong with no error; the index refuses.
-    Overstated: a tolerant decode returns the right image and the index refuses. A zero byte
-    between tile-parts: every decode reads on and the index refuses. OpenJPEG refuses all three.
+fixed-by: 73b7a88
+fixed-in: unreleased
+tests: TestEveryReaderTakesATilePartToEndInOnePlace,
+    TestAStrayByteIsNotTakenForAPacket
+note: A Psot 20 short decoded to 1,005 of 1,024 samples wrong with no error, and the index refused
+    it. Every reader now refuses a wrong Psot, and bytes between tile-parts, by name (A.4.2);
+    Tolerant reads on and lists it. opj_decompress refuses these; ojph_expand reads some right.

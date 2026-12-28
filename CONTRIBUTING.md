@@ -273,6 +273,9 @@ J2K_TEST_FUSE_MIB=12800 J2K_HEADER_EXTREMES=all go test -count=1 -run '^TestHead
 
 The mutation run takes longer with every entry: with 392 of them, on
 2026-12-28, it took 2,552 seconds in CI, and its ceiling is four times that.
+CI now runs it as four shards on each architecture
+(`scripts/mutation/run.py --shard K/4`), and the ceiling is to be set again
+from the longest shard.
 
 The gate plants a runaway under each fuse and requires it to be ended at its
 ceiling.
