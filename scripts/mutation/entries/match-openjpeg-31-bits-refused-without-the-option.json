@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-31-bits-refused-without-the-option",
+  "codec": "decode",
+  "description": "Channels of 31 bits that OpenJPEG would convert with its own arithmetic are refused without Config.MatchOpenJPEG, where the decode is the standard's and has nothing of OpenJPEG's in it",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c: sycc_to_rgb adds to a luma, in an int, the product of a color difference less 2^(n-1) and a coefficient of up to 1.772, cut to an int; color_esycc_to_rgb converts to an int a float that is the same sum with 1.77204. Each is under 1.8865 * 2^n, which an int of 32 bits holds at 30 bits and not at 31, where C defines no result. TestOpenJPEGsConversionsAreItsSourceAsWrittenToTheDepthItsIntHolds works the depth out from the sums, and TestMatchOpenJPEGRefusesChannelsDeeperThanOpenJPEGsIntHolds decodes four files at 30 bits and at 31.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG {\n\t\tif err := d.checkOpenJPEGsInt(p); err != nil {\n",
+      "new": "\tif true {\n\t\tif err := d.checkOpenJPEGsInt(p); err != nil {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGRefusesChannelsDeeperThanOpenJPEGsIntHolds"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

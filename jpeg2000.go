@@ -340,6 +340,11 @@ type Config struct {
 	// bits, with the pictures of OpenJPEG 2.5.4 compiled by clang for arm64
 	// with -ffp-contract=off, which evaluates it so.
 	//
+	// It converts channels of up to 30 bits. At 31 the int OpenJPEG
+	// computes in does not hold the sums of either conversion and C defines
+	// no result, so there is nothing to match: the decode is refused with an
+	// error that wraps ErrUnsupportedFeature and says so.
+	//
 	// A build of OpenJPEG may differ from them by one count, in a sample
 	// whose exact value is within the rounding error of the place where the
 	// cut falls. A compiler need not evaluate the source as it is written.

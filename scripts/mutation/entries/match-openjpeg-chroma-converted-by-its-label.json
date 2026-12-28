@@ -8,7 +8,7 @@
     {
       "file": "colorspace.go",
       "count": 1,
-      "old": "\t\tcase openjpegConverts:\n\t\t\treturn convertSYCCAsOpenJPEG\n",
+      "old": "\t\tcase \"sycc_to_rgb\":\n\t\t\treturn convertSYCCAsOpenJPEG\n",
       "new": ""
     }
   ],

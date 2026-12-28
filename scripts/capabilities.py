@@ -3202,8 +3202,9 @@ def derive_deep(data, args, ctx=None):
     """The image times 2^k: M_b and the depth of an 8-bit file with one subband both raised by k.
 
     The argument is k. Every coefficient stands k bit-planes higher and no
-    coded byte changes (T.800 E.1). At depths opj_decompress reads it agrees;
-    past those no tool here is a judge, and the file is to be refused."""
+    coded byte changes (T.800 E.1), in each component the file has. At depths
+    opj_decompress reads it agrees; past those no tool here is a judge, and
+    the file is to be refused."""
     if ctx is not None:
         ctx["judge"] = "text"
     k = int(args[0])
@@ -3214,7 +3215,8 @@ def derive_deep(data, args, ctx=None):
         raise Broken("derive deep needs a reversible codestream with no decomposition levels (-n 1)")
     mb = (qcd[0] >> 5) + (qcd[1] >> 3) - 1 + k
     guard = max(2, mb - 30)
-    siz[36] += k
+    for c in range(struct.unpack(">H", siz[34:36])[0]):
+        siz[36 + 3 * c] += k
     parts.main[i] = marker_segment(0xFF51, bytes(siz))
     parts.main[q] = marker_segment(0xFF5C, bytes([guard << 5, (mb + 1 - guard) << 3]))
     return parts.build()

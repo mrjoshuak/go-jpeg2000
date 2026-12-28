@@ -2266,6 +2266,14 @@ PYEOF
 	else
 		fail "pairing in the plane: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_arith_test' | head -1 | cut -c1-160)"
 	fi
+	# OpenJPEG's two conversions are computed in an int of 32 bits, which
+	# holds their sums to 30 bits: the option converts to there, the same
+	# on every processor, and refuses 31 by name.
+	if named_tests TestOpenJPEGsConversionsAreItsSourceAsWrittenToTheDepthItsIntHolds TestMatchOpenJPEGRefusesChannelsDeeperThanOpenJPEGsIntHolds; then
+		pass "OpenJPEG's int: with MatchOpenJPEG its two conversions are its source as written at 1 to 30 bits, in arithmetic of whole numbers, and channels of 31 bits, whose sums its int does not hold, are refused by name by every decode that converts them"
+	else
+		fail "OpenJPEG's int: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_deep_test' | head -1 | cut -c1-160)"
+	fi
 
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.

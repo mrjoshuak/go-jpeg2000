@@ -115,6 +115,11 @@ func (d *decoder) enumCS() (uint32, bool) {
 // are at the plan's depth, which a palette gives and not the component of its
 // indices.
 func (d *decoder) checkConversion(p *channelPlan, matchOpenJPEG bool) error {
+	if matchOpenJPEG {
+		if err := d.checkOpenJPEGsInt(p); err != nil {
+			return err
+		}
+	}
 	cs, ok := d.enumCS()
 	if !ok || (matchOpenJPEG && openjpegStores(cs)) {
 		return nil
@@ -124,6 +129,54 @@ func (d *decoder) checkConversion(p *channelPlan, matchOpenJPEG bool) error {
 		return nil
 	}
 	return conversionRefusal(cs, what, why, d.readAs(p, true) != d.getColorSpace())
+}
+
+// openjpegIntBits is the deepest sample that sycc_to_rgb and
+// color_esycc_to_rgb of OpenJPEG 2.5.4 (src/bin/common/color.c) convert
+// within the int they compute in, which has 32 bits. Each adds to a luma of
+// n bits, under 2^n, the products of color differences that it takes
+// 2^(n-1) from and makes floats, of no more than 2^(n-1) either way: the
+// largest sum is the blue's, with 1.772 of one in the first and 1.77204 in
+// the second, under 2^n + 1.773 * 2^(n-1), which is 1.8865 * 2^n. That is
+// inside an int at 30 bits, 2^31 being 2 * 2^30, and past its end at 31,
+// where the first adds two ints to more than an int holds and the second
+// converts to an int a float it cannot hold. C defines neither, so there is
+// no arithmetic of OpenJPEG's to match, and processors differ: of such a
+// float arm64 makes the largest int and amd64 the smallest.
+// TestOpenJPEGsConversionsAreItsSourceAsWrittenToTheDepthItsIntHolds works
+// the depth out from the sums.
+const openjpegIntBits = 30
+
+// openjpegsOwn returns which of its own two conversions opj_decompress
+// applies to a plan's channels, and so Config.MatchOpenJPEG does: its
+// sycc_to_rgb where it converts them as sYCC, by their label or their shape
+// (openjpegSYCC), its color_esycc_to_rgb for e-sYCC, and "" for neither.
+func (d *decoder) openjpegsOwn(p *channelPlan) string {
+	switch d.openjpegSYCC(p) {
+	case openjpegConverts:
+		return "sycc_to_rgb"
+	case openjpegKeeps:
+		return ""
+	}
+	if cs, ok := d.enumCS(); ok && cs == box.CSeSYCC {
+		return "color_esycc_to_rgb"
+	}
+	return ""
+}
+
+// checkOpenJPEGsInt refuses, with Config.MatchOpenJPEG, channels deeper
+// than openjpegIntBits that the option would convert with one of OpenJPEG's
+// own two conversions. It is asked with the plan, before the decode.
+func (d *decoder) checkOpenJPEGsInt(p *channelPlan) error {
+	name := d.openjpegsOwn(p)
+	if name == "" || len(p.sources) < 3 || p.precision <= openjpegIntBits {
+		return nil
+	}
+	return unsupportedf("Config.MatchOpenJPEG of channels of %d bits that opj_decompress converts with its %s "+
+		"(OpenJPEG 2.5.4 computes that in an int of 32 bits, which holds its sums to %d bits and not at %d, where C "+
+		"defines no result and processors give different ones, so it has no picture to match; without "+
+		"Config.MatchOpenJPEG the decode is returned or refused as the file's colorspace has it)",
+		p.precision, name, openjpegIntBits, p.precision)
 }
 
 // colorConversion is the conversion Decode applies to a plan's channels for
@@ -140,10 +193,13 @@ func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConve
 		return codePointsConversion(cp)
 	}
 	if matchOpenJPEG {
-		switch d.openjpegSYCC(p) {
-		case openjpegConverts:
+		switch d.openjpegsOwn(p) {
+		case "sycc_to_rgb":
 			return convertSYCCAsOpenJPEG
-		case openjpegKeeps:
+		case "color_esycc_to_rgb":
+			return convertEYCCAsOpenJPEG
+		}
+		if d.openjpegSYCC(p) == openjpegKeeps {
 			return nil
 		}
 	}
@@ -153,8 +209,6 @@ func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConve
 		// No number to go by: only what the channels are read as.
 	case matchOpenJPEG && openjpegStores(cs):
 		return nil
-	case matchOpenJPEG && cs == box.CSeSYCC:
-		return convertEYCCAsOpenJPEG
 	case cs == box.CSBilevel1:
 		return convertBilevel0
 	}

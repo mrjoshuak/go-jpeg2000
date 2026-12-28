@@ -229,6 +229,41 @@ remark: The mode of jp2.colr.eycc that follows OpenJPEG 2.5.4 where it departs f
     (jp2.colr.chroma.openjpeg). Without the option the decode follows the standard
     (jp2.colr.eycc).
 
+id: jp2.colr.sycc.openjpeg.deep
+what: Channels of 31 bits that OpenJPEG converts with its sycc_to_rgb or color_esycc_to_rgb, with
+    Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; colorspace.go checkOpenJPEGsInt, openjpegIntBits; color.c
+    sycc_to_rgb, color_esycc_to_rgb
+basis: source
+read-probe: opj rgb8 -mct 0 -n 1 ; derive deep 23 ; derive jp2 enumcs=18 ; decode api=image
+    openjpeg=1 ; names Config.MatchOpenJPEG of channels of 31 bits ; expect colr.enumcs=18
+    siz.depth=31
+read: refused by name
+read-note: decoding tiles: jpeg2000: Config.MatchOpenJPEG of channels of 31 bits that opj_decompress
+    converts with its sycc_to_rgb (OpenJPEG 2.5.4 computes that in an int of 32 bits, which holds
+    its sums to 30 bits and not at 31, where C defines no result and processors give different ones,
+    so it has no picture to match; without Config.MatchOpenJPEG the decode is returned or refused as
+    the file's colorspace has it) is not supported
+write: -
+defect: 193
+evidence: TestMatchOpenJPEGRefusesChannelsDeeperThanOpenJPEGsIntHolds
+    TestOpenJPEGsConversionsAreItsSourceAsWrittenToTheDepthItsIntHolds
+remark: OpenJPEG computes both conversions in an int of 32 bits. Each adds to a luma of n bits the
+    product of a color difference less 2^(n-1) and a coefficient of up to 1.772, or 1.77204: under
+    1.8865 * 2^n, which the int holds at 30 bits and not at 31, where the one adds past the end of
+    an int and the other converts to an int a float it cannot hold. C defines neither, and
+    processors differ, so there is no arithmetic to match: with the option channels of 31 bits that
+    OpenJPEG would convert with one of the two, by their label or by their shape, are refused by
+    name, in DecodeConfig and DecodeConfigCost and whatever the tolerance, before a tile is decoded.
+    One channel labeled e-sYCC, and three on one grid that OpenJPEG returns as stored, are not;
+    without the option nothing changes. To 30 bits the option converts, and the two conversions are
+    OpenJPEG's source as written in every sample at 1, 8, 12, 16, 17, 24, 25 and 30 bits, worked in
+    whole numbers with no floating point of the processor, so that a processor the test passes on
+    returns what every other does; it passes on arm64 and on amd64. Above 16 bits opj_decompress
+    writes no PNM, TIFF or raw file and no probe has a picture: it writes PGX, a file a component,
+    and where the tools are installed the tests hold the option's image of six files at 24 and 30
+    bits to within one count, of the 16 bits an image has, of those.
+
 id: jp2.colr.cmyk
 what: Color specification: enumerated CMYK (12)
 source: T.800 I.5.3.3 (added by amendment); opj_decompress color.c color_cmyk_to_rgb
