@@ -331,22 +331,29 @@ type Config struct {
 	// writes, in the cases listed, where this package converts a colorspace
 	// otherwise or refuses the file. Without it a decode follows the standards.
 	//
-	// What the option converts it computes as OpenJPEG's source is written:
-	// with its coefficients, in its order and its floating-point types, each
-	// product rounded by itself, and cut toward zero where it cuts. Of a
-	// file coded without loss the samples are then those of an
-	// opj_decompress built to compute what its source says, none differing,
-	// and they are the same on every platform. The build they were compared
-	// with, at 8, 12 and 16 bits, is OpenJPEG 2.5.4 compiled by clang for
-	// arm64 with -ffp-contract=off. Another build may compute otherwise. A
-	// compiler may fuse a product into the sum it is in, as clang's and
-	// gcc's for arm64 do unless told not to, and gcc may add in another
-	// order under the -ffast-math that OpenJPEG's Release configuration
-	// gives it. A build of that kind writes a sample one count from the
-	// option's where a sum is near a whole number, and none further, the
-	// two sums being a small part of a count apart before each is cut: of
-	// the 65,536 pairs of Cb and Cr at 8 bits, a build that fuses has the
-	// green of sYCC a count away in 14.
+	// What the option converts it computes as OpenJPEG 2.5.4's source is
+	// written: with its coefficients and in its floating-point types, each
+	// product and each sum rounded by itself in the order written, and cut
+	// toward zero where it cuts. Of a file coded without loss the samples
+	// are exactly those of that source evaluated as it is written, and they
+	// are the same on every platform. They were compared, at 8, 12 and 16
+	// bits, with the pictures of OpenJPEG 2.5.4 compiled by clang for arm64
+	// with -ffp-contract=off, which evaluates it so.
+	//
+	// A build of OpenJPEG may differ from them by one count, in a sample
+	// whose exact value is within the rounding error of the place where the
+	// cut falls. A compiler need not evaluate the source as it is written.
+	// It may fuse a product into the sum that takes it, as clang's and
+	// gcc's for arm64 do unless told not to, and gcc may add the terms in
+	// another order under the -ffast-math that OpenJPEG's Release
+	// configuration gives it. Either moves the value that is cut by no more
+	// than the rounding of its operations, and so changes the sample only
+	// where that value was as near as that to a whole number. For sYCC,
+	// whose arithmetic is in doubles, that is the green of 131 of the
+	// 65,536 pairs of Cb and Cr at 8 bits, and a build that fuses is a
+	// count away in 14 of them. For e-sYCC it is in floats, whose rounding
+	// is up to 0.0001 of a count at 8 bits and 0.024 at 16, so the deeper
+	// the samples the more of them are that near a cut.
 	//
 	// Of a file coded with loss, by the 9-7 wavelet, the image is that
 	// conversion of this package's components, which are not always
@@ -384,11 +391,12 @@ type Config struct {
 	// And by its palette: an index past the last entry takes the last, in a whole
 	// decode too, where Decode refuses the file.
 	//
-	// And before either, by the shape of the channels, whatever the file says
-	// of their color. Three channels of which the first has a sample at every
-	// pixel and the second and third are subsampled by two across, and by one
-	// or two down, are 4:2:2 or 4:2:0: a luma and two color differences to
-	// opj_decompress, which converts them as it converts a file labeled sYCC.
+	// And before the colorspace or the method, by the shape of the channels,
+	// whatever the file says of their color. Three channels of which the
+	// first has a sample at every pixel and the second and third are
+	// subsampled by two across, and by one or two down, are 4:2:2 or 4:2:0:
+	// a luma and two color differences to opj_decompress, which converts
+	// them as it converts a file labeled sYCC.
 	// So does the option, with the same function: under each label of the
 	// list, e-sYCC among them, under sRGB (16) and gray (17), under a number
 	// that names nothing, and with no box; with the channels in the order a

@@ -2177,19 +2177,30 @@ PYEOF
 	# and its cut toward zero, so that a lossless file is its picture with no
 	# sample differing at 8, 12 and 16 bits, where the standard's conversion
 	# was a count away at 8 and as many as 8 at 16. The pictures are those of
-	# a build that computes what the source says; one that fuses a product,
-	# or adds in another order, is a count away in the pixels chosen for it,
-	# and where it is installed is held to a replay of what it computes with
-	# no sample differing.
+	# a build that evaluates the source as it is written; one that fuses a
+	# product, or adds in another order, is a count away in the pixels
+	# chosen for it.
 	# Three channels that are all subsampled, on one grid, are returned as
 	# stored, which is the one picture OpenJPEG writes of them, and a lossy
 	# file is the conversion of this package's own components.
 	if named_tests TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth \
-		TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents \
-		TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture; then
+		TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture; then
 		pass "OpenJPEG's arithmetic: with MatchOpenJPEG a lossless sYCC or e-sYCC file at 8, 12 and 16 bits is OpenJPEG's picture with no sample differing, a lossy one the conversion of its own components, and without the option the standard's conversion stays"
 	else
 		fail "OpenJPEG's arithmetic: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_arith_test' | head -1 | cut -c1-160)"
+	fi
+	# What a build of OpenJPEG may write otherwise is worked out, not listed:
+	# a sample whose exact value is within the rounding of its operations of
+	# the place it is cut, and then one of two values a count apart. The
+	# bound is held from both sides with no tool: it passes each picture
+	# kept and refuses each one count from it in a sample it does not
+	# reach, and every order of the sums, with a product fused or not, is
+	# inside it. The tool subtests hold the opj_decompress installed by it.
+	if named_tests TestABuildOfOpenJPEGIsHeldToWhatItsSourceCanGive TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand \
+		TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay TestTheRoundingOfOpenJPEGsConversionsReachesThisFar; then
+		pass "a build of OpenJPEG: the samples a build may cut the other way than its source as written are worked out from each expression's rounding, 38 of the 4,596 kept and the green of 131 of 65,536 pairs at 8 bits; the checker passes the 30 pictures kept and refuses each a count away in any other sample"
+	else
+		fail "a build of OpenJPEG: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_(band|arith)_test' | head -1 | cut -c1-160)"
 	fi
 	# A decode area with the option is opj_decompress -d's picture of that
 	# area, which makes the area the image: at an odd column or row its own

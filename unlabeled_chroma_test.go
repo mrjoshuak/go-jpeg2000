@@ -95,9 +95,10 @@ var unlabeledFiles = []unlabeledFile{
 // OpenJPEG converts in floating point, so a picture of its is one build's.
 // Each picture kept in testdata/oracle that an image is held to here is the
 // one OpenJPEG 2.5.4 writes when compiled by clang for arm64 with
-// -ffp-contract=off, which computes the C as it is written (testdata/README
-// names the other builds that write the same bytes). Where a test runs the
-// opj_decompress that is installed, rgb is that build's picture.
+// -ffp-contract=off, which evaluates the source as it is written. The picture
+// of the opj_decompress that is installed is not held this way: it may cut a
+// sample the other way where the exact value is within its rounding of the
+// cut, and goes through requireTheBuildsPicture.
 func requireOpenJPEGsPicture(t *testing.T, what string, m image.Image, w, h, maxv int, rgb []int) {
 	t.Helper()
 	bits := 0
@@ -541,8 +542,11 @@ func opjOutput(t *testing.T, tool string, cs []byte) (text string, files map[str
 // TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere runs the tools on every
 // codestream of unlabeledFiles. opj_compress writes each of its own again
 // from the raw planes, byte for byte. opj_decompress, asked for an image,
-// returns one for 4:2:0 and 4:2:2, which is the .ppm kept beside the
-// codestream where one is kept and within one of Decode's colors either way;
+// returns one for 4:2:0 and 4:2:2. Where a .ppm is kept beside the
+// codestream, each sample of that image is the .ppm's unless the exact value
+// of sycc_to_rgb's expression is within its rounding of the cut, where a
+// build may write the other of two (requireABuildOfOpenJPEG). Either way the
+// image is within one of Decode's colors;
 // for 4:4:0 it returns the three components apart and says nothing, and for
 // 4:1:1, 4:1:0 and 2x4 the same after "CAN NOT CONVERT". Those components are
 // the planes of the image.YCbCr Decode returns, as are the ones it returns
@@ -583,14 +587,11 @@ func TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere(t *testing.T) {
 			}
 			got := decodeBytes(t, cs)
 			if said == opjImage {
-				if f.ppm != "" && !bytes.Equal(files["out.ppm"], readOracle(t, f.ppm)) {
-					t.Errorf("opj_decompress does not write %s", f.ppm)
+				w, h, maxv, rgb := rasterOf(t, files["out.ppm"])
+				if f.ppm != "" {
+					_, _, _, _, kept := readOracleRaster(t, filepath.Join("testdata", "oracle", f.ppm))
+					requireABuildOfOpenJPEG(t, f.ppm, opjBandsOf(t, cs, f.bits, image.Rectangle{}, 0), rgb, kept)
 				}
-				path := filepath.Join(t.TempDir(), "out.ppm")
-				if err := os.WriteFile(path, files["out.ppm"], 0o644); err != nil {
-					t.Fatal(err)
-				}
-				w, h, _, maxv, rgb := readOracleRaster(t, path)
 				f.requireOpenJPEGsColors(t, "Decode", got, w, h, maxv, rgb)
 			} else {
 				m, ok := got.(*image.YCbCr)
@@ -636,9 +637,10 @@ func TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere(t *testing.T) {
 		}
 	})
 	t.Run("labeled sRGB", func(t *testing.T) {
-		file := editJP2(t, readOracle(t, "sycc420.jp2"), replacedBox("colr", enumColr(16)))
-		_, files := opjOutput(t, tool, file)
-		if !bytes.Equal(files["out.ppm"], readOracle(t, "nolabel-420.ppm")) {
+		sub := readOracle(t, "sycc420.jp2")
+		_, alone := opjOutput(t, tool, codestreamOf(t, sub))
+		_, files := opjOutput(t, tool, editJP2(t, sub, replacedBox("colr", enumColr(16))))
+		if alone["out.ppm"] == nil || !bytes.Equal(files["out.ppm"], alone["out.ppm"]) {
 			t.Error("opj_decompress does not return 4:2:0 planes labeled sRGB as it returns them with no label")
 		}
 	})

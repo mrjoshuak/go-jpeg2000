@@ -355,6 +355,9 @@ type channelConstruct struct {
 	// like is a file whose image with Config.MatchOpenJPEG this one's is, or
 	// nil where the option changes nothing and the image is Decode's.
 	like []byte
+	// swapped says the second color difference is the first channel of the
+	// two, and the first the second.
+	swapped bool
 }
 
 // identityPalette is a palette of three columns that each hold the index,
@@ -374,12 +377,12 @@ func channelConstructs(t *testing.T) []channelConstruct {
 	swap := replacedBox("cdef", cdefBody(row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)))
 	opacity := replacedBox("cdef", cdefBody(row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)))
 	return []channelConstruct{
-		{"labeled sRGB, each channel through a palette", editJP2(t, sub, edits(srgb, identityPalette())), sub},
-		{"no color specification box, each channel through a palette", editJP2(t, sub, edits(withoutBox("colr"), identityPalette())), sub},
-		{"labeled sRGB, Cb and Cr in the other order", editJP2(t, sub, edits(srgb, swap)), editJP2(t, sub, swap)},
-		{"labeled sRGB, the luma the second color", editJP2(t, sub, edits(srgb, replacedBox("cdef", cdefBody(row(0, 0, 2), row(1, 0, 1), row(2, 0, 3))))), nil},
-		{"labeled sRGB, a fourth channel a straight opacity", editJP2(t, four, edits(srgb, opacity)), nil},
-		{"labeled sRGB, a fourth channel nothing describes", editJP2(t, four, srgb), nil},
+		{"labeled sRGB, each channel through a palette", editJP2(t, sub, edits(srgb, identityPalette())), sub, false},
+		{"no color specification box, each channel through a palette", editJP2(t, sub, edits(withoutBox("colr"), identityPalette())), sub, false},
+		{"labeled sRGB, Cb and Cr in the other order", editJP2(t, sub, edits(srgb, swap)), editJP2(t, sub, swap), true},
+		{"labeled sRGB, the luma the second color", editJP2(t, sub, edits(srgb, replacedBox("cdef", cdefBody(row(0, 0, 2), row(1, 0, 1), row(2, 0, 3))))), nil, false},
+		{"labeled sRGB, a fourth channel a straight opacity", editJP2(t, four, edits(srgb, opacity)), nil, false},
+		{"labeled sRGB, a fourth channel nothing describes", editJP2(t, four, srgb), nil, false},
 	}
 }
 
@@ -429,7 +432,9 @@ func TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents(t *testing.T)
 // on every file of the three tests above, and holds what they take from it.
 // Under each label over 4:2:0 or 4:2:2 it writes the files it writes for the
 // codestream alone, CMYK and YCCK among them, and another image only under
-// CIELab; Decode with Config.MatchOpenJPEG is that image. Of the shapes
+// CIELab; Decode with Config.MatchOpenJPEG is that image, in every sample
+// but one this build of it may cut either way (requireTheBuildsPicture). Of
+// the shapes
 // it converts nothing of it writes, under a label the option stores, what it
 // writes for the codestream alone. A palette that changes no value changes
 // nothing of its image, and with Cb and Cr in the other order its image is
@@ -468,6 +473,7 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 		if alone["out.ppm"] == nil || len(alone) != 1 {
 			t.Fatalf("%s: opj_decompress wrote %d files for the codestream", f.name, len(alone))
 		}
+		bands := opjBandsOf(t, cs, f.bits, image.Rectangle{}, 0)
 		for _, l := range chromaLabels() {
 			t.Run(f.name+", "+l.name, func(t *testing.T) {
 				file := l.file(t, cs)
@@ -489,7 +495,7 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 					t.Fatalf("with MatchOpenJPEG: %v", err)
 				}
 				w, h, maxv, rgb := colors(t, files["out.ppm"])
-				requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+				requireTheBuildsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb, bands)
 			})
 		}
 	}
@@ -526,7 +532,13 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 				t.Fatalf("with MatchOpenJPEG: %v", err)
 			}
 			w, h, maxv, rgb := colors(t, files["out.ppm"])
-			requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+			// The channels it converts: the stored planes, the two color
+			// differences in the order the file gives them.
+			stored := storedColors(t, sub)
+			if c.swapped {
+				stored[1], stored[2] = stored[2], stored[1]
+			}
+			requireTheBuildsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb, opjBandsOfTriples(18, opjPairs(t, sub, stored), 8))
 		})
 	}
 
@@ -566,7 +578,8 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 					t.Fatalf("with MatchOpenJPEG: %v", err)
 				}
 				w, h, maxv, rgb := colors(t, ppm)
-				requireOpenJPEGsPicture(t, fmt.Sprintf("with MatchOpenJPEG, an image at %v", f.off), matched, w, h, maxv, rgb)
+				requireTheBuildsPicture(t, fmt.Sprintf("with MatchOpenJPEG, an image at %v", f.off), matched, w, h, maxv, rgb,
+					opjBandsOf(t, cs, f.bits, image.Rectangle{}, reduce))
 			})
 		}
 	}
@@ -931,7 +944,8 @@ func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
 
 // TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt: a decode area with
 // Config.MatchOpenJPEG is the picture opj_decompress -d writes of that area,
-// no sample differing, at full size and a resolution down. opj_decompress
+// no sample differing from the eight kept, at full size and a resolution
+// down. opj_decompress
 // makes the area the image, so where the area's corner is at an odd column
 // or row of the reference grid the first column or row of its picture has a
 // Cb and Cr of 0, and the picture is not that part of its picture of the
@@ -951,6 +965,10 @@ func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
 // codestreams it converts by shape, at each resolution, the codestream alone
 // and labeled sRGB: 300 requests, and in the 244 of them it writes a picture
 // of within its samples, that picture is the option's image of the request.
+// The build installed is held as every build is (requireABuildOfOpenJPEG):
+// to the picture kept, or to the option's image, in every sample but one
+// whose exact value is within its rounding of the cut, where it may write
+// the other of two.
 // Of an area that holds no sample of the color differences, 32 of them, it
 // fails, where the option returns an image
 // (TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma); where its loops
@@ -1031,13 +1049,24 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 			}
 			return readOracleBytes(t, out), string(b)
 		}
-		if theirs, text := picture(t, full, image.Point{}, odd, 0); !bytes.Equal(ppmBody(t, theirs), ppmBody(t, readOracle(t, "sycc.ppm"), odd)) {
-			t.Errorf("opj_decompress -d of sycc.jp2 does not write that part of sycc.ppm\n%s", text)
+		theirs, text := picture(t, full, image.Point{}, odd, 0)
+		if theirs == nil {
+			t.Fatalf("opj_decompress -d of sycc.jp2 writes no picture\n%s", text)
 		}
+		_, _, _, rgb := rasterOf(t, theirs)
+		requireABuildOfOpenJPEG(t, "opj_decompress -d of sycc.jp2, and that part of sycc.ppm", opjBandsOf(t, full, 8, odd, 0), rgb,
+			interleaved(cropped(colorPlanes(frgb), fw, odd)))
+		other := 0
 		for _, p := range areaPictures {
-			if again, text := picture(t, codestreamOf(t, readOracle(t, p.file)), offsets[p.file], p.area, p.reduce); !bytes.Equal(again, readOracle(t, p.picture)) {
-				t.Errorf("opj_decompress -d writes %d bytes that are not %s\n%s", len(again), p.picture, text)
+			cs := codestreamOf(t, readOracle(t, p.file))
+			again, text := picture(t, cs, offsets[p.file], p.area, p.reduce)
+			if again == nil {
+				t.Errorf("opj_decompress -d writes no picture where %s is kept\n%s", p.picture, text)
+				continue
 			}
+			_, _, maxv, rgb := rasterOf(t, again)
+			_, _, _, _, kept := readOracleRaster(t, filepath.Join("testdata", "oracle", p.picture))
+			other += requireABuildOfOpenJPEG(t, p.picture, opjBandsOf(t, cs, depthOf(maxv), p.area, p.reduce), rgb, kept)
 		}
 		requests, equal, empty, none, past := 0, 0, 0, 0, 0
 		for _, f := range convertedFiles() {
@@ -1110,7 +1139,7 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 							t.Fatal(err)
 						}
 						w, h, _, maxv, rgb := readOracleRaster(t, ppm)
-						requireOpenJPEGsPicture(t, what, got, w, h, maxv, rgb)
+						other += requireTheBuildsPicture(t, what, got, w, h, maxv, rgb, opjBandsOf(t, file, f.bits, part, reduce))
 					}
 				}
 			}
@@ -1122,7 +1151,8 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 		}
 		t.Logf("%d requests of codestreams of Part 1: opj_decompress -d writes a picture the option's image is held to for %d, "+
 			"fails for want of a chroma sample in %d, reads past its chroma in %d, and with this package decodes nothing of an area "+
-			"that holds no sample in %d", requests, equal, none, past, empty)
+			"that holds no sample in %d; in those pictures and the eight kept, this build cuts %d samples the other way than its source as written",
+			requests, equal, none, past, empty, other)
 	})
 }
 
@@ -1412,7 +1442,9 @@ var reducedPictures = []struct{ file, picture string }{
 // pixel, which is what the option returned of them until it paired as
 // OpenJPEG does, and what a decode without it has in its planes.
 //
-// Where the tools are on PATH, opj_decompress writes the five again.
+// Where the tools are on PATH, opj_decompress writes the five again, each
+// sample the picture's unless the build installed may cut it either way
+// (requireABuildOfOpenJPEG).
 func TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt(t *testing.T) {
 	for _, p := range reducedPictures {
 		cs := codestreamOf(t, readOracle(t, p.file))
@@ -1451,15 +1483,16 @@ func TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt(t *testing.T) {
 		for _, p := range reducedPictures {
 			dir := t.TempDir()
 			in, out := filepath.Join(dir, "in.j2k"), filepath.Join(dir, "out.ppm")
-			if err := os.WriteFile(in, codestreamOf(t, readOracle(t, p.file)), 0o644); err != nil {
+			cs := codestreamOf(t, readOracle(t, p.file))
+			if err := os.WriteFile(in, cs, 0o644); err != nil {
 				t.Fatal(err)
 			}
 			if b, err := exec.Command(tool, "-i", in, "-o", out, "-r", "1").CombinedOutput(); err != nil {
 				t.Fatalf("opj_decompress -r 1 of %s: %v\n%s", p.file, err, b[max(0, len(b)-600):])
 			}
-			if again := readOracleBytes(t, out); !bytes.Equal(again, readOracle(t, p.picture)) {
-				t.Errorf("opj_decompress -r 1 writes %d bytes that are not %s", len(again), p.picture)
-			}
+			_, _, _, maxv, rgb := readOracleRaster(t, out)
+			_, _, _, _, kept := readOracleRaster(t, filepath.Join("testdata", "oracle", p.picture))
+			requireABuildOfOpenJPEG(t, p.picture, opjBandsOf(t, cs, depthOf(maxv), image.Rectangle{}, 1), rgb, kept)
 		}
 	})
 }
@@ -1566,9 +1599,13 @@ func TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor(t *testing.
 			t.Fatalf("opj_decompress -r 1: %v\n%s", err, b[max(0, len(b)-600):])
 		}
 		tw, th, _, _, theirs := readOracleRaster(t, out)
-		if n, _, _ := differing(theirs[:min(len(theirs), 2*2*3)], rgb[:2*2*3]); tw != 2 || th != 3 || n != 0 {
-			t.Errorf("opj_decompress -r 1 writes %dx%d, whose first two rows are %v; want those of nolabel-420-past.r1.ppm, %v", tw, th, theirs, rgb[:2*2*3])
+		if tw != 2 || th != 3 {
+			t.Fatalf("opj_decompress -r 1 writes %dx%d, want 2x3", tw, th)
 		}
+		// Its first two rows are the area that ends before the last, which
+		// it pairs as it pairs them in the whole.
+		requireABuildOfOpenJPEG(t, "the first two rows of opj_decompress -r 1's picture, and of nolabel-420-past.r1.ppm",
+			opjBandsOf(t, cs, 8, image.Rect(0, 0, 4, 4), 1), theirs[:2*2*3], rgb[:2*2*3])
 	})
 }
 
@@ -1642,23 +1679,4 @@ func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
 			}
 		}
 	})
-}
-
-// ppmBody returns the samples of an 8-bit .ppm, or with an area those of
-// that part of it, as bytes.
-func ppmBody(t *testing.T, ppm []byte, area ...image.Rectangle) []byte {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "body.ppm")
-	if err := os.WriteFile(path, ppm, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	w, _, _, _, rgb := readOracleRaster(t, path)
-	if len(area) == 1 {
-		rgb = interleaved(cropped(colorPlanes(rgb), w, area[0]))
-	}
-	out := make([]byte, len(rgb))
-	for i, v := range rgb {
-		out[i] = byte(v)
-	}
-	return out
 }

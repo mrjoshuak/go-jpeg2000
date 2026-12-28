@@ -154,17 +154,23 @@ evidence: TestEveryReaderGivesAnSYCCFileOneVerdict TestSYCCIsConvertedAsIECAmend
     TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid
     TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents
     TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture
+    TestABuildOfOpenJPEGIsHeldToWhatItsSourceCanGive
+    TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay
+    TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand
+    TestTheRoundingOfOpenJPEGsConversionsReachesThisFar
 remark: With the option Decode returns an image.RGBA of the RGB OpenJPEG's sycc_to_rgb gives: its
     coefficients of three places at every depth, the two products of the green added as doubles, and
-    each sum cut toward zero. Of a lossless file the samples are those of a build of OpenJPEG that
-    computes what its source says, each product rounded by itself and the terms added in the order
-    written: the tests hold files of 8, 12 and 16 bits to such a build's pictures with no sample
-    differing. A build whose compiler fuses a product into the sum, as clang's and gcc's for arm64
-    do, is one count away where the sum is near a whole number (14 of the 65,536 pairs of color
-    differences at 8 bits), and so is one that adds in another order, as gcc does in the red of
-    e-sYCC under the -ffast-math OpenJPEG's Release configuration gives it; so the probe allows one,
-    and the tests hold the installed build to a replay of what it computes with no sample
-    differing. Of a 9-7 file the option's image is the conversion of this package's own components,
+    each sum cut toward zero. Of a lossless file the samples are exactly those of OpenJPEG's source
+    evaluated as it is written, each product rounded by itself and the terms added in the order
+    written: the tests hold files of 8, 12 and 16 bits to the pictures of a build that evaluates it
+    so, with no sample differing. A build may be one count from them in a sample whose exact value
+    is within the rounding of its operations of the place it is cut: one whose compiler fuses a
+    product into the sum, as clang's and gcc's for arm64 do, or adds in another order, as gcc does
+    in the red of e-sYCC under the -ffast-math OpenJPEG's Release configuration gives it. Which
+    samples those are is worked out from the expression: the green of 131 of the 65,536 pairs of
+    color differences at 8 bits, of which a build that fuses cuts 14 the other way, and 38 of the
+    4,596 samples of the 30 pictures kept. So the probe allows one, and the tests hold the build
+    installed to the picture in every other sample. Of a 9-7 file the option's image is the conversion of this package's own components,
     which the two decoders do not always round alike, and a converted sample may then be several
     counts from OpenJPEG's; above 12 bits OpenJPEG's inverse 9-7 is itself further from this
     package's (wavelet.97.16bit). Until defect 193 the option gave the RGB of IEC
@@ -210,12 +216,15 @@ read: within 1
 read-note: all 10492 samples equal the oracle's decode
 write: -
 evidence: TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic
+    TestABuildOfOpenJPEGIsHeldToWhatItsSourceCanGive TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand
+    TestTheRoundingOfOpenJPEGsConversionsReachesThisFar
 remark: The mode of jp2.colr.eycc that follows OpenJPEG 2.5.4 where it departs from PIMA 7667 Annex
     B: sYCC's matrix applied to e-sYCC samples, with OpenJPEG's coefficients and its arithmetic,
     each coefficient, product and sum a float, a half added and the result cut toward zero. Of a
-    lossless file no sample differs from a build of OpenJPEG that rounds each product by itself,
-    which the tests hold at 8, 12 and 16 bits; a build that fuses a product is one count away in
-    some samples, so the probe allows one. Where the second and third channels are subsampled as
+    lossless file no sample differs from its source evaluated as it is written, which the tests
+    hold at 8, 12 and 16 bits to the pictures of a build that evaluates it so; a build may be one
+    count away in a sample whose exact value is within the rounding of its operations of the cut,
+    up to 0.0001 of a count at 8 bits and 0.024 at 16, so the probe allows one. Where the second and third channels are subsampled as
     4:2:2 or 4:2:0 OpenJPEG converts with its sYCC function, and so does the option
     (jp2.colr.chroma.openjpeg). Without the option the decode follows the standard
     (jp2.colr.eycc).
@@ -496,8 +505,8 @@ remark: opj_decompress writes one image of three channels whose second and third
     refuses as without the option; until defect 193 it returned the file as its label had it. The
     conversion is OpenJPEG's own arithmetic (jp2.colr.sycc.openjpeg), under e-sYCC (24) too, where
     OpenJPEG converts by the shape with its sYCC function: of a lossless file no sample differs from
-    a build that computes what its source says, and the probe allows the one count of one that
-    does not.
+    its source evaluated as it is written, and the probe allows the one count a build may be from
+    that in a sample within its rounding of a cut.
     Measured under sRGB; the tests hold every label, the channels in the order of a channel
     definition box and through a palette. A restricted ICC profile OpenJPEG applies after the
     conversion, and the option does not. The option gives each pixel the color differences

@@ -482,8 +482,8 @@ evidence: TestACodestreamOfLumaAndChromaIsReadAsSYCC TestEveryReaderGivesAnSYCCF
 remark: With the option Decode returns an image.RGBA of the RGB OpenJPEG's sycc_to_rgb gives at
     4:2:0 and 4:2:2, as it does for a file labeled sYCC (jp2.colr.sycc.openjpeg), with OpenJPEG's
     pairing of luma and chroma at every resolution (jp2.colr.chroma.openjpeg): of a lossless file
-    no sample differs from a build of OpenJPEG that computes what its source says, and the probe
-    allows the one count of a build that fuses. In the shapes opj_decompress does not convert it returns no image to match,
+    no sample differs from OpenJPEG's source evaluated as it is written, and the probe allows the
+    one count a build may be from that in a sample within its rounding of a cut. In the shapes opj_decompress does not convert it returns no image to match,
     and the option returns the conversion IEC 61966-2-1 Amendment 1 Annex F gives. A JPH or JPX file
     whose color is given by a box the option does not read (METH 3 or 5) names none with it, and is
     read by the same shape, as opj_decompress reads it.

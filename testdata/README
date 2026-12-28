@@ -359,19 +359,25 @@ oracle/
       writes the same file whichever build it is. The test refuses to
       write the pictures of a build that does not compute the C as
       written.
-      The other pictures of opj_decompress's here that a test holds
-      Config.MatchOpenJPEG to with no sample differing (sycc.ppm,
-      esycc.ppm, the nolabel pictures, and the pictures of areas and of
-      -r 1 below) have no pixel of that kind: BUILD writes each, byte for
-      byte, and so do four other builds of 2.5.4 for arm64, clang's as it
-      comes, Homebrew's, and gcc 16's in the Release configuration with
-      and without -ffp-contract=off. No build for x86-64 was run here.
+      Which samples a build may write otherwise is worked out from the
+      expression, not found (openjpeg_band_test.go): those whose exact
+      value is within the rounding of its operations of the place it is
+      cut. TestABuildOfOpenJPEGIsHeldToWhatItsSourceCanGive counts them
+      in the 30 pictures of opj_decompress's here that a test holds
+      Config.MatchOpenJPEG to with no sample differing (these six,
+      sycc.ppm, esycc.ppm, the nolabel pictures, and the pictures of
+      areas and of -r 1 below): 38 of 4,596 samples, 37 of them in these
+      six and one in sycc.ppm. BUILD writes each of the 30, and four
+      other builds of 2.5.4 for arm64 write each of the 24 others byte
+      for byte: clang's as it comes, Homebrew's, and gcc 16's in the
+      Release configuration with and without -ffp-contract=off. No build
+      for x86-64 was run here.
       TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic holds Decode with
       Config.MatchOpenJPEG to each picture with no sample differing, and
       where the tools are on PATH makes each file again and holds the
-      installed opj_decompress exactly: to the pictures, or to the green a
-      fused product gives and, for color_esycc_to_rgb, to the samples of
-      one order of its sum in each color, with a product fused or not.
+      installed opj_decompress to each picture in every sample but those
+      of that kind, where it may write the other of two values a count
+      apart.
 
   sycc-97.jp2                           a JP2 file OpenJPEG labels sYCC, 8x8
                                         of noise, coded with the 9-7 wavelet

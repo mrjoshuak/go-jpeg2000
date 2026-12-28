@@ -18,8 +18,10 @@ import (
 )
 
 // The arithmetic of Config.MatchOpenJPEG: the samples of a lossless file are
-// the ones opj_decompress 2.5.4 writes, none differing, where it converts
-// with sycc_to_rgb or with color_esycc_to_rgb (defect 193).
+// the ones OpenJPEG 2.5.4's source gives, evaluated as it is written, none
+// differing, where it converts with sycc_to_rgb or with color_esycc_to_rgb
+// (defect 193). What a build of it may write otherwise is in
+// openjpeg_band_test.go.
 
 // arithFile is a lossless JP2 file of opj_compress, 8x4, of three components
 // of one depth on one grid, which it labels sYCC. Its 32 pixels are, in
@@ -36,10 +38,10 @@ type arithFile struct {
 	// is in, as clang and gcc do for arm64 unless told not to, has another
 	// last bit in the sum than one that rounds each product, as the C
 	// says; here the sum is close enough to a whole number for that bit to
-	// decide which side of it the truncation falls. They
-	// were found in the pictures three builds wrote of 65,536 pixels and
-	// more: clang with -ffp-contract=off, clang for arm64 and gcc for
-	// arm64.
+	// decide which side of it the truncation falls: each of the twelve has
+	// a sample of two values (opjBandOf). They were found in the pictures
+	// three builds wrote of 65,536 pixels and more: clang with
+	// -ffp-contract=off, clang for arm64 and gcc for arm64.
 	fork [12][3]int32
 }
 
@@ -177,8 +179,8 @@ func rasterOf(t *testing.T, ppm []byte) (w, h, maxv int, rgb []int) {
 // to the pictures opj_decompress 2.5.4 writes of three lossless files, at 8,
 // 12 and 16 bits, labeled sYCC and labeled e-sYCC: no sample of 96 differs,
 // in a pixel where the conversion clips, in one where builds of OpenJPEG
-// part, or in any other. The pictures are those of a build that computes
-// the C as written (testdata/README), which the conversions compute on
+// part, or in any other. The pictures are those of a build that evaluates
+// the source as it is written (testdata/README), which the conversions do on
 // every platform.
 //
 // Without the option the standard's conversion stays: at 8 bits an sYCC file
@@ -189,16 +191,13 @@ func rasterOf(t *testing.T, ppm []byte) (w, h, maxv int, rgb []int) {
 // it, which is another picture.
 //
 // Where the tools are on PATH, opj_compress writes each file again from the
-// planes above, and opj_decompress its pictures. A build that computes the C
-// as written writes the pictures checked in. Any other is held as exactly:
-// one that fuses writes the green of sycc_to_rgb with that product fused,
-// and its picture is that replay with no sample differing
-// (requireAFusedGreen); and one that fuses, or that adds the terms of
-// color_esycc_to_rgb in another order, which OpenJPEG's Release
-// configuration allows gcc by turning on -ffast-math, writes for each color
-// the samples one such order gives for every pixel (requireAnOrderOfESYCC).
-// With J2K_WRITE_ARITH_FIXTURES set the files and pictures are written here,
-// by a build that computes the C as written only.
+// planes above, and opj_decompress its pictures. Whatever the build, each
+// sample it writes is the picture's unless the exact value of the expression
+// is within the rounding of the place it is cut, where it may be the other
+// of two (requireABuildOfOpenJPEG): no build is named, and none is held to
+// within a count of anything. With J2K_WRITE_ARITH_FIXTURES set the files
+// and pictures are written here, by a build that evaluates the source as it
+// is written only.
 func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 	if os.Getenv("J2K_WRITE_ARITH_FIXTURES") != "" {
 		for _, f := range arithFiles {
@@ -264,7 +263,9 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 		}
 
 		// The six pixels chosen for sycc_to_rgb are ones a fused product
-		// gives another green.
+		// gives another green, and each of the six chosen for
+		// color_esycc_to_rgb has a color that another order of its sum
+		// gives another sample: each within the rounding of a cut.
 		t.Run(fmt.Sprintf("%d bits, the pixels builds part in", f.bits), func(t *testing.T) {
 			converted := f.planes()
 			convertSYCCAsOpenJPEG(converted, f.bits)
@@ -272,6 +273,27 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 				fused := syccGreenFused(stored[0][i], stored[1][i], stored[2][i], f.bits, true)
 				if d := fused - converted[1][i]; d != 1 && d != -1 {
 					t.Errorf("pixel %d: the green is %d with each product rounded and %d with the first fused", i, converted[1][i], fused)
+				}
+				if band := opjBandOf(18, 1, stored[0][i], stored[1][i], stored[2][i], f.bits); band.hi-band.lo != 1 {
+					t.Errorf("pixel %d: the green of sycc_to_rgb is %d to %d, want two values", i, band.lo, band.hi)
+				}
+			}
+			for i := 6; i < len(f.fork); i++ {
+				two, other := 0, 0
+				for channel := 0; channel < 3; channel++ {
+					if band := opjBandOf(24, channel, stored[0][i], stored[1][i], stored[2][i], f.bits); band.hi-band.lo == 1 {
+						two++
+					}
+					samples, written := esyccSamples(channel, stored[0][i], stored[1][i], stored[2][i], f.bits)
+					for _, v := range samples {
+						if v != samples[written] {
+							other++
+							break
+						}
+					}
+				}
+				if two == 0 || other == 0 {
+					t.Errorf("pixel %d: %d colors of color_esycc_to_rgb have two values, and another order of the sum gives another sample of %d", i, two, other)
 				}
 			}
 		})
@@ -288,38 +310,10 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 					t.Fatalf("%s: opj_decompress wrote %d files\n%s", c.name, len(files), text)
 				}
 				_, _, _, got := rasterOf(t, files["out.ppm"])
-				if c.enumCS == 18 {
-					requireAFusedGreen(t, f.planes(), f.bits, got, want)
-					continue
-				}
-				requireAnOrderOfESYCC(t, f.planes(), f.bits, got, want)
+				requireABuildOfOpenJPEG(t, filepath.Base(c.picture(f)), opjBandsOfTriples(c.enumCS, f.planes(), f.bits), got, want)
 			}
 		})
 	}
-}
-
-// requireAFusedGreen holds a picture opj_decompress wrote of three stored
-// components it reads as sYCC to want, which is their conversion with each
-// product rounded, or to that with the green of a build that fuses the first
-// product, or the second.
-func requireAFusedGreen(t *testing.T, stored [][]int32, bits int, got, want []int) {
-	t.Helper()
-	if n, _, _ := differing(got, want); n == 0 {
-		return
-	}
-	for _, first := range []bool{true, false} {
-		fused := append([]int(nil), want...)
-		for i := range stored[0] {
-			fused[3*i+1] = int(syccGreenFused(stored[0][i], stored[1][i], stored[2][i], bits, first))
-		}
-		if n, _, _ := differing(got, fused); n == 0 {
-			d, _, _ := differing(fused, want)
-			t.Logf("this opj_decompress fuses a product of sycc_to_rgb (the first: %v), and %d of %d samples are one from the picture's", first, d, len(want))
-			return
-		}
-	}
-	n, over, at := differing(got, want)
-	t.Errorf("opj_decompress writes %d of %d samples that are not the picture's (%d by more than one, the first in pixel %d), with a product fused or with none", n, len(want), over, at/3)
 }
 
 // fma32 is a*b + c rounded once to a float32, which is what a fused
@@ -394,12 +388,14 @@ func esyccAsWritten(terms []esyccTerm) string {
 	return how
 }
 
-// esyccSums puts in out every float a compiler may make of the sum of terms:
-// added two at a time in any order, which -ffast-math allows and OpenJPEG's
-// Release configuration turns on under gcc (CMakeLists.txt), with a product
-// rounded before it is added or fused into the sum that takes it, which a
-// compiler for arm64 does unless told not to. Each is under the name of how
-// it was made.
+// esyccSums puts in out every float a compiler may make of the sum of terms
+// in floats: added two at a time in any order, which -ffast-math allows and
+// OpenJPEG's Release configuration turns on under gcc (CMakeLists.txt), with
+// a product rounded before it is added or fused into the sum that takes it,
+// which a compiler for arm64 does unless told not to. Each is under the name
+// of how it was made. They are not what a build is held to, which is the
+// band: they are evaluations the band has to hold
+// (TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand).
 func esyccSums(terms []esyccTerm, out map[string]float32) {
 	if len(terms) == 1 {
 		out[terms[0].how] = terms[0].value()
@@ -435,57 +431,6 @@ func esyccSamples(channel int, y, cb, cr int32, bits int) (samples map[string]in
 		samples[how] = min(max(int32(u), 0), int32(1)<<bits-1)
 	}
 	return samples, esyccAsWritten(terms)
-}
-
-// requireAnOrderOfESYCC holds a picture opj_decompress wrote of three stored
-// components it converts with color_esycc_to_rgb to want, which is their
-// conversion in the order the C has it with each operation rounded, or, a
-// color at a time, to that sum added in another order or with products
-// fused, in one way for every pixel (esyccSums): no sample differing. It is
-// not held to within a count of anything.
-func requireAnOrderOfESYCC(t *testing.T, stored [][]int32, bits int, got, want []int) {
-	t.Helper()
-	if n, _, _ := differing(got, want); n == 0 {
-		return
-	}
-	for channel, name := range []string{"red", "green", "blue"} {
-		var ways map[string]bool
-		written, off := "", 0
-		for i := range stored[0] {
-			samples, as := esyccSamples(channel, stored[0][i], stored[1][i], stored[2][i], bits)
-			if written = as; int(samples[as]) != want[3*i+channel] {
-				t.Fatalf("pixel %d: the %s of the picture is %d, and of the C as written %d", i, name, want[3*i+channel], samples[as])
-			}
-			if got[3*i+channel] != want[3*i+channel] {
-				off++
-			}
-			if ways == nil {
-				ways = map[string]bool{}
-				for how := range samples {
-					ways[how] = true
-				}
-			}
-			for how := range ways {
-				if int(samples[how]) != got[3*i+channel] {
-					delete(ways, how)
-				}
-			}
-		}
-		switch {
-		case len(ways) == 0:
-			t.Errorf("opj_decompress writes %d of %d %s samples of color_esycc_to_rgb that are not the picture's, and no one order of its sum with or without products fused gives them all",
-				off, len(stored[0]), name)
-		case !ways[written]:
-			shortest := ""
-			for how := range ways {
-				if shortest == "" || len(how) < len(shortest) || len(how) == len(shortest) && how < shortest {
-					shortest = how
-				}
-			}
-			t.Logf("this opj_decompress writes %d of %d %s samples of color_esycc_to_rgb that are not the picture's: it does not add as the C is written, %s, and %d other ways give every sample it wrote, such as %s",
-				off, len(stored[0]), name, written, len(ways), shortest)
-		}
-	}
 }
 
 // compress has opj_compress write the file from its planes.
@@ -528,8 +473,8 @@ func pamBody(t *testing.T, d []byte, w, h int) []byte {
 }
 
 // write puts the file and its two pictures in testdata/oracle, as a build of
-// OpenJPEG that computes the C as written writes them, and refuses one that
-// fuses a product or adds in another order.
+// OpenJPEG that evaluates the source as it is written writes them, and
+// refuses a build that writes any sample otherwise.
 func (f arithFile) write(t *testing.T) {
 	t.Helper()
 	tool := openJPEG(t)
@@ -543,18 +488,11 @@ func (f arithFile) write(t *testing.T) {
 			t.Fatalf("%s: opj_decompress wrote %d files\n%s", c.name, len(files), text)
 		}
 		_, _, _, got := rasterOf(t, files["out.ppm"])
-		stored := f.planes()
-		for i := 0; c.enumCS == 18 && i < 6; i++ {
-			if got[3*i+1] == int(syccGreenFused(stored[0][i], stored[1][i], stored[2][i], f.bits, true)) {
-				t.Fatalf("%s is a build that fuses a product; the pictures are those of one built with -ffp-contract=off", tool)
-			}
-		}
-		for at := 0; c.enumCS == 24 && at < len(got); at++ {
-			i, channel := at/3, at%3
-			if samples, written := esyccSamples(channel, stored[0][i], stored[1][i], stored[2][i], f.bits); got[at] != int(samples[written]) {
-				t.Fatalf("%s is a build that does not compute color_esycc_to_rgb as the C is written; the pictures are those of one built "+
-					"with -ffp-contract=off and without -ffast-math", tool)
-			}
+		written := f.planes()
+		c.conv(written, f.bits)
+		if n, _, at := differing(got, interleaved(written)); n != 0 {
+			t.Fatalf("%s writes %d samples of %s that are not the source evaluated as it is written, the first in pixel %d; the pictures are those of a build "+
+				"with -ffp-contract=off and without -ffast-math", tool, n, c.name, at/3)
 		}
 		if err := os.WriteFile(c.picture(f), files["out.ppm"], 0o644); err != nil {
 			t.Fatal(err)
@@ -916,7 +854,9 @@ func interleaved(planes [][]int32) []int {
 // from OpenJPEG's, a count of Cb being 1.772 of blue.
 //
 // Where opj_decompress is on PATH its components are held to within one of
-// those checked in, and its picture to the conversion of its components.
+// those checked in, and its picture to the conversion of its own components:
+// each sample the one the source as written gives, or the other of two where
+// the exact value is within the rounding of the cut (requireABuildOfOpenJPEG).
 func TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents(t *testing.T) {
 	file := readOracle(t, "sycc-97.jp2")
 	called := editJP2(t, file, replacedBox("colr", enumColr(16)))
@@ -964,30 +904,125 @@ func TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents(t *testing.T) {
 		_, _, _, got := rasterOf(t, files["out.ppm"])
 		own := colorPlanes(stored)
 		convertSYCCAsOpenJPEG(own, 8)
-		requireAFusedGreen(t, colorPlanes(stored), 8, got, interleaved(own))
+		requireABuildOfOpenJPEG(t, "its picture, of its own components", opjBandsOfTriples(18, colorPlanes(stored), 8), got, interleaved(own))
 	})
 }
 
-// TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits counts the pairs of
-// color differences of 8 bits for which 0.344*cb + 0.714*cr is cut to
-// another whole number with its first product fused into the sum than with
-// each product rounded, as the source of sycc_to_rgb has it and
-// convertSYCCAsOpenJPEG computes: 14 of the 65,536, which is the number of
-// greens an opj_decompress built by clang or by gcc for arm64 wrote one count
-// from one built with -ffp-contract=off.
-func TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits(t *testing.T) {
-	n := 0
-	for cb := -128; cb < 128; cb++ {
-		for cr := -128; cr < 128; cr++ {
-			b, r := float64(float32(cb)), float64(float32(cr))
-			if int32(float64(0.344*b)+float64(0.714*r)) != int32(math.FMA(0.344, b, 0.714*r)) {
-				n++
+// TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay goes through
+// every pair of color differences of 8 bits, 65,536 of them, and works out
+// where builds of sycc_to_rgb can part (opjCutsOf): 0.344*cb + 0.714*cr is
+// within its rounding of a whole number other than 0 for 131 of them, and for
+// no other can the cut fall but one way. A red or a blue is one product, and
+// none of the 256 of either is that near a whole number.
+//
+// The evaluations a compiler makes of the sum are inside what was worked
+// out: with each product rounded, as the source has it and
+// convertSYCCAsOpenJPEG computes, and with the first product fused into the
+// sum, or the second. The first fused is cut the other way for 14 of the
+// 131, which is the number of greens an opj_decompress built by clang or by
+// gcc for arm64 wrote one count from one built with -ffp-contract=off; the
+// second for 23; and for 94 of the 131 neither is.
+func TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay(t *testing.T) {
+	two, first, second, either, single := 0, 0, 0, 0, 0
+	for c := int32(0); c < 256; c++ {
+		red, _, _, _ := opjCutsOf(18, 0, 0, 0, c, 8)
+		blue, _, _, _ := opjCutsOf(18, 2, 0, c, 0, 8)
+		if red.lo != red.hi || blue.lo != blue.hi {
+			single++
+		}
+	}
+	for cb := int32(0); cb < 256; cb++ {
+		for cr := int32(0); cr < 256; cr++ {
+			cuts, _, _, _ := opjCutsOf(18, 1, 0, cb, cr, 8)
+			b, r := float64(float32(cb-128)), float64(float32(cr-128))
+			written := int(float64(0.344*b) + float64(0.714*r))
+			one, other := int(math.FMA(0.344, b, 0.714*r)), int(math.FMA(0.714, r, 0.344*b))
+			if !cuts.has(written) || !cuts.has(one) || !cuts.has(other) {
+				t.Fatalf("Cb %d, Cr %d: the sum is cut to %d as written, %d and %d with a product fused, and the bound has %d to %d", cb, cr, written, one, other, cuts.lo, cuts.hi)
+			}
+			if cuts.lo == cuts.hi {
+				continue
+			}
+			two++
+			if one != written {
+				first++
+			}
+			if other != written {
+				second++
+			}
+			if one != written || other != written {
+				either++
 			}
 		}
 	}
-	if n != 14 {
-		t.Errorf("%d pairs, want 14", n)
+	if two != 131 || first != 14 || second != 23 || either != 37 || single != 0 {
+		t.Errorf("%d pairs have a green of two values, of which the first product fused cuts %d the other way, the second %d and either %d; and %d reds or blues have two; want 131, 14, 23, 37 and 0",
+			two, first, second, either, single)
 	}
+}
+
+// TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand holds the bound a build is
+// held to (opjBandOf) from the other side: it is not narrower than the
+// evaluations it was worked out for. For the 32 pixels of each arithFile and
+// 96 of noise at each depth from 8 bits to 16, every sample that a way of
+// evaluating the expression gives is in the band: sycc_to_rgb as written and
+// with either product of its green fused, and color_esycc_to_rgb with its
+// terms added in every order, each product rounded or fused into the sum
+// that takes it (esyccSums). And the band is not idle: some of those ways
+// give another sample than the source as written.
+func TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand(t *testing.T) {
+	apart := map[uint32]int{}
+	for bits := 8; bits <= 16; bits++ {
+		planes := make([][]int32, 3)
+		for _, f := range arithFiles {
+			if f.bits != bits {
+				continue
+			}
+			planes = f.planes()
+		}
+		seed := uint32(bits)
+		for i := 0; i < 3*96; i++ {
+			seed = seed*1664525 + 1013904223
+			planes[i%3] = append(planes[i%3], int32(seed>>(32-bits)))
+		}
+		written := [][]int32{append([]int32(nil), planes[0]...), append([]int32(nil), planes[1]...), append([]int32(nil), planes[2]...)}
+		convertSYCCAsOpenJPEG(written, bits)
+		for i := range planes[0] {
+			y, cb, cr := planes[0][i], planes[1][i], planes[2][i]
+			for channel := 0; channel < 3; channel++ {
+				band := opjBandOf(18, channel, y, cb, cr, bits)
+				ways := []int32{written[channel][i]}
+				if channel == 1 {
+					ways = append(ways, syccGreenFused(y, cb, cr, bits, true), syccGreenFused(y, cb, cr, bits, false))
+				}
+				for _, v := range ways {
+					if !band.has(int(v)) {
+						t.Fatalf("%d bits, Y %d Cb %d Cr %d: color %d of sycc_to_rgb is %d one way, and the band is %d to %d", bits, y, cb, cr, channel, v, band.lo, band.hi)
+					}
+					if v != ways[0] {
+						apart[18]++
+					}
+				}
+
+				band = opjBandOf(24, channel, y, cb, cr, bits)
+				samples, as := esyccSamples(channel, y, cb, cr, bits)
+				other := false
+				for how, v := range samples {
+					if !band.has(int(v)) {
+						t.Fatalf("%d bits, Y %d Cb %d Cr %d: color %d of color_esycc_to_rgb is %d as %s, and the band is %d to %d", bits, y, cb, cr, channel, v, how, band.lo, band.hi)
+					}
+					other = other || v != samples[as]
+				}
+				if other {
+					apart[24]++
+				}
+			}
+		}
+	}
+	if apart[18] == 0 || apart[24] == 0 {
+		t.Errorf("no way of evaluating gives another sample than the source as written (%v): the pixels show nothing", apart)
+	}
+	t.Logf("another sample than the source as written: %d ways of a green of sycc_to_rgb, and %d colors of color_esycc_to_rgb", apart[18], apart[24])
 }
 
 // TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo holds the pairing
