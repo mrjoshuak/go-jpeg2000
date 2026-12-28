@@ -136,7 +136,8 @@ read-note: decoding tile 0: decoding tile data: jpeg2000: an HT code-block whose
 write: not offered
 defect: 70
 evidence: TestHTCodeBlockLeftNoBitPlaneIsRefused
-remark: No encoder writes one. The probe lowers each QCD exponent in OpenJPH's file by one, which
+remark: No encoder writes one, but for the 1-bit files of OpenJPH that are read
+    (depth.1.undecomposed). The probe lowers each QCD exponent in OpenJPH's file by one, which
     leaves every block no bit-plane and changes nothing else. The standards give the last bit of
     such a block the weight of half a step and no rule for it, and the references disagree: OpenJPEG
     stops ("Malformed HT codeblock"), and OpenJPH decodes every coefficient at half its magnitude.

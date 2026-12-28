@@ -941,7 +941,19 @@ func saturateTileCount(n uint64) uint32 {
 // are scaled by a power of two rather than obviously broken.
 //
 // The header is one Validate has passed, so that the subband has a step size.
+//
+// One band has a bit-plane more than ISO/IEC 15444-1 Equation E-2 gives it, which is
+// none. For a 1-bit image with no decomposition, lossless and with no color transform,
+// OpenJPH 0.33.0 writes one guard bit and an exponent of 0, codes the band in one
+// bit-plane and reads it as one: its param_qcd::get_Kmax takes an exponent of 0 for 1.
+// ojph_expand returns the source from such a file, and so do the releases of this library.
+// The allowance is held to what that encoder writes. A Part 1 block in a band of none
+// is zeros to OpenJPEG and here, and any other HT block in one is refused.
 func (h *Header) BandMb(res, band int) int {
+	if q := h.Quantization; h.CodingStyle.UsesHT() && h.CodingStyle.NumDecompositions == 0 &&
+		q.Style() == QuantizationNone && q.GuardBits() == 1 && q.exponent(0) == 0 {
+		return 1
+	}
 	if res == 0 {
 		return h.Quantization.bitPlanes(0)
 	}

@@ -525,7 +525,9 @@ func checkROIBlock(shift, component, planes, passes int, ht bool) error {
 // any count, and returned an image with those coefficients zero and no
 // error: 1,901 of the 1,920 samples of a 48x40 image other than OpenJPH's,
 // where every exponent of OpenJPH's file was lowered by one. With no meaning
-// both references give it, such a block is refused.
+// both references give it, such a block is refused. The one band OpenJPH writes
+// this way has a bit-plane by codestream.Header.BandMb, and does not come here
+// with none.
 //
 // A Part 1 block in the same position is not refused, and the callers skip
 // it. Its missing bit-planes "are all taken to be zero" (B.10.5), that is

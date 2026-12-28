@@ -524,7 +524,7 @@ the format.
 | Area                                                                   | Read exactly or within a bound | Refused | Read wrong | Untested or no API | Written and verified | Written wrong | Not offered |
 | ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
 | Codestream markers and marker segments                                 | 39                             | 10      |            | 2                  | 18                   |               | 30          |
-| Image, components and tiles                                            | 47                             | 4       |            | 5                  | 32                   |               | 21          |
+| Image, components and tiles                                            | 48                             | 4       |            | 5                  | 32                   |               | 22          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 5       |            |                    | 1                    |               | 13          |
 | Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 6                  | 8                    |               | 10          |

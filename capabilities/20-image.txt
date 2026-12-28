@@ -335,6 +335,19 @@ write-note: OpenJPEG decodes it exactly
 remark: OpenJPH writes the fixture; opj_compress refuses 1-bit raw input and reads a 1-bit PGM as
     8-bit.
 
+id: depth.1.undecomposed
+what: 1-bit unsigned samples in HT with no decomposition, which OpenJPH gives an exponent of 0
+source: T.800 Equation E-2; ojph_params.cpp param_qcd::get_Kmax
+basis: tool
+read-probe: ojph gray1 -reversible true -num_decomps 0 ; expect siz.depth=1 cod.levels=0 cod.sty=0x40
+read: exact
+read-note: 2623 samples
+write: not offered
+evidence: TestOneBitImagesOfOpenJPHDecodeExactly
+remark: One guard bit and an exponent of 0 are no bit-plane by Equation E-2, and OpenJPH codes and
+    reads one. OpenJPEG reads such a file with no error and returns ones for every sample. Any other
+    HT block below its lowest bit-plane is refused (ht.placement.below).
+
 id: depth.4
 what: 2- to 7-bit unsigned samples (4 here)
 source: T.800 A.5.1 Ssiz

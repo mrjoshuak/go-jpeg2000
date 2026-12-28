@@ -1,0 +1,31 @@
+{
+  "id": "any-band-of-no-bit-plane-given-one",
+  "codec": "HT",
+  "description": "Every band of no magnitude bit-plane is read as having one",
+  "spec": "ISO/IEC 15444-1 Equation E-2: M_b = G + exponent - 1, which can be 0. Only the band of a 1-bit HT image of OpenJPH with no decomposition is coded in one bit-plane all the same.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\treturn h.Quantization.bitPlanes(0)\n",
+      "new": "\treturn max(1, h.Quantization.bitPlanes(0))\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOneBitImagesOfOpenJPHDecodeExactly"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestOneBandHasABitPlaneMoreThanItsQCDGives"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

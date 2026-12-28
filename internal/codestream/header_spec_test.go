@@ -716,3 +716,34 @@ func TestTheLowestComponentOutOfRangeIsTheOneNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestOneBandHasABitPlaneMoreThanItsQCDGives holds BandMb to Equation E-2 for every
+// band of no bit-plane but the one OpenJPH codes in one: HT, reversible, with no
+// decomposition, one guard bit and an exponent of 0.
+func TestOneBandHasABitPlaneMoreThanItsQCDGives(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		block, levels   uint8
+		style, guard    uint8
+		exponent, bands int
+		want            int
+	}{
+		{"what OpenJPH writes", CodeBlockHT, 0, QuantizationNone, 1, 0, 1, 1},
+		{"an exponent of 1", CodeBlockHT, 0, QuantizationNone, 1, 1, 1, 1},
+		{"Part 1", 0, 0, QuantizationNone, 1, 0, 1, 0},
+		{"a decomposition", CodeBlockHT, 1, QuantizationNone, 1, 0, 4, 0},
+		{"irreversible", CodeBlockHT, 0, QuantizationScalarExpounded, 1, 0, 1, 0},
+		{"no guard bit", CodeBlockHT, 0, QuantizationNone, 0, 1, 1, 0},
+	} {
+		h := &Header{}
+		h.CodingStyle.CodeBlockStyle, h.CodingStyle.NumDecompositions = c.block, c.levels
+		h.Quantization.QuantizationStyle, h.Quantization.NumGuardBits = c.style, c.style|c.guard<<5
+		h.Quantization.StepSizes = make([]StepSize, c.bands)
+		for i := range h.Quantization.StepSizes {
+			h.Quantization.StepSizes[i].Exponent = uint8(c.exponent)
+		}
+		if got := h.BandMb(0, 0); got != c.want {
+			t.Errorf("%s: %d bit-planes, want %d", c.name, got, c.want)
+		}
+	}
+}

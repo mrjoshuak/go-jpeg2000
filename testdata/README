@@ -471,6 +471,25 @@ oracle/
       to the syntax, an NSI segment and a longer COD, and to no sample.
       Read by TestPart2CodestreamsAreRefusedByName.
 
+  onebit48x40.pgm                       48x40, 1-bit: a third of ones, a third
+                                        of noise and a third of a pattern
+  onebit-ht.j2c                         the same by OpenJPH, with no
+                                        decomposition
+  onebit-ones-ht.j2c                    and an image of 48x40 ones
+      python3 -c "
+      import random
+      R=random.Random(186); w,h=48,40
+      px=bytes(1 if x<16 else (R.randrange(2) if x<32 else (x//5+y//3)%2) for y in range(h) for x in range(w))
+      open('oracle/onebit48x40.pgm','wb').write(b'P5\n48 40\n1\n'+px)
+      open('ones.pgm','wb').write(b'P5\n48 40\n1\n'+b'\1'*(w*h))"
+      ojph_compress -i oracle/onebit48x40.pgm -o oracle/onebit-ht.j2c -reversible true -num_decomps 0
+      ojph_compress -i ones.pgm -o oracle/onebit-ones-ht.j2c -reversible true -num_decomps 0
+      The QCD has one guard bit and an exponent of 0, which is no bit-plane
+      by Equation E-2 of ISO/IEC 15444-1, and the blocks of the first file
+      hold one. ojph_expand returns both sources; opj_decompress returns ones
+      for both, 641 wrong samples in the first. Read by
+      TestOneBitImagesOfOpenJPHDecodeExactly.
+
   blocks16.j2k                         mixed48x40.pgm in 16x16 code-blocks,
   blocks16-ht.j2c                       lossless, from each encoder
       opj_compress -i oracle/mixed48x40.pgm -o oracle/blocks16.j2k -n 3 -b 16,16
