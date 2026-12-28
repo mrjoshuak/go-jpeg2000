@@ -8,4 +8,4 @@ fixed-in: unreleased
 tests: TestAHeaderIsHeldToAnnexA
 note: T.800 G.2 and G.3 require the three components to be alike. A 4:2:0 file whose COD names the
     transform: DecodeFloat returned 4,590 of 4,608 samples wrong, and the index read it. Every
-    reader refuses it by name, as OpenJPEG and OpenJPH do.
+    reader refuses it by name, as OpenJPEG does.

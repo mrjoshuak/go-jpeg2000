@@ -8,6 +8,6 @@ fixed-in: unreleased
 tests: TestACodestreamOfLumaAndChromaIsReadAsSYCC,
     TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere,
     TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore
-note: Three components, the second and third subsampled alike under a first that is not, and no
-    colorspace: Decode returned them as R, G and B. OpenJPEG reads them as YCbCr: 286 of 288
-    samples differed, by up to 246. As sYCC, 13 files of 8 to 12 bits are within 1 of its picture.
+note: Three components, the last two subsampled alike under a first that is not, and no colorspace:
+    Decode returned R, G and B, and OpenJPEG reads YCbCr: 286 of 288 samples differed, up to 246.
+    As sYCC, 9 files are within 1 of its picture except the first row or column of an odd offset.

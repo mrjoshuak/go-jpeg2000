@@ -7,6 +7,6 @@ fixed-by: 7c48e7a
 fixed-in: unreleased
 tests: TestACodestreamCutShortIsRefusedByDefault,
     TestEveryCutIsRefusedByDefaultAndDecodedOnRequest
-note: 2,157 of 2,232 prefixes of a raw codestream returned wrong samples and no error. Every decode now
-    refuses a codestream cut short with ErrTruncated, as both references do by default; Tolerance or
-    SetDefaultTolerance asks for the partial image, and Config.Report says what was missing.
+note: 5,696 of the 5,818 prefixes of a 5,819-byte codestream came back as other samples, no error. A
+    decode refuses a codestream cut short with ErrTruncated now, as OpenJPEG does; OpenJPH returns
+    a picture for most cuts. Tolerance asks for the partial image; Config.Report lists the loss.

@@ -307,8 +307,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   `Encode` refuses to write one.
 - **`image.DecodeConfig` returns a color model, and refuses what `image.Decode` refuses** (defect
   92). `DecodeMetadata` still gives the dimensions of such a file.
-- **A codestream cut short is an error by default** (defect 30), as in OpenJPEG and OpenJPH. It used
-  to decode partially with a nil error. A truncation the standard allows still decodes.
+- **A codestream cut short is an error by default** (defect 30), as in OpenJPEG. It used to decode
+  partially with a nil error. A truncation the standard allows still decodes. OpenJPH by default
+  returns a picture for most cuts and says the file ended early.
 - **A file written with `EnableSOP` and `WritePacketLengths` has other PLT
   lengths.** Each length now counts the six bytes of the SOP segment in
   front of its packet, where v1.5.9 to v1.5.12 left them out. Nothing else
@@ -617,6 +618,14 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **An HT code-block whose first cleanup segment has fewer than 2 bytes is refused** (defect 198).
+  A packet header that gave such a block one coding pass and no bytes was read as a block of
+  zeros by every reader, with no error: a file of one block came back flat gray. OpenJPEG 2.5.4
+  and OpenJPH 0.33.0 refuse the file, and it is refused by name now. So is a segment of 1 byte,
+  which a decode refused as cut short and the packet index took. `Tolerant` goes on without the
+  packet and lists it. One pass with no bytes in a layer before the last may be a placeholder
+  pass (ISO/IEC 15444-15 B.1), which this library does not read: that is refused as not
+  supported, in those words. A Part 1 block of passes and no bytes is read as zeros, as before.
 - **`Options.Quality` is held through OpenJPEG** (defect 197). `Quality` is the largest difference
   allowed between a decoded sample, before it is rounded, and the source, and the encoder left
   1/8192 of the range, 8 counts at 16 bits, for a decoder whose arithmetic is not this library's.
@@ -638,7 +647,7 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   than the file holds (`ReduceResolution` of 1 or more, or `QualityLayers` under the file's
   number), a decode of a valid file can give an index past the palette's last entry: the low band
   of the wavelet overshoots. That was refused ("component 0 holds the palette index 4, and the
-  palette box (pclr) has 4 entries"): 11 of 18 such decodes of three reversible files with 2, 4
+  palette box (pclr) has 4 entries"): 15 of 18 such decodes of three reversible files with 2, 4
   and 200 entries. Such an index takes the last entry now, which is what OpenJPEG 2.5.4 does, and
   all 18 are OpenJPEG's picture. In a whole decode an index past the last entry is the file's
   own, and is still an error by default; `Config.Tolerant` takes the last entry and lists the
@@ -1624,6 +1633,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **One subsampled grid is held with an image offset.** Three files in which every component is
+  subsampled alike and the image begins off the origin (11x9 at (3, 1) over 2x2, 11x9 at (1, 0)
+  over 2x1, 13x9 at (6, 5) over 4x4) go through
+  `TestMatchOpenJPEGReturnsOneSubsampledGridAsStored` with OpenJPEG's picture of each. With the
+  offset left out of where a sample is placed, 20 of its cases fail, all in these files.
 - **What `Config.MatchOpenJPEG`'s comment says it does not match is held.**
   A reader given the comment and not the code found five things it did not say, and it says them
   now. Signed channels, channels of unequal depths and two color channels beside an opacity are

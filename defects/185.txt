@@ -9,5 +9,5 @@ tests: TestAPacketThatContradictsItsPLTIsRefused,
     TestATolerantDecodeListsAPacketThatContradictsItsPLT,
     TestAPacketLongerThanItsHeaderIsNotReconstructed
 note: A decode did not read PLT. With the first header byte of one packet zeroed, 17 of 24 edits
-    gave wrong samples and no error (61,390 of 65,536 for one); opj_decompress returns the same.
+    gave wrong samples and no error (61,390 of 65,536 for one), as opj_decompress does for 14.
     Now a packet with two lengths is refused, naming both (A.7.3). Tolerant reads on and lists it.

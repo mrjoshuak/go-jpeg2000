@@ -7,4 +7,4 @@ fixed-by: c90f2a0
 fixed-in: unreleased
 tests: TestPacketIndexRefusesTilePartsOutOfOrder
 note: BuildPacketIndex never looked at TPsot: tile-part 1 before 0 was indexed with no error, and
-    131,068 bytes of repeated tile-parts took 2.9 s. Refused now with the decoder's error, in 0.4 s.
+    131,068 bytes of repeated tile-parts took 3.5 s. Refused with the decoder's error, in 0.15 s.

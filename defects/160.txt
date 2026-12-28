@@ -8,6 +8,6 @@ fixed-in: unreleased
 tests: TestAHeaderIsHeldToAnnexA,
     TestTheMainHeaderEndsWhereItsSegmentLengthsSay,
     TestTheIndexRefusesThePOCADecodeDoes
-note: A POC entry outside T.800 Table A.32, or a QCD short of steps, gave a blank or wrong image and
-    no error. A header field outside Annex A is refused by name, by every reader and under
-    Tolerant. Not caught: a POC that fits the table and not the packets (10 of 5,350 such files).
+note: A POC or QCD outside T.800 Annex A gave a blank or wrong image and no error. A progression order
+    Table A.32 lacks and a QCD short of steps are refused by name, by every reader, Tolerant too;
+    other POC fields are not checked. Not caught: a POC that fits the table and not the packets.

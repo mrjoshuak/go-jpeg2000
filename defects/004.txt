@@ -7,4 +7,5 @@ fixed-by: e943d2c
 fixed-in: unreleased
 tests: TestDecodeDoesNotSearchMarkerSegmentsForSOT
 note: Tile-parts were found by searching every byte, marker segments included. A legal file with SOT and
-    SOD inside a COM segment: 7,300 of 7,680 samples wrong, no error.
+    SOD inside a COM segment: 7,393 of 7,680 samples wrong with the segment in a tile-part header,
+    7,639 with it in the main header, and no error.

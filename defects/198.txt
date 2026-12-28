@@ -1,0 +1,13 @@
+id: 198
+title: An HT code-block given a coding pass and no bytes is read as a block of zeros, with no error
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: ed6b9af
+fixed-in: unreleased
+tests: TestTheFirstHTCleanupSegmentHasTwoBytes,
+    TestAnHTBlockOfNoBytesIsNotBlankedInAPicture,
+    TestHTPassesWithNoBytesBeforeTheLastLayerAreNotCalledMalformed
+note: T.814 B.3 has a block's first cleanup segment hold 2 bytes or more. With none, every reader
+    returned zeros for the block: a file of one block came back flat, 191 of 192 samples wrong.
+    Refused by name now, as OpenJPEG and OpenJPH refuse it; so is 1 byte, which the index took.

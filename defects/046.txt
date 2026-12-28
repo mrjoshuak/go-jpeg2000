@@ -8,4 +8,4 @@ fixed-in: unreleased
 tests: TestColorSpaceOptionWritesTheStandardsEnumeration,
     TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt
 note: The colr box held enumerated colorspace 1, a Part 2 value, where sYCC is 18: OpenJPEG returned
-    the samples unconverted. A file that holds 1 is still read as ColorSpaceSYCC.
+    the samples unconverted. A file that holds 1 is reported as ColorSpaceYCbCr1 (defect 97).

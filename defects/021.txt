@@ -7,6 +7,6 @@ fixed-by: b153e13
 fixed-in: unreleased
 tests: TestOneResolutionColorIsExactAtQuality100,
     TestNoSampleIsFurtherThanQualityAllows
-note: Exact at two to six resolutions already. At one, up to 6% of samples were a count off: the
+note: Exact at two to six resolutions already. At one, 4 to 5% of samples were a count off: the
     error was not measured after the inverse color transform. It is now, and those files are
-    exact and 5 to 10% larger.
+    exact and 10 to 17% larger.

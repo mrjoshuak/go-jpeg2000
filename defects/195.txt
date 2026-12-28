@@ -9,5 +9,5 @@ tests: TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture,
     TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict,
     TestAnAreaOfAPaletteFileIsThatPartOfTheWhole
 note: A valid file was refused at a reduced size or with fewer layers, where a decoded index can
-    pass the last entry: 11 of 18 such decodes of three 5-3 files. It takes the last entry there
+    pass the last entry: 15 of 18 such decodes of three 5-3 files. It takes the last entry there
     now, as in OpenJPEG 2.5.4. Whole, it is an error still; Tolerant and MatchOpenJPEG take it.
