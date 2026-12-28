@@ -334,7 +334,10 @@ type Config struct {
 	// Of a lossless file the samples are exactly what OpenJPEG 2.5.4's source
 	// computes, evaluated as it is written. A build of OpenJPEG may differ
 	// by one count in a sample whose exact value is within the rounding error
-	// of where the cut falls. Of a 9-7 file a sample may be several counts off.
+	// of where the cut falls; of e-sYCC deeper than 22 bits, which it converts
+	// in single precision, by up to 192 counts at 30 bits, which is no more
+	// than one of the 16 bits an image has. Of a 9-7 file a sample may be
+	// several counts off.
 	//
 	//   - e-sYCC (24) is converted with sYCC's matrix, where PIMA 7667:2001
 	//     Annex B has the chroma halved.
@@ -351,7 +354,9 @@ type Config struct {
 	//   - Three channels at 4:2:2 or 4:2:0 are converted as sYCC whatever the
 	//     file calls them, and with no colr box.
 	//   - Three channels on one subsampled grid that OpenJPEG takes for sYCC
-	//     are returned as stored, where Decode converts sYCC and e-sYCC.
+	//     are returned as stored, where Decode converts sYCC and e-sYCC: each
+	//     pixel has the sample over it, where opj_decompress's picture is of
+	//     the components' size.
 	//
 	// At 4:2:2 and 4:2:0 each pixel has the color differences OpenJPEG pairs
 	// it with, not always the ones over it. An image whose offset is odd has
@@ -379,7 +384,12 @@ type Config struct {
 	//   - OpenJPEG's inverse 9-7 wavelet is not reproduced: above 12 bits its
 	//     components can be more than one count from this package's.
 	//   - CIELab (14), CMYK (12) and YCCK (13) are not changed, nor is the
-	//     refusal of channels of unequal depths.
+	//     refusal of signed channels and of two color channels beside an
+	//     opacity, of each of which opj_decompress writes a picture, or of
+	//     channels of unequal depths, which it writes apart.
+	//   - Where opj_decompress writes no picture of a file, as of some with a
+	//     tile that has luma and no color difference sample, there is nothing
+	//     to match, and the option returns its conversion of the samples.
 	//   - Other subsampling (4:4:0, 4:1:1, 4:1:0), and a fourth channel on
 	//     another grid, opj_decompress writes apart: the option goes by the
 	//     label, or the shape with none, and converts sYCC by IEC 61966-2-1.
