@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"image"
 	"reflect"
 	"strings"
 	"testing"
@@ -231,6 +232,63 @@ func TestTheLastOfTwoSegmentsIsInForce(t *testing.T) {
 			t.Fatal(err)
 		} else if reflect.DeepEqual(got.Components, one.Components) {
 			t.Errorf("%s: the second segment changes nothing, and it has to for this to say anything", c.name)
+		}
+	}
+}
+
+// TestFieldsAtOddsAreReadAsOpenJPEGReadsThem: header fields that do not go together
+// and are read all the same. No file with two fields at odds has a right answer.
+// These are tolerated because opj_decompress 2.5.4 reads them, and to the samples
+// this library returns: exactly with the 5/3 wavelet, and with the 9/7 all but 14
+// of 5,760, which are off by one, as they are in any file.
+func TestFieldsAtOddsAreReadAsOpenJPEGReadsThem(t *testing.T) {
+	img := image.NewYCbCr(image.Rect(0, 0, 48, 40), image.YCbCrSubsampleRatio444)
+	for i := range img.Y {
+		img.Y[i], img.Cb[i], img.Cr[i] = uint8(i*i>>3), uint8(i*7), uint8(i*i>>5)
+	}
+	file := func(o Options) []byte {
+		var b bytes.Buffer
+		o.Format, o.NumResolutions = FormatJ2K, 3
+		if err := Encode(&b, img, &o); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	lossless, lossy := file(Options{Lossless: true}), file(Options{Quality: 90})
+	const ssiz2, transform, wavelet = 36 + 2*3, 4, 9 // offsets in SIZ and COD
+	decode := func(name string, cs []byte) *FloatImage {
+		got, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := DecodeMetadata(bytes.NewReader(cs)); err != nil {
+			t.Errorf("%s: DecodeMetadata: %v", name, err)
+		}
+		if _, err := BuildPacketIndex(cs); err != nil {
+			t.Errorf("%s: BuildPacketIndex: %v", name, err)
+		}
+		return got
+	}
+
+	decode("the 9/7 with no quantization", patched(codestream.COD, wavelet, 0)(t, lossless))
+	decode("the 5/3 with step sizes", patched(codestream.COD, wavelet, 1)(t, lossy))
+
+	// The component transform over a third component of nine bits. Its level
+	// shift is 256 for 128, and nothing else is changed.
+	transformed := patched(codestream.COD, transform, 1)(t, lossless)
+	want := decode("the component transform", transformed)
+	got := decode("the component transform over two depths", patched(codestream.SIZ, ssiz2, 8)(t, transformed))
+	for c := range want.Components {
+		for i, v := range want.Components[c] {
+			if c == 2 {
+				if v == 0 || v == 255 {
+					continue // held to the range of eight bits
+				}
+				v += 128
+			}
+			if got.Components[c][i] != v {
+				t.Fatalf("two depths: component %d sample %d is %v, want %v", c, i, got.Components[c][i], v)
+			}
 		}
 	}
 }

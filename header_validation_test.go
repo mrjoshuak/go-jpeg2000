@@ -210,6 +210,12 @@ func headerCases() []headerCase {
 		{"TLM ST 3", rgb, addMain(codestream.TLM, 0, 0x30, 0, 0), "invalid ST value in TLM", inMain},
 		{"TLM an entry and a byte", rgb, addMain(codestream.TLM, 0, 0x50, 0, 0, 0, 0, 99, 0), "", inMain},
 
+		// The component transform, G.2 and G.3. In an image of one component it is
+		// not done, and OpenJPEG reads the file as this library does.
+		{"COD component transform over 4:2:0", lay, patched(cod, 4, 1), "a component transform over components on different grids", inMain},
+		{"tile COD component transform over 4:2:0", lay, tileCOD(4, 1), "a component transform over components on different grids", inTile},
+		{"COD component transform of one component", "blocks16.j2k", patched(cod, 4, 1), "", inMain},
+
 		// QCD and QCC, Tables A.27 to A.31. A step size too many is allowed by
 		// the note under Equation A-4, and both reference decoders read it.
 		{"QCD style 31", rgb, patched(qcd, 0, 0x5F), "quantization style 31", inMain},

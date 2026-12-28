@@ -89,6 +89,8 @@ read-note: 7869 samples
 write-probe: go rgba8 Lossless=true ; expect cod.mct=1 cod.xform=1
 write: verified
 write-note: OpenJPEG decodes it exactly
+defect: 169
+evidence: TestAHeaderIsHeldToAnnexA, TestFieldsAtOddsAreReadAsOpenJPEGReadsThem
 
 id: mct.rct.16bit
 what: Reversible color transform on 16-bit samples, whose chroma needs a 17th bit

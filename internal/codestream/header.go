@@ -499,7 +499,44 @@ func (h *Header) Validate() error {
 	if err := h.validateQuantization(); err != nil {
 		return err
 	}
+	if err := h.validateAcrossSegments(); err != nil {
+		return err
+	}
 	return h.validateAuxMarkers()
+}
+
+// validateAcrossSegments checks what one marker segment says against another.
+// Nothing is asked of a header that uses another part of the standard, whose
+// fields may mean something else.
+func (h *Header) validateAcrossSegments() error {
+	if h.UnsupportedExtension() != "" {
+		return nil
+	}
+	return h.validateComponentTransform()
+}
+
+// validateComponentTransform refuses the component transform over components on
+// different grids. It takes a sample from each of the first three and gives one
+// to each, and they "shall have the same separation on the reference grid"
+// (ISO/IEC 15444-1 G.2 and G.3). It was undone over planes of different sizes,
+// with no error: 4,590 of 4,608 samples of a 4:2:0 file were wrong (defect 169).
+//
+// The two clauses ask for one bit depth as well. A file whose third component is
+// a bit deeper decodes as OpenJPEG decodes it, and is not refused. Nor is the
+// transform in an image of fewer than three components, where it is not done.
+func (h *Header) validateComponentTransform() error {
+	if h.CodingStyle.MultipleComponentXf == 0 || h.NumComponents < 3 {
+		return nil
+	}
+	a := h.ComponentInfo[0]
+	for c, b := range h.ComponentInfo[1:3] {
+		if a.SubsamplingX != b.SubsamplingX || a.SubsamplingY != b.SubsamplingY {
+			return fmt.Errorf("COD: a component transform over components on different grids, which ISO/IEC 15444-1 G.2 and G.3 "+
+				"do not allow (component %d is subsampled %dx%d, component 0 %dx%d)",
+				c+1, b.SubsamplingX, b.SubsamplingY, a.SubsamplingX, a.SubsamplingY)
+		}
+	}
+	return nil
 }
 
 // validateSIZ checks the image grid: dimensions, origins, the tile grid and

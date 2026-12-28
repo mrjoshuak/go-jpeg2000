@@ -1,0 +1,31 @@
+{
+  "id": "component-transform-over-two-grids",
+  "codec": "MCT",
+  "description": "The component transform is undone over components on different grids",
+  "spec": "ISO/IEC 15444-1 G.2 and G.3 have the three components on one grid. Defect 169: a 4:2:0 file whose COD names the transform came back with 4,590 of 4,608 samples wrong and no error, and the encoder has refused to write one since defect 136. opj_decompress 2.5.4 refuses it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif h.CodingStyle.MultipleComponentXf == 0 || h.NumComponents < 3 {\n",
+      "new": "\tif h.NumComponents > 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeThenEncodeReturnsOpenJPEGsSamples"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
