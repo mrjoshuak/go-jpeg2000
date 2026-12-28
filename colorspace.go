@@ -560,16 +560,16 @@ func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
 	if e.cmyk && enumcs != box.CSCMYK {
 		return name + " on an image.CMYK", "it is stored as its four inks and labeled CMYK; convert it to RGB to label it otherwise"
 	}
-	if e.madeRGB && enumcs != box.CSSRGB {
-		return name + " on the RGB made of an image.YCbCr", "its planes are stored under ColorSpaceSYCC, at 8 bits, " +
-			"and the RGB of its colors under ColorSpaceSRGB; under any other label the samples would be neither"
-	}
 	n, opacity := e.numComponents, ""
 	if e.opacity != 0 {
 		n, opacity = n-1, " and an opacity"
 	}
 	if n != colors {
 		return fmt.Sprintf("%s on %d color channel(s)%s", name, n, opacity), fmt.Sprintf("the colorspace has %d", colors)
+	}
+	if e.madeRGB && enumcs != box.CSSRGB {
+		return name + " on the RGB made of an image.YCbCr", "its planes are stored under ColorSpaceSYCC, at 8 bits, " +
+			"and the RGB of its colors under ColorSpaceSRGB; under any other label the samples would be neither"
 	}
 	switch depth := e.maxPrecision(); {
 	case enumcs == box.CSBilevel2 && depth != 1:
