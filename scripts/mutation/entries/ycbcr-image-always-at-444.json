@@ -1,0 +1,31 @@
+{
+  "id": "ycbcr-image-always-at-444",
+  "codec": "decode",
+  "description": "Every sYCC file is returned as an image.YCbCr at 4:4:4, its chroma repeated over the pixels each sample covers",
+  "spec": "ISO/IEC 15444-1 A.5.1. A 4:2:0 file returned at 4:4:4 holds four times the chroma samples of the file, and encoded again does not give the file's planes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\treturn ratio, dx, dy\n}",
+      "new": "\treturn image.YCbCrSubsampleRatio444, 1, 1\n}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeReturnsAnSYCCFileAsItsPlanes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

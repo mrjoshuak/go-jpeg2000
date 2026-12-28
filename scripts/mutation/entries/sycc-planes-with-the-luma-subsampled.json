@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-with-the-luma-subsampled",
+  "codec": "decode",
+  "description": "An sYCC file whose luma is subsampled is returned as an image.YCbCr, which has a luma sample for every pixel",
+  "spec": "ISO/IEC 15444-1 A.5.1: any component may be subsampled. An image.YCbCr has its luma at every pixel; a file that does not is converted to RGB as before.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif dx, dy := subsampling(d.header, p.sources[0].comp); dx != 1 || dy != 1 {",
+      "new": "\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

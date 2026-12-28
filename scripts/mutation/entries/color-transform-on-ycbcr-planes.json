@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-on-ycbcr-planes",
+  "codec": "encode",
+  "description": "The color transform is applied to the Y, Cb and Cr of an image.YCbCr stored as its planes with no label chosen",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". Table I.10, the note under EnumCS 18: the transforms of Annex G are not recommended with sYCC data. With no label chosen the file is labeled sYCC all the same, and lumaChromaLabel does not see it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif e.ycc {\n\t\treturn false\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageYCbCrComesBackFromALosslessFile"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

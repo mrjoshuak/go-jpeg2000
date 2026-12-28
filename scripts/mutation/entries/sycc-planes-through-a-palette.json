@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-through-a-palette",
+  "codec": "decode",
+  "description": "An sYCC file whose three colors come out of a palette is returned as an image.YCbCr",
+  "spec": "ISO/IEC 15444-1 I.5.3.4 and I.5.3.5: the channels of such a file are columns of the palette, and no component holds them. The verdict is for a file whose channels are components as they are.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {",
+      "new": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.precision != 8 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-of-any-depth",
+  "codec": "decode",
+  "description": "An sYCC file of 12 bits is returned as an image.YCbCr, each sample clamped to 8",
+  "spec": "An image.YCbCr holds samples of 8 bits. A deeper sYCC file is converted to RGB at its depth, as before.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {",
+      "new": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

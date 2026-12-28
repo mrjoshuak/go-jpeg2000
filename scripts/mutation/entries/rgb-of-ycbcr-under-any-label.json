@@ -1,0 +1,31 @@
+{
+  "id": "rgb-of-ycbcr-under-any-label",
+  "codec": "encode",
+  "description": "The RGB Encode makes of an image.YCbCr is written under any label of three colors, as it was: e-sYCC, YCbCr(2), CMY",
+  "spec": "ISO/IEC 15444-1 I.5.3.3: the colour specification says how to interpret the decompressed samples. The samples are red, green and blue that color.YCbCrToRGB made, which a label of luma and chroma or of inks is not true of.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tif e.madeRGB && enumcs != box.CSSRGB {",
+      "new": "\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformStaysOnRGBEncodeMade"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

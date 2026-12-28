@@ -1,0 +1,31 @@
+{
+  "id": "componentsubsampling-ignored-for-ycbcr-planes",
+  "codec": "encode",
+  "description": "Options.ComponentSubsampling is accepted and ignored for an image.YCbCr stored as its planes, which keeps its own grid",
+  "spec": "ISO/IEC 15444-1 A.5.1 leaves XRsiz and YRsiz to the encoder. The option is documented to give each component's, for every image, and an option is honored or refused by name.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tsubs := e.options.ComponentSubsampling\n\tif len(subs) == 0 {\n\t\tsubs = e.planeGrid()\n\t}",
+      "new": "\tsubs := e.options.ComponentSubsampling\n\tif len(subs) == 0 || e.ycc {\n\t\tsubs = e.planeGrid()\n\t}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeRefusesSubsamplingSIZCannotHold"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestComponentSubsamplingOfAnImageYCbCrIsTheCallers"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

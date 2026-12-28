@@ -1,0 +1,31 @@
+{
+  "id": "sycc-file-converted-to-rgb",
+  "codec": "decode",
+  "description": "Decode converts every sYCC file to RGB, as it did, and returns none as the image.YCbCr of its samples",
+  "spec": "Defect 148. ISO/IEC 15444-1 Table I.10: EnumCS 18 is sYCC, IEC 61966-2-1 Amendment 1 Annex F, whose Y, Cb and Cr are those of JFIF and of package image's color.YCbCr. The conversion does not give the samples back, and a 4:2:0 file comes back with four times the chroma it holds.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tp.ycc = d.plansYCC(p, matchOpenJPEG)\n",
+      "new": "\tp.ycc = false\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeReturnsAnSYCCFileAsItsPlanes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

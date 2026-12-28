@@ -1,0 +1,31 @@
+{
+  "id": "image-decodeconfig-model-of-an-sycc-file",
+  "codec": "decode",
+  "description": "image.DecodeConfig reports color.RGBAModel for an sYCC file that Decode returns as an image.YCbCr",
+  "spec": "Package image: Config.ColorModel is the model of the image Decode returns. One verdict for a construct in every reader (defect 92).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif p.ycc {\n\t\tif len(p.sources) == 4 {\n\t\t\treturn color.NYCbCrAModel\n\t\t}\n\t\treturn color.YCbCrModel\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodeConfigRefusesWhatDecodeRefuses"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

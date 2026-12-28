@@ -1,0 +1,31 @@
+{
+  "id": "ycbcr-chroma-stored-at-every-pixel",
+  "codec": "encode",
+  "description": "The chroma of a subsampled image.YCbCr is stored at every pixel and not on the image's own grid",
+  "spec": "ISO/IEC 15444-1 A.5.1: XRsiz and YRsiz give a component its own grid. A 4:2:0 image stored at 1x1 holds four times the chroma samples the image has, and Decode returns it at 4:4:4.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tdx, dy := ycbcrGrid(e.img)\n",
+      "new": "\tdx, dy := 1, 1\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageYCbCrComesBackFromALosslessFile"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

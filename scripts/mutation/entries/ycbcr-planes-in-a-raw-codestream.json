@@ -1,0 +1,31 @@
+{
+  "id": "ycbcr-planes-in-a-raw-codestream",
+  "codec": "encode",
+  "description": "The planes of an image.YCbCr are stored in a raw codestream, which has no box to say they are Y, Cb and Cr",
+  "spec": "ISO/IEC 15444-1 Annex I: the colour specification is a box of the JP2 file, and a codestream alone has none. Three components without one are read as red, green and blue, by Decode as by opj_decompress.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif e.options.Format != FormatJP2 {\n\t\treturn false\n\t}\n\tif e.namesColorSpace() && e.options.ColorSpace != ColorSpaceSYCC {",
+      "new": "\tif e.namesColorSpace() && e.options.ColorSpace != ColorSpaceSYCC {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageYCbCrIsStoredAsRGBWhereItsPlanesAreNotAskedFor"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

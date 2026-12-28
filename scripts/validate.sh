@@ -2086,6 +2086,33 @@ PYEOF
 		fail "color transform: $(printf '%s\n' "$out" | grep -E '^\s+color_transform_test' | head -1 | cut -c1-160)"
 	fi
 
+	# An image.YCbCr is stored in a JP2 file as its Y, Cb and Cr, on its own
+	# chroma grid and labeled sYCC, and a file of that kind, whoever wrote it,
+	# is returned as an image.YCbCr of its samples by every reader (defect
+	# 148).
+	if named_tests TestAnImageYCbCrComesBackFromALosslessFile TestAnImageNYCbCrAComesBackFromALosslessFile \
+		TestAnImageOfYCbCrColorsIsStoredAsThem TestTheChromaGridIsTheImagesWhereTheFileHoldsIt \
+		TestAnImageYCbCrIsStoredAsRGBWhereItsPlanesAreNotAskedFor TestEncodeTakesNoImageOffsetForAnImageYCbCr \
+		TestComponentSubsamplingOfAnImageYCbCrIsTheCallers TestQualityBoundsTheYCbCrOfAnImageYCbCr; then
+		pass "YCbCr planes: a JP2 file holds the Y, Cb and Cr of an image.YCbCr or image.NYCbCrA on the image's grid, and a lossless one returns every pixel's"
+	else
+		fail "YCbCr planes: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_planes_test' | head -1 | cut -c1-160)"
+	fi
+	if named_tests TestDecodeReturnsAnSYCCFileAsItsPlanes TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes \
+		TestEveryReaderGivesAnSYCCFileOneVerdict TestAnSYCCFilePastTheSampleLimitIsRefusedBeforeItsPlanes; then
+		pass "YCbCr planes: an sYCC file of 8-bit planes is an image.YCbCr of its samples from every reader, whole, reduced or in part, and any other sYCC file is RGB as before"
+	else
+		fail "YCbCr planes: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_decode_test' | head -1 | cut -c1-160)"
+	fi
+	if ! command -v opj_decompress >/dev/null 2>&1 || ! command -v ojph_expand >/dev/null 2>&1; then
+		gap "YCbCr planes: OpenJPEG or OpenJPH is not installed"
+	elif named_tests TestOpenJPEGReadsThePlanesOfAnImageYCbCr TestOpenJPHReadsThePlanesOfAnImageYCbCr \
+		TestOpenJPEGReturnsThePlanesOfAnSYCCFile; then
+		pass "YCbCr planes: OpenJPEG and OpenJPH return the planes Encode stored, and Decode returns the planes of their files at every resolution"
+	else
+		fail "YCbCr planes: $(printf '%s\n' "$out" | grep -E '^\s+ycbcr_(planes|decode)_test' | head -1 | cut -c1-160)"
+	fi
+
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.
 	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then

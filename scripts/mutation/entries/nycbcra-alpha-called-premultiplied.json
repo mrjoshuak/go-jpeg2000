@@ -1,0 +1,31 @@
+{
+  "id": "nycbcra-alpha-called-premultiplied",
+  "codec": "encode",
+  "description": "The alpha of an image.NYCbCrA stored as its planes is declared premultiplied in the channel definition box",
+  "spec": "ISO/IEC 15444-1 Table I.16: Typ 1 is opacity and Typ 2 premultiplied opacity. A color.NYCbCrA is not premultiplied, and Decode returns an image.NYCbCrA only for Typ 1.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "image_samples.go",
+      "count": 1,
+      "old": "\tl := sampleLayout{components: 4, precision: 8, opacity: box.ChannelOpacity, ycc: true}",
+      "new": "\tl := sampleLayout{components: 4, precision: 8, opacity: box.ChannelPremultiplied, ycc: true}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageNYCbCrAComesBackFromALosslessFile"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

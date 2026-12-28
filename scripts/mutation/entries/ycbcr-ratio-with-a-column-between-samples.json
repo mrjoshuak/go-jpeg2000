@@ -1,0 +1,31 @@
+{
+  "id": "ycbcr-ratio-with-a-column-between-samples",
+  "codec": "decode",
+  "description": "An sYCC file is returned at its own ratio though the corner of the planes is at an odd column of the chroma's grid",
+  "spec": "ISO/IEC 15444-1 B.2: sample X of a component is at X * XRsiz on the reference grid. Package image reads the chroma of column x at x/2 - Rect.Min.X/2 (image.YCbCr.COffset). With the corner between two samples the first covers one column of the image, and Go's grid has two.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif x, y := d.planeCorner(d.reduceRes); x%dx != 0 || y%dy != 0 {",
+      "new": "\tif _, y := d.planeCorner(d.reduceRes); y%dy != 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

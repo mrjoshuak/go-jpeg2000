@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-with-chroma-on-two-grids",
+  "codec": "decode",
+  "description": "An sYCC file whose Cb and Cr agree in one factor and not the other is returned as an image.YCbCr on Cb's grid",
+  "spec": "ISO/IEC 15444-1 A.5.1: each component has its own XRsiz and YRsiz. An image.YCbCr has one grid for both chroma planes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\treturn bx == rx && by == ry\n",
+      "new": "\treturn bx == rx || by == ry\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

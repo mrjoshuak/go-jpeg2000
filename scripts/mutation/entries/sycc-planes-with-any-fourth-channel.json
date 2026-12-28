@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-with-any-fourth-channel",
+  "codec": "decode",
+  "description": "An sYCC file with a fourth channel is returned as an image.NYCbCrA though the channel is premultiplied or undescribed",
+  "spec": "ISO/IEC 15444-1 Table I.16: Typ 1 is opacity, Typ 2 premultiplied opacity. The alpha of an image.NYCbCrA is not premultiplied, and a fourth channel with no channel definition box is returned as premultiplied.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif n := len(p.sources); n != 3 && (n != 4 || p.opacity != box.ChannelOpacity) {",
+      "new": "\tif n := len(p.sources); n != 3 && n != 4 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestStraightAlphaDecodesAsNRGBA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

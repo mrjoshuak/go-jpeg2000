@@ -1,0 +1,31 @@
+{
+  "id": "sycc-planes-with-match-openjpeg",
+  "codec": "decode",
+  "description": "Config.MatchOpenJPEG returns an sYCC file as planes too, where opj_decompress returns RGB",
+  "spec": "OpenJPEG 2.5.4 color.c, color_sycc_to_rgb: opj_decompress converts sYCC to RGB. Config.MatchOpenJPEG is documented to return what it returns.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {",
+      "new": "\tif d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderGivesAnSYCCFileOneVerdict"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

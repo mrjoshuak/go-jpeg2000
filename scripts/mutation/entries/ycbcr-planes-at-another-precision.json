@@ -1,0 +1,31 @@
+{
+  "id": "ycbcr-planes-at-another-precision",
+  "codec": "encode",
+  "description": "The planes of an image.YCbCr are stored, scaled, at whatever Options.Precision asks for",
+  "spec": "IEC 61966-2-1 Amendment 1 Annex F defines sYCC's quantization at 8 bits a component, and an image.YCbCr holds that. Y, Cb and Cr scaled to another depth are neither the image's samples nor what Decode returns as planes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\treturn e.options.Precision == 0 || e.options.Precision == 8\n",
+      "new": "\treturn true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPrecisionScalesBackWhatDecodeScaledUp"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageYCbCrIsStoredAsRGBWhereItsPlanesAreNotAskedFor"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
