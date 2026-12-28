@@ -1,0 +1,39 @@
+{
+  "id": "exponent-byte-keeps-its-unassigned-bits",
+  "codec": "quantization",
+  "description": "The three low bits of an exponent byte (Sqcd and Sqcc style 0) are kept as the top of a mantissa",
+  "spec": "ISO/IEC 15444-1 A.1.3 and Table A.29: the bits marked x are assigned to nothing, and the decoder shall ignore them. Over the 9-7 wavelet a mantissa scales the step (Equation E-3).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "\t\t\tstep.Exponent = s.u8() >> 3\n",
+      "new": "\t\t\tv := s.u8()\n\t\t\tstep = StepSize{Mantissa: uint16(v&7) << 8, Exponent: v >> 3}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    },
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestValidate_FieldRanges"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBitsThatAreAssignedToNothingAreIgnored"
+    },
+    {
+      "pkg": "./",
+      "run": "TestComponentsQuantizedDifferentlyAreTheReferencesSamples"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

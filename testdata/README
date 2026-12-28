@@ -879,7 +879,11 @@ oracle/
       ojph_compress -i rgb.ppm -o quant-derived-ht.j2c -reversible false -colour_trans true -qstep 0.02 -num_decomps 3 -tile_size "{23,31}"
   quant-derived-53.j2k                  and over the reversible wavelet, in a QCC
       opj_compress -i rgb.ppm -o quant-derived-53.j2k -n 3
-      The sources, and the marker segments put into these, the two of
+  quant-reserved-bits.j2k               12 bits: style 0, an exponent alone, over
+                                        the 9-7 wavelet, with bits set that A.1.3
+                                        says a decoder shall ignore
+      opj_compress -i rgb.ppm -o quant-reserved-bits.j2k -I -n 3 -t 20,18
+      The sources, and the marker segments put into these, the three of
       opj_compress above and quant-unlike-97.j2c after they were written,
       are in component_quant_test.go.
       TestTheQuantFixturesAreWhatTheirCommandsMake makes every one again where

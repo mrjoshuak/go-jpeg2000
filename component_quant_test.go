@@ -241,6 +241,35 @@ var quantFixtures = []quantFixture{
 		},
 		ref: "opj_decompress", like: true, lossless: true,
 	},
+	quantReservedBits,
+}
+
+// quantReservedBits is a file in which each byte of style 0 has bits set that
+// T.800 leaves unassigned (Table A.29): in the main header's QCD and QCC, in a QCD
+// of tile 1 and in a QCC of tile 2. It is over the 9-7 wavelet, where they were
+// taken for the top of a mantissa and scaled the step.
+var quantReservedBits = quantFixture{
+	name:   "quant-reserved-bits.j2k",
+	source: func() []byte { return quantRGB(40, 36, 12) }, input: "rgb.ppm",
+	encode: []string{"opj_compress", "-i", "rgb.ppm", "-o", "OUT", "-I", "-n", "3", "-t", "20,18"},
+	edit: func(t *testing.T, cs []byte) []byte {
+		pos, n := mainSegment(t, cs, codestream.QCD)
+		q := qcdBody(t, cs)
+		// The QCD as style 0, its exponents down by less and a guard bit more
+		// for each (Equation E-2), and bits in the low three of every one.
+		none := func(less, low byte) []byte {
+			out := []byte{q[0]&0xE0 + less<<5}
+			for i := 1; i < len(q); i += 2 {
+				out = append(out, q[i]&0xF8-less<<3|low)
+			}
+			return out
+		}
+		cs = splice(cs, pos, n, segment(codestream.QCD, none(0, 7)...))
+		cs = inMainHeader(t, cs, qccFor(1, none(1, 5)...))
+		cs = inTilePartHeader(t, cs, 1, segment(codestream.QCD, none(1, 3)...))
+		return inTilePartHeader(t, cs, 2, qccFor(2, none(2, 6)...))
+	},
+	ref: "opj_decompress", like: true, atMost: 1,
 }
 
 func unlikeSource() []byte {
@@ -521,7 +550,8 @@ func TestEveryReaderAppliesTheQuantizationOfTheComponent(t *testing.T) {
 			}
 			for i := 0; i < w*h; i++ {
 				r, g, b, _ := img.At(img.Bounds().Min.X+i%w, img.Bounds().Min.Y+i/w).RGBA()
-				got := [3]float32{float32(r >> 8), float32(g >> 8), float32(b >> 8)}
+				down := 16 - m.BitsPerComponent[0]
+				got := [3]float32{float32(r >> down), float32(g >> down), float32(b >> down)}
 				if want := [3]float32{whole.Components[0][i], whole.Components[1][i], whole.Components[2][i]}; got != want {
 					t.Fatalf("Decode: sample %d is %v, DecodeFloat has %v", i, got, want)
 				}
@@ -590,4 +620,118 @@ func TestADerivedExponentBelowZeroIsRefusedByName(t *testing.T) {
 		{"tile QCD", base, addTile(codestream.QCD, low...), want + "QCD: 0 for LL", true, false},
 		{"tile QCC", base, addTile(codestream.QCC, append([]byte{0}, low...)...), want + "QCC component 0: 0 for LL", true, false},
 	})
+}
+
+// TestBitsThatAreAssignedToNothingAreIgnored sets the bits that ISO/IEC 15444-1
+// leaves unassigned in a COD, a COC, a QCD and a QCC, in the main header and in a
+// tile-part header. "The decoder shall ignore these bits" (A.1.3): every reader
+// does with the file what it does with it as it was, and returns its samples.
+//
+// Of the bits of a code-block's width and height (Table A.18) no reference is a
+// witness: opj_decompress and ojph_expand refuse a file with one set.
+func TestBitsThatAreAssignedToNothingAreIgnored(t *testing.T) {
+	// set is a body with bits set in the bytes from one place to another.
+	set := func(body []byte, from, to int, bits byte) []byte {
+		out := append([]byte(nil), body...)
+		for i := from; i < to; i++ {
+			out[i] |= bits
+		}
+		return out
+	}
+	replaced := func(m codestream.Marker, from, to int, bits byte) extEdit {
+		return func(t *testing.T, cs []byte) []byte {
+			pos, n := mainSegment(t, cs, m)
+			if to < 0 {
+				return splice(cs, pos, n, segment(m, set(cs[pos+4:pos+n], from, n-4, bits)...))
+			}
+			return splice(cs, pos, n, segment(m, set(cs[pos+4:pos+n], from, to, bits)...))
+		}
+	}
+	// with is the file with a segment more, as it should be and with the bits.
+	type pair struct{ plain, bits extEdit }
+	with := func(tile bool, seg func(cod, qcd []byte) []byte, from, to int, bits byte) pair {
+		put := func(change bool) extEdit {
+			return func(t *testing.T, cs []byte) []byte {
+				pos, n := mainSegment(t, cs, codestream.COD)
+				s := seg(cs[pos+4:pos+n], qcdBody(t, cs))
+				if change {
+					end := to
+					if end < 0 {
+						end = len(s)
+					}
+					s = set(s, from, end, bits)
+				}
+				if tile {
+					return inTilePartHeader(t, cs, 0, s)
+				}
+				return inMainHeader(t, cs, s)
+			}
+		}
+		return pair{put(false), put(true)}
+	}
+	coc := func(cod, _ []byte) []byte { return cocFor(1, cod[0]&1, append([]byte(nil), cod[5:]...)...) }
+	cod := func(cod, _ []byte) []byte { return segment(codestream.COD, cod...) }
+	qcd := func(_, q []byte) []byte { return segment(codestream.QCD, q...) }
+	qcc := func(_, q []byte) []byte { return qccFor(1, q...) }
+	for _, base := range []string{"depth5-rgb.j2k", "quant-reserved-bits.j2k"} {
+		for _, c := range []struct {
+			name string
+			pair
+		}{
+			{"COD, width and height of a code-block", pair{csEdits(), replaced(codestream.COD, 6, 8, 0xF0)}},
+			{"COC, width and height of a code-block", with(false, coc, 4+1+1+1, 4+1+1+3, 0xF0)},
+			{"tile COD, width and height of a code-block", with(true, cod, 4+6, 4+8, 0xF0)},
+			{"tile COC, width and height of a code-block", with(true, coc, 4+1+1+1, 4+1+1+3, 0xF0)},
+			{"QCD, exponents without a mantissa", pair{
+				func(t *testing.T, cs []byte) []byte { return lowBitsOff(t, cs) }, replaced(codestream.QCD, 1, -1, 7)}},
+			{"QCC, exponents without a mantissa", with(false, qcc, 4+1+1, -1, 7)},
+			{"tile QCD, exponents without a mantissa", with(true, qcd, 4+1, -1, 7)},
+			{"tile QCC, exponents without a mantissa", with(true, qcc, 4+1+1, -1, 7)},
+		} {
+			t.Run(base+"/"+c.name, func(t *testing.T) {
+				cs := lowBitsOff(t, oracleFile(t, base))
+				plain, bits := c.plain(t, cs), c.bits(t, cs)
+				if bytes.Equal(plain, bits) || len(plain) != len(bits) {
+					t.Fatal("the bits are not all that is changed")
+				}
+				if got, want := planes(t, bits), planes(t, plain); !reflect.DeepEqual(got.Components, want.Components) {
+					t.Error("DecodeFloat: other samples than with the bits clear")
+				}
+				got, err := Decode(bytes.NewReader(bits))
+				if want, werr := Decode(bytes.NewReader(plain)); err != nil || werr != nil || !reflect.DeepEqual(got, want) {
+					t.Errorf("Decode: another image than with the bits clear (%v, %v)", err, werr)
+				}
+				gm, gerr := DecodeMetadata(bytes.NewReader(bits))
+				if wm, werr := DecodeMetadata(bytes.NewReader(plain)); gerr != nil || werr != nil || !reflect.DeepEqual(gm, wm) {
+					t.Errorf("DecodeMetadata: %+v, %v; with the bits clear %+v, %v", gm, gerr, wm, werr)
+				}
+				if _, _, err := image.DecodeConfig(bytes.NewReader(bits)); err != nil {
+					t.Errorf("image.DecodeConfig: %v", err)
+				}
+				gi, gerr := BuildPacketIndex(bits)
+				if wi, werr := BuildPacketIndex(plain); gerr != nil || werr != nil || !reflect.DeepEqual(gi.entries, wi.entries) {
+					t.Errorf("BuildPacketIndex: other packets than with the bits clear (%v, %v)", gerr, werr)
+				}
+				for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
+					if err := e.run(bits); err != nil {
+						t.Errorf("%s: %v", e.name, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// lowBitsOff is a codestream with the unassigned bits of its main QCD clear.
+func lowBitsOff(t *testing.T, cs []byte) []byte {
+	t.Helper()
+	pos, n := mainSegment(t, cs, codestream.QCD)
+	q := qcdBody(t, cs)
+	if q[0]&0x1F != codestream.QuantizationNone {
+		t.Fatal("the QCD has mantissas")
+	}
+	for i := 1; i < len(q); i++ {
+		q[i] &= 0xF8
+	}
+	return splice(cs, pos, n, segment(codestream.QCD, q...))
 }

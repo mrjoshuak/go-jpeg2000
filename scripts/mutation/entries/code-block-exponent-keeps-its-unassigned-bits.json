@@ -1,0 +1,35 @@
+{
+  "id": "code-block-exponent-keeps-its-unassigned-bits",
+  "codec": "headers",
+  "description": "The four high bits of a code-block's width and height are read as part of the exponent",
+  "spec": "ISO/IEC 15444-1 A.1.3 and Table A.18: the bits marked x are assigned to nothing, and the decoder shall ignore them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "return s.u8() & 0x0F }",
+      "new": "return s.u8() }"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    },
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestValidate_FieldRanges"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestBitsThatAreAssignedToNothingAreIgnored"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

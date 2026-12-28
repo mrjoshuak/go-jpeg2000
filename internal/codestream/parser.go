@@ -288,6 +288,11 @@ func (p *Parser) readSIZ() error {
 	return s.exactly()
 }
 
+// codeBlockExp takes the width or the height of a code-block, less 2, as an
+// exponent. It is the low four bits of its byte: the high four are x in ISO/IEC
+// 15444-1 Table A.18, and "the decoder shall ignore these bits" (A.1.3).
+func (s *segment) codeBlockExp() uint8 { return s.u8() & 0x0F }
+
 // readCOD reads the COD (coding style default) marker segment.
 func (p *Parser) readCOD() (CodingStyleDefault, error) {
 	s, err := p.readSegment("COD")
@@ -300,8 +305,8 @@ func (p *Parser) readCOD() (CodingStyleDefault, error) {
 		NumLayers:           s.u16(),
 		MultipleComponentXf: s.u8(),
 		NumDecompositions:   s.u8(),
-		CodeBlockWidthExp:   s.u8(),
-		CodeBlockHeightExp:  s.u8(),
+		CodeBlockWidthExp:   s.codeBlockExp(),
+		CodeBlockHeightExp:  s.codeBlockExp(),
 		CodeBlockStyle:      s.u8(),
 		WaveletTransform:    s.u8(),
 	}
@@ -319,8 +324,8 @@ func (p *Parser) readCOC(m map[uint16]CodingStyleComponent) error {
 		ComponentIndex:     s.component(),
 		CodingStyle:        s.u8(),
 		NumDecompositions:  s.u8(),
-		CodeBlockWidthExp:  s.u8(),
-		CodeBlockHeightExp: s.u8(),
+		CodeBlockWidthExp:  s.codeBlockExp(),
+		CodeBlockHeightExp: s.codeBlockExp(),
 		CodeBlockStyle:     s.u8(),
 		WaveletTransform:   s.u8(),
 	}
@@ -394,17 +399,21 @@ func (s *segment) quantization() (QuantizationDefault, error) {
 	if err := checkQuantizationStyle(s.name, q.QuantizationStyle); err != nil {
 		return q, err
 	}
-	// Without quantization a step is an exponent alone, in one byte.
-	width := 2
-	if q.QuantizationStyle == QuantizationNone {
-		width = 1
-	}
 	for {
-		v := s.uint(width)
-		if width == 1 {
-			v <<= 8
+		var step StepSize
+		if q.QuantizationStyle == QuantizationNone {
+			// An exponent alone, in the high five bits of a byte. The low three
+			// are x in ISO/IEC 15444-1 Table A.29, and "the decoder shall ignore
+			// these bits" (A.1.3). The table gives this style for the reversible
+			// transform only, where a step has no use for a mantissa. Over the
+			// 9-7 opj_decompress and ojph_expand read it as a step with a
+			// mantissa of 0 (Equation E-3), and so does this decoder.
+			step.Exponent = s.u8() >> 3
+		} else {
+			v := s.u16()
+			step = StepSize{Mantissa: v & 0x07FF, Exponent: uint8(v >> 11)} // Table A.30
 		}
-		q.StepSizes = append(q.StepSizes, StepSize{Mantissa: uint16(v & 0x07FF), Exponent: uint8(v >> 11)})
+		q.StepSizes = append(q.StepSizes, step)
 		if len(s.b) == 0 || q.QuantizationStyle == QuantizationScalarDerived {
 			break
 		}
