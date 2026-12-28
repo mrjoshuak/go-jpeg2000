@@ -424,11 +424,14 @@ func (e *encoder) extractImageData() error {
 // color.YCbCrToRGB makes of them, which do not give them back (defect 148).
 //
 // It is where the file can say what the three are, and the caller has not
-// asked for something else. A raw codestream has no label, and three
-// components without one are read as red, green and blue, by Decode as by
-// every other reader. ColorSpaceSRGB asks for RGB by name, and so does a depth
-// other than the 8 bits the planes have. Under any other label neither form
-// is true, and labelRefusal refuses it.
+// asked for something else. A raw codestream has no label. Three components
+// of one size without one are red, green and blue to Decode as to every other
+// reader; planes whose chroma is subsampled are read as sYCC by their shape,
+// by Decode (decoder.readAs) and by opj_decompress, which is a reading and no
+// label, and an image at 4:4:4 has no such shape. So a raw codestream of an
+// image.YCbCr is its RGB at every ratio. ColorSpaceSRGB asks for RGB by name,
+// and so does a depth other than the 8 bits the planes have. Under any other
+// label neither form is true, and labelRefusal refuses it.
 func (e *encoder) storesPlanes() bool {
 	if e.options.Format != FormatJP2 {
 		return false
