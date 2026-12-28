@@ -64,9 +64,10 @@ var truncFixtures = []truncFixture{
 // truncOracleBound widens the bound for a fixture OpenJPEG itself decodes less
 // exactly than one count.
 //
-// OpenJPEG runs the 9/7 synthesis in 32-bit floats, whose 24-bit significand
-// leaves about eight fractional bits beside a 16-bit sample. Measured on the
-// same 16-bit source encoded with every pass kept ("opj_compress -I"),
+// OpenJPEG's 9/7 synthesis multiplies the highpass samples by 1.625732422,
+// where 2/K is 1.625786 (dwt.c, two_invK), which is counts at 16 bits: with
+// that constant in this decoder the fixture is within one count of OpenJPEG.
+// Measured on the same 16-bit source encoded with every pass kept ("opj_compress -I"),
 // OpenJPEG's decode is 0.84 counts RMS from the source and biased by +0.11,
 // where this library's is 0.18 and unbiased, and the two differ from each
 // other by up to 3. The truncated fixture differs by up to 3 as well, on the

@@ -105,7 +105,7 @@ not, so one reader serves every fixture.
 | -------------------- | ------------------------ | -------------------------------------------------------------------- |
 | reversible (5/3)     | equal to OpenJPEG        | the whole decode is integer arithmetic                               |
 | irreversible (9/7)   | within 1 of OpenJPEG     | OpenJPEG computes in 32-bit floats, this library in 64-bit           |
-| `g16_i_r6`           | within 3 of OpenJPEG     | 32-bit floats are short of precision beside a 16-bit sample          |
+| `g16_i_r6`           | within 3 of OpenJPEG     | OpenJPEG scales the highpass by 1.625732422, where 2/K is 1.625786   |
 
 Measured for the last row: the same source written with `-I` alone decodes
 0.84 counts RMS from the source through OpenJPEG and 0.18 through this
