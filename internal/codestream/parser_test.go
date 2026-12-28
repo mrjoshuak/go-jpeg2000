@@ -3637,6 +3637,7 @@ func TestParser_ReadNLT_TypesWithoutParametersAreSixBytes(t *testing.T) {
 
 func TestHeader_HasNLT(t *testing.T) {
 	h := &Header{
+		ComponentInfo: []ComponentInfo{{BitDepth: 0x9F}, {BitDepth: 0x9F}, {BitDepth: 0x9F}},
 		NLTMarkers: []NLTMarker{
 			{ComponentIndex: 0, BitDepth: 0x9F, TransformType: 3},
 			{ComponentIndex: 2, BitDepth: 0x9F, TransformType: 3},

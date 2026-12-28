@@ -286,11 +286,12 @@ func TestNLTPrecision(t *testing.T) {
 	}
 
 	// A marker naming one component applies to that component only.
-	// BDnlt 0x0f is unsigned 16 bits; 0x8b is signed 12 bits.
+	// 0x8f is signed 16 bits; 0x8b is signed 12 bits.
 	h = &Header{
 		NumComponents: 3,
+		ComponentInfo: []ComponentInfo{{BitDepth: 0x8f}, {BitDepth: 0x8f}, {BitDepth: 0x8b}},
 		NLTMarkers: []NLTMarker{
-			{ComponentIndex: 1, BitDepth: 0x0f, TransformType: 3},
+			{ComponentIndex: 1, BitDepth: 0x8f, TransformType: 3},
 			{ComponentIndex: 2, BitDepth: 0x8b, TransformType: 3},
 		},
 	}
@@ -721,6 +722,20 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"NLT for all components, and none for one unlike it", func(h *Header) {
 			h.NLTMarkers = []NLTMarker{{65535, 0x07, 3}, {1, 0x8b, 3}, {2, 0x9f, 0}}
 		}, ""},
+		{"two NLT for all components, the last right", func(h *Header) {
+			oneComponent(h)
+			h.NLTMarkers = []NLTMarker{{65535, 0x9f, 3}, {65535, h.ComponentInfo[0].BitDepth, 3}}
+		}, ""},
+		{"two NLT for all components, the first right", func(h *Header) {
+			oneComponent(h)
+			h.NLTMarkers = []NLTMarker{{65535, h.ComponentInfo[0].BitDepth, 3}, {65535, 0x9f, 3}}
+		}, "K.2.3 does not allow (component 0: BDnlt 0x9f, "},
+		{"two NLT for one component, the last right", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{1, 0x9f, 3}, {1, 0x8b, 3}}
+		}, ""},
+		{"two NLT for one component, the first right", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{1, 0x8b, 3}, {1, 0x9f, 3}}
+		}, "K.2.3 does not allow (component 1: BDnlt 0x9f, Ssiz 0x8b)"},
 		{"NLT of another depth under a multiple component transform", func(h *Header) {
 			h.Profile = 0x8100
 			h.NLTMarkers = []NLTMarker{{ComponentIndex: 1, BitDepth: 0x9f, TransformType: 3}}

@@ -8,6 +8,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -229,17 +230,10 @@ func TestNLTTypesOtherThanThreeAreRefused(t *testing.T) {
 	})
 }
 
-// TestAnNLTDepthOtherThanTheComponentsIsMalformed gives an NLT segment of type 3
-// a BDnlt that is not the component's Ssiz, which ISO/IEC 15444-2 K.2.3 does not
-// allow, and requires every reader to refuse the file as malformed, those that
-// read the main header alone and a tolerant decode among them. ojph_expand 0.33.0
-// refuses each ("Mismatch between Ssiz ... and BDnlt").
-//
-// A segment for one component stands in front of one for all of them (A.3.10), so
-// the depth of the second is not asked of that component. ojph_expand decodes
-// those files, with the segments in either order, to the samples of the unedited
-// one.
-func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
+// everyNLTReader runs a codestream through every reader, strict and tolerant, and
+// hands each error to check. Nothing may be listed as tolerated.
+func everyNLTReader(t *testing.T, cs []byte, check func(name string, err error)) {
+	t.Helper()
 	area := image.Rect(0, 0, 8, 8)
 	readers := append(append(nltEntryPoints(), layoutEntryPoints...),
 		entryPoint{"DecodeMetadata", func(cs []byte) error {
@@ -263,23 +257,32 @@ func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 			return err
 		}},
 	)
-	everyReader := func(t *testing.T, cs []byte, check func(name string, err error)) {
-		t.Helper()
-		defer SetDefaultTolerance(Strict)
-		for _, tol := range []Tolerance{Strict, Tolerant} {
-			SetDefaultTolerance(tol)
-			for _, e := range readers {
-				check(fmt.Sprintf("%s, tolerance %d", e.name, tol), e.run(cs))
-			}
-			rep := &Report{}
-			_, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: tol, Report: rep})
-			check(fmt.Sprintf("DecodeFloatConfig with a report, tolerance %d", tol), err)
-			if len(rep.Tolerated) != 0 {
-				t.Errorf("tolerance %d: the report lists %v", tol, rep.Tolerated)
-			}
+	defer SetDefaultTolerance(Strict)
+	for _, tol := range []Tolerance{Strict, Tolerant} {
+		SetDefaultTolerance(tol)
+		for _, e := range readers {
+			check(fmt.Sprintf("%s, tolerance %d", e.name, tol), e.run(cs))
+		}
+		rep := &Report{}
+		_, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: tol, Report: rep})
+		check(fmt.Sprintf("DecodeFloatConfig with a report, tolerance %d", tol), err)
+		if len(rep.Tolerated) != 0 {
+			t.Errorf("tolerance %d: the report lists %v", tol, rep.Tolerated)
 		}
 	}
+}
 
+// TestAnNLTDepthOtherThanTheComponentsIsMalformed gives an NLT segment of type 3
+// a BDnlt that is not the component's Ssiz, which ISO/IEC 15444-2 K.2.3 does not
+// allow, and requires every reader to refuse the file as malformed, those that
+// read the main header alone and a tolerant decode among them. ojph_expand 0.33.0
+// refuses each ("Mismatch between Ssiz ... and BDnlt").
+//
+// A segment for one component stands in front of one for all of them (A.3.10), so
+// the depth of the second is not asked of that component. ojph_expand decodes
+// those files, with the segments in either order, to the samples of the unedited
+// one.
+func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 	for _, f := range []struct {
 		name  string
 		ssiz  byte
@@ -305,7 +308,7 @@ func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 				t.Run(fmt.Sprintf("%s, BDnlt %#02x %s", f.name, bd, c.name), func(t *testing.T) {
 					want := fmt.Sprintf("NLT type 3 over a depth or sign other than the component's, which ISO/IEC 15444-2 K.2.3 "+
 						"does not allow (component 0: BDnlt %#02x, Ssiz %#02x)", bd, f.ssiz)
-					everyReader(t, splice(cs, pos, 8, bytes.Join(c.segs, nil)), func(name string, err error) {
+					everyNLTReader(t, splice(cs, pos, 8, bytes.Join(c.segs, nil)), func(name string, err error) {
 						if err == nil || errors.Is(err, ErrUnsupportedFeature) || errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), want) {
 							t.Errorf("%s: %v\nwant an error of no kind that says %s", name, err, want)
 						}
@@ -317,7 +320,7 @@ func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 			// segment, not to Ssiz, and the transform is what is refused.
 			t.Run(fmt.Sprintf("%s, BDnlt %#02x with a CBD segment", f.name, bd), func(t *testing.T) {
 				mct := addMain(codestream.CBD, 0, 1, bd)(t, with(cs, pos+nltBDnlt, bd))
-				everyReader(t, mct, func(name string, err error) {
+				everyNLTReader(t, mct, func(name string, err error) {
 					checkRefusal(t, name, err, "a multiple component transform")
 				})
 			})
@@ -342,8 +345,8 @@ func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 				}
 				// DecodeHalf and DecodeInt16 each take one kind of image.
 				unedited := map[string]string{}
-				everyReader(t, cs, func(name string, err error) { unedited[name] = fmt.Sprint(err) })
-				everyReader(t, both, func(name string, err error) {
+				everyNLTReader(t, cs, func(name string, err error) { unedited[name] = fmt.Sprint(err) })
+				everyNLTReader(t, both, func(name string, err error) {
 					if fmt.Sprint(err) != unedited[name] {
 						t.Errorf("%s: %v, and of the unedited file %s", name, err, unedited[name])
 					}
@@ -351,6 +354,99 @@ func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestOfTwoNLTSegmentsForOneComponentTheLastIsUsed gives a main header two NLT
+// segments of type 3 for one component, or two for all. ISO/IEC 15444-2 A.3.10
+// allows one of each. OpenJPH 0.33.0 goes by the last, which the subtest of its name
+// holds, and so does every reader here: the file is read where the last has the
+// component's depth, and is malformed where it does not.
+func TestOfTwoNLTSegmentsForOneComponentTheLastIsUsed(t *testing.T) {
+	const right, wrong, all = 0x9f, 0x8f, codestream.NLTAllComponents
+	cs, pos := nltFixture(t, "float24x16.j2c", right)
+	want, err := DecodeFloat(bytes.NewReader(cs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// DecodeHalf, DecodeInt16 and others refuse this kind of image.
+	unedited := map[string]string{}
+	everyNLTReader(t, cs, func(name string, err error) { unedited[name] = fmt.Sprint(err) })
+
+	type nlt struct {
+		cnlt  uint16
+		bdnlt byte
+	}
+	forms := []struct {
+		name  string
+		segs  []nlt
+		reads bool
+	}{
+		{"two right defaults", []nlt{{all, right}, {all, right}}, true},
+		{"a right default and then a wrong one", []nlt{{all, right}, {all, wrong}}, false},
+		{"a wrong default and then a right one", []nlt{{all, wrong}, {all, right}}, true},
+		{"its own right and then its own wrong", []nlt{{all, right}, {0, right}, {0, wrong}}, false},
+		{"its own wrong and then its own right", []nlt{{all, right}, {0, wrong}, {0, right}}, true},
+	}
+	file := func(segs []nlt) []byte {
+		var b []byte
+		for _, s := range segs {
+			b = append(b, segment(codestream.NLT, byte(s.cnlt>>8), byte(s.cnlt), s.bdnlt, 3)...)
+		}
+		return splice(cs, pos, 8, b)
+	}
+	for _, f := range forms {
+		t.Run(f.name, func(t *testing.T) {
+			edited := file(f.segs)
+			everyNLTReader(t, edited, func(name string, err error) {
+				switch {
+				case f.reads && fmt.Sprint(err) != unedited[name]:
+					t.Errorf("%s: %v, and of the unedited file %s", name, err, unedited[name])
+				case !f.reads && (err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "K.2.3 does not allow")):
+					t.Errorf("%s: %v, want it refused as malformed by K.2.3", name, err)
+				}
+			})
+			if !f.reads {
+				return
+			}
+			got, err := DecodeFloat(bytes.NewReader(edited))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, first := sameFloatBits(want.Components[0], got.Components[0]); n != 0 {
+				t.Errorf("%d samples differ from the unedited file's, first at %d", n, first)
+			}
+		})
+	}
+
+	t.Run("ojph_expand", func(t *testing.T) {
+		tool := quantTool(t, "ojph_expand")
+		dir := t.TempDir()
+		expand := func(cs []byte) (pfm []byte, text string, err error) {
+			in, out := filepath.Join(dir, "in.j2c"), filepath.Join(dir, "out.pfm")
+			if err := os.WriteFile(in, cs, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			said, err := exec.Command(tool, "-i", in, "-o", out).CombinedOutput()
+			if err != nil {
+				return nil, string(said), err
+			}
+			pfm, err = os.ReadFile(out)
+			return pfm, string(said), err
+		}
+		base, text, err := expand(cs)
+		if err != nil {
+			t.Fatalf("the unedited file: %v\n%s", err, text)
+		}
+		for _, f := range forms {
+			pfm, text, err := expand(file(f.segs))
+			switch {
+			case f.reads && (err != nil || !bytes.Equal(pfm, base)):
+				t.Errorf("%s: %v, want the unedited file's picture\n%s", f.name, err, text)
+			case !f.reads && (err == nil || !strings.Contains(text, "Mismatch between Ssiz")):
+				t.Errorf("%s: %v, want it to refuse the depth\n%s", f.name, err, text)
+			}
+		}
+	})
 }
 
 // TestAnNLTSegmentInATilePartHeaderIsRefused holds defect 164. ISO/IEC 15444-2

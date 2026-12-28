@@ -352,28 +352,21 @@ func (h *Header) HasNLT(component int) bool {
 	return ok
 }
 
-// NLTPrecision returns the sample precision declared by the NLT marker for
-// the given component, and whether the component has one that does anything; see
-// HasNLT. The point transform is defined over samples of this width, and Validate
-// holds it to the component's own. A segment for the component stands in front of
-// one for all of them, whichever comes first (ISO/IEC 15444-2 A.3.10).
+// NLTPrecision returns the width the point transform of an NLT marker segment runs
+// at for the given component, and whether the component has one that does anything;
+// see HasNLT. The width is the component's own depth: Validate holds the BDnlt of
+// the segment the component goes by to it, and is the one place that says which
+// segment that is.
 func (h *Header) NLTPrecision(component int) (int, bool) {
-	if component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {
+	if component >= len(h.ComponentInfo) || !h.ComponentInfo[component].IsSigned() {
 		return 0, false
 	}
-	bits, ok := 0, false
 	for _, nlt := range h.NLTMarkers {
-		if !nlt.Covers(component) {
-			continue
-		}
-		if nlt.ComponentIndex != NLTAllComponents {
-			return int(nlt.BitDepth&0x7F) + 1, true
-		}
-		if !ok {
-			bits, ok = int(nlt.BitDepth&0x7F)+1, true
+		if nlt.Covers(component) {
+			return h.ComponentInfo[component].Precision(), true
 		}
 	}
-	return bits, ok
+	return 0, false
 }
 
 // TilePartHeader represents a tile-part header.
@@ -638,24 +631,22 @@ func (h *Header) validateComponentTransform() error {
 // file is not asked: see validateAcrossSegments.
 //
 // A segment for every component is not for one that has a segment of its own.
+// A.3.10 allows a header one segment for each component and one for all. Where
+// there are two, OpenJPH 0.33.0 goes by the last, and so does this.
 func (h *Header) validateNLTDepth() error {
 	if len(h.NLTMarkers) == 0 {
 		return nil
 	}
-	// The segment of each component, found in one pass over the segments: a file
-	// may have 16,384 of both.
+	// Found in one pass over the segments, of which a file may have as many as it
+	// has bytes for.
 	all := -1
 	own := map[int]int{}
 	for i, n := range h.NLTMarkers {
 		if n.ComponentIndex == NLTAllComponents {
-			if all < 0 {
-				all = i
-			}
+			all = i
 			continue
 		}
-		if _, ok := own[int(n.ComponentIndex)]; !ok {
-			own[int(n.ComponentIndex)] = i
-		}
+		own[int(n.ComponentIndex)] = i
 	}
 	for c, info := range h.ComponentInfo {
 		i, ok := own[c]

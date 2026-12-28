@@ -1,0 +1,31 @@
+{
+  "id": "nlt-first-of-two-segments-used",
+  "codec": "NLT",
+  "description": "Of two NLT segments for one component, or two for all, the first is used",
+  "spec": "ISO/IEC 15444-2 A.3.10 allows one segment for each component and one for all. ojph_expand 0.33.0 goes by the last of two: it reads a wrong BDnlt followed by a right one, to the samples of the file with one, and refuses a right one followed by a wrong one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\t\tall = i\n\t\t\tcontinue\n\t\t}\n\t\town[int(n.ComponentIndex)] = i\n",
+      "new": "\t\t\tif all < 0 {\n\t\t\t\tall = i\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\t\tif _, ok := own[int(n.ComponentIndex)]; !ok {\n\t\t\town[int(n.ComponentIndex)] = i\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnNLTDepthOtherThanTheComponentsIsMalformed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOfTwoNLTSegmentsForOneComponentTheLastIsUsed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

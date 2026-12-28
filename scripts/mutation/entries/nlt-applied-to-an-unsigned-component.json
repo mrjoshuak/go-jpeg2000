@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/header.go",
       "count": 1,
-      "old": "\tif component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {",
-      "new": "\tif false && component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {"
+      "old": "\tif component >= len(h.ComponentInfo) || !h.ComponentInfo[component].IsSigned() {",
+      "new": "\tif component >= len(h.ComponentInfo) || false && !h.ComponentInfo[component].IsSigned() {"
     }
   ],
   "existing_tests": [
