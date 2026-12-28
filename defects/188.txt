@@ -1,0 +1,9 @@
+id: 188
+title: An image.YCbCr written under a label other than sRGB holds RGB that the label is false of
+kind: wrong-data
+status: open
+found: 2026-12-28
+target: v1.6.0
+note: Encode stores the RGB it makes of the image, and a JP2 file carries the label asked for:
+    sYCC, e-sYCC, CMY, YCbCr(2), YCbCr(3) or YPbPr. Read as sYCC, a photograph comes back a mean
+    of 59 counts from itself by Decode and by OpenJPEG, at most 156 by Decode. v1.5.12 has it.

@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**176 defects: 6 open, 144 fixed, 25 refused, 1 held. 170 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**177 defects: 7 open, 144 fixed, 25 refused, 1 held. 170 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,14 +19,15 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                      | Kind       | What you would see                                                                   | Known since | Planned for |
-| ---------------------- | ---------- | ------------------------------------------------------------------------------------ | ----------- | ----------- |
-| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage    | 2026-12-27  | unscheduled |
-| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                      | 2026-12-27  | v1.6.0      |
-| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                  | 2026-12-19  | unscheduled |
-| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                | 2026-12-26  | unscheduled |
-| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger    | 2026-12-27  | v1.6.0      |
-| [187](defects/187.txt) | other      | A lossy file that decodes exactly is larger than the lossless file of the same image | 2026-12-27  | unscheduled |
+| #                      | Kind       | What you would see                                                                        | Known since | Planned for |
+| ---------------------- | ---------- | ----------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage         | 2026-12-27  | unscheduled |
+| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                           | 2026-12-27  | v1.6.0      |
+| [188](defects/188.txt) | wrong-data | An image.YCbCr written under a label other than sRGB holds RGB that the label is false of | 2026-12-28  | v1.6.0      |
+| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                       | 2026-12-19  | unscheduled |
+| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                     | 2026-12-26  | unscheduled |
+| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger         | 2026-12-27  | v1.6.0      |
+| [187](defects/187.txt) | other      | A lossy file that decodes exactly is larger than the lossless file of the same image      | 2026-12-27  | unscheduled |
 
 ## Fixed, not yet released
 

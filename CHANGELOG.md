@@ -1486,6 +1486,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A mutation that the time limit ends says so**, `KILLED (time limit, 300
+  s)`, since no assertion decided it. One entry had waited out the limit in
+  every run, 305 s of a shard; its test counts the walks of the tile-part scan
+  now and takes under ten.
+- **The race row is 8 to 9 of its 20 minutes in CI, from 13 to 15.** A decode
+  runs on one goroutine, so the sweeps of many files or cuts read a part of
+  them under the race detector and all of them without it.
 - **`scripts/release-check.sh` takes a beta, a candidate or a release.** A
   candidate also needs its changelog section and the register stamped; a
   release, only to be its newest candidate's commit. HEAD, not a branch name.
