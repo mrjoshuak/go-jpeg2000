@@ -82,7 +82,7 @@ var lossyOracleFixtures = []struct {
 // OpenJPH fixtures is one count away from OpenJPH's on 3 to 12 samples.
 //
 // lossyOracleMaxDiffering: how many samples may sit that close to a half. The
-// most measured on any fixture is 13 of 3024, or 0.43%; the limit is 1%. Each
+// most measured on any fixture is 13 of 3024, or 0.43%; it has to be under 1%. Each
 // defect these fixtures were written for is far outside it — a tile
 // dequantized at the wrong origin moved 59% to 79% of the samples, rounding
 // before the color transform as well as after it 39%, and the wrong rule for
@@ -230,8 +230,8 @@ func checkAgainstOracle(t *testing.T, path string, exact bool, got, want []int) 
 		t.Errorf("%s: a sample is %d counts from the reference decode, limit %d (%d of %d differ, mean signed difference %+.4f)",
 			path, worst, lossyOracleMaxDiff, differing, len(want), bias)
 	}
-	if float64(differing)/n > lossyOracleMaxDiffering {
-		t.Errorf("%s: %d of %d samples differ from the reference decode, limit %.0f%%",
+	if float64(differing)/n >= lossyOracleMaxDiffering {
+		t.Errorf("%s: %d of %d samples differ from the reference decode, want under %.0f%%",
 			path, differing, len(want), 100*lossyOracleMaxDiffering)
 	}
 	if bias > lossyOracleMaxBias || bias < -lossyOracleMaxBias {
