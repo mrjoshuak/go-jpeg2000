@@ -1,0 +1,35 @@
+{
+  "id": "jp2-gray-labeled-srgb-refused",
+  "codec": "JP2",
+  "description": "One gray component labeled sRGB is refused",
+  "spec": "A choice of this package: the samples are right as they stand, and opj_decompress 2.5.4 returns them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "n == 1 && colors == 1 && d.getColorSpace() == ColorSpaceSRGB",
+      "new": "n == 0 && colors == 1 && d.getColorSpace() == ColorSpaceSRGB"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasTheChannelsOfItsColorspace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

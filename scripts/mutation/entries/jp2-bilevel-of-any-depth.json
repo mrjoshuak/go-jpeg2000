@@ -1,0 +1,35 @@
+{
+  "id": "jp2-bilevel-of-any-depth",
+  "codec": "JP2",
+  "description": "Samples of more than one bit labeled bi-level are returned",
+  "spec": "ITU-T T.801 Table M.25: 'Each image sample is one bit'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if d.getColorSpace() != ColorSpaceBilevel || precision == 1 || matchOpenJPEG {",
+      "new": "if d.getColorSpace() != ColorSpaceBilevel || precision >= 1 || matchOpenJPEG {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasTheChannelsOfItsColorspace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

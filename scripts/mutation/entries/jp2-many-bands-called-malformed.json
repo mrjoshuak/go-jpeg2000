@@ -1,0 +1,35 @@
+{
+  "id": "jp2-many-bands-called-malformed",
+  "codec": "JP2",
+  "description": "A file of two or of five components labeled sRGB or grayscale is called malformed, so a caller that falls back to DecodeFloat on ErrUnsupportedFeature does not",
+  "spec": "A choice of this package: an image.Image holds one, three or four channels, and any other count is refused as unsupported in a JP2 file as in a raw codestream.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "if imageComponentCount(n) != nil || want == 0 ||",
+      "new": "if want == 0 ||"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasTheChannelsOfItsColorspace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

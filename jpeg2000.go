@@ -318,6 +318,9 @@ type Config struct {
 	//     not converted, and e-sRGB at any depth.
 	//   - YCbCr(1) (1), PhotoYCC (9), CIEJab (19), ROMM-RGB (21) and scRGB in
 	//     color and in gray (25, 26) are returned as stored, not refused.
+	//   - A file of one, three or four channels that are not as many as its
+	//     colorspace has colors, and a bi-level one (0 or 15) of more than one
+	//     bit, are returned as stored, not refused.
 	//
 	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
 	// as OpenJPEG ignores it, where Decode uses it. The next box is used, or
@@ -651,7 +654,10 @@ func DefaultOptions() *Options {
 // box is returned as premultiplied. A CMYK file of 8 bits is returned as an
 // *image.CMYK holding its samples. What those boxes describe that no image
 // type of the standard library holds is refused with an error that wraps
-// ErrUnsupportedFeature, and a malformed box with an error that names it.
+// ErrUnsupportedFeature, and a malformed box with an error that names it. So is a
+// file of one, three or four channels that are not as many as the colors of the
+// colorspace it is labeled with, but for one gray component labeled sRGB, which is returned as
+// gray.
 //
 // A file of brand jph or jpx may give its color by code points of ITU-T H.273
 // (METH 5 of the color specification box). Decode converts when the matrix is

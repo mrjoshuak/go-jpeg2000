@@ -515,7 +515,7 @@ func TestJP2ColorBoxesAreRefusedByName(t *testing.T) {
 			replacedBox("colr", enumColr(17)),
 			withBox("cdef", cdefBody(rgb(0, 0, 1), rgb(1, 1, 0)))), "gray image with an opacity", true},
 
-		{"CMYK of three channels", cdefFile, edits(withoutBox("cdef"), replacedBox("colr", enumColr(12))), "CMYK with 3 channels", true},
+		{"CMYK of three channels", cdefFile, edits(withoutBox("cdef"), replacedBox("colr", enumColr(12))), "(EnumCS 12) has 4", false},
 		{"CMYK with a fifth channel", pclrFile, edits(
 			replacedBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2}, [3]int{0, 1, 0}, [3]int{0, 1, 1})),
 			replacedBox("colr", enumColr(12))), "CMYK with 5 channels", true},

@@ -1,0 +1,35 @@
+{
+  "id": "jp2-label-count-held-only-with-a-cdef",
+  "codec": "JP2",
+  "description": "A file with no channel definition box is not held to the number of colors of its colorspace",
+  "spec": "ITU-T T.800 I.5.3.6 and Table I.18, and T.801 Table M.25: each colorspace has its colors, and with no channel definition box every channel is one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "return order, colors, 0, d.checkColorCount(colors, n)",
+      "new": "return order, colors, 0, nil"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasTheChannelsOfItsColorspace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

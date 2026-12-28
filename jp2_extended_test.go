@@ -579,3 +579,139 @@ func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 		t.Errorf("Tolerant of a header box cut short: %v, tolerated %v", err, report.Tolerated)
 	}
 }
+
+// TestAFileHasTheChannelsOfItsColorspace holds defect 181. Every EnumCS of T.800
+// Table I.10 and T.801 Table M.25, and a reserved number, labels files of one to
+// five components of 8 bits, and of one of one bit, with no channel definition
+// box and with one that says the same of the channels. The two have one verdict,
+// in kind too: only the first was held to the number of colors when it had the
+// box, so one component labeled CMY came back as gray, with 0% ink black. A
+// count no standard gives the colorspace, and a bi-level sample of more than one
+// bit, are faults of the file. Two and five components are what no image.Image
+// holds, whatever the label: unsupported, as in a raw codestream, so that a
+// caller goes on to DecodeFloat, which returns every component. Files of many
+// bands are written with labels 16 and 17 and no channel definition box. Config.MatchOpenJPEG returns each as stored, as
+// opj_decompress 2.5.4 does.
+func TestAFileHasTheChannelsOfItsColorspace(t *testing.T) {
+	colorsOf := map[uint32]int{0: 1, 1: 3, 3: 3, 4: 3, 9: 3, 11: 3, 12: 4, 14: 3, 15: 1, 16: 3, 17: 1, 18: 3, 19: 3,
+		20: 3, 21: 3, 22: 3, 23: 3, 24: 3, 25: 3, 26: 1}
+	// Refused at the right count too: no definition to convert by, or, for 20,
+	// none at 8 bits.
+	unsupported := map[uint32]bool{1: true, 9: true, 14: true, 19: true, 20: true, 21: true, 25: true, 26: true}
+	unchanged := map[uint32]bool{12: true, 14: true} // by Config.MatchOpenJPEG
+
+	bit := image.NewGray(image.Rect(0, 0, 16, 16))
+	for i := range bit.Pix {
+		bit.Pix[i] = uint8(i%3/2) * 255
+	}
+	var oneBit bytes.Buffer
+	if err := Encode(&oneBit, bit, &Options{Format: FormatJ2K, Lossless: true, Precision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	type file struct {
+		n, depth int
+		cs       []byte
+		stored   [][]uint8
+	}
+	files := []file{{1, 1, oneBit.Bytes(), [][]uint8{bit.Pix}}}
+	for n := 1; n <= 5; n++ {
+		cs, stored := splicedComponents(t, n)
+		files = append(files, file{n, 8, cs, stored})
+	}
+	for _, f := range files {
+		for enumcs, colors := range colorsOf {
+			// A fourth channel of a space of three colors is an opacity.
+			given := f.n
+			if f.n == 4 && colors == 3 {
+				given = 3
+			}
+			bilevel := enumcs == 0 || enumcs == 15
+			graySRGB := enumcs == 16 && f.n == 1
+			fault := given != colors && !graySRGB || bilevel && f.depth != 1
+			for _, defined := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%d, %d of %d bits, cdef %v", enumcs, f.n, f.depth, defined), func(t *testing.T) {
+					var rows [][3]uint16
+					for c := 0; c < f.n; c++ {
+						row := [3]uint16{uint16(c), 0, uint16(c + 1)}
+						if c == given {
+							row = [3]uint16{uint16(c), 2, 0}
+						}
+						rows = append(rows, row)
+					}
+					hdr := jp2hBox(t, f.cs)
+					boxes := replacedBox("colr", enumColr(enumcs))(splitJP2(t, hdr.body))
+					if defined {
+						boxes = append(boxes, jp2Child{"cdef", cdefBody(rows...)})
+					}
+					hdr.body = joinJP2(boxes)
+					data := jp2File(ftypBox("jp2 ", "jp2 "), hdr, jp2Child{"jp2c", f.cs})
+					img, err := Decode(bytes.NewReader(data))
+					_, _, cerr := image.DecodeConfig(bytes.NewReader(data))
+					if (err == nil) != (cerr == nil) || errors.Is(err, ErrUnsupportedFeature) != errors.Is(cerr, ErrUnsupportedFeature) {
+						t.Errorf("Decode: %v; image.DecodeConfig: %v", err, cerr)
+					}
+					switch {
+					case f.n == 2 || f.n == 5:
+						if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "an image.Image") {
+							t.Errorf("%T, %v; want ErrUnsupportedFeature for the count", img, err)
+						}
+						if _, err := DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true}); !errors.Is(err, ErrUnsupportedFeature) {
+							t.Errorf("with MatchOpenJPEG: %v; want ErrUnsupportedFeature", err)
+						}
+					case fault:
+						if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), fmt.Sprintf("(EnumCS %d)", enumcs)) {
+							t.Errorf("%T, %v; want a fault of the file that names the colorspace", img, err)
+						}
+					case unsupported[enumcs]:
+						if !errors.Is(err, ErrUnsupportedFeature) {
+							t.Errorf("%T, %v; want ErrUnsupportedFeature", img, err)
+						}
+					case err != nil:
+						t.Error(err)
+					case graySRGB:
+						// Kept: the samples are right as they stand, OpenJPEG returns
+						// them, and such files are likely to exist.
+						for i, v := range f.stored[0] {
+							want := v
+							if f.depth == 1 {
+								want = v & 1 * 255
+							}
+							if img.(*image.Gray).Pix[i] != want {
+								t.Fatalf("pixel %d is %d, coded %d", i, img.(*image.Gray).Pix[i], want)
+							}
+						}
+					}
+					if p, err := DecodeFloat(bytes.NewReader(data)); err != nil || len(p.Components) != f.n {
+						t.Errorf("DecodeFloat: %v", err)
+					} else if f.depth == 8 {
+						for c, plane := range p.Components {
+							for i, v := range plane {
+								if v != float32(f.stored[c][i]) {
+									t.Fatalf("DecodeFloat: component %d sample %d is %v, coded %d", c, i, v, f.stored[c][i])
+								}
+							}
+						}
+					}
+					if m, err := DecodeMetadata(bytes.NewReader(data)); err != nil || m.NumComponents != f.n {
+						t.Errorf("DecodeMetadata: %v", err)
+					}
+					if !fault || unchanged[enumcs] || f.n == 2 || f.n == 5 || defined && f.n == 4 {
+						return // four that are all colors are an image.Image's only as CMYK
+					}
+					img, err = DecodeConfig(bytes.NewReader(data), &Config{MatchOpenJPEG: true})
+					if err != nil {
+						t.Fatalf("with MatchOpenJPEG: %v", err)
+					}
+					for i := 0; i < 256; i++ {
+						r, g, b, _ := img.At(i%16, i/16).RGBA()
+						for c, v := range []uint32{r, g, b}[:min(f.n, 3)] {
+							if f.depth == 8 && uint8(v>>8) != f.stored[c][i] {
+								t.Fatalf("with MatchOpenJPEG pixel %d is %v, stored %d in component %d", i, img.At(i%16, i/16), f.stored[c][i], c)
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}

@@ -1,0 +1,35 @@
+{
+  "id": "match-openjpeg-holds-the-count",
+  "codec": "JP2",
+  "description": "Config.MatchOpenJPEG refuses a file whose channels are not those of its colorspace",
+  "spec": "opj_decompress 2.5.4 checks no count and returns the stored samples.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif matchOpenJPEG && d.openjpegTakesAnyCount() {",
+      "new": "\tif matchOpenJPEG && n == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestChannelDefinitionOrderIsApplied"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasTheChannelsOfItsColorspace"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

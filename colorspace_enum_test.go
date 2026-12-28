@@ -96,7 +96,7 @@ func TestBilevelZeroIsDecodedWithTheStandardsPolarity(t *testing.T) {
 
 	eight := relabelColr(t, encodeJP2(t, g, 0), 0)
 	_, err = Decode(bytes.NewReader(eight))
-	if !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "bi-level (EnumCS 0) samples of 1 component(s) of 8 bits") {
+	if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "calls samples of 8 bits bi-level (EnumCS 0)") {
 		t.Errorf("an 8-bit file labelled 0 is not refused by name: %v", err)
 	}
 
@@ -224,8 +224,8 @@ func TestVideoRangeFilesDecodeAndRefuse(t *testing.T) {
 			}
 
 			gray := relabelColr(t, encodeJP2(t, image.NewGray(image.Rect(0, 0, 4, 4)), 0), c.enumcs)
-			if _, err := Decode(bytes.NewReader(gray)); !errors.Is(err, ErrUnsupportedFeature) ||
-				!strings.Contains(err.Error(), "of 1 component(s)") {
+			if _, err := Decode(bytes.NewReader(gray)); err == nil || errors.Is(err, ErrUnsupportedFeature) ||
+				!strings.Contains(err.Error(), fmt.Sprintf("(EnumCS %d) has 3", c.enumcs)) {
 				t.Errorf("one component is not refused by name: %v", err)
 			}
 			deep := relabelColr(t, encodeJP2(t, yccImage(triples), 12), c.enumcs)
@@ -258,7 +258,6 @@ var refusedColorspaces = []struct {
 	{19, ColorSpaceCIEJab, "CIEJab (EnumCS 19)", true},
 	{21, ColorSpaceROMMRGB, "ROMM-RGB (EnumCS 21)", true},
 	{25, ColorSpaceUnknown, "scRGB (EnumCS 25)", true},
-	{26, ColorSpaceUnknown, "scRGB gray scale (EnumCS 26)", true},
 }
 
 // TestColorspacesWithoutAReadableDefinitionAreRefusedByName holds defects 97

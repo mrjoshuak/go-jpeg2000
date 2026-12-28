@@ -84,7 +84,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if err != nil {
 		return nil, err
 	}
-	order, colors, opacity, err := d.definedChannels(len(sources))
+	order, colors, opacity, err := d.definedChannels(len(sources), matchOpenJPEG)
 	if err != nil {
 		return nil, err
 	}
@@ -98,6 +98,14 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if err := p.checkShape(colors, d.jp2Header != nil && len(d.jp2Header.ChannelDef) > 0); err != nil {
 		return nil, err
 	}
+	// The count, before the label: what the colorspace makes of channels that
+	// no image holds is not asked.
+	if err := p.checkCount(); err != nil {
+		return nil, err
+	}
+	if err := d.checkBilevelDepth(p.precision, matchOpenJPEG); err != nil {
+		return nil, err
+	}
 	// The colorspace converts the channels, at their depth, which a palette
 	// gives and not the component of its indices.
 	if err := d.checkConversion(len(p.sources), p.precision, matchOpenJPEG); err != nil {
@@ -107,7 +115,9 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 }
 
 // checkCount refuses a count of channels no image type holds: an image.Image
-// is one, three or four.
+// is one, three or four. It used to be refused by createImage, which is the
+// last thing a decode does: a 12,381-byte header declaring 4,096 components of
+// 256x256 was decoded in full, 2.2 GiB of it, and then turned away.
 func (p *channelPlan) checkCount() error {
 	return imageComponentCount(len(p.sources))
 }
@@ -202,7 +212,7 @@ func (d *decoder) mappedChannels(numComp int) ([]channelSource, *box.PaletteBox,
 // the channel definition box. With no box the order is the stored one, and a
 // fourth channel of a colorspace of three colors is the opacity it has always
 // been read as.
-func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint16, err error) {
+func (d *decoder) definedChannels(n int, matchOpenJPEG bool) (order []int, colors int, opacity uint16, err error) {
 	h := d.jp2Header
 	if h == nil || len(h.ChannelDef) == 0 {
 		order = make([]int, n)
@@ -210,10 +220,13 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 			order[i] = i
 		}
 		colors = n
-		if n == 4 && d.boxColors() != 4 {
+		if want := d.boxColors(); n == 4 && want != 4 && want != 1 {
 			colors = 3
 		}
-		return order, colors, 0, nil
+		if matchOpenJPEG && d.openjpegTakesAnyCount() {
+			return order, colors, 0, nil
+		}
+		return order, colors, 0, d.checkColorCount(colors, n)
 	}
 	if len(h.ChannelDef) > 1 {
 		return nil, 0, 0, fmt.Errorf("jpeg2000: the JP2 header holds %d channel definition boxes (cdef); "+
@@ -224,7 +237,7 @@ func (d *decoder) definedChannels(n int) (order []int, colors int, opacity uint1
 		return nil, 0, 0, err
 	}
 	defs = distinctChannelDefs(defs)
-	if err := d.checkChannelDefs(defs, n); err != nil {
+	if err := d.checkChannelDefs(defs, n, matchOpenJPEG); err != nil {
 		return nil, 0, 0, err
 	}
 	if err := checkImageHoldsChannels(defs, n); err != nil {
@@ -268,7 +281,7 @@ func distinctChannelDefs(defs []box.ChannelDefinition) []box.ChannelDefinition {
 // way where the text can be read two. The two used to be one pass, in which
 // whichever record came first decided whether the file or the decode was at
 // fault.
-func (d *decoder) checkChannelDefs(defs []box.ChannelDefinition, n int) error {
+func (d *decoder) checkChannelDefs(defs []box.ChannelDefinition, n int, matchOpenJPEG bool) error {
 	described := make([]bool, n)
 	given := map[uint16]bool{} // the colors that have a channel
 	type pair struct{ typ, assoc uint16 }
@@ -339,10 +352,11 @@ func (d *decoder) checkChannelDefs(defs []box.ChannelDefinition, n int) error {
 	if application {
 		return nil
 	}
-	if want := d.boxColors(); want != 0 && len(given) != want {
-		return fmt.Errorf("jpeg2000: the channel definition box (cdef) defines %d colors, and the "+
-			"colorspace the color specification box names (EnumCS %d) has %d",
-			len(given), d.jp2Header.ColorSpec.EnumeratedColorspace, want)
+	each := len(given)+opacities == n // every channel is a color of its own or an opacity
+	if !(matchOpenJPEG && each && d.openjpegTakesAnyCount()) {
+		if err := d.checkColorCount(len(given), n); err != nil {
+			return err
+		}
 	}
 	for a := 1; a <= len(given); a++ {
 		if !given[uint16(a)] {
@@ -408,11 +422,71 @@ func checkImageHoldsChannels(defs []box.ChannelDefinition, n int) error {
 	return nil
 }
 
+// checkColorCount holds the colors a file of n channels has to the number its
+// colorspace has. "There shall be one channel definition in this box for every
+// colour required by the colourspace specification", and a file with no such
+// box has color channels alone, in the order of the colors (T.800 I.5.3.6), so
+// the rule is one with and without it. No standard defines a file that breaks
+// it: a gray sample labeled CMY, which was returned as gray, is an amount of
+// ink.
+//
+// One channel labeled sRGB is let through, as gray. It breaks the rule too, but
+// its samples are right as they stand, OpenJPEG returns them, and such files
+// are likely to exist.
+//
+// A count that no image.Image holds is not judged here: checkCount refuses it as
+// unsupported whatever the label, as it is refused in a raw codestream. Files of
+// many bands that are no picture are written with these labels, and a caller
+// falls back to DecodeFloat by that error.
+func (d *decoder) checkColorCount(colors, n int) error {
+	want := d.boxColors()
+	if imageComponentCount(n) != nil || want == 0 || colors == want || n == 1 && colors == 1 && d.getColorSpace() == ColorSpaceSRGB {
+		return nil
+	}
+	enumcs := d.jp2Header.ColorSpec.EnumeratedColorspace
+	if len(d.jp2Header.ChannelDef) > 0 {
+		return fmt.Errorf("jpeg2000: the channel definition box (cdef) defines %d colors, and the "+
+			"colorspace the color specification box names (EnumCS %d) has %d", colors, enumcs, want)
+	}
+	return fmt.Errorf("jpeg2000: the file has %d channel(s) and no channel definition box (cdef), which makes each "+
+		"a color (T.800 I.5.3.6), and the colorspace the color specification box names (EnumCS %d) has %d",
+		n, enumcs, want)
+}
+
+// checkBilevelDepth holds the channels of a bi-level file to one bit: "Each
+// image sample is one bit" (T.801 Table M.25, of EnumCS 0 and of 15).
+func (d *decoder) checkBilevelDepth(precision int, matchOpenJPEG bool) error {
+	if d.getColorSpace() != ColorSpaceBilevel || precision == 1 || matchOpenJPEG {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: the color specification box calls samples of %d bits bi-level (EnumCS %d); "+
+		"T.801 Table M.25 has one bit", precision, d.jp2Header.ColorSpec.EnumeratedColorspace)
+}
+
+// openjpegTakesAnyCount reports whether Config.MatchOpenJPEG returns a file
+// whose channels are not as many as its colorspace has colors: opj_decompress
+// 2.5.4 checks no count and returns the stored samples. CMYK, YCCK and CIELab
+// are what the option does not change.
+func (d *decoder) openjpegTakesAnyCount() bool {
+	switch d.getColorSpace() {
+	case ColorSpaceCMYK, ColorSpaceYCCK, ColorSpaceCIELab:
+		return false
+	}
+	return true
+}
+
 // boxColors is the number of colors of the colorspace the color
 // specification box names by number, and 0 where it gives a profile, names a
 // number this package does not know, or there is no box; getColorSpace says
 // which.
 func (d *decoder) boxColors() int {
+	// scRGB has no constant.
+	switch cs, _ := d.enumCS(); cs {
+	case box.CSscRGB:
+		return 3
+	case box.CSscRGBGray:
+		return 1
+	}
 	switch d.getColorSpace() {
 	case ColorSpaceUnknown, ColorSpaceUnspecified:
 		return 0

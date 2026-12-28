@@ -180,7 +180,8 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ;
     colr.enumcs=11
 write: offered, unverified
 write-note: 9979 bytes written; no oracle here reads it
-defect: 95, 131, 143
+defect: 95, 131, 143, 181
+evidence: TestAFileHasTheChannelsOfItsColorspace
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
     the file: the samples are stored as given. OpenJPEG reads each number, takes the colorspace for
@@ -190,7 +191,10 @@ remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2
     YCbCr(2) applied to 2^n - 1 less each of C, M and Y, with K unmodified, and this package does
     not implement the way back to CMYK. OpenJPEG converts none, no image type holds the four stored
     components as what they are, and until defect 95 was fixed the file came back with K as the
-    alpha. Encode refuses the label too.
+    alpha. Encode refuses the label too. A file of one, three or four channels that are not as many as its
+    colorspace has colors is refused as malformed, with a channel definition box or without, but for
+    one gray component labeled sRGB, and one of another count as unsupported; until defect 181 one without the box was returned as stored, CMY of one
+    component as its ink. Config.MatchOpenJPEG returns it as stored.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)
@@ -202,11 +206,12 @@ write-probe: go gray8 Lossless=true Format=FormatJP2 Precision=1 *ColorSpace=Col
     expect colr.enumcs=15 siz.depth=1
 write: verified
 write-note: OpenJPEG decodes it exactly
-defect: 96, 143
+defect: 96, 143, 181
 evidence: TestBilevelZeroIsDecodedWithTheStandardsPolarity
+    TestAFileHasTheChannelsOfItsColorspace
 remark: Reading: EnumCS 0 is "0 = white, 1 = black" and 15 "1 = white, 0 = black". Decode returns
-    white as white for both; a file with 0 of any shape but one component of one bit is refused by
-    name. Until defect 96 a stored 0 was black under both. Writing: ColorSpaceBilevel is written as
+    white as white for both; a file with either of any shape but one component of one bit is refused
+    as malformed, which one with 15 was not until defect 181. Until defect 96 a stored 0 was black under both. Writing: ColorSpaceBilevel is written as
     15, whose 1 is white as in the gray image coded; it was written as 0, which said the opposite.
     It is written for one component of one bit (Options.Precision 1) and refused for anything else,
     by Table M.25's "Each image sample is one bit". OpenJPEG returns the stored bits.

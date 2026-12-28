@@ -417,21 +417,15 @@ func esrgbDepth(precision int) bool {
 //
 // Some definitions were not to be had: Kodak's Photo CD documents for
 // PhotoYCC, CIE Publication 131 for CIEJab, ISO 22028-2 for ROMM-RGB,
-// IEC 61966-2-2 for scRGB. CIELab
-// needs the colr box's EP field, which is not read, and an adaptation from
-// its white point to sRGB's that ISO/IEC 15444-2 leaves open. YCbCr(1) is
-// "based on" BT.709-4 with BT.601-5's matrix, and the text does not settle
-// which. The video-range encodings are defined at the depths their ITU-R
-// texts give, and need all three components. Bi-level is one component of
-// one bit. e-sRGB is defined at 10, 12 and 16 bits.
+// IEC 61966-2-2 for scRGB. CIELab needs the colr box's EP field, which is not
+// read, and an adaptation from its white point to sRGB's that ISO/IEC 15444-2
+// leaves open. YCbCr(1) is "based on" BT.709-4 with BT.601-5's matrix, and the
+// text does not settle which. The video-range encodings are defined at the
+// depths their ITU-R texts give, and need all three components. e-sRGB is
+// defined at 10, 12 and 16 bits. That a file has as many channels as its
+// colorspace has colors is checkColorCount's to ask, before this.
 func colorSpaceRefusal(enumcs uint32, numComp, precision int) (what, why string) {
 	switch enumcs {
-	case box.CSBilevel1:
-		if numComp == 1 && precision == 1 {
-			return "", ""
-		}
-		return fmt.Sprintf("bi-level (EnumCS 0) samples of %d component(s) of %d bits", numComp, precision),
-			"ISO/IEC 15444-2 Table M.25 defines a bi-level sample as one bit"
 	case box.CSYCbCr1:
 		return "YCbCr(1) (EnumCS 1)",
 			"ISO/IEC 15444-2 Table M.25 bases it on ITU-R BT.709-4 and gives it BT.601-5's matrix, " +
