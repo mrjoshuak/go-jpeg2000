@@ -121,8 +121,9 @@ func generatePLT(lengths []int) ([]byte, error) {
 //
 // Zplt is any number, "relative to all other PLT marker segments present in the
 // current header" (A.7.3): nothing says that they begin at 0 or leave none out.
-// A segment that lists no length has an Lplt of 3, where Table A.37 begins at 4.
-// It is read as it stands: OpenJPEG writes it in a tile-part with no packets.
+// A segment that lists no length has an Lplt of 3, where Table A.37 gives 4 to
+// 65,535. It is read as it stands: OpenJPEG 2.5.4 writes 3 for a tile-part with no
+// packet (TestAPLTThatListsNothingIsRead).
 func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 	zplt, err = eachPLTLength(body, func(n int) { lengths = append(lengths, n) })
 	if err != nil {
