@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-read-past-its-chroma-refused-by-a-planar-decode",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a planar decode refuses the reduced decode that OpenJPEG reads past its color differences for, though it converts no color and pairs nothing",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb go through the luma a sample at a time and through each color difference component in the order it is stored, a sample for two pixels and at 4:2:0 a row of samples for two rows. Where the image's x0 is odd the first pixel of a row is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, whose lower row has the first sample of the two rows for its first pixel; where y0 is odd the first row of 4:2:0 is converted with a Cb and Cr of 0. A last pixel alone has the next sample if the component has one more to the row. x0 and y0 are those of the image at full size at every resolution, and the components are those of the resolution decoded (src/lib/openjp2/j2k.c, opj_j2k_update_image_dimensions). testdata/oracle/nolabel-420-past.j2k is 4:2:0, 4x5 at (0,2): a resolution down it is 2x3 from row 1 of that resolution with one row of two color difference samples, and sycc420_to_rgb, which pairs rows from y0 at full size, converts the third row with samples it reads from past the end of the component. Its picture of that decode is no picture of the file, and Config.MatchOpenJPEG refuses the decode with an error that wraps ErrUnsupportedFeature, in DecodeConfig and DecodeConfigCost, strict or tolerant. The refusal is of the conversion: DecodeFloat, DecodeInt16 and DecodeHalf return the components as the file stores them, and with the same Config they return those of that decode.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif width, height, err = d.takeArea(cfg, reduce, width, height); err != nil {\n\t\treturn nil, 0, 0, err\n\t}\n\td.reduceRes = reduce\n",
+      "new": "\tif width, height, err = d.takeArea(cfg, reduce, width, height); err != nil {\n\t\treturn nil, 0, 0, err\n\t}\n\td.reduceRes = reduce\n\tif cfg != nil && cfg.MatchOpenJPEG {\n\t\tif plan, perr := d.planChannels(len(d.header.ComponentInfo), true); perr == nil {\n\t\t\tif err := d.checkOpenJPEGPairing(plan, width, height); err != nil {\n\t\t\t\treturn nil, 0, 0, err\n\t\t\t}\n\t\t}\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

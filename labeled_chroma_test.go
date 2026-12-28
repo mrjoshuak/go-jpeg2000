@@ -1206,8 +1206,13 @@ func TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt(t *testing.T) {
 // on (sycc420_to_rgb, src/bin/common/color.c): its picture's last row is
 // converted with what was in memory after the component. That is no picture
 // of the file, and Config.MatchOpenJPEG refuses the decode by name, in each
-// decode that takes the option, strict or tolerant, whatever the file says
-// of its color.
+// decode that converts color with the option, DecodeConfig and
+// DecodeConfigCost, strict or tolerant, whatever the file says of its color.
+//
+// The refusal is of the conversion. A planar decode converts no color and
+// pairs nothing, so the same bytes with the same Config come back from
+// DecodeFloatConfig as the planes of 2x3, and DecodeMetadata and
+// image.DecodeConfig, which read no sample, describe the file.
 //
 // What it does not refuse of the same file: the decode at full size, which
 // is OpenJPEG's picture; the same decode without the option; and an area
@@ -1238,6 +1243,19 @@ func TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor(t *testing.
 					t.Errorf("%s, %s, tolerance %d: %v", name, reader, tolerance, err)
 				}
 			}
+		}
+
+		// The readers that convert no color: the same bytes, and for the
+		// planar decode the same Config.
+		cfg := &Config{MatchOpenJPEG: true, ReduceResolution: 1}
+		if f, err := DecodeFloatConfig(bytes.NewReader(file), cfg); err != nil || f.Width != 2 || f.Height != 3 || len(f.Components) != 3 {
+			t.Errorf("%s, DecodeFloatConfig with the option: %v, and want the three planes of 2x3", name, err)
+		}
+		if _, err := DecodeMetadata(bytes.NewReader(file)); err != nil {
+			t.Errorf("%s, DecodeMetadata: %v", name, err)
+		}
+		if _, _, err := image.DecodeConfig(bytes.NewReader(file)); err != nil {
+			t.Errorf("%s, image.DecodeConfig: %v", name, err)
 		}
 
 		got, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
