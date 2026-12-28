@@ -27,10 +27,20 @@ USAGE
     python3 scripts/mutation/run.py --phase added        # the new spec anchors
     python3 scripts/mutation/run.py --phase both         # the whole table
     python3 scripts/mutation/run.py --id piz-wenc16-aoffset
+    python3 scripts/mutation/run.py --shard 2/4          # the second of four parts
     python3 scripts/mutation/run.py --self-test          # the harness's own check
     python3 scripts/mutation/run.py --convert OLD.json   # old single file to entries
 
     --json PATH   also write the raw results as JSON
+
+SHARDS
+------
+One run of the whole manifest takes longer with every entry, so CI runs it as
+several jobs at once, each with --shard K/N. The N shards are worked out from
+the entries alone, so each job finds its own part and no two overlap: every
+entry is in exactly one, and two runs of the same tree agree. They are balanced
+on the number of tests the entries name; see shards. --check --shard K/N checks
+the whole manifest and says how large that shard is, and runs nothing.
 
 THE MANIFEST
 ------------
@@ -238,6 +248,43 @@ def convert(old, directory, say=print):
 
 def load_manifest():
     return load_entries(ENTRIES)
+
+
+def shard_arg(text):
+    """The (K, N) of a --shard K/N, which counts from 1."""
+    m = re.fullmatch(r"([0-9]{1,6})/([0-9]{1,6})", text)
+    if not m or not 1 <= int(m[1]) <= int(m[2]):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a shard: it is K/N, the K-th of N parts, with K from 1 to N")
+    return int(m[1]), int(m[2])
+
+
+def cost(entry):
+    """What an entry is taken to cost: the number of tests it names, over both
+    phases.
+
+    Each of them is a go test of its own, and in CI on 2026-12-28 that was what
+    the time followed: about two seconds for each, whichever entries they
+    belonged to. The exception is a mutant that hangs its test, which costs the
+    test's whole timeout, and nothing in an entry says that it will."""
+    return sum(t["run"].count("|") + 1
+               for phase in ("existing", "added") for t in entry.get(phase + "_tests", []))
+
+
+def shards(entries, n):
+    """The entries in n parts of about equal cost, each in the order of its ids.
+
+    The costliest entry left goes to the part that has the least so far. Ties
+    go by id, and then to the lowest-numbered part, so the parts depend on
+    nothing but the entries: not on their order here, nor on the machine."""
+    parts, load = [[] for _ in range(n)], [0] * n
+    for m in sorted(entries, key=lambda m: (-cost(m), m["id"])):
+        k = min(range(n), key=lambda i: (load[i], i))
+        parts[k].append(m)
+        load[k] += cost(m)
+    for part in parts:
+        part.sort(key=lambda m: m["id"])
+    return parts
 
 
 def check_edits(mutation):
@@ -737,12 +784,49 @@ def self_test_manifest(say=print):
     return ok
 
 
+def self_test_shards(say=print):
+    """Check that the shards of the manifest as it stands are a partition of it.
+    Returns True if they are.
+
+    An entry in no shard would be one CI never runs, with every job green, so
+    this is asked of the entries on disk and not of planted ones."""
+    ok = True
+    entries, _ = load_manifest()
+    want = [m["id"] for m in entries]
+    for n in range(1, 9):
+        parts = [[m["id"] for m in part] for part in shards(entries, n)]
+        got = sorted(mid for part in parts for mid in part)
+        if len(parts) != n or got != want:
+            ok = False
+            missing = sorted(set(want) - set(got))
+            twice = sorted({mid for mid in got if got.count(mid) > 1})
+            say(f"self-test: {n} shards hold every entry once: NOT SO. {len(parts)} shards, "
+                f"missing {missing}, more than once {twice}")
+        if parts != [[m["id"] for m in part] for part in shards(entries[::-1], n)]:
+            ok = False
+            say(f"self-test: {n} shards do not depend on the order the entries are read in: NOT SO")
+    for text in ("0/4", "5/4", "0/0", "-1/4", "1/", "1/4/2", "4", "x", ""):
+        try:
+            shard_arg(text)
+        except argparse.ArgumentTypeError:
+            continue
+        ok = False
+        say(f"self-test: --shard {text!r} is refused: NOT SO")
+    if shard_arg("1/4") != (1, 4) or shard_arg("4/4") != (4, 4):
+        ok = False
+        say("self-test: --shard 1/4 and 4/4 are the first and the last of four: NOT SO")
+    if ok:
+        say(f"self-test: for 1 to 8 shards, each of the {len(want)} entries is in exactly one")
+    return ok
+
+
 def self_test(say=print):
     """Run the planted entries through judge. Returns True if each came out as
     it has to."""
     global REPO
     quiet = lambda *a, **k: None
     ok = self_test_manifest(say)
+    ok = self_test_shards(say) and ok
     repo = REPO
     with tempfile.TemporaryDirectory(prefix="mutation-selftest-") as tmp:
         for name, text in SELF_FILES.items():
@@ -779,6 +863,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase", choices=["existing", "added", "both"], default="both")
     ap.add_argument("--id", action="append", help="run only these mutation ids")
+    ap.add_argument("--shard", type=shard_arg, metavar="K/N",
+                    help="run only the K-th of N parts of the manifest, counting from 1")
     ap.add_argument("--check", action="store_true", help="validate the manifest only")
     ap.add_argument("--self-test", action="store_true", help="check the harness itself, and nothing else")
     ap.add_argument("--convert", metavar="OLD",
@@ -788,6 +874,8 @@ def main():
     ap.add_argument("--verify-clean", action="store_true",
                     help="fail if the tree differs from how the run found it")
     args = ap.parse_args()
+    if args.shard and args.id:
+        ap.error("--shard is a part of the whole manifest and --id names entries: give one of them")
 
     if args.self_test:
         sys.exit(0 if self_test() else 1)
@@ -819,6 +907,16 @@ def main():
             print("  " + p)
         sys.exit(1)
     print(f"manifest: {len(mutations)} mutations, all anchor texts and test names found")
+    total = len(mutations)
+    if args.shard:
+        k, n = args.shard
+        if n > total:
+            # Some shard would be empty, and it would pass by running nothing.
+            sys.exit(f"--shard {k}/{n}: there are only {total} entries to divide")
+        tests = sum(map(cost, mutations))
+        mutations = shards(mutations, n)[k - 1]
+        print(f"shard {k}/{n}: {len(mutations)} of {total} entries, "
+              f"naming {sum(map(cost, mutations))} of {tests} tests")
     if args.check:
         return
 
@@ -874,7 +972,13 @@ def main():
                   f"  expected {expect or '(unstated)'}"
                   f"{'' if ok else '   <-- MISMATCH'}")
 
-    print(f"\n{len(rows)} test runs in {time.time() - started:.0f}s")
+    # Counted from the results and not from the list, so that an entry nothing
+    # was run for is not said to have run.
+    part = ""
+    if args.shard:
+        ran = len({r["mutation"] for r in rows})
+        part = f"; shard {args.shard[0]}/{args.shard[1]} ran {ran} of {total} entries"
+    print(f"\n{len(rows)} test runs in {time.time() - started:.0f}s{part}")
 
     if errors:
         print(f"\nTESTS THAT DID NOT RUN ({len(errors)}): none of these is a kill or a survival")

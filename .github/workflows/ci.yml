@@ -212,27 +212,64 @@ jobs:
 
       # STRICT makes a section that cannot find its oracle a failure instead of
       # a skip, so this job cannot pass by measuring nothing.
-      # The gate says the code is right; the mutation harness says the tests
-      # would notice if it stopped being right. Its manifest records, for each
-      # historically hidden defect, which pre-existing round-trip test survives
-      # it — the self-referentiality being measured — and which anchored test
-      # kills it. Both or neither.
-      # Both start themselves under scripts/fused, which holds everything they
-      # run to a ceiling on memory and on time. FUSED_REPORT has it say, as the
-      # last line of the step, what the processes reached here and how long
-      # they took: the ceilings were set from a Mac, and this is the figure to
-      # set them from.
-      - name: Run the mutation harness
-        env:
-          FUSED_REPORT: "1"
-        run: python3 scripts/mutation/run.py
-
-      # The gate runs when the mutation harness has failed too. A mismatch
-      # there ended the job before the gate started, and in December 2026 that
-      # hid two failures of the gate for three runs, an hour each.
+      # It starts itself under scripts/fused, which holds everything it runs to
+      # a ceiling on memory and on time. FUSED_REPORT has it say, as the last
+      # line of the step, what the processes reached here and how long they
+      # took: the ceilings were set from a Mac, and this is the figure to set
+      # them from.
       - name: Run the conformance gate
-        if: ${{ !cancelled() }}
         env:
           STRICT: "1"
           FUSED_REPORT: "1"
         run: bash scripts/validate.sh
+
+  # The gate says the code is right; the mutation harness says the tests would
+  # notice if it stopped being right. Its manifest records, for each
+  # historically hidden defect, which pre-existing round-trip test survives it
+  # (the self-referentiality being measured) and which anchored test kills it.
+  # Both or neither.
+  #
+  # It was a step of the gate job, ahead of the gate, until December 2026, when
+  # it had come to take 45 minutes of it. A shard is a part of the manifest,
+  # worked out from the entries alone, and every entry is in exactly one: the
+  # harness checks that of itself before it runs. To change how many there are,
+  # change the list and the number the harness is given together.
+  mutation:
+    name: Mutation (${{ matrix.arch }}, shard ${{ matrix.shard }} of 4)
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    strategy:
+      # A shard that fails says nothing about the entries of the others.
+      fail-fast: false
+      matrix:
+        # Both architectures, because entries are pinned to each and neither
+        # runner can execute the other's. The amd64 one runs those pinned to
+        # amd64 and to 386, whose effect needs a 32-bit int. The arm64 one runs
+        # those that put a fused multiply-add back, which the compiler does not
+        # make for amd64 on this Go. An entry's pinned test that a runner
+        # cannot execute is reported there and not counted, so with one
+        # architecture alone the other's entries would never be shown killed.
+        arch: [amd64, arm64]
+        shard: [1, 2, 3, 4]
+    steps:
+      # One commit is enough: the harness asks git only for the state of the
+      # working tree.
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: true
+
+      # No oracle is built here and no conformance codestream fetched: no test
+      # the manifest names uses either. One that did would skip itself, and the
+      # harness makes a named test that skips an error, so an entry that needs
+      # them says so by failing here; the steps to add are the gate's.
+      #
+      # The harness starts itself under scripts/fused too, and the last line of
+      # this step is what this shard reached and how long it took.
+      - name: Run the mutation harness
+        env:
+          FUSED_REPORT: "1"
+        run: python3 scripts/mutation/run.py --shard ${{ matrix.shard }}/4
