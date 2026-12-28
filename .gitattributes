@@ -1,0 +1,5 @@
+# Every file under a testdata directory is checked out byte for byte. A
+# checkout that converts line endings (the default of Git for Windows, which
+# CI runs) takes a raster or a codestream that holds no zero byte for text,
+# and writes two bytes for every sample or code byte equal to 10.
+**/testdata/** -text
