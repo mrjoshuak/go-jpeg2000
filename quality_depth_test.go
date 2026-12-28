@@ -97,6 +97,7 @@ func TestNoSampleUnder8BitsIsFurtherThanQualityAllows(t *testing.T) {
 // 100 at 7 bits, 30 to 100 at 1. The quality below the last of them has to give
 // another, so the budget does not stop short of where it should.
 func TestUnder8BitsNoBytesBuyLessThanHalfACount(t *testing.T) {
+	tried := 0
 	for depth := 1; depth < 8; depth++ {
 		for _, kind := range shallowKinds {
 			img, planes := shallowImage(kind, 97, 61, depth)
@@ -107,6 +108,10 @@ func TestUnder8BitsNoBytesBuyLessThanHalfACount(t *testing.T) {
 			} {
 				o, ok := shallowLayout(layout, len(planes), depth)
 				if !ok {
+					continue
+				}
+				// Under the race detector, one layout in five.
+				if tried++; underRaceDetector && tried%5 != 1 {
 					continue
 				}
 				o.Format = FormatJ2K

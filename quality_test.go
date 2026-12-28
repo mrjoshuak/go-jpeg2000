@@ -168,8 +168,8 @@ func TestStepsAreTheLargestThatKeepTheBudget(t *testing.T) {
 		kind := c.kind
 		for _, tile := range []int{0, 19} {
 			for _, q := range []int{100, 75, 40} {
-				// Under the race detector, one encode in five.
-				if tried++; underRaceDetector && tried%5 != 1 {
+				// Under the race detector, one encode in eleven.
+				if tried++; underRaceDetector && tried%11 != 1 {
 					continue
 				}
 				o := Options{Format: FormatJ2K, NumResolutions: 4, TileSize: image.Pt(tile, tile), Quality: q, Precision: c.depth}
