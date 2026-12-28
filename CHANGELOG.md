@@ -16,7 +16,7 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   colorspaces OpenJPEG does not convert; a palette index past the last entry given the last.
   Of a lossless file the samples are what OpenJPEG's source computes as it is written, and a build
   of OpenJPEG may cut a sample one count the other way where its exact value is within the
-  rounding error of the cut, and e-sYCC deeper than 22 bits by more. The option's comment lists
+  rounding error of the cut, and e-sYCC deeper than 20 bits by more. The option's comment lists
   what it does not match. A reduced 4:2:0 decode in which OpenJPEG reads color differences it
   does not have, and channels of 31 bits, which its `int` cannot hold, are refused by name;
   signed channels and two color channels beside an opacity are refused as they are without the
@@ -1624,6 +1624,24 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **What `Config.MatchOpenJPEG`'s comment says it does not match is held.**
+  A reader given the comment and not the code found five things it did not say, and it says them
+  now. Signed channels, channels of unequal depths and two color channels beside an opacity are
+  refused with the option as without it (`TestMatchOpenJPEGRefusesTheChannelsDecodeRefuses`), and
+  the `opj_decompress` installed has to write one picture of the first and of the last, and the
+  components of the second apart. A file with a tile of luma and no color difference sample, of
+  which `opj_decompress` says "failed to decode image!", comes back as the same samples coded
+  with no wavelet do (`TestMatchOpenJPEGReturnsItsConversionOfAFileOpenJPEGDoesNotDecode`).
+  `TestMatchOpenJPEGReturnsOneSubsampledGridAsStored` holds every pixel to the sample of
+  OpenJPEG's picture over it, where it held the first pixel of each. Of e-sYCC at 22 to 30 bits,
+  which OpenJPEG converts in single precision, the tool installed is held to what the six
+  roundings of the expression can move a sample
+  (`TestABuildOfOpenJPEGConvertsDeepESYCCWithinItsRounding`): 768 counts at 30 bits. Four builds
+  for arm64 are up to 192 counts from the source as written there, and one compiled with no
+  fused operations 0; the 16-bit image returned is within one count of each. The rounding first
+  reaches more than half a count at 21 bits (`TestTheRoundingOfOpenJPEGsConversionsReachesThisFar`),
+  and the comment says so, where it said 22. One mutant more is killed, which returns two colors
+  beside an opacity under the option.
 - **Every fixed defect is held by a mutant.** `scripts/defects.py --check` refuses a record marked
   fixed unless a mutation entry puts the defect back and one of the tests the record names then
   fails. Six records had no such entry: 005, 007, 034, 074, 171 and 172. Each has one now, and 171
