@@ -218,6 +218,10 @@ func packetIndexCountsAndCosts(t *testing.T) {
 // tile-part's data and lists every packet the headers describe (B.6), and
 // every packet that lies wholly inside the prefix is where the whole file's
 // index has it, at the same length. No other has a range.
+//
+// Under the race detector it is every seventh of those prefixes. They are indexed
+// on one goroutine, which takes nothing from a pool, so that build holds nothing
+// here but the answers. All are indexed without it.
 func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 	for _, f := range smallestPrecinctFixtures {
 		cs := readOracle(t, f.name)
@@ -236,6 +240,9 @@ func TestAPrefixIndexesWhatItHolds(t *testing.T) {
 		step := 1
 		if f.name != "smallest-precincts.j2k" {
 			step = 11
+		}
+		if underRaceDetector {
+			step *= 7
 		}
 		SetDefaultTolerance(Tolerant)
 		defer SetDefaultTolerance(0)

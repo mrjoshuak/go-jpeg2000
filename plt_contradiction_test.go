@@ -24,9 +24,15 @@ type emptiedPacket struct {
 
 // emptiedPackets makes one of each packet that is more than a byte long, of the
 // files in testdata with PLT in every tile-part.
+//
+// Under the race detector it is one in eleven of them. What is done with them is
+// reading, on one goroutine, in which the detector has nothing to find; what that
+// build still holds is that pooled buffers overwritten at their return change no
+// answer. Every packet is emptied without it.
 func emptiedPackets(t *testing.T) []emptiedPacket {
 	t.Helper()
 	var out []emptiedPacket
+	found := 0
 	for _, pattern := range []string{"testdata/oracle/*plt*.j2k", "testdata/oracle/sop-none.j2k"} {
 		names, err := filepath.Glob(pattern)
 		if err != nil || len(names) == 0 {
@@ -52,6 +58,9 @@ func emptiedPackets(t *testing.T) []emptiedPacket {
 						body -= 2
 					}
 					if body < 2 || cs[from] < 0x80 {
+						continue
+					}
+					if found++; underRaceDetector && found%11 != 1 {
 						continue
 					}
 					bad := append([]byte(nil), cs...)
@@ -220,6 +229,11 @@ func TestATolerantDecodeGoesByTheHeadersWherePLTIsWrong(t *testing.T) {
 // TestATileCutInsideItsLastPacketMayKeepItsPLT cuts a file as B.11 allows at every
 // byte of its data. PLT may still give the whole length of the packet the cut is
 // in, and the packets after it, or be corrected to what is left of it.
+//
+// Under the race detector it is every 23rd byte. Each cut is decoded on one
+// goroutine, in which the detector has nothing to find; what that build still
+// holds is that pooled buffers overwritten at their return change no sample. The
+// cut is made at every byte without it.
 func TestATileCutInsideItsLastPacketMayKeepItsPLT(t *testing.T) {
 	cutAtEveryByte(t, readOracle(t, "c420-RPCL-plt.j2k"))
 	// With EPH markers, and empty packets, which a cut can leave without theirs.
@@ -258,6 +272,9 @@ func cutAtEveryByte(t *testing.T, cs []byte) {
 		for n >= at+part.lens[k] {
 			at += part.lens[k]
 			k++
+		}
+		if underRaceDetector && (n-part.start)%23 != 1 {
+			continue
 		}
 		cut := append(append([]byte(nil), cs[:n]...), 0xFF, 0xD9)
 		binary.BigEndian.PutUint32(cut[sot+6:], uint32(n-sot))

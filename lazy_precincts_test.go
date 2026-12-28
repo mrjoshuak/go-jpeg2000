@@ -312,6 +312,11 @@ func codestreamFiles(t *testing.T, dir string) []string {
 //
 // J2K_DIFFERENTIAL=all adds the conformance codestreams, whole and cut, where
 // they have been fetched.
+//
+// Under the race detector it is one file in four, whole, and one header in four.
+// Each is read on one goroutine, in which the detector has nothing to find; what
+// that build still holds is that pooled buffers overwritten at their return
+// change no answer. Every file and header is read without it.
 func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader(t *testing.T) {
 	files := 0
 	dirs := []string{"testdata"}
@@ -337,7 +342,9 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeader(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			files++
+			if files++; underRaceDetector && files%4 != 1 {
+				continue
+			}
 			count(answersBothWays(t, rel, data))
 			for k := 1; k < 8; k++ {
 				// Under the race detector this test is thirty times slower,
@@ -715,8 +722,8 @@ func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(
 		cs := inputs[name]
 		answersBothWays(t, name, cs)
 		for i, p := range packetsOf(t, cs) {
-			// Under the race detector, every sixteenth packet.
-			if underRaceDetector && i%16 != 0 {
+			// Under the race detector, every 48th packet.
+			if underRaceDetector && i%48 != 0 {
 				continue
 			}
 			answersBothWays(t, fmt.Sprintf("%s cut after the packet at %d", name, p.offset), cs[:p.offset+p.n])

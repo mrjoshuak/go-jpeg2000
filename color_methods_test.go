@@ -185,6 +185,11 @@ func checkColors(t *testing.T, img image.Image, stored []int64, depth int, k *lu
 // holds DecodeMetadata, image.DecodeConfig and DecodeFloat as well as Decode,
 // and that with Config.MatchOpenJPEG the file decodes as a JP2 file with the
 // same boxes, which is how OpenJPEG reads it.
+//
+// Under the race detector it is one file in seven, of every brand and both
+// coders. Each is read on one goroutine, in which the detector has nothing to
+// find; what that build still holds is that pooled buffers overwritten at their
+// return change no sample. Every file is read without it.
 func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 	profile := []byte("a profile of any class; nothing here reads it")
 	icc := func(method byte) []byte { return append([]byte{method, 0, 1}, profile...) }
@@ -254,6 +259,7 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 	}
 	streams := map[key][]byte{}
 	samples := map[key][]int64{}
+	tried := 0
 	for _, c := range cases {
 		for _, ht := range []bool{true, false} {
 			k := key{c.depth, ht}
@@ -261,6 +267,9 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 				streams[k], samples[k] = colorMethodCodestream(t, c.depth, ht)
 			}
 			for _, brand := range []string{"jph ", "jpx ", "jp2 "} {
+				if tried++; underRaceDetector && tried%7 != 1 {
+					continue
+				}
 				want := c.ext
 				if brand == "jp2 " {
 					want = c.jp2

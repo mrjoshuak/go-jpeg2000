@@ -185,8 +185,9 @@ func TestEveryOneSampleAreaIsDecodedOrRefused(t *testing.T) {
 				up := func(v int) int { return (v + step - 1) / step }
 				bad := 0
 				for i := 0; i < f.w*f.h && bad < 3; i++ {
-					// Under the race detector, one sample in nineteen.
-					if underRaceDetector && i%19 != 0 {
+					// Under the race detector, one sample in 61: a decode is one
+					// goroutine, and the detector has nothing to find in more.
+					if underRaceDetector && i%61 != 0 {
 						continue
 					}
 					x, y := i%f.w, i/f.w

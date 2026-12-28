@@ -142,7 +142,7 @@ func TestAnAreaBeforeTheFirstSampleIsThatPartOfTheFullDecode(t *testing.T) {
 				}
 				for i, a := range areas {
 					want := reducedArea(a, int(h.ImageXOffset), int(h.ImageYOffset), r)
-					if want.Empty() || underRaceDetector && i%7 != r {
+					if want.Empty() || underRaceDetector && i%21 != r {
 						continue
 					}
 					name := fmt.Sprintf("%s, %s, %d down, area %v", f.file, entry.name, r, a)

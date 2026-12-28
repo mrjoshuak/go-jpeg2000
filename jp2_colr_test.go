@@ -335,6 +335,11 @@ func TestTheFirstColorSpecificationIsUsed(t *testing.T) {
 // decode of each file's codestream alone, the RGB samples of the PPM it
 // writes, 8 and 16 bits big-endian. Skipped where the conformance data is not
 // fetched.
+//
+// Under the race detector it is file5.jp2 alone. A decode is one goroutine, in
+// which the detector has nothing to find; what that build still holds is that
+// pooled buffers overwritten at their return change no sample. Both are decoded
+// without it.
 func TestTheConformanceFilesUseTheirFirstColorSpecification(t *testing.T) {
 	root, err := isoConformanceRoot()
 	if err != nil {
@@ -344,6 +349,9 @@ func TestTheConformanceFilesUseTheirFirstColorSpecification(t *testing.T) {
 		{"file5.jp2", "93fdd6ed3c35b7fdcd754935cbe9c5c9ea80bc187721106ec1497246aa08999c"},
 		{"file7.jp2", "7c38221b0d16ac930a92880e02a95ee52058034859db8dc2ce11cfef9f07b94d"},
 	} {
+		if underRaceDetector && c.name != "file5.jp2" {
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(root, "input", "conformance", c.name))
 		if err != nil {
 			t.Fatal(err)

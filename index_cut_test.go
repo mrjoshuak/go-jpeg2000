@@ -144,7 +144,9 @@ func TestAnIndexOfACutCodestreamHoldsOnlyItsWholePackets(t *testing.T) {
 func sweepIndexCuts(t *testing.T, cs []byte, whole *PacketIndex, lengths bool) {
 	step := 1
 	if underRaceDetector {
-		step = 13
+		// An index or a decode of a cut is one goroutine, and the detector has
+		// nothing to find in more of them.
+		step = 53
 	}
 	first := firstSOT(cs)
 	refused, most := 0, 0

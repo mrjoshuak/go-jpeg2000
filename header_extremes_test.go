@@ -529,6 +529,11 @@ const extremesAllCeilingMiB = 12800
 // them only where J2K_TEST_FUSE_MIB is extremesAllCeilingMiB: the mode says
 // what it needs and is given exactly that. J2K_HEADER_EXTREMES_TABLE names a
 // file to write every measurement to.
+//
+// Under the race detector it is every fourth header, through every entry
+// point. A decode is one goroutine and has nothing for the detector to find;
+// what that build still holds here is that pooled buffers overwritten at
+// their return change no outcome. Every header is run without it.
 func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 	all := os.Getenv("J2K_HEADER_EXTREMES") == "all"
 	if got := testfuse.Ceiling() >> 20; all && got != extremesAllCeilingMiB {
@@ -537,8 +542,8 @@ func TestHeaderExtremesCostNoMoreThanTheyDeclare(t *testing.T) {
 			extremesAllCeilingMiB, got, testfuse.EnvCeiling, extremesAllCeilingMiB)
 	}
 	var table []string
-	for _, e := range extremes() {
-		if e.heavy && !all {
+	for i, e := range extremes() {
+		if e.heavy && !all || underRaceDetector && !all && i%4 != 2 {
 			continue
 		}
 		// DecodeInt16 reads signed components of 16 bits or fewer and

@@ -110,8 +110,8 @@ func TestAnAreaInTilesIsThatPartOfTheFullDecode(t *testing.T) {
 				}
 				none := 0
 				for i, a := range gridAreas() {
-					if underRaceDetector && i%7 != r {
-						continue // the seventh of them reach the same statements
+					if underRaceDetector && i%21 != r {
+						continue // one in twenty-one of them reach the same statements
 					}
 					name := fmt.Sprintf("%s, %s, %d down, area %v", f.file, entry.name, r, a)
 					got, err := entry.decode(cs, &Config{ReduceResolution: r, DecodeArea: &a})
@@ -337,8 +337,14 @@ func repeatedTile(t *testing.T, side, n int, o Options) (cs []byte, tile *image.
 // TestAnAreaOfAnImagePastTheLimitIsDecoded decodes areas of complete files of
 // 16,640 by 16,640 samples, 2^28 and 8 million more, in tiles of 256: inside
 // one tile and over four, in the far corner, at full size and reduced.
+//
+// Under the race detector it is one decode in three, of both coders, both areas
+// and every reduction between them. Each is one goroutine, in which the detector
+// has nothing to find; what that build still holds is that pooled buffers
+// overwritten at their return change no sample. All are made without it.
 func TestAnAreaOfAnImagePastTheLimitIsDecoded(t *testing.T) {
 	const side, n = 256, 65
+	tried := 0
 	for _, o := range []Options{{Lossless: true}, {Lossless: true, HighThroughput: true}} {
 		cs, tile := repeatedTile(t, side, n, o)
 		one, _ := repeatedTile(t, side, 1, o)
@@ -350,6 +356,9 @@ func TestAnAreaOfAnImagePastTheLimitIsDecoded(t *testing.T) {
 			image.Rect(33*side-16, 40*side-16, 33*side+16, 40*side+16),
 		} {
 			for r := 0; r <= 3; r++ {
+				if tried++; underRaceDetector && tried%3 != 1 {
+					continue
+				}
 				got, err := DecodeConfig(bytes.NewReader(cs), &Config{DecodeArea: &a, ReduceResolution: r})
 				if err != nil {
 					t.Fatalf("HT %v, %v, %d down: %v", o.HighThroughput, a, r, err)

@@ -285,9 +285,13 @@ func TestProgressionsAreGoneThroughOnceForAllTiles(t *testing.T) {
 // never more than its packets. It then lists the packets of whole grids, which
 // took minutes to hours when every tile went through every progression, and
 // holds what that and the index allocate (defect 157).
+//
+// Under the race detector it is the first and the third of the headers. They are
+// walked on one goroutine, which takes nothing from a pool, so that build holds
+// nothing here but the counts. All are walked without it.
 func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 	const tiles = codestream.MaxTiles
-	for _, c := range []struct {
+	for i, c := range []struct {
 		name  string
 		file  func(there int) []byte
 		there int
@@ -317,6 +321,9 @@ func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 			return manyProgressions(3400, there, 256, 1, 1, 3*9361, everything)
 		}, 3400},
 	} {
+		if underRaceDetector && i%2 != 0 {
+			continue
+		}
 		idx, err := BuildPacketIndex(c.file(2))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
