@@ -464,7 +464,11 @@ func TestWhatProgressionsSendIsWorkedOutOnce(t *testing.T) {
 		return w.main.looked
 	}
 	first := round(0)
-	if again := round(255) - first; first == 0 || again > 0 {
-		t.Errorf("%d entries looked at for 255 tiles, and %d for the next 255", first, again)
+	// Once to find what is added to one, and once to count it.
+	if most := uint64(2 * 500 * 8 * 33); first == 0 || first > most {
+		t.Errorf("%d entries looked at for 255 tiles, want at most %d", first, most)
+	}
+	if again := round(255) - first; again > 0 || w.main.tree != nil {
+		t.Errorf("%d entries looked at for the next 255 tiles, or a tree made for them: %v", again, w.main.tree != nil)
 	}
 }

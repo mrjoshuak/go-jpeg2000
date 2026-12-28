@@ -8,8 +8,8 @@
     {
       "file": "progressions.go",
       "count": 1,
-      "old": "layerRun{int32(e), int32(reached), ",
-      "new": "layerRun{int32(e), 0, "
+      "old": "\tif reached >= p.layers {\n",
+      "new": "\tif len(p.pocs) > 0 {\n\t\treached = 0\n\t}\n\tif reached >= p.layers {\n"
     }
   ],
   "existing_tests": [
