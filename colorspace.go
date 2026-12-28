@@ -23,10 +23,13 @@
 // primaries and transfer characteristics the box names (convertCodePoints).
 //
 // CMYK (12) is not converted: Decode returns it as an image.CMYK
-// (jp2_channels.go). YCCK (13), which ISO/IEC 15444-2 Table M.25 defines by
-// the transformation of YCbCr(2), is refused there. YCbCr(1) (1), PhotoYCC
-// (9), CIELab (14), CIEJab (19), ROMM-RGB (21) and scRGB in color and in gray
-// (25, 26) are refused by colorSpaceRefusal, which says why.
+// (jp2_channels.go). Nor is sYCC in three components of 8 bits, which Decode
+// returns as an image.YCbCr of its samples (plansYCC), unless
+// Config.MatchOpenJPEG asks for the RGB. YCCK (13), which ISO/IEC 15444-2
+// Table M.25 defines by the transformation of YCbCr(2), is refused there.
+// YCbCr(1) (1), PhotoYCC (9), CIELab (14), CIEJab (19), ROMM-RGB (21) and
+// scRGB in color and in gray (25, 26) are refused by colorSpaceRefusal, which
+// says why.
 //
 // # Color Conversion Pipeline
 //

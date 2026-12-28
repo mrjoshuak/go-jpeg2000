@@ -159,9 +159,13 @@ const (
 	// package wrote 1 for sYCC before it wrote 18. That number is YCbCr(1) of
 	// ISO/IEC 15444-2 and is now reported as ColorSpaceYCbCr1.
 	//
-	// Decode converts a file of this colorspace to RGB as IEC 61966-2-1
+	// Decode returns a file of this colorspace whose three components are of
+	// 8 bits as an *image.YCbCr that holds them (see Decode). It converts any
+	// other, and every one with Config.MatchOpenJPEG, to RGB as IEC 61966-2-1
 	// Amendment 1 Annex F defines sYCC, with the ITU-R BT.601 matrix, which
 	// is what OpenJPEG does too: the two decode one file to within one count.
+	// Encode stores the planes of an *image.YCbCr under it (see
+	// Options.ColorSpace).
 	ColorSpaceSYCC // 3 matches OPJ_CLRSPC_SYCC
 
 	// ColorSpaceEYCC is extended sYCC (enumcs 24), e-sRGB's YCC encoding as
