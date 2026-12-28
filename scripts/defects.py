@@ -40,6 +40,11 @@ starts with white space continues the value above it.
              record
   target     the release an open defect is planned for, or "unscheduled".
              Only for an open record
+  releases   the tags whose code has the defect, as measured, on one line:
+             "v1.4.0 to v1.5.12, v1.6.0-beta.1", or "none" if no tag has it
+             (it came and went between tags). In ascending order, a tag or
+             "TAG to TAG" at a time. May be left out, but not of one
+             security record that is not open while another has it
   tests      what holds it: test functions by name and rows of the capability
              inventory by id, separated by commas. Required unless open,
              where it names what shows the defect
@@ -47,13 +52,13 @@ starts with white space continues the value above it.
              three lines of 100 characters
 
 --check fails if a record is malformed, an id is not its file's number (so
-no two share one), a test or an inventory row it names does not exist, a
-record is fixed and no mutation entry (scripts/mutation/entries) names one of
+no two share one), a test, an inventory row or a tag it names does not
+exist, a record is fixed and no mutation entry (scripts/mutation/entries) names one of
 its tests as one that fails under it (one named as surviving shows nothing),
 a fixed-by is not a commit behind HEAD (as after a rebase),
 DEFECTS.md is not what the records generate, or the README does not link to
 it. It reads the tags too. A release's are vX.Y.Z and its candidates'
-vX.Y.Z-rc.N; any other, a beta's for one, sets nothing and asks for
+vX.Y.Z-rc.N; any other, a beta's for one, sets no fixed-in and asks for
 nothing. It fails if a record whose fix one of those tags holds is still
 unreleased or names another release than the first to hold it, and if a
 release, from v1.6.0 on, is not on the very commit of one of its candidates.
@@ -86,11 +91,13 @@ REPO = os.path.dirname(HERE)
 DIR = "defects"
 DOCUMENT = "DEFECTS.md"
 ENTRIES = "scripts/mutation/entries"
-FIELDS = ["id", "title", "kind", "status", "embargo", "found", "fixed-by", "fixed-in", "target", "tests", "note"]
+FIELDS = ["id", "title", "kind", "status", "embargo", "found", "fixed-by", "fixed-in", "target", "releases",
+          "tests", "note"]
 KINDS = ["wrong-data", "security", "refusal", "other"]
 STATUSES = ["open", "fixed", "refused", "held"]
 VERSION = re.compile(r"v\d+\.\d+\.\d+")
 CANDIDATE = re.compile(r"(v\d+\.\d+\.\d+)-rc\.\d+")
+TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(beta|rc)\.(0|[1-9][0-9]*))?")
 PROMOTED_FROM = (1, 6, 0)       # the first release that is a candidate promoted unchanged
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 STRICT = os.environ.get("STRICT", "0") == "1"
@@ -171,10 +178,55 @@ def load(root=REPO):
     return records, problems
 
 
+def version_key(version):
+    """The one order of versions and tags: a release comes after its own candidates, and those after its betas."""
+    core, _, before = version[1:].partition("-")
+    stage, _, n = before.partition(".")
+    return tuple(int(part) for part in core.split(".")) + (("beta", "rc", "").index(stage), int(n or 0))
+
+
+def read_releases(value):
+    """(items, malformed) of a releases line: each item is the one tag or the two it is made of, as written,
+    and malformed holds the text of what is neither. "none" has no items."""
+    items, malformed = [], []
+    for text in [] if value in ("", "none") else value.split(", "):
+        tags = text.split(" to ")
+        if len(tags) <= 2 and all(TAG.fullmatch(tag) for tag in tags):
+            items.append(tags)
+        else:
+            malformed.append(text)
+    return items, malformed
+
+
+def check_releases(rec):
+    """What is wrong with a record's releases line by itself. That its tags exist is check_history's to ask."""
+    if "\n" in rec["releases"]:
+        return ["its releases is more than one line: write it on one"]
+    items, malformed = read_releases(rec["releases"])
+    problems = [f"its releases has {text!r}, which is neither a tag nor TAG to TAG: write none, or tags (vX.Y.Z, "
+                "vX.Y.Z-beta.N or vX.Y.Z-rc.N) and ranges of them with ', ' between" for text in malformed]
+    for tags in items:
+        right = sorted(set(tags), key=version_key)
+        if tags != right:
+            problems.append(f"its releases has '{' to '.join(tags)}', whose first tag is not before its second: "
+                            f"write '{' to '.join(right)}'")
+    for one, two in zip(items, items[1:]):
+        if min(map(version_key, two)) <= max(map(version_key, one)):
+            problems.append(f"its releases has '{' to '.join(two)}' after '{' to '.join(one)}': write the items in "
+                            "ascending order, with no tag in two of them")
+    if VERSION.fullmatch(rec["fixed-in"]):
+        problems += [f"its releases names {tag}, and it is fixed in {rec['fixed-in']}: write only tags before that one"
+                     for tags in items for tag in tags if version_key(tag) >= version_key(rec["fixed-in"])]
+    return problems
+
+
 def check_records(records, tests, rows, mutants):
     """Problems with the records themselves. tests and rows are the names that exist, and mutants the
     tests that fail under a mutation entry."""
     problems = []
+    # All or none: from the first security record that has a releases line, every one that is
+    # not open needs it. None had it when this was written, so until one does this asks for nothing.
+    measured = any(rec["releases"] for rec in records if rec["kind"] == "security")
     for rec in records:
         def bad(text):
             problems.append(f"{rec.rel}: {text}")
@@ -230,6 +282,11 @@ def check_records(records, tests, rows, mutants):
                 bad(f"is {status}, and its fixed-in {rec['fixed-in']!r} is neither a version nor unreleased")
             if not rec.names():
                 bad(f"is {status} and names no test: nothing is {status} without one")
+        for text in check_releases(rec):
+            bad(text)
+        if measured and rec["kind"] == "security" and status in STATUSES and status != "open" and not rec["releases"]:
+            bad(f"is a security defect and {status}, and has no releases, which another security record has: "
+                "write the tags measured to have it, or none")
         if status == "fixed" and rec.names() and not mutants.intersection(rec.names()):
             bad(f"is fixed, and no entry in {ENTRIES}/ has one of its tests fail "
                 f"({', '.join(rec.names())}): add one that undoes the fix and names the test that then fails")
@@ -263,21 +320,19 @@ def commit_in(commits, prefix):
     return found[0] if len(found) == 1 else None
 
 
-def version_key(version):
-    return tuple(int(n) for n in version[1:].split("."))
-
-
 def check_history(records, root):
-    """(problems, gaps): each fixed-by is a commit behind HEAD, each fixed-in is what the tags say, and
-    each release is one of its candidates, promoted."""
+    """(problems, gaps): each fixed-by is a commit behind HEAD, each fixed-in is what the tags say, each tag
+    in a releases line exists, and each release is one of its candidates, promoted."""
     if not has_history(root):
         return [], ["this is a shallow clone or no clone, so whether each fixed-by is a commit behind HEAD "
-                    "and each fixed-in is what the release tags say was not checked"]
+                    "and each fixed-in is what the release tags say, and whether each tag in a releases line "
+                    "exists, was not checked"]
     behind = commits_behind(root, "HEAD")
     # holds[version] is every commit behind that release's tag or behind one of its candidates';
     # final[version] is the commit its own tag is on, and candidates[version] those its candidates' are on.
     holds, final, candidates = {}, {}, {}
-    for tag in (git(root, "tag", "--list", "v*") or "").split():
+    tags = (git(root, "tag", "--list", "v*") or "").split()
+    for tag in tags:
         m = CANDIDATE.fullmatch(tag)
         version = m.group(1) if m else tag
         if not VERSION.fullmatch(version):
@@ -294,6 +349,10 @@ def check_history(records, root):
             problems.append(f"the tag {version} is not on the commit of a candidate of its own, a {version}-rc.N: "
                             "a release is a candidate promoted unchanged")
     for rec in records:
+        for tag in sum(read_releases(rec["releases"])[0], []):
+            if tag not in tags:
+                problems.append(f"{rec.rel}: its releases names {tag}, and there is no such tag here: write one that "
+                                "git tag lists, after git fetch --tags if this clone has not got them")
         sha, said = rec["fixed-by"], rec["fixed-in"]
         if not COMMIT.fullmatch(sha):
             continue
@@ -320,6 +379,15 @@ def by_kind(records):
     """In the order of KINDS, then by number."""
     return sorted(records, key=lambda r: (KINDS.index(r["kind"]) if r["kind"] in KINDS else len(KINDS),
                                           int(r["id"]) if r["id"].isdigit() else 0))
+
+
+def by_releases(rec):
+    """Where a record goes among those with a releases line: one that a release has, one that only betas or
+    candidates have, one that no tag has; then by number."""
+    items = read_releases(rec["releases"])[0]
+    # A range from a beta to a tag after its release has that release in it, though neither end is one.
+    release = any(version_key(tags[0].split("-")[0]) <= version_key(tags[-1]) for tags in items)
+    return (0 if release else 1 if items else 2), int(rec["id"])
 
 
 def tally(records):
@@ -386,6 +454,14 @@ def generate(records):
         out += [f"### {version}", ""] + fixed([r for r in is_fixed if r["fixed-in"] == version]) + [""]
     if not released:
         out += ["None.", ""]
+    measured = [r for r in records if r["kind"] == "security" and r["releases"]]
+    if measured:
+        out += ["## Security defects, by the releases that have them", "",
+                "The releases are measured: they are the tags whose code has the defect. `none` means that it came",
+                "and went between tags.", ""]
+        out += table(["#", "What was wrong", "Releases that have it", "Fixed in"],
+                     [[number(r), seen(r), r["releases"], r["fixed-in"] if r["status"] == "fixed" else r["status"]]
+                      for r in sorted(measured, key=by_releases)]) + [""]
     out += ["## Refused or held", "",
             "**Refused**: the library returns an error that names the case, where it returned a wrong result;",
             "the feature is still to be built. **Held**: a limit bounds what the case costs; the cause is",
@@ -535,6 +611,11 @@ def self_test(say=print):
         os.makedirs(os.path.join(root, DIR))
         os.makedirs(os.path.join(root, ENTRIES))
         sh(root, "init", "-q")
+        # Before either fix, the tags that the releases lines below name.
+        sh(root, "commit", "-q", "--allow-empty", "-m", "before any fix")
+        for name in ("v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 v1.5.1 v1.5.9 v1.5.12 v1.6.0-beta.1 v1.6.0-beta.3 "
+                     "v1.6.0-beta.4").split():
+            sh(root, "tag", name)
         sh(root, "commit", "-q", "--allow-empty", "-m", "first fix")
         first = git(root, "rev-parse", "HEAD")
         sh(root, "tag", "v9.0.0-rc.1")
@@ -563,7 +644,17 @@ def self_test(say=print):
         if "case 4 (details follow with the fix)" not in document:
             say(f"self-test: {DOCUMENT} says of an embargoed record that its details follow: NOT SO")
             ok = False
+        section = "## Security defects, by the releases that have them"
+        if section in document:
+            say(f"self-test: {DOCUMENT} has no section on releases when no record has the field: NOT SO")
+            ok = False
         stamped = edit(f"{DIR}/003.txt", "unreleased", "v9.1.0")
+
+        def releases(value):
+            """Record 1, fixed in v9.0.0, as a security defect with this releases line."""
+            return both(edit(f"{DIR}/001.txt", "kind: wrong-data", "kind: security"),
+                        edit(f"{DIR}/001.txt", "fixed-in: v9.0.0\n", f"fixed-in: v9.0.0\nreleases: {value}\n"))
+
         cases = [
             ("a record names a test that does not exist", edit(f"{DIR}/001.txt", "TestPlanted", "TestGone"),
              "names TestGone, which does not exist"),
@@ -610,6 +701,31 @@ def self_test(say=print):
              "v9.1.0 is not on the commit of a candidate"),
             ("a release on another commit than its candidate", both(stamped, tag("v9.1.0-rc.1", first), tag("v9.1.0")),
              "v9.1.0 is not on the commit of a candidate"),
+            ("a releases line with a tag cut short", releases("v1.5"), "001.txt: its releases has 'v1.5', which is neither"),
+            ("a releases line with a tag that has a leading zero", releases("v1.05.1"), "001.txt: its releases has 'v1.05.1'"),
+            ("a releases line with a kind of tag there is not", releases("v1.6.0-alpha.1"),
+             "001.txt: its releases has 'v1.6.0-alpha.1'"),
+            ("a releases line with a dash for a range", releases("v1.5.1-v1.5.12"), "001.txt: its releases has 'v1.5.1-v1.5.12'"),
+            ("a releases line with a range of three", releases("v1.0.0 to v1.1.0 to v1.2.0"),
+             "001.txt: its releases has 'v1.0.0 to v1.1.0 to v1.2.0'"),
+            ("a releases line with no space after a comma", releases("v1.0.0,v1.1.0"), "001.txt: its releases has 'v1.0.0,v1.1.0'"),
+            ("a releases line with none and a tag", releases("none, v1.0.0"), "001.txt: its releases has 'none'"),
+            ("a releases line that goes on to a second", releases("v1.0.0,\n    v1.1.0"), "001.txt: its releases is more than one"),
+            ("a releases line with a range that descends", releases("v1.5.12 to v1.5.9"), "write 'v1.5.9 to v1.5.12'"),
+            ("a releases line with a range from a tag to itself", releases("v1.5.9 to v1.5.9"), "write 'v1.5.9'"),
+            ("a releases line whose items overlap", releases("v1.0.0 to v1.2.0, v1.1.0 to v1.3.0"),
+             "001.txt: its releases has 'v1.1.0 to v1.3.0' after 'v1.0.0 to v1.2.0'"),
+            ("a releases line whose items descend", releases("v1.6.0-beta.1, v1.5.12"),
+             "001.txt: its releases has 'v1.5.12' after 'v1.6.0-beta.1'"),
+            ("a releases line with a tag that does not exist", releases("v1.0.0 to v1.0.7"),
+             "001.txt: its releases names v1.0.7, and there is no such tag"),
+            ("a releases line with the release that has the fix", releases("v1.0.0 to v9.0.0"),
+             "001.txt: its releases names v9.0.0, and it is fixed in v9.0.0"),
+            ("a releases line with a tag after the release that has the fix", releases("v9.1.0-beta.1"),
+             "001.txt: its releases names v9.1.0-beta.1, and it is fixed in v9.0.0"),
+            ("a security record with a releases line and another without",
+             both(releases("v1.0.0"), edit(f"{DIR}/003.txt", "kind: wrong-data", "kind: security")),
+             "003.txt: is a security defect and refused, and has no releases"),
             ("a README with no link", edit("README.md", f"]({DOCUMENT})", "](elsewhere.md)"), "does not link to"),
         ]
         _, problems, gaps = check(root, names)
@@ -624,6 +740,57 @@ def self_test(say=print):
             if not any(expect in p for p in problems):
                 say(f"self-test: {what}: NOT SO. The check gave {problems or 'no problem'}, and should say {expect!r}")
                 ok = False
+        # What a releases line may say. Record 4, a security defect too, is open and may go without.
+        # The last is in a shallow clone, which has no tags to ask: a gap there, and no problem.
+        def rewritten(name, plant):
+            copy = os.path.join(base, name)
+            shutil.copytree(root, copy)
+            plant(copy)
+            text = generate(load(copy)[0])
+            write(copy, DOCUMENT, text)
+            return copy, text
+
+        def shallow(copy):
+            write(copy, ".git/shallow", landed + "\n")
+
+        order = ["v1.5.9", "v1.5.12", "v1.6.0-beta.2", "v1.6.0-beta.10", "v1.6.0-rc.1", "v1.6.0", "v1.6.1-beta.1"]
+        if sorted(reversed(order), key=version_key) != order:
+            say(f"self-test: the order of versions is {order}: NOT SO")
+            ok = False
+        forms = ["v1.5.1 to v1.5.12", "v1.0.0 to v1.1.0, v1.2.0 to v1.3.0", "v1.6.0-beta.1", "v1.6.0-beta.3, v1.6.0-beta.4",
+                 "v1.4.0 to v1.5.12, v1.6.0-beta.1", "none"]
+        for n, (value, plant, due) in enumerate([(form, releases(form), 0) for form in forms]
+                                                + [("v7.7.7", both(releases("v7.7.7"), shallow), 1)]):
+            copy, _ = rewritten(f"form{n}", plant)
+            _, problems, gaps = check(copy, names)
+            if problems or len(gaps) != due:
+                say(f"self-test: 'releases: {value}' passes with {due} gap(s): NOT SO. The check gave {problems + gaps}")
+                ok = False
+
+        # The section: where it stands, who is in it and in what order. Record 12's range holds
+        # a release that neither of its ends is; record 13 is no security defect.
+        def seven(copy):
+            for ident, status, kind, value in ((7, "fixed", "security", "none"), (8, "held", "security", "v1.6.0-beta.1"),
+                                               (9, "refused", "security", "v1.6.0-beta.3, v1.6.0-beta.4"),
+                                               (10, "fixed", "security", "v1.4.0 to v1.5.12, v1.6.0-beta.1"),
+                                               (11, "fixed", "security", "v1.5.12"),
+                                               (12, "fixed", "security", "v1.6.0-beta.1 to v9.1.0-beta.1"),
+                                               (13, "fixed", "other", "v1.0.0")):
+                write(copy, f"{DIR}/{ident:03d}.txt", self_record(ident, status=status, kind=kind, releases=value,
+                      tests="TestPlanted", **{"fixed-by": landed[:9], "fixed-in": "unreleased"}))
+        copy, text = rewritten("section", seven)
+        _, problems, _ = check(copy, names)
+        headings = [line for line in text.split("\n") if line.startswith("## ")]
+        rows = [[cell.strip() for cell in line.split("|")[1:-1]]
+                for line in text.partition(section)[2].partition("\n## ")[0].split("\n") if line.startswith("| [")]
+        due = [[f"[{n}]({DIR}/{n:03d}.txt)", f"A sample comes back wrong, case {n}", value, where] for n, value, where in (
+            (10, "v1.4.0 to v1.5.12, v1.6.0-beta.1", "unreleased"), (11, "v1.5.12", "unreleased"),
+            (12, "v1.6.0-beta.1 to v9.1.0-beta.1", "unreleased"), (8, "v1.6.0-beta.1", "held"),
+            (9, "v1.6.0-beta.3, v1.6.0-beta.4", "refused"), (7, "none", "unreleased"))]
+        if problems or rows != due or headings[-3:] != ["## Fixed, by release", section, "## Refused or held"]:
+            say(f"self-test: the section on releases, its place and its order: NOT SO. The check gave {problems}, the "
+                f"headings are {headings} and the rows {rows}")
+            ok = False
         # The release step, as it is run when a candidate is cut. A candidate's name is not a
         # release's and is refused. At the first commit nothing changes: record 1 has its
         # release, and record 3's fix is not behind that commit. At the head record 3 is stamped
@@ -659,7 +826,8 @@ def self_test(say=print):
     if ok:
         say(f"defects: the check passes a register made for it, an embargoed record and a beta's tag in it, and fails "
             f"on each of {len(cases)} faults planted in it, a test that does not exist and a stale document among "
-            "them; --release stamps the records a commit holds and no other, --stamped tells a stamped register "
+            f"them; it takes each of {len(forms)} forms of a releases line, and {DOCUMENT} lists those in order; "
+            "--release stamps the records a commit holds and no other, --stamped tells a stamped register "
             "from one that is not, and the stamped register passes as the candidate and as the release on the "
             "same commit")
     return ok
