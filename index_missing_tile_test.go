@@ -240,6 +240,10 @@ func TestTheProgressiveDecoderIsToldOfAMissingTile(t *testing.T) {
 // for it. The first three are the most a header can have it work out, 255
 // samplings in 33 resolutions, over tiles one sample across and as wide as
 // they come. The counts are by B.6, a tile and a resolution at a time.
+//
+// Under the race detector it is the first and the last. They are indexed on one
+// goroutine, which takes nothing from a pool, so that build holds nothing here
+// but the counts. All are indexed without it.
 func TestMissingTilesCostTheIndexNoMoreThanTheGrid(t *testing.T) {
 	header := func(w, h, tw, th uint32, comps, levels int, sub func(c int) (uint8, uint8)) []byte {
 		s := baseHeader(w, h)
@@ -265,6 +269,9 @@ func TestMissingTilesCostTheIndexNoMoreThanTheGrid(t *testing.T) {
 			return 255, 1
 		}), true},
 	} {
+		if underRaceDetector && (c.name == "widest" || c.name == "tallest") {
+			continue
+		}
 		var idx *PacketIndex
 		var err error
 		var grew uint64

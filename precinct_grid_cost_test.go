@@ -8,6 +8,10 @@ import "testing"
 // on them counts (resolutionRefusal), and to a little for each tile-part. The
 // first file had the index keep 620 MiB for its 57 KB, a place for each of
 // 8,448 resolutions in 4,000 tiles (defect 158).
+//
+// Under the race detector it is every other file. They are indexed on one
+// goroutine, which takes nothing from a pool, so that build holds nothing here
+// but the counts. All are indexed without it.
 func TestWhatATileSetsAsideIsCounted(t *testing.T) {
 	first := func(dense int) func(c int) (uint8, uint8) {
 		return func(c int) (uint8, uint8) {
@@ -17,7 +21,7 @@ func TestWhatATileSetsAsideIsCounted(t *testing.T) {
 			return 255, 1
 		}
 	}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		name   string
 		grid   uint32
 		there  int
@@ -32,6 +36,9 @@ func TestWhatATileSetsAsideIsCounted(t *testing.T) {
 		{"256 components in one resolution", 65535, 2048, 256, 0, 0},
 		{"eight components in 28,000 tiles", 65535, 28000, 8, 32, 0},
 	} {
+		if underRaceDetector && i%2 != 1 {
+			continue
+		}
 		s := baseHeader(c.grid, 1)
 		s.xtsiz, s.levels, s.exponent, s.comps, s.order, s.tiles = 1, c.levels, 1, 256, c.order, c.there
 		s.sub = first(c.dense)
