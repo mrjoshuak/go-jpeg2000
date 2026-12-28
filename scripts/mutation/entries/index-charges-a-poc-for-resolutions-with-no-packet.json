@@ -1,0 +1,31 @@
+{
+  "id": "index-charges-a-poc-for-resolutions-with-no-packet",
+  "codec": "index",
+  "description": "The packet index holds a tile with a POC to a budget by the length of its data, and charges it for every resolution of every component of the codestream, whether the tile has a packet of it or not",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a progression order change names a range, and stands for the packets there are in it. One entry over 256 components in 33 resolutions says what the COD says, and a tile of one sample may have one packet of those. BuildPacketIndex refused the file as revisiting more than 4,104 packets, though none is revisited (defect 172). The tests that survive have few resolutions of few components.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\twalk.complete = idx.walk.each(walk.done, func(l, r, c, p int) bool {\n",
+      "new": "\tif budget := 8*len(tileData) + 4096; len(header.ProgressionOrderChanges) > 0 && numComp*numRes > budget {\n\t\treturn fmt.Errorf(\"jpeg2000: POC progressions revisit more than %d packets of a tile, more than its data could hold\", budget)\n\t}\n\twalk.complete = idx.walk.each(walk.done, func(l, r, c, p int) bool {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexRefusesThePOCADecodeDoes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAProgressionOverEverythingIsReadWhereATileHasLittle"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

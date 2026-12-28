@@ -1,0 +1,45 @@
+{
+  "id": "short-block-keeps-the-previous-one",
+  "codec": "T1",
+  "description": "A pooled block coder, of either kind, given a short block copies the coefficients there are and leaves the rest of its buffer as the block before left it",
+  "spec": "A contract of this package, not a clause: a block coder from the pool codes a block as a new one does. The coefficients a short block does not give are zero, as a new coder has them. With the previous block left in place the same call codes other bytes than a new coder does (defect 34). No caller passes a short block, so every round trip survives.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/entropy/t1.go",
+      "count": 1,
+      "old": "\tn := copy(t.data, data)\n\tclear(t.data[n:])\n",
+      "new": "\tcopy(t.data, data)\n"
+    },
+    {
+      "file": "internal/entropy/ht.go",
+      "count": 1,
+      "old": "\tn := copy(e.data, data)\n\tclear(e.data[n:])\n",
+      "new": "\tcopy(e.data, data)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/entropy",
+      "run": "TestAuditT1Reuse"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/entropy",
+      "run": "TestAuditSetDataShortInput/HTEncoder"
+    },
+    {
+      "pkg": "./internal/entropy",
+      "run": "TestAuditSetDataShortInput/T1"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

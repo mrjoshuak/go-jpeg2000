@@ -1,0 +1,35 @@
+{
+  "id": "psot-past-the-next-tile-part-keeps-its-bytes",
+  "codec": "decode",
+  "description": "A tile-part whose Psot runs past the start of the next one keeps every byte it claims, so tile-parts overlap and a tile's data can be many times the file",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length from the first byte of the SOT marker segment to the end of the data of the tile-part, and the tile-parts of a codestream follow one another. No byte is in two of them, so a tile's data cannot add up to more than the codestream (defect 5). The test that survives reads tile-parts whose every Psot is true.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\ttp.end = c\n\t}\n\treturn tp\n",
+      "new": "\t\ttp.end = c\n\t}\n\tif tp.misstated {\n\t\ttp.end = max(tp.end, int(min(claimed, uint64(s.limit))))\n\t}\n\treturn tp\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAcceptsInterleavedTileParts"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeTilePartsNeverOverlap"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecodeSurvivesAnOverstatedPsot"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

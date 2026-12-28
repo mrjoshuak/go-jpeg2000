@@ -1,0 +1,39 @@
+{
+  "id": "tlm-left-out-past-one-segment",
+  "codec": "T2",
+  "description": "A TLM list too long for one marker segment is left out, with no error",
+  "spec": "ISO/IEC 15444-1 A.7.1: Ltlm is 16 bits and counts itself, Ztlm and Stlm, so one segment holds at most 13,106 entries with a one-byte tile index and 10,921 with a two-byte one, and Ztlm numbers the segments of a list from 0 to 255. A longer list goes on in the next segment, and one that needs more than 256 is an error and not a codestream with no TLM (defect 7). The tests that survive write lists that fit one segment.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\tif numSegments > maxTLMSegments {\n",
+      "new": "\tif numSegments > 1 {\n\t\treturn nil, nil\n\t}\n\tif numSegments > maxTLMSegments {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTLMListsEveryTilePartBeyond256Tiles"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketLengthMarkersRoundTrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestGenerateTLMContinuesIntoFurtherSegments"
+    },
+    {
+      "pkg": "./",
+      "run": "TestGenerateTLMRefusesWhatItCannotWrite"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
