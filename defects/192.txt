@@ -1,0 +1,13 @@
+id: 192
+title: A PLT marker segment that ends inside a packet length is read by every decode with no error
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: aa25bdb
+fixed-in: unreleased
+tests: TestAMalformedPLTIsRefusedByEveryReader,
+    TestATolerantReaderReadsPastAMalformedPLT,
+    TestEachMalformedPLTIsListed
+note: The packet index refused it, as OpenJPEG 2.5.4 does, and the decodes read past it. Every
+    reader of the tile-parts refuses it now, as one with no Zplt or the same Zplt twice in a
+    header, and a tolerant decode reads on by the packet headers and lists it.

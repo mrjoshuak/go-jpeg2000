@@ -9,9 +9,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 
 ### Added
 - **`Config.MatchOpenJPEG`.** `DecodeConfig` returns what OpenJPEG 2.5.4 returns where that
-  differs from this library's default: an 8-bit sYCC file as RGB where the default returns its
-  planes, an e-sYCC file converted with sYCC's matrix, and the stored samples for the colorspaces
-  OpenJPEG does not convert. The default follows the standards.
+  differs from this library's default: an 8-bit sYCC file, or a file with no label that is read
+  as one, as RGB where the default returns its planes, an e-sYCC file converted with sYCC's
+  matrix, and the stored samples for the colorspaces OpenJPEG does not convert. The default
+  follows the standards. Not yet what OpenJPEG returns: a file that names another colorspace over
+  subsampled second and third components, which OpenJPEG converts as sYCC (defect 193).
 - **`ColorSpaceYCbCr1`**, for colorspace 1, which was reported as `ColorSpaceSYCC`.
 - **`Options.DisableColorTransform`** leaves the color transform out, in every encode function and
   with every profile, for three planes that are not red, green and blue (defect 133).
@@ -97,6 +99,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **A COC or QCC that is in force for every component is used.** One on the
   only component of an image, or the same one on all of them, replaces the COD
   or QCD (A.6.2, A.6.5); the decoder read the default it replaced.
+- **A QCC that sets one component apart is applied** (defect 13), in the main
+  header or a tile-part header and by every reader: each component is
+  dequantized by the QCC or QCD in force for it (A.6.4, A.6.5). Such a file
+  was refused by name. OpenJPH writes one with `-qfactor` under the color
+  transform. The 14 files it was held to, of 8, 10, 12 and 16 bits, decode
+  within one count of OpenJPH's and OpenJPEG's images.
+- **Scalar derived quantization is decoded** (defect 36), each subband's
+  exponent from the LL band's by Equation E-5, in a QCD or a QCC. It was
+  refused by name where the file has a decomposition level. The 11 files it
+  was held to, of 8, 12 and 16 bits, decode within one count of OpenJPEG's
+  image. An exponent that E-5 puts below 0, for which the standard has no
+  rule, is refused by name.
 
 ### Changed
 - **`Encode` refuses an option value it cannot honor** (defects 129, 130, 135), with an error that
@@ -163,6 +177,22 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   `*image.RGBA` of the converted colors. Read through `At`, each color is within one count of the
   old one; code that asserts the type has to take the new ones. `Config.MatchOpenJPEG` returns the
   RGB as before.
+- **A file that names no colorspace is read as sYCC where its components are a luma and two
+  subsampled color differences** (defect 190): exactly three, the first at every pixel and the
+  second and third subsampled alike, as in 4:2:0. `Decode` returned them as red, green and blue:
+  of the 288 samples of a 4:2:0 codestream 286 were not the ones OpenJPEG returns, by up to 246.
+  It returns an `*image.YCbCr` of the stored planes at 8 bits and converts at other depths, as for
+  a file labeled sYCC; `Config.MatchOpenJPEG` returns the RGB. The 13 files it was held to, of 8,
+  10 and 12 bits at 4:2:0 and 4:2:2, are within one count of OpenJPEG's image; under an odd image
+  offset the top row and left column are not, as for any subsampled file (defect 180). Three
+  components of one size are red, green and blue as before, a file that names a colorspace is
+  believed, and `Metadata.ColorSpace` is `ColorSpaceUnspecified` as before. Code that asserts
+  `*image.RGBA` for such a codestream has to take the new type, and code that read its planes out
+  of the colors of `At` gets converted colors: the planes are the image's `Y`, `Cb` and `Cr`, and
+  `DecodeFloat` returns the components unconverted at any depth.
+- **A code-block width or height with one of its four unassigned bits set is read** (ISO/IEC
+  15444-1 A.1.3 and Table A.18), by its low four bits, as the standard has a decoder do. It was
+  refused as malformed. OpenJPEG 2.5.4 and OpenJPH 0.33.0 both refuse such a file.
 - **`Encode` refuses an `image.YCbCr` or `image.NYCbCrA` under a label its samples are not**
   (defect 188), in a JP2 file: every `Options.ColorSpace` but `ColorSpaceSYCC`, which stores the
   planes, and `ColorSpaceSRGB`, which stores the RGB of its colors. It stored that RGB under
@@ -362,9 +392,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
     codeword segments the packet reader does not read;
   - HT code-blocks mixed with Part 1 ones (style bit 7), and an HT code-block
     carrying more than its cleanup pass;
-  - components whose coding styles or quantization differ (COC, QCC);
+  - components whose coding styles differ (COC);
   - PPM and PPT;
-  - scalar derived quantization with at least one decomposition level;
+  - scalar derived quantization that gives a subband an exponent below 0;
   - a region of interest whose code-blocks carry bit-planes below the shift
     (RGN);
   - a COD or COC in a tile-part header that changes the tile's coding style.
@@ -612,6 +642,19 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   (defect 185), with an error that names both and wraps `ErrTruncated`. It decoded to a wrong
   image with no error. `Tolerant` reads on by the headers and lists it, and
   `ProgressiveDecoder.Reconstruct` refuses a packet that has more bytes than its header says.
+- **A PLT marker segment that ISO/IEC 15444-1 A.7.3 does not allow is refused by every decode**
+  (defect 192): one that ends inside a packet length, one with no Zplt, a second one of the same
+  Zplt in a tile-part header and, as unsupported, one with a packet length past 2^31-1.
+  `BuildPacketIndex` and `ExtractPackets` refused these and the decodes read past them with no
+  error. `Tolerant` reads the packets by their headers and lists the segment in the `Report`.
+  OpenJPEG 2.5.4 refuses the first two and reads the other two. A segment that lists no length (an
+  Lplt of 3), which OpenJPEG writes for a tile-part with no packet, is read as before.
+- **The three unassigned bits of an exponent byte are ignored** (defect 194; ISO/IEC 15444-1 A.1.3
+  and Table A.29), in a QCD or QCC without quantization, in the main header or a tile-part header.
+  They were read as the top of a mantissa, and over the 9-7 wavelet they scaled every coefficient
+  of their subband: 17,536 of the 17,751 samples of such a file came back off OpenJPEG's image, by
+  up to 60 of 255, with no error. Over the 5-3 wavelet nothing changes. Of the references only
+  OpenJPEG reads that style over the 9-7 wavelet; OpenJPH refuses it, and this library reads it.
 - **A subband that its QCD gives no bit-plane is read as having none** (defect 186). A 1-bit image
   that OpenJPEG writes with no guard bits has one, and 101 of 4,760 samples of such a file were
   not the ones OpenJPEG returns.

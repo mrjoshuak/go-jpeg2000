@@ -1,10 +1,13 @@
 id: 36
 title: Derived quantization used one exponent for every subband
 kind: wrong-data
-status: refused
+status: fixed
 found: 2026-12-19
-fixed-by: 7516679
+fixed-by: b165ca7
 fixed-in: unreleased
-tests: TestUnsupportedFeaturesAreRefusedByName
+tests: TestComponentsQuantizedDifferentlyAreTheReferencesSamples,
+    TestEveryReaderAppliesTheQuantizationOfTheComponent,
+    TestADerivedExponentBelowZeroIsRefusedByName
 note: Sqcd style 1 derives each band's exponent from the LL band's (Equation E-5); every band got an
-    Mb of 14 where E-5 gives 14, 14, 13, 12. Scalar derived quantization is refused by name.
+    Mb of 14 where E-5 gives 14, 14, 13, 12. It was then refused by name. Each exponent is derived
+    now: 11 files of 8, 12 and 16 bits are within 1 of OpenJPEG's. One below 0 is refused by name.

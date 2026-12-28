@@ -1,0 +1,9 @@
+id: 191
+title: Contradictions in a file's headers that a reference decoder refuses are read with no error
+kind: other
+status: open
+found: 2026-12-28
+target: v1.6.0
+note: An ihdr of another size, a bpcc of the wrong length, a second SIZ and a CRG of the wrong
+    length (OpenJPEG 2.5.4 refuses each), an HT codestream whose Rsiz lacks Part 15 and a CAP of
+    the wrong length (OpenJPH 0.33.0 refuses both) are read as the codestream says, with no error.

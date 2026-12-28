@@ -27,8 +27,7 @@ decoder refuses are refused for a few features, each named in its error.
 Besides the region of interest (under Later) they are:
 
 - termination on each coding pass, and selective arithmetic coding bypass;
-- coding styles and quantization that differ from one component to the next,
-  and scalar derived quantization;
+- coding styles that differ from one component to the next;
 - packed packet headers (PPM and PPT).
 
 **Fix the open defects.** Each is in [DEFECTS.md](DEFECTS.md) with the

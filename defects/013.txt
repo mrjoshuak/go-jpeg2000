@@ -7,7 +7,8 @@ fixed-by: 7516679
 fixed-in: unreleased
 tests: TestUnsupportedFeaturesAreRefusedByName,
     TestTilePartQuantizationIsApplied,
+    TestComponentsQuantizedDifferentlyAreTheReferencesSamples,
     TestSupportedNeighborsDecodeAsBefore
 note: COC, QCC, RGN, PPM, PPT and tile-part COD and QCD: conformance files decoded wrong. Applied now:
-    QCD, QCC and POC in a tile-part header, and a COC or QCC for every component. Refused: one that sets
-    a component apart, an RGN below its shift, PPM, PPT, a tile-part COD or COC that changes the style.
+    tile-part QCD, QCC and POC, a QCC for any component, a COC for all of them. Refused: a COC for
+    one component, an RGN below its shift, PPM, PPT, a tile-part COD or COC that changes style.

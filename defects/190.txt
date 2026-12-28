@@ -1,9 +1,13 @@
 id: 190
 title: A raw codestream with subsampled chroma is returned as red, green and blue
 kind: wrong-data
-status: open
+status: fixed
 found: 2026-12-28
-target: v1.6.0
-note: Three components, the second and third at half size, and no colorspace: Decode returns
-    them as R, G and B, with Config.MatchOpenJPEG as without. OpenJPEG reads such a codestream
-    as YCbCr, as it reads the sYCC file it was taken from: 286 of 288 samples differ, up to 246.
+fixed-by: 6e344b3
+fixed-in: unreleased
+tests: TestACodestreamOfLumaAndChromaIsReadAsSYCC,
+    TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere,
+    TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore
+note: Three components, the second and third subsampled alike under a first that is not, and no
+    colorspace: Decode returned them as R, G and B. OpenJPEG reads them as YCbCr: 286 of 288
+    samples differed, by up to 246. As sYCC, 13 files of 8 to 12 bits are within 1 of its picture.

@@ -1,0 +1,9 @@
+id: 193
+title: With MatchOpenJPEG, subsampled chroma under a label other than sYCC is not what OpenJPEG returns
+kind: wrong-data
+status: open
+found: 2026-12-28
+target: v1.6.0
+note: OpenJPEG 2.5.4 converts a second and third component subsampled 2x1 or 2x2 as sYCC
+    whatever colorspace the file names. Under sRGB, gray, e-sRGB, CMY or an unknown one the
+    option returns them as stored: 9,156 of 9,216 samples off its picture, by up to 120 of 255.

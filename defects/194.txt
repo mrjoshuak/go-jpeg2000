@@ -1,0 +1,13 @@
+id: 194
+title: The reserved bits of a step size of no quantization are read as a mantissa
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: e86aed2
+fixed-in: unreleased
+tests: TestBitsThatAreAssignedToNothingAreIgnored,
+    TestComponentsQuantizedDifferentlyAreTheReferencesSamples,
+    TestEveryReaderAppliesTheQuantizationOfTheComponent
+note: Sqcd or Sqcc style 0 gives each subband a byte: an exponent and three bits a decoder shall
+    ignore (A.1.3). Kept as a mantissa, over the 9-7 wavelet they scaled the step: 17,536 of
+    17,751 samples off OpenJPEG's picture, by up to 60 of 255. Ignored now: 6, by 1.

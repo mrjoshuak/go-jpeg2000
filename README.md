@@ -377,8 +377,8 @@ other method is ignored. <!-- held-by: TestColorMethodsOfJPHAndJPX, TestAColorSp
 
 ### Colorspace Handling
 
-- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. An sYCC file of 8-bit planes is not converted: it comes back as an `*image.YCbCr` of them, or an `*image.NYCbCrA` where it has an alpha channel. YCbCr given by H.273 code points is converted where the image has three color components of 8 bits or more, to full-range RGB in the primaries and transfer characteristics the file names, not to sRGB; `Metadata.CodePoints.Converted` says whether it is. `DecodeFloat` and the other planar decodes return the components as stored, for every row <!-- held-by: TestMatchOpenJPEGListIsExact, TestDecodeReturnsAnSYCCFileAsItsPlanes, TestColorspacesWithoutAReadableDefinitionAreRefusedByName, TestColorMethodsOfJPHAndJPX, TestCodePointsAreAppliedToTheChannels -->
-- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: an 8-bit sYCC file as RGB, e-sYCC converted with sYCC's matrix, and the stored samples for the colorspaces OpenJPEG does not convert. A color specification box of method 3 or 5 is ignored, as OpenJPEG ignores it. It changes nothing for CIELab, CMYK or YCCK <!-- held-by: TestMatchOpenJPEGListIsExact, TestEveryReaderGivesAnSYCCFileOneVerdict, TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes, TestColorMethodsOfJPHAndJPX -->
+- **Conversion**: `Decode` returns sRGB for the rows marked converted, and an error that names the colorspace for the rows marked refused. An sYCC file of 8-bit planes is not converted: it comes back as an `*image.YCbCr` of them, or an `*image.NYCbCrA` where it has an alpha channel. A file that names no colorspace, as a codestream with no file around it names none, is read by the shape of its components: three of one size are red, green and blue, and exactly three of which the second and third are subsampled alike under a first that is not are read as a file labeled sYCC is; `Metadata.ColorSpace` is `ColorSpaceUnspecified` for both. YCbCr given by H.273 code points is converted where the image has three color components of 8 bits or more, to full-range RGB in the primaries and transfer characteristics the file names, not to sRGB; `Metadata.CodePoints.Converted` says whether it is. `DecodeFloat` and the other planar decodes return the components as stored, for every row <!-- held-by: TestMatchOpenJPEGListIsExact, TestDecodeReturnsAnSYCCFileAsItsPlanes, TestACodestreamOfLumaAndChromaIsReadAsSYCC, TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore, TestColorspacesWithoutAReadableDefinitionAreRefusedByName, TestColorMethodsOfJPHAndJPX, TestCodePointsAreAppliedToTheChannels -->
+- **Matching OpenJPEG**: `Config.MatchOpenJPEG` has `DecodeConfig` return what OpenJPEG 2.5.4 returns where that differs: an 8-bit sYCC file as RGB, and so a file with no label that is read as sYCC; e-sYCC converted with sYCC's matrix; and the stored samples for the colorspaces OpenJPEG does not convert. A color specification box of method 3 or 5 is ignored, as OpenJPEG ignores it, and a file left with no label by that is read by the shape of its components. Where a file names another colorspace over subsampled second and third components, OpenJPEG converts them as sYCC and this returns them as stored (defect 193). It changes nothing for CIELab, CMYK or YCCK <!-- held-by: TestMatchOpenJPEGListIsExact, TestEveryReaderGivesAnSYCCFileOneVerdict, TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes, TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape, TestColorMethodsOfJPHAndJPX -->
 - **Writing**: `Options.ColorSpace` labels the file and does not convert the samples, and `Encode` refuses a label that `Decode` would refuse for that image. It decides the color transform, in a raw codestream too: the transform is applied with no label and under the RGB colorspaces, and left out under every other; `Options.DisableColorTransform` leaves it out of any encode. An `image.YCbCr` says what its samples are by its type: in a JP2 file its planes are stored under `ColorSpaceSYCC` or no label, the RGB of its colors under `ColorSpaceSRGB`, and any other label is refused. `ColorSpaceSYCC` writes 18 and `ColorSpaceBilevel` writes 15. Only 16, 17 and 18 are Part 1's, and the file's brand is `jp2` whichever is written <!-- held-by: TestEncodeRefusesTheLabelsDecodeRefuses, TestEveryColorSpaceIsOnOneSideOfTheColorTransform, TestDisableColorTransformInEveryEncoder, TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel, TestColorSpaceOptionWritesTheStandardsEnumeration, TestEveryJP2FileIsOfTheJP2Brand -->
 - **OpenJPEG Compatible**: API values 0-5 match OpenJPEG's `OPJ_COLOR_SPACE` enum <!-- held-by: TestColorSpacesAreOpenJPEGsEnumeration -->
 - **`ColorSpaceUnspecified` (0)**: Returned for raw J2K codestreams without JP2 container, and for a file with no color specification box of a method its brand may have and this library reads <!-- held-by: TestDecodeMetadata_ColorSpaceUnspecifiedVsUnknown, TestAColorSpecificationOfAnotherMethodIsIgnored, TestColorMethodsOfJPHAndJPX -->
@@ -557,7 +557,8 @@ fail: `scripts/mutation/run.py` and the conformance gate are what speak to that.
 
 ### Decoding Output
 - `image.Gray` / `image.Gray16` - Grayscale <!-- held-by: TestEncodeStoresEveryImageTypeExactly -->
-- `image.RGBA` / `image.RGBA64` - three components, or four whose alpha is premultiplied or not described <!-- held-by: TestStraightAlphaDecodesAsNRGBA, TestEncodeStoresEveryImageTypeExactly -->
+- `image.RGBA` / `image.RGBA64` - three components that are not returned as an `image.YCbCr`, or four whose alpha is premultiplied or not described <!-- held-by: TestStraightAlphaDecodesAsNRGBA, TestEncodeStoresEveryImageTypeExactly -->
+- `image.YCbCr` / `image.NYCbCrA` - an 8-bit sYCC file, and a file with no label whose components are a luma and two subsampled color differences <!-- held-by: TestDecodeReturnsAnSYCCFileAsItsPlanes, TestACodestreamOfLumaAndChromaIsReadAsSYCC -->
 - `image.NRGBA` / `image.NRGBA64` - four, where the JP2 file says the alpha is straight <!-- held-by: TestStraightAlphaDecodesAsNRGBA, TestEncodeStoresEveryImageTypeExactly -->
 - `image.CMYK` - an 8-bit CMYK file <!-- held-by: TestCMYKDecodesAsImageCMYK -->
 - `jpeg2000.FloatImage` - Planar float32 components (via `DecodeFloat`) <!-- held-by: TestFullLosslessFloatDecodeIsExact -->
@@ -607,12 +608,12 @@ This implementation aims to conform to:
     <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - HT code-blocks with refinement passes, or mixed with Part 1 code-blocks
     <!-- held-by: TestHTRefinementPassesAreRefused, TestUnsupportedFeaturesAreRefusedByName -->
-  - coding styles or quantization that differ between components (COC, QCC)
+  - coding styles that differ between components (COC)
     <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
   - packet headers packed into the main or a tile-part header (PPM, PPT)
     <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
-  - scalar derived quantization
-    <!-- held-by: TestUnsupportedFeaturesAreRefusedByName -->
+  - scalar derived quantization that gives a subband an exponent below 0
+    <!-- held-by: TestADerivedExponentBelowZeroIsRefusedByName -->
   - a region of interest whose code-blocks reach below the shift (RGN); the
     marker alone, as `opj_compress -ROI` writes it, decodes
     <!-- held-by: TestUnsupportedFeaturesAreRefusedByName, TestRGNMarkerIsParsed -->
@@ -626,9 +627,10 @@ This implementation aims to conform to:
 - `Decode` returns an `image.Image`, whose channels share one depth, and
   refuses components of different precisions; `DecodeFloat` returns them
   <!-- held-by: TestDecodeRefusesMixedPrecisionAsAnImage -->
-- Progression order changes (POC), quantization declared per tile, and the
+- Progression order changes (POC), quantization declared per tile or per
+  component (QCC), scalar derived quantization, and the
   reset, vertically causal and segmentation-symbol code-block styles are read
-  <!-- held-by: TestPOCFromOpenJPEG, TestTilePartQuantizationIsApplied, TestCodeBlockStylesDecodeExactly -->
+  <!-- held-by: TestPOCFromOpenJPEG, TestTilePartQuantizationIsApplied, TestComponentsQuantizedDifferentlyAreTheReferencesSamples, TestCodeBlockStylesDecodeExactly -->
 - What a small or hostile file can make a reader build is bounded in the
   samples of a decode (2^28; for a decode area, those of the tiles it
   reaches, each counted whole, so an area of one larger tile is refused
