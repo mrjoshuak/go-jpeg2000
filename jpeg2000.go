@@ -293,10 +293,18 @@ type Config struct {
 	// The decode builds the image at the reduced size, so each level brings
 	// an image four times as large under the limit of 2^28 samples: one of
 	// 65536x65536 is decoded from 2 on.
+	//
+	// Of a JP2 file with a palette, Decode's image is not a reduced picture. The
+	// wavelet averages the indices, and the average of two indices is not that of
+	// their colors: it can be the index of an unrelated one. OpenJPEG's is the
+	// same. For a smaller picture, decode the whole and scale its colors. An
+	// index that comes out past the last entry takes the last, with no error, as
+	// in OpenJPEG.
 	ReduceResolution int
 
 	// QualityLayers specifies the number of quality layers to decode.
-	// 0 means all layers.
+	// 0 means all layers. Fewer than the file has make the indices of a palette
+	// approximate, and they are read as ReduceResolution says.
 	QualityLayers int
 
 	// Tolerance says whether the decode refuses input that is not what the
@@ -312,7 +320,7 @@ type Config struct {
 
 	// MatchOpenJPEG has the decode return the samples opj_decompress 2.5.4
 	// returns, in the cases listed, where this package converts a colorspace
-	// otherwise or refuses it. Without it a decode follows the standards. The
+	// otherwise or refuses the file. Without it a decode follows the standards. The
 	// cases are, by the colr box's EnumCS:
 	//
 	//   - e-sYCC (24) is converted with sYCC's matrix, as OpenJPEG's
@@ -338,6 +346,9 @@ type Config struct {
 	// as OpenJPEG ignores it, where Decode uses it. The next box is used, and
 	// with none the file names no colorspace.
 	//
+	// And by its palette: an index past the last entry takes the last, in a whole
+	// decode too, where Decode refuses the file.
+	//
 	// A file that names no colorspace, and with the option that is also one
 	// whose boxes are all ignored, is read by the shape of its components as
 	// Decode reads one (see Decode). Where they are a luma and two subsampled
@@ -351,8 +362,8 @@ type Config struct {
 	// management library, which this package does not reproduce. Nor does it
 	// change CMYK (12) or YCCK (13), or any colorspace not listed.
 	//
-	// It changes only the color conversion of Decode, DecodeConfig and
-	// DecodeConfigCost; the other decodes convert no color. The standard
+	// It changes only the colors of Decode, DecodeConfig and
+	// DecodeConfigCost; the other decodes convert no color and apply no palette. The standard
 	// library's image.Decode has no way to set it, and follows the standards.
 	MatchOpenJPEG bool
 }
@@ -747,7 +758,10 @@ func DefaultOptions() *Options {
 // and Cr, color.YCbCrToRGB. An sYCC file of any other shape is converted to
 // RGB, and so is every one with Config.MatchOpenJPEG. What those boxes describe that no image
 // type of the standard library holds is refused with an error that wraps
-// ErrUnsupportedFeature, and a malformed box with an error that names it. So is a
+// ErrUnsupportedFeature, and a malformed box with an error that names it. So is a file
+// with a sample that is no index of its palette, as a lossy encode of the indices can leave;
+// Tolerant and Config.MatchOpenJPEG read one, and a decode at a reduced size or of fewer
+// layers does not refuse it. So is a
 // file of one, three or four channels that are not as many as the colors of the
 // colorspace it is labeled with, but for one gray component labeled sRGB, which is returned as
 // gray.

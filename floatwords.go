@@ -27,10 +27,17 @@ func approximate(h *codestream.Header, reduce int, partial bool) bool {
 // coding passes the packets do not hold. It is known once the tiles are
 // decoded.
 func (d *decoder) partial(cfg *Config) bool {
-	if cfg != nil && cfg.QualityLayers > 0 && cfg.QualityLayers < d.header.CodingStyle.Layers() {
+	if d.fewerLayers(cfg) {
 		return true
 	}
 	return d.leftOut || d.resyncs > 0 || d.truncatedBlocks > 0
+}
+
+// fewerLayers reports whether the caller asked for fewer quality layers than
+// the file has. Every tile has as many: a file whose tiles differ in it is
+// refused.
+func (d *decoder) fewerLayers(cfg *Config) bool {
+	return cfg != nil && cfg.QualityLayers > 0 && cfg.QualityLayers < d.header.CodingStyle.Layers()
 }
 
 // floatWords is the range of a float component's words. One outside lo to hi

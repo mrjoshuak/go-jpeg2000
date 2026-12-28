@@ -8,11 +8,12 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// Three kinds of deviation are tolerated today: bytes that are not there or not
+// Four kinds of deviation are tolerated today: bytes that are not there or not
 // what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
-// (ErrUnsupportedFeature), and a tile-part whose header or PLT cannot be read,
-// whose length is wrong or whose tile the image does not have.
+// (ErrUnsupportedFeature), a tile-part whose header or PLT cannot be read,
+// whose length is wrong or whose tile the image does not have, and a sample
+// that is no index of the file's palette.
 
 import (
 	"errors"
@@ -43,7 +44,8 @@ const (
 	// or before zeros in front of it, and its tile is left out unless it then
 	// has all its packets and they end there too. A tile-part of a tile the image
 	// does not have is passed over. Packets whose PLT marker segments cannot be
-	// read are read by their headers. Nothing else this decoder does not implement
+	// read are read by their headers. A sample past the last entry of a palette
+	// takes that entry. Nothing else this decoder does not implement
 	// is tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -132,7 +134,10 @@ type Report struct {
 	//     a tile number, and what it held is not used. Or the PLT marker segments
 	//     of a tile-part cannot be read, listed once for it, and its packets were
 	//     read by their headers. A PLT with a length past 2^31-1 is listed as an
-	//     ErrUnsupportedFeature.
+	//     ErrUnsupportedFeature. Or a component has samples past the last entry
+	//     of the palette, listed once for it with the first of them, and each
+	//     took the last entry. A decode at a reduced size or of fewer layers
+	//     lists none: its samples are not the file's own indices.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most

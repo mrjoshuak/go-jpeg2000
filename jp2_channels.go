@@ -715,8 +715,14 @@ func (p *channelPlan) checkShape(colors int, defined bool) error {
 // order the image holds them. A component is used in place where it can be:
 // a second channel from the same component is a copy, so that converting
 // the colorspace of one does not convert the other.
-func (p *channelPlan) channels(componentData [][]int32) ([][]int32, error) {
+//
+// An index the palette has no entry for is given to noEntry, once for a
+// component, as the error that names it. Where that returns nil, an index past
+// the last entry takes the last and one below 0 the first, as in OpenJPEG
+// (opj_jp2_apply_pclr).
+func (p *channelPlan) channels(componentData [][]int32, noEntry func(error) error) ([][]int32, error) {
 	out := make([][]int32, len(p.sources))
+	asked := make(map[int]bool, len(p.sources))
 	used := make(map[int]bool, len(p.sources))
 	for i, s := range p.sources {
 		src := componentData[s.comp]
@@ -732,8 +738,14 @@ func (p *channelPlan) channels(componentData [][]int32) ([][]int32, error) {
 		plane := make([]int32, len(src))
 		for j, v := range src {
 			if v < 0 || int64(v) >= int64(len(col)) {
-				return nil, fmt.Errorf("jpeg2000: component %d holds the palette index %d, and the palette box "+
-					"(pclr) has %d entries", s.comp, v, len(col))
+				if !asked[s.comp] {
+					asked[s.comp] = true
+					if err := noEntry(fmt.Errorf("jpeg2000: component %d holds the palette index %d, and the palette box "+
+						"(pclr) has %d entries", s.comp, v, len(col))); err != nil {
+						return nil, err
+					}
+				}
+				v = clampInt32(v, 0, int32(len(col)-1))
 			}
 			plane[j] = int32(col[v])
 		}
@@ -742,12 +754,29 @@ func (p *channelPlan) channels(componentData [][]int32) ([][]int32, error) {
 	return out, nil
 }
 
+// noPaletteEntry returns what a decode does with the error that names an index
+// its palette has no entry for (channels).
+//
+// A decode asked for less than the file holds, a reduced size or fewer quality
+// layers, returns samples near the file's indices and not those themselves:
+// the lowpass of 0, 3, 3, 0 passes 3. A valid file gives such an index, so
+// there is no error, and none with Config.MatchOpenJPEG. In a whole decode the
+// indices are the file's own, and one without an entry is the file's fault,
+// which a tolerant decode lists. A decode area asks for fewer samples and not
+// for other ones, so it alone changes nothing here.
+func (d *decoder) noPaletteEntry(cfg *Config, reduce int) func(error) error {
+	if reduce > 0 || d.fewerLayers(cfg) || cfg != nil && cfg.MatchOpenJPEG {
+		return func(error) error { return nil }
+	}
+	return d.tolerate
+}
+
 // channelImage builds the image from the decoded components: the channels in
 // the image's order, the colorspace converted (as OpenJPEG converts it where
 // matchOpenJPEG says so, Config.MatchOpenJPEG), and the type the file calls
-// for.
-func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, height, precision int, matchOpenJPEG bool) (image.Image, error) {
-	planes, err := p.channels(componentData)
+// for. noEntry is noPaletteEntry's.
+func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, height, precision int, matchOpenJPEG bool, noEntry func(error) error) (image.Image, error) {
+	planes, err := p.channels(componentData, noEntry)
 	if err != nil {
 		return nil, err
 	}

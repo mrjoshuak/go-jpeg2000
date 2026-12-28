@@ -978,7 +978,8 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 
 	// The channels the file describes, its colorspace converted, as the type
 	// that holds them.
-	return d.channelImage(plan, componentData, width, height, precision, cfg != nil && cfg.MatchOpenJPEG)
+	return d.channelImage(plan, componentData, width, height, precision, cfg != nil && cfg.MatchOpenJPEG,
+		d.noPaletteEntry(cfg, reduce))
 }
 
 // decodeTile decodes a single tile.

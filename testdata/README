@@ -337,6 +337,31 @@ oracle/
       To a TIFF (-o cmyk.tif) it writes the four planes unconverted. Read by
       TestCMYKDecodesAsImageCMYK and TestJP2ColorBoxesAreRefusedByName.
 
+  palette-tiles.jp2                     palettes of few entries over indices of
+  palette-lossy.jp2                     more bits, so that a decoded sample can
+  palette-1024.jp2                      pass the last entry (defect 195), and
+  palette-bit.jp2                       opj_decompress's picture of each, whole
+  palette-alpha.jp2                     (NAME.pnm) and as its options say
+  palette-one.jp2                       (NAME.r1.pnm is -r 1, .l1 is -l 1)
+      opj_compress -i NAME.pgm -o NAME.j2k OPTIONS
+        palette-tiles  -n 3 -r 4,2,1 -d 3,5 -T 1,2 -t 7,5    29x23, 4 entries
+        palette-lossy  -n 3 -I -r 2                          4 entries
+        palette-1024   -n 4                                  11 bits, 1,024 entries of 16 bits
+        palette-bit    -n 3                                  2 bits, 2 entries of 1 bit, gray
+        palette-alpha  -n 3                                  4 entries of 4 columns, cdef straight
+        palette-one    -n 3                                  1 entry, and indices 0 and 3
+      opj_decompress -i oracle/NAME.jp2 -o oracle/NAME.pnm
+      opj_decompress -i oracle/NAME.jp2 -o oracle/NAME.r1.pnm -r 1
+      The sources, the boxes and every command are paletteFixtures in
+      palette_index_test.go, and
+      J2K_WRITE_PALETTE_FIXTURES=1 go test -run TestThePaletteFixturesAreOpenJPEGs .
+      writes the files again. The indices are the first entry and the last, in
+      no order the wavelet predicts; those of palette-lossy pass the last entry
+      in a whole decode too, and those of palette-one in the file itself. A
+      picture of four channels is a PAM. palette-lossy was chosen so that no
+      index of it is rounded apart by the two decoders. Read by
+      TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture and the tests beside it.
+
   TestPaletteConformanceFile reads file9.jp2 of the ISO/IEC 15444-4
   conformance data, fetched by scripts/fetch-conformance.sh, and holds it to
   the SHA-256 of the RGB samples of opj_decompress -i file9.jp2 -o file9.ppm,
