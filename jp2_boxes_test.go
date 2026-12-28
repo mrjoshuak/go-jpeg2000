@@ -393,7 +393,8 @@ func opjCMYK(ink, black uint8) int {
 // are x, 255 - x and x XOR 0x55, each a rearrangement of a row. opjCMYK, which
 // says what OpenJPEG makes of a pair, is held to opj_decompress's own picture
 // of the file in every sample, so the bound is over OpenJPEG's output and not
-// over a reading of its source.
+// over a reading of its source. That picture is one build's; the subtest holds
+// the bound over the build that is installed.
 func TestCMYKColorsAreWithinOneOfOpenJPEGs(t *testing.T) {
 	const file, picture = "cmyk-pairs.jp2", "cmyk-pairs.opj.png"
 	inks := func(x int) [3]uint8 { return [3]uint8{uint8(x), uint8(255 - x), uint8(x ^ 0x55)} }
@@ -451,15 +452,34 @@ func TestCMYKColorsAreWithinOneOfOpenJPEGs(t *testing.T) {
 		t.Errorf("a color is %d counts from OpenJPEG's, want 1 at most", worst)
 	}
 
+	// The picture kept is a clang build's, and opjCMYK replays that build's
+	// arithmetic. Another build of opj_decompress rounds some pairs the other
+	// way: OpenJPEG's build files compile it with -ffast-math where the
+	// compiler is GCC and the build a release, and CI's, on Linux, writes a
+	// blue of 170 for a yellow of 84 with no black, where the picture has 171.
+	// So the opj_decompress here is held to one count of the picture kept, and
+	// this decoder to one count of the opj_decompress here.
 	t.Run("opj_decompress", func(t *testing.T) {
 		w, h, rgb := opjPicture(t, openJPEG(t), readOracle(t, file))
 		if w != 256 || h != 256 {
 			t.Fatalf("opj_decompress wrote %dx%d", w, h)
 		}
+		differ, fromKept, fromOurs := 0, 0, 0
 		for i, v := range rgb {
-			if want := rgbAt(theirs, i/3%256, i/3/256)[i%3]; v != want {
-				t.Fatalf("sample %d is %d from the opj_decompress here and %d in the picture committed", i, v, want)
+			x, y, c := i/3%256, i/3/256, i%3
+			kept, ours := rgbAt(theirs, x, y)[c], rgbAt(m, x, y)[c]
+			if v != kept {
+				differ++
 			}
+			fromKept = max(fromKept, v-kept, kept-v)
+			fromOurs = max(fromOurs, v-ours, ours-v)
+		}
+		t.Logf("%d of %d samples from the opj_decompress here are not the picture's, the largest by %d", differ, len(rgb), fromKept)
+		if fromKept > 1 {
+			t.Errorf("the opj_decompress here is %d counts from the picture kept, want 1 at most", fromKept)
+		}
+		if fromOurs > 1 {
+			t.Errorf("a color is %d counts from the opj_decompress here, want 1 at most", fromOurs)
 		}
 	})
 }

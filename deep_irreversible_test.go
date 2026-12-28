@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -122,7 +121,12 @@ func TestDeepIrreversibleHTFileDecodesAsOpenJPH(t *testing.T) {
 	f, err = pd.Reconstruct()
 	planes("ProgressiveDecoder", whole, f, err)
 
-	t.Run("ojph_expand returns the stored reference", func(t *testing.T) {
+	// The stored reference is one build's decode. The build CI makes for
+	// amd64 returns other samples than it, and the builds for arm64 return it.
+	// So the ojph_expand here is held to one count of the stored reference,
+	// which is what rounding in two builds can differ by, and Decode to one
+	// count of the ojph_expand here.
+	t.Run("ojph_expand", func(t *testing.T) {
 		expand, err := exec.LookPath("ojph_expand")
 		if err != nil {
 			t.Skip("ojph_expand is not on PATH")
@@ -134,8 +138,38 @@ func TestDeepIrreversibleHTFileDecodesAsOpenJPH(t *testing.T) {
 		if text, err := exec.Command(expand, "-i", in, "-o", out).CombinedOutput(); err != nil {
 			t.Fatalf("ojph_expand: %v\n%s", err, text)
 		}
-		if _, _, _, _, got := readOracleRaster(t, out); !slices.Equal(got, want) {
-			t.Error("ojph_expand returns other samples than the stored ones")
+		_, _, _, _, here := readOracleRaster(t, out)
+		if len(here) != len(want) {
+			t.Fatalf("ojph_expand wrote %d samples, and the stored reference has %d", len(here), len(want))
+		}
+		differ, fromStored := 0, 0
+		for i, v := range here {
+			if v != want[i] {
+				differ++
+			}
+			fromStored = max(fromStored, v-want[i], want[i]-v)
+		}
+		t.Logf("%d of %d samples from the ojph_expand here are not the stored ones, the largest by %d", differ, len(want), fromStored)
+		if fromStored > 1 {
+			t.Errorf("the ojph_expand here is %d counts from the stored reference, want 1 at most", fromStored)
+		}
+		img, err := Decode(read())
+		if err != nil {
+			t.Fatal(err)
+		}
+		oursDiffer, fromOurs := 0, 0
+		for i, v := range here {
+			x, y := i/3%w, i/3/w
+			r, g, b, _ := img.At(img.Bounds().Min.X+x, img.Bounds().Min.Y+y).RGBA()
+			ours := int([3]uint32{r, g, b}[i%3])
+			if v != ours {
+				oursDiffer++
+			}
+			fromOurs = max(fromOurs, v-ours, ours-v)
+		}
+		t.Logf("%d of %d samples of Decode are not the ojph_expand here's, the largest by %d", oursDiffer, len(here), fromOurs)
+		if fromOurs > 1 {
+			t.Errorf("Decode is %d counts from the ojph_expand here, want 1 at most", fromOurs)
 		}
 	})
 }
