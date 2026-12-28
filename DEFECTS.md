@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**188 defects: 5 open, 158 fixed, 24 refused, 1 held. 183 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**191 defects: 5 open, 161 fixed, 24 refused, 1 held. 186 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -130,6 +130,7 @@ without the fix.
 | [194](defects/194.txt) | wrong-data | The reserved bits of a step size of no quantization are read as a mantissa                          | [e86aed2] | `TestBitsThatAreAssignedToNothingAreIgnored`, `TestComponentsQuantizedDifferentlyAreTheReferencesSamples`, `TestEveryReaderAppliesTheQuantizationOfTheComponent`                                                                                                  |
 | [197](defects/197.txt) | wrong-data | A file written at a Quality could come back past that Quality's limit through OpenJPEG              | [9fd0e19] | `TestQualityHoldsForOpenJPEG`, `TestReplayIsOpenJPEGsDecode`, `TestReplayIsLeftOutOnlyWhereItCannotMatter`, `TestHighpassSpreadIsABound`                                                                                                                          |
 | [198](defects/198.txt) | wrong-data | An HT code-block given a coding pass and no bytes is read as a block of zeros, with no error        | [ed6b9af] | `TestTheFirstHTCleanupSegmentHasTwoBytes`, `TestAnHTBlockOfNoBytesIsNotBlankedInAPicture`, `TestHTPassesWithNoBytesBeforeTheLastLayerAreNotCalledMalformed`                                                                                                       |
+| [202](defects/202.txt) | wrong-data | A tile whose tile-parts are out of order decoded to a wrong image with no error                     | [e943d2c] | `TestDecodeRefusesTilePartsOutOfOrder`                                                                                                                                                                                                                            |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                                                           |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                                                                   |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                                                           |
@@ -154,6 +155,7 @@ without the fix.
 | [163](defects/163.txt) | security   | Decoding or indexing a small file can take a very long time                                         | [0538ae5] | `TestWhatIsCountedOfATileIsWhatIsSetUp`, `TestTheSetupOfATilesComponentsFollowsWhatIsCounted`, `TestTheWalkOfATilesComponentsIsTheWalkOfThemAll`                                                                                                                  |
 | [171](defects/171.txt) | security   | Indexing or decoding a file of about a megabyte can take most of a minute                           | [10078e2] | `TestWhatProgressionsSendIsWorkedOutOnce`, `TestPOCProgressionsThatAddNothingCostNothing`                                                                                                                                                                         |
 | [178](defects/178.txt) | security   | Reconstructing a small file with the progressive decoder can take a very long time                  | [1a5c34a] | `TestReconstructTakesTheReceivedPacketsInOrder`, `TestReconstructOfShortPacketsAsksForNoLayerNotReceived`                                                                                                                                                         |
+| [201](defects/201.txt) | security   | A small file with a progression order change kept the packet index from returning                   | [c3a1610] | `TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce`                                                                                                                                                                                                |
 | [31](defects/031.txt)  | refusal    | A decode failed where a tile or a subsampled component held no samples                              | [e558e45] | `TestReducedDecodeWhereATileReducesToNothing`, `TestInitTile_ComponentWithNoSamples`                                                                                                                                                                              |
 | [35](defects/035.txt)  | refusal    | A COC segment with precinct sizes was read two bytes too long, and the header failed to parse       | [fba38e3] | `TestCOCPrecinctSizesEndWithTheSegment`                                                                                                                                                                                                                           |
 | [104](defects/104.txt) | refusal    | An HT file cut inside an SOP marker segment was refused where a cut elsewhere is not                | [2b74e87] | `TestACutInsideAnSOPSegmentIsACutWhereItBegins`                                                                                                                                                                                                                   |
@@ -192,6 +194,7 @@ without the fix.
 | [184](defects/184.txt) | other      | A tile-part of a tile the image does not have is passed over with no error                          | [1040503] | `TestATilePartOfATileTheImageDoesNotHaveIsRefused`                                                                                                                                                                                                                |
 | [192](defects/192.txt) | other      | A PLT marker segment that ends inside a packet length is read by every decode with no error         | [aa25bdb] | `TestAMalformedPLTIsRefusedByEveryReader`, `TestATolerantReaderReadsPastAMalformedPLT`, `TestEachMalformedPLTIsListed`                                                                                                                                            |
 | [196](defects/196.txt) | other      | A 16-bit 9-7 decode was claimed within 2 of OpenJPEG's, from one file and for the wrong cause       | [a395c43] | `TestDeepIrreversibleHTFileDecodesAsOpenJPH`, `TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG`, `wavelet.97.16bit.source`                                                                                                                                     |
+| [200](defects/200.txt) | other      | A header with several components at fault is refused with another error from run to run             | [852222e] | `TestTheLowestComponentIsTheOneNamed`, `TestTheLowestComponentOutOfRangeIsTheOneNamed`                                                                                                                                                                            |
 
 ## Fixed, by release
 
@@ -306,6 +309,7 @@ still there.
 [820e03b]: https://github.com/mrjoshuak/go-jpeg2000/commit/820e03b
 [83ba670]: https://github.com/mrjoshuak/go-jpeg2000/commit/83ba670
 [841ff1a]: https://github.com/mrjoshuak/go-jpeg2000/commit/841ff1a
+[852222e]: https://github.com/mrjoshuak/go-jpeg2000/commit/852222e
 [860233a]: https://github.com/mrjoshuak/go-jpeg2000/commit/860233a
 [893439a]: https://github.com/mrjoshuak/go-jpeg2000/commit/893439a
 [8b161d5]: https://github.com/mrjoshuak/go-jpeg2000/commit/8b161d5
@@ -343,6 +347,7 @@ still there.
 [c048f24]: https://github.com/mrjoshuak/go-jpeg2000/commit/c048f24
 [c160907]: https://github.com/mrjoshuak/go-jpeg2000/commit/c160907
 [c29b599]: https://github.com/mrjoshuak/go-jpeg2000/commit/c29b599
+[c3a1610]: https://github.com/mrjoshuak/go-jpeg2000/commit/c3a1610
 [c449f6a]: https://github.com/mrjoshuak/go-jpeg2000/commit/c449f6a
 [c456cd9]: https://github.com/mrjoshuak/go-jpeg2000/commit/c456cd9
 [c5996ad]: https://github.com/mrjoshuak/go-jpeg2000/commit/c5996ad

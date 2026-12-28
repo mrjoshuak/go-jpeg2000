@@ -1,0 +1,11 @@
+id: 202
+title: A tile whose tile-parts are out of order decoded to a wrong image with no error
+kind: wrong-data
+status: fixed
+found: 2026-12-19
+fixed-by: e943d2c
+fixed-in: unreleased
+tests: TestDecodeRefusesTilePartsOutOfOrder
+note: A tile-part that was not the next of its tile was skipped: with parts 1 and 2 of 4 swapped,
+    7,141 of 7,200 samples were wrong. Refused by name now (A.4.2), as OpenJPEG refuses it and, of
+    an HT file, OpenJPH. v1.5.12 reads the first tile-part it meets of a tile (3). The index: 23.

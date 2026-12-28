@@ -1,0 +1,12 @@
+id: 200
+title: A header with several components at fault is refused with another error from run to run
+kind: other
+status: fixed
+found: 2026-12-27
+fixed-by: 852222e
+fixed-in: unreleased
+tests: TestTheLowestComponentIsTheOneNamed,
+    TestTheLowestComponentOutOfRangeIsTheOneNamed
+note: COC and QCC segments were checked in the order of a Go map. Three COC at fault gave 3 different
+    errors in 200 calls, in v1.5.12 too; a malformed COC beside a Part 2 one was unsupported in
+    some calls and not in others. Named now: the lowest COC at fault, or QCC of no such component.

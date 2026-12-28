@@ -8,6 +8,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ## [Unreleased]
 
 ### Added
+- **`POLICY.md`**: what the library holds itself to, and where each part of it can be checked.
+  `SECURITY.md` says what counts as a security defect here, and no longer speaks of disclosure
+  timing or tells users to expect excessive memory use from a malformed file.
 - **`Config.MatchOpenJPEG`.** `DecodeConfig` and `DecodeConfigCost` do with color what
   `opj_decompress` 2.5.4 does, where that differs from this library's default, which follows the
   standards: sYCC, and luma with color differences at 4:2:2 or 4:2:0 whatever the file calls
@@ -555,16 +558,14 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   palette, component mapping, channel definition and resolution boxes, and
   the JP2 header a field for each. Nothing filled one and nothing read one:
   the header reader had an empty case for each box, with a comment where the
-  parse would go. No support goes with them, because there was none: the
-  pclr, cmap, cdef and res boxes were not parsed before and are not parsed
-  now. The capability inventory already had it so, with a palette and a
-  channel definition read wrong (defects 48 and 49) and the resolutions not
-  reported. The six types with their sixteen fields, the four fields of the
-  header and the empty cases are deleted, and the reader says in a comment
-  that it reads past those boxes. When 48 and 49 are built the types come
-  back with the parser that fills them and the code that uses them. Read
-  eleven ways each, the 105 files of the corpus return the same results as
-  they did.
+  parse would go. No support went with them, because there was none: the
+  pclr, cmap, cdef and res boxes were not parsed. The six types with their
+  sixteen fields, the four fields of the header and the empty cases were
+  deleted, and, read eleven ways each, the 105 files of the corpus returned
+  the same results as they did. The palette, component mapping and channel
+  definition boxes have since come back with the parser that fills them and
+  the code that uses them (defects 48 and 49). The resolution box is still
+  read past.
 - **Nine fields of the root package that were set and never read.** The
   encoder's layout kept a band list for each resolution "for callers that
   still read" it, and there were none. Each entry of the subband list
@@ -717,9 +718,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 - **A damaged HT code-block that decoded to wrong samples with no error is refused in most
   cases** (defect 182), by the rules ISO/IEC 15444-15 sets for its cleanup segment, or left at
   zero and listed under `Tolerant`.
-- **A header with more than one component at fault is always refused for the lowest of them.**
-  The error named any one of them, and could be `ErrUnsupportedFeature` in one run and not in
-  the next.
+- **A header with several components at fault is refused with the same error each time**
+  (defect 200). COC and QCC segments were checked in the order of a Go map, so the error named
+  any one of them, and could be `ErrUnsupportedFeature` in one run and not in the next. v1.5.12
+  names a different component from run to run too. Of several COC segments at fault, or QCC
+  segments of components the image does not have, the lowest component is the one named.
 - **A file whose PLT marker segments and packet headers give a packet two lengths is refused**
   (defect 185), with an error that names both and wraps `ErrTruncated`. It decoded to a wrong
   image with no error. `Tolerant` reads on by the headers and lists it, and
@@ -1259,11 +1262,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the largest image. A file given a Psot of 0, with its EOC and without,
   reads as it did.
 - **A walk under progression order changes looked at every precinct a
-  progression names before it asked whether there were too many.** The
+  progression names before it asked whether there were too many** (defect
+  201). The
   number of precincts is the header's: 2^31-1 square under the smallest
   precincts has 2^60 at its highest resolution, and with a POC marker
   segment the index of that header did not return. It is refused at once.
-  No release could reach it, since each set every precinct up first.
+  v1.5.12 does not get to it: it sets every precinct up first, and fails
+  there (defects 56 and 57).
 - **`ProgressiveDecoder.Reconstruct` took the square of the time a
   resolution's precincts should** (defect 58). It built the table of every
   precinct of a resolution again for each precinct it decoded. The samples
@@ -1391,9 +1396,10 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the rest of the file made a 4 MB input allocate 1 GB, and checking each new
   tile-part against all the earlier ones made the search quadratic: 6 s for
   2 MB of empty tile-parts. Neither reached a release.
-- **A tile whose tile-parts are out of TPsot order is refused.** It used to
-  decode from whichever parts happened to be in sequence and return a nil
-  error: an image of the right size missing whole resolutions.
+- **A tile whose tile-parts are out of TPsot order is refused** (defect 202), and so is one with
+  a tile-part given twice, as OpenJPEG refuses both. v1.5.12 read the first tile-part it met
+  of each tile (defect 3). Once every tile-part was read, one out of order was skipped, and
+  the image came back at the right size with whole resolutions missing and a nil error.
 - **`BuildPacketIndex` restarted the packet walk at every tile-part**, so the
   second tile-part of a tile was indexed as that tile's first packets again.
   The walk, and the tag-tree state packet headers are coded against, now

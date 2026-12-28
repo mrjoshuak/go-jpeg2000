@@ -1,0 +1,11 @@
+id: 201
+title: A small file with a progression order change kept the packet index from returning
+kind: security
+status: fixed
+found: 2026-12-22
+fixed-by: c3a1610
+fixed-in: unreleased
+tests: TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce
+note: With a POC segment, BuildPacketIndex and ExtractPackets went through every precinct of a
+    resolution before asking whether there were too many, and the header gives the number.
+    Refused at once now. v1.5.12 never reaches this walk: it sets up each precinct first (56, 57).
