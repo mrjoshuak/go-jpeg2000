@@ -934,6 +934,13 @@ func TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay(t *testing.T) 
 	for cb := int32(0); cb < 256; cb++ {
 		for cr := int32(0); cr < 256; cr++ {
 			cuts, _, _, _ := opjCutsOf(18, 1, 0, cb, cr, 8)
+			// What a failing line says of a sample agrees with its band:
+			// two values where the exact value is nearer a cut than the
+			// rounding reaches, and only where it is as near.
+			if two := cuts.lo != cuts.hi; two && cuts.from > cuts.reach || !two && cuts.from < cuts.reach {
+				t.Fatalf("Cb %d, Cr %d: the cast gives %d to %d, and the exact value %.17g is %g from a cut, where the rounding reaches %g",
+					cb, cr, cuts.lo, cuts.hi, cuts.exact, cuts.from, cuts.reach)
+			}
 			b, r := float64(float32(cb-128)), float64(float32(cr-128))
 			written := int(float64(0.344*b) + float64(0.714*r))
 			one, other := int(math.FMA(0.344, b, 0.714*r)), int(math.FMA(0.714, r, 0.344*b))

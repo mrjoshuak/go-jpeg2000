@@ -2,11 +2,13 @@ package jpeg2000
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"math"
 	"math/big"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -64,7 +66,22 @@ import (
 // opjBand is the samples the builds of OpenJPEG may write of one sample of a
 // conversion: lo and hi are one number, or two a count apart where the exact
 // value is within the rounding of a cut.
-type opjBand struct{ lo, hi int }
+//
+// The rest is what a test says of a sample that is outside its band
+// (opjBands.said), so that a build which evaluates the expression in a way
+// the bound does not cover shows what it did in the line the test fails
+// with. The sample is plus + sign*cut, cut being the whole part of the value
+// the expression cuts, and clipped says that this was outside the range of a
+// sample and was brought to its end. exact is that value, as near as a float64
+// has it; reach is n*h, how far the rounding of the operations can move it;
+// and from is how far it is from the nearest whole number other than 0,
+// which is where a cut falls, worked out before it is made a float64, so
+// that it is right where exact shows a whole number.
+type opjBand struct {
+	lo, hi, plus, sign int
+	clipped            bool
+	exact, reach, from float64
+}
 
 func (b opjBand) has(v int) bool { return b.lo <= v && v <= b.hi }
 
@@ -72,13 +89,14 @@ func (b opjBand) has(v int) bool { return b.lo <= v && v <= b.hi }
 // blue, that OpenJPEG converts from y, cb and cr with sycc_to_rgb, or with
 // color_esycc_to_rgb where enumCS is 24.
 func opjBandOf(enumCS uint32, channel int, y, cb, cr int32, bits int) opjBand {
-	cuts, plus, sign, _ := opjCutsOf(enumCS, channel, y, cb, cr, bits)
+	band, plus, sign, _ := opjCutsOf(enumCS, channel, y, cb, cr, bits)
 	sample := func(c int) int { return min(max(plus+sign*c, 0), 1<<bits-1) }
-	lo, hi := sample(cuts.lo), sample(cuts.hi)
-	if hi < lo {
-		lo, hi = hi, lo
+	band.clipped = sample(band.lo) != plus+sign*band.lo || sample(band.hi) != plus+sign*band.hi
+	band.lo, band.hi = sample(band.lo), sample(band.hi)
+	if band.hi < band.lo {
+		band.lo, band.hi = band.hi, band.lo
 	}
-	return opjBand{lo, hi}
+	return band
 }
 
 // opjCutsOf works out the whole numbers the cast of the expression may give,
@@ -131,7 +149,19 @@ func opjCutsOf(enumCS uint32, channel int, y, cb, cr int32, bits int) (cuts opjB
 	}
 	by := new(big.Rat).SetFloat64(reach)
 	cut := func(v *big.Rat) int { return int(new(big.Int).Quo(v.Num(), v.Denom()).Int64()) }
-	return opjBand{cut(new(big.Rat).Sub(x, by)), cut(new(big.Rat).Add(x, by))}, plus, sign, reach
+	cuts = opjBand{lo: cut(new(big.Rat).Sub(x, by)), hi: cut(new(big.Rat).Add(x, by)), plus: plus, sign: sign, reach: reach, from: 1}
+	cuts.exact, _ = x.Float64()
+	// The whole number at or below the exact value and the one above it,
+	// 0 apart, where the whole part of a number does not change.
+	below := new(big.Int).Div(x.Num(), x.Denom())
+	for _, n := range []*big.Int{below, new(big.Int).Add(below, big.NewInt(1))} {
+		if n.Sign() == 0 {
+			continue
+		}
+		d, _ := new(big.Rat).Abs(new(big.Rat).Sub(x, new(big.Rat).SetInt(n))).Float64()
+		cuts.from = min(cuts.from, d)
+	}
+	return cuts, plus, sign, reach
 }
 
 // opjBands are the bands of a picture, a pixel at a time, red, green, blue.
@@ -224,6 +254,37 @@ func (b opjBands) outside(rgb []int) (n, first int) {
 	return n, first
 }
 
+// said is what a test fails with for a picture that has samples outside
+// their bands: for the first four, the sample, what the source can give, and
+// what that was worked out from, the exact value that is cut, how far the
+// rounding of the expression's operations reaches from it, and how far it is
+// from the nearest place a cut falls. A build that evaluates the expression
+// some way the bound does not cover is a count off in samples whose exact
+// value is near a cut and further than the reach from it, and one that
+// computes something else is off anywhere: the line shows which.
+func (b opjBands) said(rgb []int) string {
+	var out []string
+	for i, v := range rgb {
+		if b[i].has(v) {
+			continue
+		}
+		if len(out) == 4 {
+			out = append(out, "and so on")
+			break
+		}
+		of := fmt.Sprintf("%d plus", b[i].plus)
+		if b[i].sign < 0 {
+			of = fmt.Sprintf("%d less", b[i].plus)
+		}
+		if b[i].clipped {
+			of = "clipped from " + of
+		}
+		out = append(out, fmt.Sprintf("sample %d of pixel %d is %d, and its source gives %d to %d, %s the whole part of %.17g: the rounding reaches %.3g from that value, and the nearest cut is %.3g from it",
+			i%3, i/3, v, b[i].lo, b[i].hi, of, b[i].exact, b[i].reach, b[i].from))
+	}
+	return strings.Join(out, "; ")
+}
+
 // requireABuildOfOpenJPEG holds a picture the opj_decompress that is
 // installed wrote to the bands of what it converted, and with it written,
 // which is the same picture as the source computes it when written out: one
@@ -237,15 +298,13 @@ func requireABuildOfOpenJPEG(t *testing.T, what string, bands opjBands, tool, wr
 		t.Fatalf("%s: opj_decompress wrote %d samples and the other picture has %d, of %d converted", what, len(tool), len(written), len(bands))
 	}
 	inside := true
-	if n, at := bands.outside(written); n != 0 {
+	if n, _ := bands.outside(written); n != 0 {
 		inside = false
-		t.Errorf("%s: %d of %d samples are not what OpenJPEG's source gives; sample %d of pixel %d is %d, and its source gives %d to %d",
-			what, n, len(bands), at%3, at/3, written[at], bands[at].lo, bands[at].hi)
+		t.Errorf("%s: %d of %d samples are not what OpenJPEG's source gives: %s", what, n, len(bands), bands.said(written))
 	}
-	if n, at := bands.outside(tool); n != 0 {
+	if n, _ := bands.outside(tool); n != 0 {
 		inside = false
-		t.Errorf("%s: opj_decompress writes %d of %d samples that no evaluation of its source gives; sample %d of pixel %d is %d, and its source gives %d to %d",
-			what, n, len(bands), at%3, at/3, tool[at], bands[at].lo, bands[at].hi)
+		t.Errorf("%s: opj_decompress writes %d of %d samples that no evaluation of its source gives: %s", what, n, len(bands), bands.said(tool))
 	}
 	other, _, _ := differing(tool, written)
 	if other != 0 && inside {
