@@ -139,17 +139,39 @@ remark: The image holds the file's samples, each once: at 4:2:0, 4:2:2, 4:4:0, 4
 
 id: jp2.colr.sycc.openjpeg
 what: Enumerated sYCC (18) converted to RGB as OpenJPEG converts it, with Config.MatchOpenJPEG
-source: jpeg2000.go Config.MatchOpenJPEG; opj_decompress color.c color_sycc_to_rgb
+source: jpeg2000.go Config.MatchOpenJPEG; colorspace.go convertSYCCAsOpenJPEG; jp2_channels.go
+    openjpegSYCC; opj_decompress color.c color_sycc_to_rgb, sycc_to_rgb
 basis: source
 read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image openjpeg=1 ; out converted ;
     tol 1 ; expect colr.enumcs=18
 read: within 1
-read-note: 3444 of 10492 samples differ from the oracle's decode, none by more than 1
+read-note: all 10492 samples equal the oracle's decode
 write: -
 evidence: TestEveryReaderGivesAnSYCCFileOneVerdict TestSYCCIsConvertedAsIECAmendment1Defines
-remark: With the option Decode returns an image.RGBA of the RGB that IEC 61966-2-1 Amendment 1 Annex
-    F gives, which is what it returned for every sYCC file until defect 148, and what a caller who
-    wants OpenJPEG's raster asks for. Within one count where OpenJPEG truncates.
+    TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic
+    TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth
+    TestMatchOpenJPEGReturnsOneSubsampledGridAsStored
+    TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid
+    TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents
+    TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture
+remark: With the option Decode returns an image.RGBA of the RGB OpenJPEG's sycc_to_rgb gives: its
+    coefficients of three places at every depth, the two products of the green added as doubles, and
+    each sum cut toward zero. Of a lossless file the samples are those of a build of OpenJPEG that
+    rounds each product by itself, which is what its source says and what a build for x86-64
+    computes: the tests hold files of 8, 12 and 16 bits to such a build's pictures with no sample
+    differing. A build whose compiler fuses a product into the sum, as clang's and gcc's for arm64
+    do, is one count away where the sum is near a whole number (14 of the 65,536 pairs of color
+    differences at 8 bits), so the probe allows one. Of a lossy file a component may be a count from
+    OpenJPEG's before any conversion, and a converted sample then more: the option's image is the
+    conversion of this package's own components. Until defect 193 the option gave the RGB of IEC
+    61966-2-1 Amendment 1 Annex F, within one count of OpenJPEG's up to 12 bits and as many as 8
+    from it at 16, which is what Decode still gives without the option where it converts. Three
+    channels that are all subsampled, on one grid, OpenJPEG cannot convert and writes as stored in
+    one picture of the components' size; the option returns them as stored at the image's size, each
+    sample at the pixels it covers, where Decode converts them. No probe measures that: the runner
+    compares images of one size. A fourth channel on the grid of the first is left as it is; with
+    one on another grid OpenJPEG writes four components apart, and the option converts as Decode
+    does.
 
 id: jp2.colr.eycc
 what: Color specification: enumerated e-sYCC (24)
@@ -182,11 +204,16 @@ read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=24 ; decode api=image openjpeg=1
 read: within 1
 read-note: all 10492 samples equal the oracle's decode
 write: -
-evidence: TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes
+evidence: TestMatchOpenJPEGConvertsESYCCAsOpenJPEGDoes TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic
 remark: The mode of jp2.colr.eycc that follows OpenJPEG 2.5.4 where it departs from PIMA 7667 Annex
-    B: sYCC's matrix applied to e-sYCC samples, with OpenJPEG's coefficients. Within one count where
-    OpenJPEG truncates and this rounds to the nearest. Without the option the decode follows the
-    standard (jp2.colr.eycc).
+    B: sYCC's matrix applied to e-sYCC samples, with OpenJPEG's coefficients and its arithmetic,
+    each coefficient, product and sum a float, a half added and the result cut toward zero. Of a
+    lossless file no sample differs from a build of OpenJPEG that rounds each product by itself,
+    which the tests hold at 8, 12 and 16 bits; a build that fuses a product is one count away in
+    some samples, so the probe allows one. Where the second and third channels are subsampled as
+    4:2:2 or 4:2:0 OpenJPEG converts with its sYCC function, and so does the option
+    (jp2.colr.chroma.openjpeg). Without the option the decode follows the standard
+    (jp2.colr.eycc).
 
 id: jp2.colr.cmyk
 what: Color specification: enumerated CMYK (12)
@@ -433,33 +460,45 @@ remark: With the option, a file of bi-level 0, YCbCr(1), YCbCr(2), YCbCr(3), Pho
     where Decode otherwise converts or refuses it, unless its channels are at 4:2:2 or 4:2:0
     (jp2.colr.chroma.openjpeg). CIELab is refused with the option too: OpenJPEG
     as usually built converts it through lcms2. Measured on PhotoYCC; the tests hold every case.
+    A restricted ICC profile is not applied with the option either, where opj_decompress as
+    usually built applies it through lcms2 and writes other samples than the file stores
+    (jp2.colr.icc).
 
 id: jp2.colr.chroma.openjpeg
 what: Three channels at 4:2:0 under a label that is not sYCC, converted as OpenJPEG converts them,
     with Config.MatchOpenJPEG
-source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go readAs; opj_decompress.c, main; color.c
-    color_sycc_to_rgb
+source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go readAs, openjpegSYCC,
+    openjpegChromaOfNone; opj_decompress.c, main; color.c color_sycc_to_rgb, sycc420_to_rgb
 basis: tool
 read-probe: opj c420@64x48 -mct 0 ; derive jp2 enumcs=16 ; decode api=image openjpeg=1 ; out
     converted ; tol 1 ; expect colr.enumcs=16 siz.sub=1x1,2x2,2x2
 read: within 1
-read-note: 3993 of 12288 samples differ from the oracle's decode, none by more than 1
+read-note: all 12288 samples equal the oracle's decode
 write: -
 evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents
     TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
+    TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes
+    TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing
 remark: opj_decompress writes one image of three channels whose second and third are subsampled by
     two across, and by one or two down, under a first that is not, whatever colorspace the color
     specification box names but CIELab: the image it writes of the same channels labeled sYCC. With
     the option Decode returns that conversion under every label but CMYK, YCCK and CIELab, which it
-    refuses as without the option; it returned the file as its label had it. Measured under sRGB;
-    the tests hold every label, the channels in the order of a channel definition box and through
-    a palette. A restricted ICC profile OpenJPEG applies after the conversion, and the option does
-    not. With an image offset OpenJPEG pairs luma and chroma by whether the offset is odd, and the
-    option by the place of each sample: the pixels in front of the first chroma sample differ,
-    and in a reduced decode others. Of any other shape opj_decompress converts nothing by it, and
-    the option goes by the label. Without the option the label is believed
-    (decode.unlabeled.sycc).
+    refuses as without the option; until defect 193 it returned the file as its label had it. The
+    conversion is OpenJPEG's own arithmetic (jp2.colr.sycc.openjpeg), under e-sYCC (24) too, where
+    OpenJPEG converts by the shape with its sYCC function: of a lossless file no sample differs from
+    a build that rounds each product, and the probe allows the one count of a build that fuses.
+    Measured under sRGB; the tests hold every label, the channels in the order of a channel
+    definition box and through a palette. A restricted ICC profile OpenJPEG applies after the
+    conversion, and the option does not. With an image offset that is odd OpenJPEG converts the
+    pixels in front of the first chroma sample with a Cb and Cr of 0, the first row of 4:2:0 and the
+    first column in every row of 4:2:2 and every second of 4:2:0, and so does the option at full
+    size; a decode area is that part of the whole image's picture. At a reduced resolution of an
+    image with an offset OpenJPEG pairs the samples in order from the parity of the whole image's
+    offset, and the option gives each pixel the sample over it: the two differ there. Of three
+    channels on one subsampled grid see jp2.colr.sycc.openjpeg. Of any other shape opj_decompress
+    converts nothing by it, and the option goes by the label. Without the option the label is
+    believed (decode.unlabeled.sycc).
 
 id: jp2.colr.chroma.openjpeg.422
 what: The same at 4:2:2, under CMY (11)
@@ -469,7 +508,7 @@ basis: tool
 read-probe: opj c422@64x48 -mct 0 ; derive jp2 enumcs=11 ; decode api=image openjpeg=1 ; out
     converted ; tol 1 ; expect colr.enumcs=11 siz.sub=1x1,2x1,2x1
 read: within 1
-read-note: 3942 of 12288 samples differ from the oracle's decode, none by more than 1
+read-note: all 12288 samples equal the oracle's decode
 write: -
 evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
@@ -516,9 +555,12 @@ defect: 20, 93
 evidence: TestEncodeRefusesOptionsNotImplemented
 remark: Reading returns the profile's bytes in Metadata.ICCProfile and leaves the samples alone,
     which is what OpenJPEG's library does, and reports ColorSpaceUnknown, as OpenJPEG reports
-    OPJ_CLRSPC_UNKNOWN; until defect 93 was fixed it reported ColorSpaceBilevel. opj_decompress goes
-    on to apply the profile, so its samples are not comparable; applying it here is left to the
-    caller.
+    OPJ_CLRSPC_UNKNOWN; until defect 93 was fixed it reported ColorSpaceBilevel. opj_decompress, the
+    tool, goes on to apply the profile through lcms2 where it is built with it, so its samples are
+    not the stored ones and are not comparable: of the codestream of testdata/oracle/sycc.jp2
+    under the profile of the conformance file file5.jp2, 568 of its 576 samples are others. This
+    package has no color management, and Config.MatchOpenJPEG does not apply a profile either;
+    applying it is left to the caller.
 
 id: jp2.colr.any-icc
 what: Color specification by any ICC profile (method 3), in a JPH or JPX file
