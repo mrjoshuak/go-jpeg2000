@@ -1221,6 +1221,17 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			}
 			return nil
 		}
+		if tp.stray {
+			// As with a wrong length, a report has the first of each tile.
+			if d.tolerant && !d.misstated[tp.tile] || len(d.malformed) == 0 {
+				d.malformed = append(d.malformed, tp.isotError(tiles))
+			}
+			if d.misstated == nil {
+				d.misstated = map[int]bool{}
+			}
+			d.misstated[tp.tile] = true
+			return nil
+		}
 		if tp.short {
 			d.cuts = append(d.cuts, tilePartCutError(d.codestream, tp.pos))
 		}

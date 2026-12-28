@@ -1,0 +1,35 @@
+{
+  "id": "tile-part-of-no-tile-passed-over",
+  "codec": "decode",
+  "description": "A tile-part of a tile the image does not have is passed over with no error",
+  "spec": "ISO/IEC 15444-1 A.4.2: Isot is the number of a tile of the image, from 0. opj_decompress 2.5.4 exits 1 with \"Invalid tile number 7\" for one that is not the last, and ojph_expand exits 255 with \"wrong tile index\" for one anywhere.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\ttp.stray = tp.tile >= s.tiles\n",
+      "new": "\ttp.stray = tp.tile < 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartOfATileTheImageDoesNotHaveIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -170,6 +170,65 @@ func TestEveryReaderHasOneVerdictOnTileParts(t *testing.T) {
 	}
 }
 
+// TestATilePartOfATileTheImageDoesNotHaveIsRefused puts a tile-part of another
+// tile into a file of one tile: Isot is the number of a tile of the image, from
+// 0 (T.800 A.4.2). It was passed over with no error.
+//
+// opj_decompress 2.5.4 exits 1 with "Invalid tile number 7" where it is not the
+// last, and has stopped before it where it is; ojph_expand exits 255 with "wrong
+// tile index" wherever it is.
+func TestATilePartOfATileTheImageDoesNotHaveIsRefused(t *testing.T) {
+	for _, ht := range []bool{false, true} {
+		o := DefaultOptions()
+		o.TilePartsPerResolution, o.HighThroughput = true, ht
+		f := newPsotFile(t, 64, o)
+		want, err := packetBytes(t, f.cs)
+		if err != nil || len(want) != 3 {
+			t.Fatalf("%d packets, want 3, err %v", len(want), err)
+		}
+		main, p := f.tileParts()
+		stray := func(tile byte) []byte {
+			tp := append([]byte{}, p[0]...)
+			tp[5], tp[11] = tile, 1
+			return tp
+		}
+		for name, cs := range map[string][]byte{
+			"first":                    joined(main, stray(7), p[0], p[1], p[2], eocMarker),
+			"in the middle":            joined(main, p[0], stray(7), p[1], p[2], eocMarker),
+			"last":                     joined(main, p[0], p[1], p[2], stray(7), eocMarker),
+			"the first number too big": joined(main, p[0], stray(1), p[1], p[2], eocMarker),
+			"twice":                    joined(main, p[0], stray(7), p[1], stray(7), p[2], eocMarker),
+		} {
+			t.Run(fmt.Sprintf("HT %v, %s", ht, name), func(t *testing.T) {
+				for reader, err := range everyReader(cs) {
+					if err == nil || !strings.Contains(err.Error(), "malformed") || !strings.Contains(err.Error(), "Isot") || errors.Is(err, ErrTruncated) {
+						t.Errorf("%s: %v; want one that says malformed and names Isot", reader, err)
+					}
+				}
+				rep := &Report{}
+				img, err := DecodeConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant, Report: rep})
+				if err != nil {
+					t.Fatalf("tolerant: %v", err)
+				}
+				if !bytes.Equal(img.(*image.Gray).Pix, f.src.Pix) {
+					t.Error("tolerant: samples are wrong")
+				}
+				if len(rep.Tolerated) != 1 || !strings.Contains(rep.Tolerated[0].Error(), "Isot") {
+					t.Errorf("tolerant: the report is %v, want the one Isot", rep.Tolerated)
+				}
+				SetDefaultTolerance(Tolerant)
+				defer SetDefaultTolerance(Strict)
+				if held, err := packetBytes(t, cs); err != nil || !reflect.DeepEqual(held, want) {
+					t.Errorf("tolerant index: %d packets, want the 3 of the file, err %v", len(held), err)
+				}
+				if _, err := NewProgressiveDecoderFromCodestream(cs); err != nil {
+					t.Errorf("tolerant progressive: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // TestTheLargestTNsotSaysWhatIsMissing takes the last of three tile-parts from a
 // tile whose first says there are two. The next says three, so one is missing,
 // and a decode that needs it is refused.

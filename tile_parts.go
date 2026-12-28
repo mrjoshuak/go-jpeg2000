@@ -33,6 +33,9 @@ type tilePart struct {
 	// misstated says Psot is not where the tile-part ends: end is where the
 	// next marker is, and psotError what is wrong.
 	misstated bool
+	// stray says the image has no tile of that number; see isotError.
+	stray bool
+
 	// err is why there is no tile-part here, and cut says it is that the
 	// codestream ends inside its header. The other fields are not set then.
 	err error
@@ -63,7 +66,7 @@ type tilePart struct {
 // The tile-parts are gone through more than once and not listed: 14 bytes of a
 // file make one, and a list of them took 40 times the size of the file.
 func walkTileParts(cs []byte, first, tiles int, visit func(tp *tilePart) error) (ended bool, err error) {
-	s := tilePartScan{cs: cs, limit: lastTilePartEnd(cs)}
+	s := tilePartScan{cs: cs, limit: lastTilePartEnd(cs), tiles: tiles}
 	counts := s.count(first)
 	if partsMissing(counts, tiles) {
 		s.look = true
@@ -90,7 +93,7 @@ func (s *tilePartScan) count(first int) map[int]partCount {
 	counts := map[int]partCount{}
 	_, _ = s.all(first, func(tp *tilePart) error {
 		c := counts[tp.tile]
-		if tp.err != nil || tp.index != c.held {
+		if tp.err != nil || tp.stray || tp.index != c.held {
 			return nil // one out of its order is refused for that
 		}
 		c.held++
@@ -122,6 +125,7 @@ func partsMissing(counts map[int]partCount, tiles int) bool {
 type tilePartScan struct {
 	cs    []byte
 	limit int  // lastTilePartEnd
+	tiles int  // how many the image has
 	look  bool // look for SOT markers inside the length a Psot gives
 
 	// ends holds, for each marker segment a walk that reached no SOD stepped
@@ -178,6 +182,7 @@ func (s *tilePartScan) at(pos int) tilePart {
 	tp.tile = int(binary.BigEndian.Uint16(cs[pos+4:]))
 	tp.psot = binary.BigEndian.Uint32(cs[pos+6:])
 	tp.index, tp.declared = int(cs[pos+10]), int(cs[pos+11])
+	tp.stray = tp.tile >= s.tiles
 
 	// In 64 bits: Psot is 32 bits of the file's choosing, and in a 32-bit int
 	// the sum wrapped once it was near 2^31.
@@ -329,6 +334,13 @@ func (s *tilePartScan) header(p int) (sod int, fault *headerFault) {
 		s.ends[q] = fault
 	}
 	return 0, fault
+}
+
+// isotError is what is wrong with a stray tile-part. Isot is the number of a tile
+// of the image, from 0 (ISO/IEC 15444-1 A.4.2).
+func (tp *tilePart) isotError(tiles int) error {
+	return fmt.Errorf("jpeg2000: malformed codestream: the tile-part at offset %d is of tile %d, and the image has "+
+		"%d, numbered from 0 (Isot, ISO/IEC 15444-1 A.4.2)", tp.pos, tp.tile, tiles)
 }
 
 // psotError is what is wrong with the Psot of a misstated tile-part. One that

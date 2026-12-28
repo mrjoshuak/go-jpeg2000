@@ -1,0 +1,35 @@
+{
+  "id": "tile-number-one-past-the-last-taken",
+  "codec": "decode",
+  "description": "The number of tiles is taken for the number of a tile",
+  "spec": "ISO/IEC 15444-1 A.4.2: Isot is the number of a tile of the image, from 0. A tile numbered as many as there are is the first that is not there.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\ttp.stray = tp.tile >= s.tiles\n",
+      "new": "\ttp.stray = tp.tile > s.tiles\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartOfATileTheImageDoesNotHaveIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

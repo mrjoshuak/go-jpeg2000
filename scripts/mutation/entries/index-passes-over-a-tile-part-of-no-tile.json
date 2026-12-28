@@ -1,0 +1,35 @@
+{
+  "id": "index-passes-over-a-tile-part-of-no-tile",
+  "codec": "decode",
+  "description": "The packet index does not refuse a tile-part of a tile the image does not have, which a decode does",
+  "spec": "ISO/IEC 15444-1 A.4.2: Isot is the number of a tile of the image, from 0. Every reader has one verdict on it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif tp.stray && strict {",
+      "new": "\t\tif tp.stray && strict && tp.pos < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartOfATileTheImageDoesNotHaveIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

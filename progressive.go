@@ -72,8 +72,8 @@ type ProgressiveDecoder struct {
 //
 // It returns an error wrapping ErrUnsupportedFeature for a codestream that uses
 // something this decoder does not implement, in the main header or in any
-// tile-part header, and an error for one with a tile-part whose header or
-// length is wrong, unless SetDefaultTolerance has made the default Tolerant.
+// tile-part header, and an error for one with a tile-part whose header,
+// length or tile number is wrong, unless SetDefaultTolerance has made the default Tolerant.
 func NewProgressiveDecoderFromCodestream(cs []byte) (*ProgressiveDecoder, error) {
 	header, err := parseMainHeader(cs)
 	if err != nil {

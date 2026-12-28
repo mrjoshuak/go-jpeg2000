@@ -204,8 +204,9 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // changed is not known. A tile that no sample of any component falls in has no
 // packets, there or not.
 //
-// It refuses a tile-part whose length (Psot) is not where it ends, as a decode
-// does. A tolerant index takes it as a tolerant decode does: see Tolerant.
+// It refuses a tile-part whose length (Psot) is not where it ends, and one
+// of a tile the image does not have, as a decode does. A tolerant index takes
+// them as a tolerant decode does: see Tolerant.
 //
 // One whose POC marker segments leave out packets of a tile that has more data
 // after those they name is refused, whatever the tolerance, as a decode refuses
@@ -283,6 +284,12 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 		if tp.err != nil {
 			return tp.err
+		}
+		if tp.stray && strict {
+			return tp.isotError(tiles)
+		}
+		if tp.stray {
+			return nil
 		}
 		pos, tpEnd := tp.pos, tp.end
 		tileIndex := uint16(tp.tile)
