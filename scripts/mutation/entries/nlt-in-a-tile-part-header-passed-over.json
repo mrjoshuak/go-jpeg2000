@@ -1,0 +1,31 @@
+{
+  "id": "nlt-in-a-tile-part-header-passed-over",
+  "codec": "codestream",
+  "description": "An NLT segment in a tile-part header is passed over",
+  "spec": "ISO/IEC 15444-2 Table A.19 and A.3.10: \"Main and first tile-part header of a given tile\", and \"Tile-part NLT > Tile-part NLT default > Main NLT > Main NLT default\". Defect 164: DecodeFloat of a half file with its type 3 segments there returned every sample as the integer it is coded in, with no error. opj_decompress 2.5.4 refuses the file; ojph_expand 0.33.0 ignores the segment.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\tif tph.HasNLT && scope == scopeSamples {\n",
+      "new": "\tif false {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnNLTSegmentInATilePartHeaderIsRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

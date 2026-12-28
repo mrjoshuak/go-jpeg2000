@@ -361,6 +361,10 @@ type TilePartHeader struct {
 	// tile's packet headers out of its data (A.7.5).
 	HasPackedPacketHeaders bool
 
+	// HasNLT records an NLT marker segment, which is in force for the tile in
+	// front of those of the main header (ISO/IEC 15444-2 A.3.10).
+	HasNLT bool
+
 	// Extensions is Header.Extensions for the tile-part headers.
 	Extensions []Extension
 }
@@ -371,7 +375,7 @@ func (t *TilePartHeader) Overrides() bool {
 	return t.CodingStyle != nil || len(t.ComponentCodingStyles) > 0 ||
 		t.Quantization != nil || len(t.ComponentQuantization) > 0 ||
 		len(t.ProgressionOrderChanges) > 0 || len(t.ROIShift) > 0 ||
-		t.HasPackedPacketHeaders || len(t.Extensions) > 0
+		t.HasPackedPacketHeaders || t.HasNLT || len(t.Extensions) > 0
 }
 
 // CodingStyleFor returns the coding style in force for one component: the

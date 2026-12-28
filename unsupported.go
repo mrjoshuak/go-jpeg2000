@@ -398,6 +398,13 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 	if tph.HasPackedPacketHeaders {
 		return nil, unsupportedf("PPT (packet headers packed into a tile-part header, tile %d)", tile)
 	}
+	// The non-linearity is undone over the whole image, by the main header. An
+	// NLT segment here was passed over, and a half file with its segments here
+	// came back as the integers it is coded in, with no error (defect 164).
+	// Where the packets are does not depend on it.
+	if tph.HasNLT && scope == scopeSamples {
+		return nil, unsupportedf("an NLT segment in a tile-part header (ISO/IEC 15444-2 A.3.10, tile %d)", tile)
+	}
 	// Whether the header is well formed comes before whether this decoder does
 	// what it asks for, as it does for the main header.
 	own := main.ForTile(tph)

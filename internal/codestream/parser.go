@@ -672,6 +672,10 @@ func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 		pocs, err := p.readPOC()
 		tph.ProgressionOrderChanges = append(tph.ProgressionOrderChanges, pocs...)
 		return err
+	case NLT:
+		tph.HasNLT = true
+		_, err := p.readSegment("NLT")
+		return err
 	case PPT:
 		data, err := p.readPackedHeaders("PPT")
 		tph.HasPackedPacketHeaders = true

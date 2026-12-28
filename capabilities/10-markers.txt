@@ -597,6 +597,18 @@ remark: The read probe changes Cnlt in OpenJPH's file from 65535 to 0, and OpenJ
     integers, which DecodeFloat returns as numbers and ojph_expand writes to a PFM as bit
     patterns.
 
+id: marker.nlt.tile
+what: NLT in a tile-part header, which overrides the main header for that tile
+source: T.801 Table A.19 and A.3.10
+basis: source
+read: untested: no installed tool writes one
+write: not offered
+defect: 164
+evidence: TestAnNLTSegmentInATilePartHeaderIsRefused
+remark: Refused by name in every decode, whatever its type: the non-linearity is undone over the
+    whole image, by the main header. OpenJPEG refuses such a file too, and OpenJPH passes the
+    segment over with a warning.
+
 id: marker.nlt.type0
 what: NLT type 0: a component marked as having no non-linearity
 source: T.801 A.3.x (Tnlt); OpenJPH ojph_params.h (OJPH_NLT_NO_NLT)

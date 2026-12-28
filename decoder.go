@@ -2214,12 +2214,10 @@ func (d *decoder) decodeHalf(cfg *Config) (*HalfImage, error) {
 
 	// The checks below read the NLT segments to say what kind of samples the
 	// file holds, which they can only do for the type this decoder applies.
-	// A file with another is refused for that, by name, before it is called
-	// something it is not. The same goes for a file of another part.
-	if err := checkExtensions(h); err != nil {
-		return nil, err
-	}
-	if err := checkNLT(h); err != nil {
+	// A file with another, or with one in a tile-part header, is refused for
+	// that, by name, before it is called something it is not. The same goes for
+	// a file of another part.
+	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
 
@@ -2279,10 +2277,7 @@ func (d *decoder) decodeInt16(cfg *Config) (*Int16Image, error) {
 
 	// As in decodeHalf: an NLT segment says "float data" below only if it is
 	// of the type this decoder applies, so any other is refused first.
-	if err := checkExtensions(h); err != nil {
-		return nil, err
-	}
-	if err := checkNLT(h); err != nil {
+	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
 
@@ -2361,7 +2356,7 @@ func (d *decoder) decodeTilesFloat(cfg *Config) (*FloatImage, error) {
 	}
 
 	// Before the cut is looked at, as Decode refuses what it cannot return.
-	if err := checkExtensions(h); err != nil {
+	if err := d.checkSupported(); err != nil {
 		return nil, err
 	}
 	if err := checkFloat32Depth(h, true); err != nil {

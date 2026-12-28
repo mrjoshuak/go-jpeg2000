@@ -237,3 +237,49 @@ func TestNLTTypesOtherThanThreeAreRefused(t *testing.T) {
 		}
 	})
 }
+
+// TestAnNLTSegmentInATilePartHeaderIsRefused holds defect 164. ISO/IEC 15444-2
+// A.3.10 has the segment in the "main and first tile-part header of a given
+// tile", and that of a tile in front of the main header's. It was passed over: a
+// half file with its segment there came back from DecodeFloat as the integers it
+// is coded in, and from DecodeInt16 as float bit patterns, with no error.
+//
+// The file is a valid one, so the error is ErrUnsupportedFeature, whatever the
+// type is and whichever kind of image is asked for. Nothing is wrong with its main
+// header or with where its packets are.
+func TestAnNLTSegmentInATilePartHeaderIsRefused(t *testing.T) {
+	const want = "an NLT segment in a tile-part header"
+	half, _ := nltFixture(t, "float24x16-depth16.j2c", 0x8f)
+	float, _ := nltFixture(t, "float24x16.j2c", 0x9f)
+	parts := oracleFile(t, "layers-tpr-RPCL.j2k")
+	for _, c := range []struct {
+		name string
+		cs   []byte
+	}{
+		{"half, type 3 moved there", without(codestream.NLT, true)(t, half)},
+		{"float, type 3 moved there", without(codestream.NLT, true)(t, float)},
+		{"half, type 3 again", addTile(codestream.NLT, 0xFF, 0xFF, 0x8F, 3)(t, half)},
+		{"half, type 0, which turns the main header's off", addTile(codestream.NLT, 0, 0, 0x8F, 0)(t, half)},
+		{"integers, type 1", addTile(codestream.NLT, 0, 0, 7, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)(t, oracleFile(t, "blocks16.j2k"))},
+		{"integers, type 2", addTile(codestream.NLT, 0, 0, 7, 2, 0, 0)(t, oracleFile(t, "blocks16.j2k"))},
+		{"integers, a later tile-part", putIn(t, parts, laterTilePart, segment(codestream.NLT, 0, 0, 7, 3))},
+	} {
+		for _, e := range nltEntryPoints() {
+			if e.name == "NewProgressiveDecoder" {
+				continue // it is given a main header alone
+			}
+			checkRefusal(t, c.name+", "+e.name, e.run(c.cs), want)
+		}
+		_, err := DecodeFloatConfig(bytes.NewReader(c.cs), &Config{Tolerance: Tolerant})
+		checkRefusal(t, c.name+", Tolerant", err, want)
+
+		if _, err := DecodeMetadata(bytes.NewReader(c.cs)); err != nil {
+			t.Errorf("%s: DecodeMetadata: %v", c.name, err)
+		}
+		for _, e := range layoutEntryPoints {
+			if err := e.run(c.cs); err != nil {
+				t.Errorf("%s, %s: %v", c.name, e.name, err)
+			}
+		}
+	}
+}
