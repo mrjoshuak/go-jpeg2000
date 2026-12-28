@@ -95,7 +95,7 @@ read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out conv
 read: within 1
 read-note: 3444 of 10492 samples differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; out converted ;
-    expect colr.enumcs=18
+    expect colr.enumcs=18 cod.mct=0
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 18
 defect: 17
@@ -117,7 +117,7 @@ basis: source
 covers: ColorSpaceEYCC, OPJ_CLRSPC_EYCC
 read: untested: no oracle converts e-sYCC as PIMA 7667:2001 Annex B defines it
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceEYCC ; out converted ;
-    expect colr.enumcs=24
+    expect colr.enumcs=24 cod.mct=0
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 24
 defect: 17
@@ -157,6 +157,7 @@ read-probe: opj rgba8 -mct 0 ; derive jp2 enumcs=12 ; decode api=image ; out con
 read: within 1
 read-note: 2116 of 10492 samples differ from the oracle's decode, none by more than 1
 write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect colr.enumcs=12
+    cod.mct=0
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 defect: 131

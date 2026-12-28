@@ -528,7 +528,7 @@ the format.
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 5       |            |                    | 1                    |               | 13          |
 | Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 6                  | 8                    |               | 10          |
-| Quantization, wavelets and component transforms                        | 27                             | 2       |            | 1                  | 23                   |               | 11          |
+| Quantization, wavelets and component transforms                        | 29                             | 2       |            | 1                  | 28                   |               | 11          |
 | Region of interest                                                     | 1                              | 2       |            |                    |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |
 | The JP2 file format                                                    | 27                             | 7       |            | 10                 | 10                   |               | 28          |

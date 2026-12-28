@@ -138,7 +138,7 @@ source: jpeg2000.go Encode
 basis: library
 read: -
 write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect siz.ncomp=4 siz.depth=8
-    colr.enumcs=12
+    colr.enumcs=12 cod.mct=0
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 defect: 131
