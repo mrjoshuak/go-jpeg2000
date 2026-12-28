@@ -161,15 +161,24 @@ func readPicture(t *testing.T, path string) (w, h, chans, maxv int, samples []in
 // picture at path.
 func requirePicture(t *testing.T, what string, img image.Image, path string) {
 	t.Helper()
-	w, h, chans, maxv, want := readPicture(t, path)
-	b := img.Bounds()
-	if b.Dx() != w || b.Dy() != h {
+	w, h, _, _, _ := readPicture(t, path)
+	if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
 		t.Errorf("%s: decoded as %v, OpenJPEG's picture is %dx%d", what, b, w, h)
 		return
 	}
-	for i := 0; i < w*h; i++ {
+	requireCorner(t, what, img, path)
+}
+
+// requireCorner is requirePicture for an image of the top left of the picture.
+func requireCorner(t *testing.T, what string, img image.Image, path string) {
+	t.Helper()
+	w, _, chans, maxv, want := readPicture(t, path)
+	b := img.Bounds()
+	for n := 0; n < b.Dx()*b.Dy(); n++ {
+		x, y := n%b.Dx(), n/b.Dx()
+		i := y*w + x
 		var px [4]int
-		switch c := img.At(b.Min.X+i%w, b.Min.Y+i/w).(type) {
+		switch c := img.At(b.Min.X+x, b.Min.Y+y).(type) {
 		case color.NRGBA:
 			px = [4]int{int(c.R) * 257, int(c.G) * 257, int(c.B) * 257, int(c.A) * 257}
 		default:
@@ -178,7 +187,7 @@ func requirePicture(t *testing.T, what string, img image.Image, path string) {
 		}
 		for c := 0; c < chans; c++ {
 			if got := (px[c]*maxv + 32767) / 65535; got != want[i*chans+c] {
-				t.Errorf("%s: pixel (%d,%d) channel %d is %d, OpenJPEG's is %d", what, i%w, i/w, c, got, want[i*chans+c])
+				t.Errorf("%s: pixel (%d,%d) channel %d is %d, OpenJPEG's is %d", what, x, y, c, got, want[i*chans+c])
 				return
 			}
 		}
@@ -241,8 +250,9 @@ func TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture(t *testing.T) {
 
 // TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict puts the same
 // bytes through each reader. Those that apply the palette to a whole decode
-// refuse the files whose own indices pass it, a decode area among them; the
-// rest never do.
+// refuse the files whose own indices pass it; the rest never do. An area is
+// held to the same in each mode, and to the top left of OpenJPEG's picture, at
+// full size and, where no mode refuses it or lists anything, at half.
 func TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict(t *testing.T) {
 	applies := map[string]bool{"Decode": true, "image.Decode": true, "DecodeConfig of a region": true, "DecodeConfigCost": true}
 	readers := append([]entryPoint{{"image.Decode", func(b []byte) error {
@@ -283,6 +293,30 @@ func TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict(t *testing.T) {
 			}
 			requirePicture(t, f.name+", image.Decode under a tolerant default", img, filepath.Join("testdata", "oracle", pictureName(f.name, "")))
 		})
+		area := image.Rect(0, 0, 16, 12)
+		for _, options := range []string{"", "-r 1"} {
+			for _, mode := range []Config{{}, {Tolerance: Tolerant}, {MatchOpenJPEG: true}} {
+				what := fmt.Sprintf("%s %q, an area, tolerance %d, MatchOpenJPEG %v", f.name, options, mode.Tolerance, mode.MatchOpenJPEG)
+				cfg, report := decodeAs(t, options), Report{}
+				cfg.DecodeArea, cfg.Tolerance, cfg.MatchOpenJPEG, cfg.Report = &area, mode.Tolerance, mode.MatchOpenJPEG, &report
+				img, err := DecodeConfig(bytes.NewReader(file), &cfg)
+				fault := options == "" && f.past && !mode.MatchOpenJPEG
+				if fault && mode.Tolerance != Tolerant {
+					if err == nil || !strings.Contains(err.Error(), noEntryText) {
+						t.Errorf("%s: the error is %v", what, err)
+					}
+					continue
+				}
+				if err != nil {
+					t.Errorf("%s: %v", what, err)
+					continue
+				}
+				if listed := len(report.Tolerated); listed != 0 != fault || listed > 1 {
+					t.Errorf("%s: the report lists %v", what, report.Tolerated)
+				}
+				requireCorner(t, what, img, filepath.Join("testdata", "oracle", pictureName(f.name, options)))
+			}
+		}
 	}
 }
 
