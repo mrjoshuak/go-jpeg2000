@@ -350,7 +350,9 @@ func depthOf(maxv int) int {
 // sycc_to_rgb, in doubles: 3 * 2^-46 of a count at 8 bits, which is 4.3e-14,
 // and 3 * 2^-38 at 16, 1.1e-11. color_esycc_to_rgb, in floats: 6 * 2^-16 at 8
 // bits, 0.00009, and 6 * 2^-8 at 16, 0.0234; and past the depths of a picture
-// file 6 counts at 24 bits and 384 at 30.
+// file 0.375 at 20 bits and 0.75 at 21, the first depth at which it is more
+// than half a count and two builds may be more than one count apart
+// (Config.MatchOpenJPEG says so), 6 counts at 24 bits and 384 at 30.
 func TestTheRoundingOfOpenJPEGsConversionsReachesThisFar(t *testing.T) {
 	for _, c := range []struct {
 		enumCS uint32
@@ -358,7 +360,8 @@ func TestTheRoundingOfOpenJPEGsConversionsReachesThisFar(t *testing.T) {
 		want   float64
 	}{
 		{18, 8, math.Ldexp(3, -46)}, {18, 16, math.Ldexp(3, -38)},
-		{24, 8, math.Ldexp(6, -16)}, {24, 16, math.Ldexp(6, -8)}, {24, 24, 6}, {24, 30, 384},
+		{24, 8, math.Ldexp(6, -16)}, {24, 16, math.Ldexp(6, -8)},
+		{24, 20, 0.375}, {24, 21, 0.75}, {24, 24, 6}, {24, 30, 384},
 	} {
 		top, largest, corner := int32(1)<<c.bits-1, 0.0, 0.0
 		for i := 0; i < 8; i++ {

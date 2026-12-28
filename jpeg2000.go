@@ -334,10 +334,11 @@ type Config struct {
 	// Of a lossless file the samples are exactly what OpenJPEG 2.5.4's source
 	// computes, evaluated as it is written. A build of OpenJPEG may differ
 	// by one count in a sample whose exact value is within the rounding error
-	// of where the cut falls; of e-sYCC deeper than 22 bits, which it converts
-	// in single precision, by up to 192 counts at 30 bits, which is no more
-	// than one of the 16 bits an image has. Of a 9-7 file a sample may be
-	// several counts off.
+	// of where the cut falls. Of e-sYCC deeper than 20 bits, which it
+	// converts in single precision, a build may differ by more: those
+	// measured do by one count to 22 bits and by 192 at 30, where the source
+	// allows 768, which moves a sample of the 16-bit image returned by one
+	// count at most. Of a 9-7 file a sample may be several counts off.
 	//
 	//   - e-sYCC (24) is converted with sYCC's matrix, where PIMA 7667:2001
 	//     Annex B has the chroma halved.
@@ -383,10 +384,10 @@ type Config struct {
 	//     restricted one (METH 2). Metadata.ICCProfile has it.
 	//   - OpenJPEG's inverse 9-7 wavelet is not reproduced: above 12 bits its
 	//     components can be more than one count from this package's.
-	//   - CIELab (14), CMYK (12) and YCCK (13) are not changed, nor is the
-	//     refusal of signed channels and of two color channels beside an
-	//     opacity, of each of which opj_decompress writes a picture, or of
-	//     channels of unequal depths, which it writes apart.
+	//   - CIELab (14), CMYK (12) and YCCK (13) are not changed. Signed
+	//     channels, and two color channels beside an opacity, are still
+	//     refused, of each of which opj_decompress writes a picture, and so
+	//     are channels of unequal depths, which it writes apart.
 	//   - Where opj_decompress writes no picture of a file, as of some with a
 	//     tile that has luma and no color difference sample, there is nothing
 	//     to match, and the option returns its conversion of the samples.
