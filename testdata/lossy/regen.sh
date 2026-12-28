@@ -108,5 +108,11 @@ opj opj_gray8_40x30_n1 "$TMP/g40.pgm" -I -n 1
 ojph ojph_gray8_50x38_t19x13 "$TMP/g50.pgm" -reversible false -num_decomps 3 -tile_size '{19,13}'
 ojph ojph_rgb8_36x28_t20x12 "$TMP/c36.ppm" -reversible false -num_decomps 3 -tile_size '{20,12}'
 ojph ojph_gray16_40x30_t19x13 "$TMP/w40.pgm" -reversible false -num_decomps 3 -tile_size '{19,13}'
+# The same source with no wavelet levels and a step size of one, as
+# opj_gray8_40x30_n1 is: OpenJPH rounds its exact halves away from zero and
+# OpenJPEG to even, so both decodes of it are kept.
+ojph ojph_gray8_40x30_n1 "$TMP/g40.pgm" -reversible false -num_decomps 0 -qstep 0.00390625
+opj_decompress -i "$OUT/ojph_gray8_40x30_n1.j2c" -o "$OUT/ojph_gray8_40x30_n1.opj.pgm" >/dev/null
+control "$TMP/g40.pgm" "$OUT/ojph_gray8_40x30_n1.opj.pgm"
 
 ls -l "$OUT"

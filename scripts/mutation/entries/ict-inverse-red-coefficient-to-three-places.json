@@ -1,0 +1,31 @@
+{
+  "id": "ict-inverse-red-coefficient-to-three-places",
+  "codec": "decoder",
+  "description": "The inverse irreversible color transform adds 1.401 of Cr to red and not 1.402",
+  "spec": "ISO/IEC 15444-1 G.3 gives 1.402. The slip is worth an eighth of a count at the end of the range of 8 bits, so no sample is more than one count from the reference's decode, and 44 to 48 of the 3,024 samples of each color fixture differ, 1.5%. The most any fixture differs by without it is 13 of 3,024. The limit was 2% until this branch, which this passed, where the changelog said under 1%.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/mct/mct.go",
+      "count": 1,
+      "old": "\t\tr := y[i] + float64(1.402*cr[i])",
+      "new": "\t\tr := y[i] + float64(1.401*cr[i])"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

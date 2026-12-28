@@ -1,0 +1,39 @@
+{
+  "id": "irreversible-one-half-rounded-up",
+  "codec": "decoder",
+  "description": "One exact half, 30.5, is rounded up and every other to even",
+  "spec": "With no wavelet levels and a step of one every nonzero sample reconstructs at an exact half (ISO/IEC 15444-1 E.1.1), which is exact in single precision as in double, so this library and OpenJPEG, which both round it to even, agree on every sample. The slip moves 4 of the 1,200 of the fixture by one count, inside the share and the bias the other fixtures are allowed, which is what that fixture was held to until this branch.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "\tr := math.RoundToEven(v)\n",
+      "new": "\tr := math.RoundToEven(v)\n\tif v == 30.5 {\n\t\tr = 31\n\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesDecode"
+    },
+    {
+      "pkg": "./",
+      "run": "TestLossyOracleFixturesOtherEntryPoints"
+    },
+    {
+      "pkg": "./",
+      "run": "TestExactHalvesAgainstOpenJPH"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

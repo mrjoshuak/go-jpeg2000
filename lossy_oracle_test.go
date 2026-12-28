@@ -34,6 +34,7 @@ import (
 var lossyOracleFixtures = []struct {
 	codestream, raster string
 	what               string
+	exact              bool // every sample is the reference's, and not only near it
 }{
 	// 19x13 tiles on 50x38: tile origins 19 and 38 across, 13 and 26 down, so
 	// odd at the first level or the second. Nine of the twelve tiles have
@@ -53,9 +54,11 @@ var lossyOracleFixtures = []struct {
 	{codestream: "opj_rgb8_36x28.j2k", raster: "opj_rgb8_36x28.ppm",
 		what: "Part 1, ICT, untiled"},
 	// No wavelet levels and a step size of one, so every nonzero sample
-	// reconstructs at an exact half and the rule for halves decides it.
+	// reconstructs at an exact half and the rule for halves decides it. A half
+	// is exact in single precision as in double, so the two decoders round the
+	// same number by the same rule and no sample may differ.
 	{codestream: "opj_gray8_40x30_n1.j2k", raster: "opj_gray8_40x30_n1.pgm",
-		what: "Part 1, every sample an exact half"},
+		what: "Part 1, every sample an exact half", exact: true},
 	{codestream: "ojph_gray8_50x38_t19x13.j2c", raster: "ojph_gray8_50x38_t19x13.pgm",
 		what: "HT, tile origins odd at levels 1 and 2"},
 	{codestream: "ojph_rgb8_36x28_t20x12.j2c", raster: "ojph_rgb8_36x28_t20x12.ppm",
@@ -66,16 +69,20 @@ var lossyOracleFixtures = []struct {
 
 // The bounds every fixture is held to, and where they come from.
 //
-// lossyOracleMaxDiff: OpenJPEG and OpenJPH run the 9/7 synthesis and the color
-// transform in single precision, this library in double. A sample whose exact
-// value lies within about 1e-3 of a half can therefore round either way, and
-// one count is the whole of that effect; two would mean a different value was
-// reconstructed, not the same value rounded differently. The two references
+// lossyOracleMaxDiff: OpenJPEG scales the highpass samples of its inverse 9/7
+// by a constant 33 parts in a million low, and both references work in single
+// precision where this library works in double. At 8 bits either is a small
+// part of a count, so only a sample whose exact value lies that close to a
+// half rounds the other way, and by one count; two would mean a different
+// value was reconstructed, not the same value rounded differently. Every
+// fixture OpenJPEG wrote here is of 8 bits. Deeper, its constant is worth more:
+// see truncOracleBound and TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG.
+// The two references
 // differ from each other by exactly this much: OpenJPEG's decode of the
 // OpenJPH fixtures is one count away from OpenJPH's on 3 to 12 samples.
 //
 // lossyOracleMaxDiffering: how many samples may sit that close to a half. The
-// most measured on any fixture is 13 of 3024, or 0.43%; the limit is 2%. Each
+// most measured on any fixture is 13 of 3024, or 0.43%; the limit is 1%. Each
 // defect these fixtures were written for is far outside it — a tile
 // dequantized at the wrong origin moved 59% to 79% of the samples, rounding
 // before the color transform as well as after it 39%, and the wrong rule for
@@ -85,11 +92,13 @@ var lossyOracleFixtures = []struct {
 // transform's output toward zero, and rounding exact halves upward, each
 // produced +0.5; the largest magnitude measured with both fixed is 0.0025. The
 // limit of 0.01 is four times that and fifty times below the defect. (It is
-// implied by the other two bounds only up to 0.02, so it is stated on its
+// implied by the other two bounds only up to 0.01, so it is stated on its
 // own.)
+//
+// A fixture marked exact is held to no difference at all.
 const (
 	lossyOracleMaxDiff      = 1
-	lossyOracleMaxDiffering = 0.02
+	lossyOracleMaxDiffering = 0.01
 	lossyOracleMaxBias      = 0.01
 )
 
@@ -183,14 +192,10 @@ func floatImageSamples(img *FloatImage, chans, maxv int) []int {
 	return out
 }
 
-// checkAgainstOracle holds one decode to the three bounds above.
-func checkAgainstOracle(t *testing.T, path string, got, want []int) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Errorf("%s: decoded %d samples, the reference raster has %d", path, len(got), len(want))
-		return
-	}
-	differing, worst, sum := 0, 0, 0
+// oracleDifference is how far a decode is from the reference's: how many
+// samples differ, the largest difference and the mean signed one.
+func oracleDifference(got, want []int) (differing, worst int, bias float64) {
+	sum := 0
 	for i := range want {
 		d := got[i] - want[i]
 		sum += d
@@ -204,8 +209,23 @@ func checkAgainstOracle(t *testing.T, path string, got, want []int) {
 			worst = d
 		}
 	}
+	return differing, worst, float64(sum) / float64(len(want))
+}
+
+// checkAgainstOracle holds one decode to the three bounds above, or to every
+// sample of the reference's where the fixture is exact.
+func checkAgainstOracle(t *testing.T, path string, exact bool, got, want []int) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Errorf("%s: decoded %d samples, the reference raster has %d", path, len(got), len(want))
+		return
+	}
+	differing, worst, bias := oracleDifference(got, want)
 	n := float64(len(want))
-	bias := float64(sum) / n
+	if exact && differing > 0 {
+		t.Errorf("%s: %d of %d samples differ from the reference decode, the largest by %d, and none may",
+			path, differing, len(want), worst)
+	}
 	if worst > lossyOracleMaxDiff {
 		t.Errorf("%s: a sample is %d counts from the reference decode, limit %d (%d of %d differ, mean signed difference %+.4f)",
 			path, worst, lossyOracleMaxDiff, differing, len(want), bias)
@@ -239,7 +259,7 @@ func TestLossyOracleFixturesDecode(t *testing.T) {
 			if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
 				t.Fatalf("decoded %dx%d, the reference raster is %dx%d", b.Dx(), b.Dy(), w, h)
 			}
-			checkAgainstOracle(t, fx.codestream+" ("+fx.what+")", imageSamples(img, chans, maxv), want)
+			checkAgainstOracle(t, fx.codestream+" ("+fx.what+")", fx.exact, imageSamples(img, chans, maxv), want)
 		})
 	}
 }
@@ -268,7 +288,7 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 				t.Fatalf("DecodeFloat returned %dx%d with %d components, want %dx%d with %d",
 					fimg.Width, fimg.Height, len(fimg.Components), w, h, chans)
 			}
-			checkAgainstOracle(t, fx.codestream+" via DecodeFloat", floatImageSamples(fimg, chans, maxv), want)
+			checkAgainstOracle(t, fx.codestream+" via DecodeFloat", fx.exact, floatImageSamples(fimg, chans, maxv), want)
 
 			pd, err := NewProgressiveDecoderFromCodestream(cs)
 			if err != nil {
@@ -291,7 +311,42 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 				t.Fatalf("Reconstruct returned %dx%d with %d components, want %dx%d with %d",
 					pimg.Width, pimg.Height, len(pimg.Components), w, h, chans)
 			}
-			checkAgainstOracle(t, fx.codestream+" via ProgressiveDecoder", floatImageSamples(pimg, chans, maxv), want)
+			checkAgainstOracle(t, fx.codestream+" via ProgressiveDecoder", fx.exact, floatImageSamples(pimg, chans, maxv), want)
 		})
+	}
+}
+
+// TestExactHalvesAgainstOpenJPH decodes an OpenJPH codestream with no wavelet
+// levels and a unit step, where every nonzero sample reconstructs at an exact
+// half. OpenJPH rounds a half away from zero, and this library and OpenJPEG
+// round it to even, so about half the samples differ from OpenJPH's decode, by
+// one count and with no bias, and none from OpenJPEG's decode of the same
+// bytes. That is why this file is not among lossyOracleFixtures.
+func TestExactHalvesAgainstOpenJPH(t *testing.T) {
+	const stem = "ojph_gray8_40x30_n1"
+	cs, err := os.ReadFile(filepath.Join("testdata", "lossy", stem+".j2c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, chans, maxv, openjph := readOracleRaster(t, filepath.Join("testdata", "lossy", stem+".pgm"))
+	_, _, _, _, openjpeg := readOracleRaster(t, filepath.Join("testdata", "lossy", stem+".opj.pgm"))
+	img, err := Decode(bytes.NewReader(cs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := imageSamples(img, chans, maxv)
+	if len(got) != len(openjph) || len(got) != len(openjpeg) {
+		t.Fatalf("decoded %d samples, the references %d and %d", len(got), len(openjph), len(openjpeg))
+	}
+	if n, worst, _ := oracleDifference(got, openjpeg); n > 0 {
+		t.Errorf("%d of %d samples differ from OpenJPEG's decode, the largest by %d", n, len(got), worst)
+	}
+	n, worst, bias := oracleDifference(got, openjph)
+	t.Logf("%d of %d samples differ from OpenJPH's decode, the largest by %d, mean signed difference %+.4f", n, len(got), worst, bias)
+	if worst > 1 || bias > lossyOracleMaxBias || bias < -lossyOracleMaxBias {
+		t.Errorf("OpenJPH's decode is up to %d counts away with a mean signed difference of %+.4f, want one count and none", worst, bias)
+	}
+	if share := float64(n) / float64(len(got)); share < 0.4 || share > 0.6 {
+		t.Errorf("%d of %d samples differ from OpenJPH's decode, and the rule for halves decides about half", n, len(got))
 	}
 }
