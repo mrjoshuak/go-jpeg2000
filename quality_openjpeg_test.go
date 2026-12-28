@@ -385,11 +385,9 @@ func TestReplayIsOpenJPEGsDecode(t *testing.T) {
 				worst, apart := compare(t, name, c, chosenSteps(t, img, o), out)
 				budget := errorBudget(f.quality, f.depth)
 				t.Logf("%s: at most %d from the source, of %.2f; %.4f more than rounding from the replay", name, worst, budget, apart)
-				// The limit is on the sample before it is rounded. These limits are
-				// whole or less than half a count over (or half, at 8 bits), so
-				// rounding takes no sample within one past it. It would at 2.83,
-				// where 2.6 is written as 3.
-				if float64(worst) > budget {
+				// A sample is under the limit before it is rounded, so as written
+				// it is at most the largest whole n with n - 0.5 under the limit.
+				if worst > int(math.Ceil(budget+0.5))-1 {
 					t.Errorf("%s: a sample opj_decompress wrote is %d from the source, and the limit is %.4f", name, worst, budget)
 				}
 			}
