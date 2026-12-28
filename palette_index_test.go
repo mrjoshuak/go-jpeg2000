@@ -186,7 +186,7 @@ func requireCorner(t *testing.T, what string, img image.Image, path string) {
 			px = [4]int{int(r), int(g), int(b), int(a)}
 		}
 		for c := 0; c < chans; c++ {
-			if got := (px[c]*maxv + 32767) / 65535; got != want[i*chans+c] {
+			if got := int((int64(px[c])*int64(maxv) + 32767) / 65535); got != want[i*chans+c] {
 				t.Errorf("%s: pixel (%d,%d) channel %d is %d, OpenJPEG's is %d", what, x, y, c, got, want[i*chans+c])
 				return
 			}
