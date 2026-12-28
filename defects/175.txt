@@ -6,4 +6,4 @@ found: 2026-12-27
 target: v1.6.0
 note: The tag tree is left at 74 with the value unread, so what follows is read from the wrong bit:
     at 200, 36 of 64 samples are wrong with no error. The file is malformed, since a band has at
-    most 37 bit-planes (T.800 Equation E-2). OpenJPEG refuses it.
+    most 37 bit-planes (T.800 Equation E-2). OpenJPEG decodes it.

@@ -4,6 +4,6 @@ kind: wrong-data
 status: open
 found: 2026-12-27
 target: v1.6.0
-note: T.800 B.10.7 sets no limit on Lblock. With it raised past 32 and the length written behind
-    leading zeros, 36 of 64 samples of an 8x8 block are wrong and the index gives the packet a
-    length of 0. OpenJPEG refuses the file.
+note: T.800 B.10.7.1 sets no limit on Lblock. Where it passes 32 and the length is written in as
+    many bits, the block is read from the wrong bit: 61 of 64 samples wrong and no error, in every
+    decode and in the index. OpenJPH reads such an HT file right; OpenJPEG refuses them.
