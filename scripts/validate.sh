@@ -2160,14 +2160,14 @@ PYEOF
 	# option goes by the label as it did.
 	if named_tests TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing \
 		TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes; then
-		pass "labeled chroma: with MatchOpenJPEG, 4:2:0 and 4:2:2 under every label are within 1 of OpenJPEG's image, and no other shape and no decode without the option changes"
+		pass "labeled chroma: with MatchOpenJPEG, 4:2:0 and 4:2:2 are within 1 of OpenJPEG's image under every label but CMYK, YCCK and CIELab, which are refused, and no other shape and no decode without the option changes"
 	else
 		fail "labeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+(labeled_chroma|unlabeled_chroma)_test' | head -1 | cut -c1-160)"
 	fi
 	if ! command -v opj_decompress >/dev/null 2>&1; then
 		gap "labeled chroma: OpenJPEG is not installed"
 	elif named_tests TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel; then
-		pass "labeled chroma: OpenJPEG writes the codestream's image of 4:2:0 and 4:2:2 under every label but CIELab, and converts nothing by shape of the others"
+		pass "labeled chroma: OpenJPEG writes the codestream's image of 4:2:0 and 4:2:2 under every colorspace number but CIELab's, and converts nothing by shape of the others"
 	else
 		fail "labeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
 	fi

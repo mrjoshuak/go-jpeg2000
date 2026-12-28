@@ -127,7 +127,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // readAs returns the colorspace a plan's channels are in: the one the file
 // names, and sYCC where they are a luma and two color differences by their
 // shape and either the file names none (defect 190) or Config.MatchOpenJPEG
-// asks for what OpenJPEG returns, which goes by the shape whatever the file
+// asks for what OpenJPEG returns, which goes by the shape over what the file
 // names (defect 193). It is the one place that reads channels as anything but
 // what the file calls them, and planChannels keeps its answer in the plan,
 // where every decode to an image.Image and image.DecodeConfig find it: the
@@ -151,13 +151,15 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // opj_decompress is not of that mind. Of three channels whose second and third
 // are subsampled by two across, and by one or two down, under a first that is
 // not, it writes the image it writes of the same channels labeled sYCC,
-// whatever the color specification box says and whether or not a palette is
-// between the components and the channels. So the samples the option returned
-// as stored were not OpenJPEG's: of testdata/oracle/sycc420.jp2 labeled sRGB,
-// 282 of 288 were more than one away, by up to 246. With the option those two
-// shapes, 4:2:2 and 4:2:0, are sYCC whatever the file says. Of any other shape
-// opj_decompress converts nothing by it, and the option reads the file as it
-// is read without it.
+// whatever colorspace the color specification box names but CIELab, and
+// whether or not a palette is between the components and the channels. So the
+// samples the option returned as stored were not OpenJPEG's: of
+// testdata/oracle/sycc420.jp2 labeled sRGB, 282 of 288 were more than one
+// away, by up to 246. With the option the answer for those two shapes, 4:2:2
+// and 4:2:0, is sYCC whatever the file names; the three colorspaces the
+// option does not change, CMYK, YCCK and CIELab, are refused all the same,
+// each where it was. Of any other shape opj_decompress converts nothing by
+// it, and the answer is the one given without the option.
 func (d *decoder) readAs(p *channelPlan, matchOpenJPEG bool) ColorSpace {
 	cs := d.getColorSpace()
 	if len(p.sources) != 3 || !d.lumaAndChroma(p) {

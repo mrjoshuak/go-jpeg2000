@@ -18,8 +18,8 @@ import (
 // The option is for the samples opj_decompress 2.5.4 returns. Of three
 // channels whose second and third are subsampled by two across, and by one or
 // two down, under a first that is not, opj_decompress writes one image
-// whatever the color specification box says: the one it writes of the same
-// channels labeled sYCC. The option went by the box, and returned such a file
+// whatever colorspace the color specification box names, CIELab apart: the
+// one it writes of the same channels labeled sYCC. The option went by the box, and returned such a file
 // as stored under sRGB, gray, CMY and the other labels it stores: of
 // testdata/oracle/sycc420.jp2 labeled sRGB, 282 of 288 samples were more than
 // one from OpenJPEG's, by up to 246.

@@ -2,7 +2,7 @@
   "id": "match-openjpeg-chroma-not-subsampled-across",
   "codec": "decode",
   "description": "With Config.MatchOpenJPEG a labeled file is read as sYCC where its second and third channels are not subsampled across: three of one size, and 4:4:0",
-  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). Three components of one size it returns as the label has them: for testdata/oracle/sycc.jp2 labeled sRGB, the stored samples (nolabel-444.ppm). The second has to be subsampled across for it to take the three for sYCC, so 4:4:0 it does not take either.",
+  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever colorspace the color specification box names but CIELab (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). Three components of one size it returns as the label has them: for testdata/oracle/sycc.jp2 labeled sRGB, the stored samples (nolabel-444.ppm). The second has to be subsampled across for it to take the three for sYCC, so 4:4:0 it does not take either.",
   "symmetric": false,
   "edits": [
     {

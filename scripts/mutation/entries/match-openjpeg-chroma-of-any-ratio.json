@@ -2,7 +2,7 @@
   "id": "match-openjpeg-chroma-of-any-ratio",
   "codec": "decode",
   "description": "With Config.MatchOpenJPEG a labeled file is read as sYCC wherever its second and third channels are subsampled alike, at 4:4:0, 4:1:1, 4:1:0 and 2x4 as at 4:2:0",
-  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). Of any other ratio it converts nothing by the shape: for the planes of testdata/oracle/sycc440.jp2, sycc411.jp2, sycc410.jp2 and sycc-2x4.jp2 labeled sRGB it writes the three components apart, as it does for the codestream alone, after CAN NOT CONVERT for the last three. There is no image to match, and the option returns such a file by its label, as it did.",
+  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever colorspace the color specification box names but CIELab (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). Of any other ratio it converts nothing by the shape: for the planes of testdata/oracle/sycc440.jp2, sycc411.jp2, sycc410.jp2 and sycc-2x4.jp2 labeled sRGB it writes the three components apart, as it does for the codestream alone, after CAN NOT CONVERT for the last three. There is no image to match, and the option returns such a file by its label, as it did.",
   "symmetric": false,
   "edits": [
     {

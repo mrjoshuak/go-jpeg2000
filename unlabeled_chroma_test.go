@@ -602,7 +602,7 @@ func TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere(t *testing.T) {
 	// What the rule does not take, as opj_decompress has it: three
 	// components of one size are an image of them as they are stored, which
 	// is the .ppm kept; and the planes under a label that is believed here
-	// are, to OpenJPEG, sYCC whatever the label says.
+	// are, to OpenJPEG, sYCC under that label too.
 	t.Run("three components of one size", func(t *testing.T) {
 		text, files := opjOutput(t, tool, codestreamOf(t, readOracle(t, "sycc.jp2")))
 		if !bytes.Equal(files["out.ppm"], readOracle(t, "nolabel-444.ppm")) || len(files) != 1 {

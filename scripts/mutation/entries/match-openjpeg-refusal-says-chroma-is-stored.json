@@ -2,7 +2,7 @@
   "id": "match-openjpeg-refusal-says-chroma-is-stored",
   "codec": "decode",
   "description": "Decode's refusal to convert a colorspace says that Config.MatchOpenJPEG returns the stored samples, of a file whose channels the option converts as sYCC",
-  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever the color specification box says (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). The option returns that image and not the stored samples, so the error that sends a caller to it for the stored samples is wrong of such a file: for testdata/oracle/sycc420.jp2 labeled YCbCr(1), 282 of the 288 samples the option returns are not the stored ones.",
+  "spec": "opj_decompress 2.5.4 writes one image of three channels whose second and third are subsampled by two across, and by one or two down, under a first that is not: the image it writes of the same channels labeled sYCC, whatever colorspace the color specification box names but CIELab (testdata/oracle/sycc420.jp2 relabeled 16, 17, 11, 20 or 99 gives the bytes of nolabel-420.ppm). The option returns that image and not the stored samples, so the error that sends a caller to it for the stored samples is wrong of such a file: for testdata/oracle/sycc420.jp2 labeled YCbCr(1), 282 of the 288 samples the option returns are not the stored ones.",
   "symmetric": false,
   "edits": [
     {

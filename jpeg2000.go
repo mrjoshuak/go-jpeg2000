@@ -357,16 +357,17 @@ type Config struct {
 	// opj_decompress, which converts them as it converts a file labeled sYCC.
 	// So does the option, to within one count of opj_decompress's: under each
 	// label of the list, under sRGB (16) and gray (17), under a number that
-	// names nothing, under a profile, and with no box; with the channels in
-	// the order a channel definition box gives them, and through a palette.
+	// names nothing, and with no box; with the channels in the order a
+	// channel definition box gives them, and through a palette.
 	// Where the image has an offset the two part, for a file labeled sYCC as
 	// for any other: opj_decompress pairs luma with chroma by whether the
 	// offset is odd, so that a pixel in front of the first chroma sample has
 	// a chroma of 0 from it, and in a reduced decode others have a
 	// neighbor's, where this package gives each pixel the chroma sample over
 	// it, or the nearest.
-	// Without the option a decode believes the label. A restricted ICC
-	// profile (METH 2) opj_decompress goes on to apply to the RGB, which this
+	// Without the option a decode believes the label. Under a restricted ICC
+	// profile (METH 2) the option converts them in the same way, and
+	// opj_decompress goes on to apply the profile to the RGB, which this
 	// package does not: the image is the one the same channels give with no
 	// profile.
 	//
@@ -388,7 +389,7 @@ type Config struct {
 	// converts CIELab through a color management library, which this package
 	// does not reproduce. Nor does it change CMYK (12) or YCCK (13): three
 	// channels under either are refused, where opj_decompress converts 4:2:2
-	// and 4:2:0 under them as under any label. A colorspace that is not
+	// and 4:2:0 under them as under sRGB. A colorspace that is not
 	// listed it changes only by that shape.
 	//
 	// It changes only the colors of Decode, DecodeConfig and

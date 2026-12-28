@@ -449,14 +449,17 @@ evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents
     TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
 remark: opj_decompress writes one image of three channels whose second and third are subsampled by
-    two across, and by one or two down, under a first that is not, whatever the color specification
-    box says: the image it writes of the same channels labeled sYCC. With the option Decode returns
-    that conversion under every label but CMYK, YCCK and CIELab, which it refuses as without the
-    option; it returned the file as its label had it. Measured under sRGB; the tests hold every
-    label, the channels in the order of a channel definition box and through a palette. A restricted
-    ICC profile OpenJPEG applies after the conversion, and the option does not. Of any other shape
-    opj_decompress converts nothing by it, and the option goes by the label. Without the option the
-    label is believed (decode.unlabeled.sycc).
+    two across, and by one or two down, under a first that is not, whatever colorspace the color
+    specification box names but CIELab: the image it writes of the same channels labeled sYCC. With
+    the option Decode returns that conversion under every label but CMYK, YCCK and CIELab, which it
+    refuses as without the option; it returned the file as its label had it. Measured under sRGB;
+    the tests hold every label, the channels in the order of a channel definition box and through
+    a palette. A restricted ICC profile OpenJPEG applies after the conversion, and the option does
+    not. With an image offset OpenJPEG pairs luma and chroma by whether the offset is odd, and the
+    option by the place of each sample: the pixels in front of the first chroma sample differ,
+    and in a reduced decode others. Of any other shape opj_decompress converts nothing by it, and
+    the option goes by the label. Without the option the label is believed
+    (decode.unlabeled.sycc).
 
 id: jp2.colr.chroma.openjpeg.422
 what: The same at 4:2:2, under CMY (11)

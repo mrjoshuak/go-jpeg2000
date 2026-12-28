@@ -446,8 +446,8 @@ remark: A file that names no colorspace, which a codestream alone is and a JP2 f
     190 Decode returned the three components as red, green and blue. Three components of one size
     are RGB as before, and so is everything else with no label: a fourth component, chroma on two
     grids, a subsampled luma, a palette. A file that names a colorspace is believed over the shape,
-    where opj_decompress converts 4:2:0 and 4:2:2 as sYCC under any label, and Config.MatchOpenJPEG
-    with it (jp2.colr.chroma.openjpeg). Metadata.ColorSpace is
+    where opj_decompress converts 4:2:0 and 4:2:2 as sYCC under any label but CIELab, and
+    Config.MatchOpenJPEG with it (jp2.colr.chroma.openjpeg). Metadata.ColorSpace is
     ColorSpaceUnspecified for such a file. The encoder writes none: a raw codestream of an
     image.YCbCr is its RGB (encode.ycbcr).
 
