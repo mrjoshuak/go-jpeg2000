@@ -1,0 +1,31 @@
+{
+  "id": "tile-component-by-its-columns-alone",
+  "codec": "decoder",
+  "description": "A component is taken to have a sample in a tile by its columns and not its rows",
+  "spec": "The setup of a tile's components is held to the budget: what is counted against maxDecodedResolutions is what is set up. ISO/IEC 15444-1 B.5 says which components have a sample in a tile, B.12 the order of its packets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "subband.go",
+      "count": 1,
+      "old": "\t\t\tif rows[dy] && !visit",
+      "new": "\t\t\tif s.rows[dy] && !visit"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsCountedOfATileIsWhatIsSetUp"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

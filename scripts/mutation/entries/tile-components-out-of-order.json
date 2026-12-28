@@ -1,0 +1,31 @@
+{
+  "id": "tile-components-out-of-order",
+  "codec": "decoder",
+  "description": "A tile's components are those of one subsampling after another, and not in order",
+  "spec": "The setup of a tile's components is held to the budget: what is counted against maxDecodedResolutions is what is set up. ISO/IEC 15444-1 B.5 says which components have a sample in a tile, B.12 the order of its packets.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "subband.go",
+      "count": 1,
+      "old": "\tif sets > 1 {",
+      "new": "\tif false && sets > 1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsCountedOfATileIsWhatIsSetUp"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

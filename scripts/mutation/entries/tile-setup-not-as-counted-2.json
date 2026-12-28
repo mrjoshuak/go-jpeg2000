@@ -1,0 +1,31 @@
+{
+  "id": "tile-setup-not-as-counted-2",
+  "codec": "decoder",
+  "description": "The tiles set up are not the ones counted",
+  "spec": "ISO/IEC 15444-1 B.5: which components have a sample in a tile. The setup of a tile's components is held to the budget, maxDecodedResolutions.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif !tileHeld(d.tileParts[tileIdx]) {\n\t\tif err := d.tile",
+      "new": "\tif d.tilePartErr[tileIdx] != nil || len(d.codestream) == 0 {\n\t\tif err := d.tile"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheSetupOfATilesComponentsFollowsWhatIsCounted"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
