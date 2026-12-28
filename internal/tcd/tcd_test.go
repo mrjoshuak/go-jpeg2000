@@ -437,3 +437,47 @@ func TestApplyInverseDWTReduceMax(t *testing.T) {
 		}
 	}
 }
+
+// TestATileGivesTheComponentsItWasSetUpWith sets a tile up with two of four
+// components. Component finds each by its number in the image and gives nil for
+// one the tile was not set up with, which is how a decode tells a component with
+// no sample in the tile from one it has to read.
+func TestATileGivesTheComponentsItWasSetUpWith(t *testing.T) {
+	header := createTestHeader()
+	header.NumComponents = 4
+	one := header.ComponentInfo[0]
+	header.ComponentInfo = []codestream.ComponentInfo{one, one, one, one}
+	decoder := NewTileDecoder(header)
+	if err := decoder.InitTileOf(0, []int{1, 3}); err != nil {
+		t.Fatal(err)
+	}
+	tile := decoder.Tile()
+	if len(tile.Components) != 2 {
+		t.Fatalf("%d components set up, want 2", len(tile.Components))
+	}
+	for index, there := range []bool{false, true, false, true, false} {
+		tc := tile.Component(index)
+		switch {
+		case there && (tc == nil || tc.Index != index):
+			t.Errorf("Component(%d) is %v, want the component numbered %d", index, tc, index)
+		case !there && tc != nil:
+			t.Errorf("Component(%d) is component %d, want nil: the tile was not set up with it", index, tc.Index)
+		}
+	}
+}
+
+// TestSamples64AreTheSamplesInEitherWidth: a component synthesized in 32 bits
+// gives them widened, each to its own value, and one that needed 64 gives those.
+func TestSamples64AreTheSamplesInEitherWidth(t *testing.T) {
+	tc := &TileComponent{Data: []int32{-3, 0, 1 << 30, -1 << 31}}
+	wide := tc.Samples64()
+	for i, v := range tc.Data {
+		if wide[i] != int64(v) {
+			t.Errorf("sample %d is %d, want %d", i, wide[i], v)
+		}
+	}
+	tc.Data64 = []int64{1 << 40, -1 << 40}
+	if got := tc.Samples64(); len(got) != 2 || got[0] != 1<<40 || got[1] != -1<<40 {
+		t.Errorf("with 64-bit samples: %v, want them", got)
+	}
+}
