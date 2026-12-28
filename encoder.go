@@ -46,6 +46,11 @@ type encoder struct {
 	// JP2 file of it is labeled CMYK.
 	cmyk bool
 
+	// madeRGB is an image whose colors Encode stores as the red, green and
+	// blue it made of them: a color.YCbCr through color.YCbCrToRGB. No label
+	// the caller chose makes those a luma and two color differences.
+	madeRGB bool
+
 	// Per-component subsampling and the plane dimensions that follow from it.
 	// compW and compH are the size of componentData[c]; for an unsubsampled
 	// component they are the image's own width and height.

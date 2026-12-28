@@ -143,6 +143,7 @@ type sampleLayout struct {
 	precision  int
 	opacity    uint16 // encoder.opacity
 	cmyk       bool   // encoder.cmyk
+	madeRGB    bool   // encoder.madeRGB
 	// read returns the samples of a color, and false where they would not
 	// be the color exactly.
 	read func(c color.Color) ([4]int32, bool)
@@ -275,7 +276,7 @@ func cmykLayout() sampleLayout {
 // ycbcrLayout holds the 8-bit RGB of a color.YCbCr, as color.YCbCrToRGB
 // defines it.
 func ycbcrLayout() sampleLayout {
-	return sampleLayout{components: 3, precision: 8, read: func(c color.Color) (s [4]int32, ok bool) {
+	return sampleLayout{components: 3, precision: 8, madeRGB: true, read: func(c color.Color) (s [4]int32, ok bool) {
 		y, ok := c.(color.YCbCr)
 		r, g, b := color.YCbCrToRGB(y.Y, y.Cb, y.Cr)
 		return [4]int32{int32(r), int32(g), int32(b)}, ok
@@ -285,7 +286,7 @@ func ycbcrLayout() sampleLayout {
 // nycbcraLayout is ycbcrLayout with the alpha of a color.NYCbCrA, which is
 // straight.
 func nycbcraLayout() sampleLayout {
-	l := sampleLayout{components: 4, precision: 8, opacity: box.ChannelOpacity}
+	l := sampleLayout{components: 4, precision: 8, opacity: box.ChannelOpacity, madeRGB: true}
 	l.read = func(c color.Color) (s [4]int32, ok bool) {
 		y, ok := c.(color.NYCbCrA)
 		r, g, b := color.YCbCrToRGB(y.Y, y.Cb, y.Cr)
@@ -426,6 +427,7 @@ func (e *encoder) extractColors() error {
 		e.numComponents = l.components
 		e.opacity = l.opacity
 		e.cmyk = l.cmyk
+		e.madeRGB = l.madeRGB
 		e.componentPrecision = make([]int, l.components)
 		e.componentSigned = make([]bool, l.components)
 		for c := range e.componentPrecision {

@@ -442,3 +442,41 @@ func TestTheColorTransformIsLeftOffInks(t *testing.T) {
 		}
 	}
 }
+
+// TestTheColorTransformStaysOnRGBEncodeMade: Encode stores an image.YCbCr as
+// the red, green and blue color.YCbCrToRGB makes of it, and a label of luma
+// and chroma is not true of those, whoever chose it. The transform is used
+// under every label, and the option still leaves it out.
+func TestTheColorTransformStaysOnRGBEncodeMade(t *testing.T) {
+	r := image.Rect(0, 0, 13, 7)
+	full, half, alpha := image.NewYCbCr(r, image.YCbCrSubsampleRatio444), image.NewYCbCr(r, image.YCbCrSubsampleRatio420), image.NewNYCbCrA(r, image.YCbCrSubsampleRatio422)
+	for _, planes := range [][]uint8{full.Y, full.Cb, full.Cr, half.Y, half.Cb, half.Cr, alpha.Y, alpha.Cb, alpha.Cr, alpha.A} {
+		for i := range planes {
+			planes[i] = uint8(lossyTestSample(i%13, i/13, len(planes), 13, 7, 255))
+		}
+	}
+	images := map[string]image.Image{"4:4:4": full, "4:2:0": half, "4:2:2 with an alpha": alpha}
+	for _, l := range transformLabels {
+		for shape, img := range images {
+			for _, format := range []Format{FormatJ2K, FormatJP2} {
+				for _, lossless := range []bool{true, false} {
+					o := Options{Format: format, Lossless: lossless, ColorSpace: l.label, Precision: l.precision}
+					var w, off bytes.Buffer
+					if err := Encode(&w, img, &o); err != nil {
+						t.Fatalf("%s, %s, %v: %v", l.name, shape, format, err)
+					}
+					if got := transformByte(t, w.Bytes()); got != 1 {
+						t.Errorf("%s, %s, %v, lossless %t: the multiple component transformation field is %d", l.name, shape, format, lossless, got)
+					}
+					o.DisableColorTransform = true
+					if err := Encode(&off, img, &o); err != nil {
+						t.Fatal(err)
+					}
+					if got := transformByte(t, off.Bytes()); got != 0 {
+						t.Errorf("%s, %s, %v, lossless %t: with DisableColorTransform the field is %d", l.name, shape, format, lossless, got)
+					}
+				}
+			}
+		}
+	}
+}
