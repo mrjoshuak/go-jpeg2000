@@ -861,7 +861,8 @@ oracle/
   quant-unlike-53.j2c                   unlike depths and grids, with an image
                                         offset and tiles of 11x7, by OpenJPH
       ojph_compress -i unlike.yuv -o oracle/quant-unlike-97.j2c -dims "{61,37}" -num_comps 3 -signed false -bit_depth 8,12,10 -downsamp "{1,1},{2,1},{1,3}" -image_offset "{5,3}" -tile_offset "{2,1}" -tile_size "{11,7}" -num_decomps 2 -prog_order CPRL -reversible false -qstep 0.01
-      The second ends -reversible true.
+      The second ends -reversible true. The two QCCs of the first are the
+      QCD again as written, and are replaced by two that differ from it.
   quant-ict-ht.j2c                      -qfactor, whose QCC sets each component
                                         apart under the color transform
       ojph_compress -i rgb.ppm -o oracle/quant-ict-ht.j2c -reversible false -colour_trans true -qfactor 60 -num_decomps 3 -tile_size "{19,17}"
@@ -878,9 +879,9 @@ oracle/
       ojph_compress -i rgb.ppm -o quant-derived-ht.j2c -reversible false -colour_trans true -qstep 0.02 -num_decomps 3 -tile_size "{23,31}"
   quant-derived-53.j2k                  and over the reversible wavelet, in a QCC
       opj_compress -i rgb.ppm -o quant-derived-53.j2k -n 3
-      The sources, and the marker segments put into these and the two of
-      opj_compress above after they were written, are in
-      component_quant_test.go.
+      The sources, and the marker segments put into these, the two of
+      opj_compress above and quant-unlike-97.j2c after they were written,
+      are in component_quant_test.go.
       TestTheQuantFixturesAreWhatTheirCommandsMake makes every one again where
       the tools are on PATH, and with J2K_WRITE_QUANT_FIXTURES set writes them
       here. NAME.ref.raw is what the reference returns for the file, and

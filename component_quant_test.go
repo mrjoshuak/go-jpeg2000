@@ -20,8 +20,8 @@ import (
 // reference decoders return.
 //
 // OpenJPH writes a QCC of its own accord, for components of different depths
-// and with -qfactor. opj_compress never does, so its files are given theirs
-// here: a QCC, or a QCD or QCC in a tile-part header, that says other step
+// and with -qfactor. With -qstep those QCCs all say what the QCD says, and
+// opj_compress writes none, so such files are given theirs here: a QCC, or a QCD or QCC in a tile-part header, that says other step
 // sizes than the coefficients were quantized with. That is a valid codestream
 // of another image, and the reference decodes it.
 
@@ -128,12 +128,22 @@ func derived(t *testing.T, cs []byte) []byte {
 var quantFixtures = []quantFixture{
 	// The components differ in everything a component may: 61x37 samples of
 	// the grid at (5,3), 1x1, 2x1 and 1x3 of it to a sample, 8, 12 and 10
-	// bits, and tiles of 11x7. OpenJPH writes a QCC for each of the last two.
+	// bits, and tiles of 11x7. OpenJPH writes a QCC for each of the last two,
+	// which are the QCD again over the irreversible wavelet: others are put in
+	// their place.
 	{
 		name:   "quant-unlike-97.j2c",
 		source: unlikeSource, input: "unlike.yuv",
 		encode: unlikeCommand("-reversible", "false", "-qstep", "0.01"),
-		ref:    "opj_decompress", apart: true, atMost: 1,
+		edit: func(t *testing.T, cs []byte) []byte {
+			q := qcdBody(t, cs)
+			for i := 0; i < 2; i++ {
+				pos, n := mainSegment(t, cs, codestream.QCC)
+				cs = splice(cs, pos, n, nil)
+			}
+			return inMainHeader(t, inMainHeader(t, cs, qccFor(1, otherSteps(q, 0x155)...)), qccFor(2, otherSteps(otherSteps(q, 0), 0x2AA)...))
+		},
+		ref: "opj_decompress", apart: true, atMost: 1,
 	},
 	{
 		name:   "quant-unlike-53.j2c",
@@ -428,6 +438,15 @@ func TestComponentsQuantizedDifferentlyAreTheReferencesSamples(t *testing.T) {
 	for _, f := range quantFixtures {
 		t.Run(f.name, func(t *testing.T) {
 			cs := readOracle(t, f.name)
+			// A QCC can say what the QCD says, and then the file shows nothing.
+			h := parseHeader(t, cs)
+			first, apart := h.QuantizationFor(0), false
+			for c := 1; c < int(h.NumComponents); c++ {
+				apart = apart || !reflect.DeepEqual(h.QuantizationFor(c), first)
+			}
+			if !apart {
+				t.Fatal("the main header quantizes every component alike")
+			}
 			for reduce, ref := range []string{".ref.raw", ".r1.raw"} {
 				got := ownPlanes(t, cs, reduce)
 				holdTo(t, fmt.Sprintf("%d levels down", reduce), got, quantPlanes(t, f.name+ref, sizesOf(got), f.signed), f.atMost)
