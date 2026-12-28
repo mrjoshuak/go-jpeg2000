@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -496,7 +497,8 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 
 // withoutShortPackets reads the header of every packet that can be read and
 // returns the decoder the ones that are whole make: d itself when none is
-// short. By default a short one is an error. Under a tolerant default it is
+// short. By default a short one is an error, and so is one whose header has a
+// value no codestream holds. Under a tolerant default it is
 // left out, with the later layers of its precinct, before anything is worked
 // out from which packets there are, the size of the image included.
 //
@@ -519,9 +521,13 @@ func (d *ProgressiveDecoder) withoutShortPackets() (*ProgressiveDecoder, error) 
 			continue
 		}
 		seen[key] = true
-		at, isShort := d.shortLayer(addr)
-		if !isShort {
+		at, err := d.unusableLayer(addr)
+		if err == nil {
 			continue
+		}
+		if !tolerant(nil) && err != errPacketShort {
+			return nil, fmt.Errorf("jpeg2000: the packet of tile %d, resolution %d, layer %d, component %d, precinct %d "+
+				"cannot be read: %w", at.Tile, at.Resolution, at.Layer, at.Component, at.Precinct, err)
 		}
 		if !tolerant(nil) {
 			return nil, fmt.Errorf("jpeg2000: the packet of tile %d, resolution %d, layer %d, component %d, precinct %d "+
@@ -553,10 +559,14 @@ func (d *ProgressiveDecoder) headerOf(tile uint16) *codestream.Header {
 	return d.header
 }
 
-// shortLayer reads the packets of one precinct in layer order from the first,
-// as far as they have arrived without a gap, and returns the address of the
-// first that is not whole. addr is any packet of the precinct.
-func (d *ProgressiveDecoder) shortLayer(addr PacketAddress) (PacketAddress, bool) {
+// errPacketShort is what unusableLayer says of a packet that is not whole.
+var errPacketShort = errors.New("the packet is not whole")
+
+// unusableLayer reads the packets of one precinct in layer order from the
+// first, as far as they have arrived without a gap, and returns the address of
+// the first that cannot be used, and why: it is not whole, or its header has a
+// value no codestream holds. addr is any packet of the precinct.
+func (d *ProgressiveDecoder) unusableLayer(addr PacketAddress) (PacketAddress, error) {
 	h := d.headerOf(addr.Tile)
 	nx := int(h.NumTilesX)
 	// No component is subsampled here (checkProgressive), so a tile-component
@@ -580,14 +590,17 @@ func (d *ProgressiveDecoder) shortLayer(addr PacketAddress) (PacketAddress, bool
 			}
 			err = readPacketBody(r, bands, l, false)
 		}
+		if isPacketValue(err) {
+			return addr, err
+		}
 		if r.overrun || r.short {
-			return addr, true
+			return addr, errPacketShort
 		}
 		if err != nil {
 			break // what it is, the decode of the precinct says
 		}
 	}
-	return addr, false
+	return addr, nil
 }
 
 // precinctSetOf works out the precinct partition of one resolution of a tile

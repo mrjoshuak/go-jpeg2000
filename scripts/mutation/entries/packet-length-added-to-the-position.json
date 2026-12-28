@@ -25,7 +25,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestPacketLengthPastTheDataEndsTheWalk",
+      "run": "TestTheLongestLengthAPacketCanGive",
       "goarch": "386"
     }
   ],

@@ -178,9 +178,12 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 				}
 
 				cb.lblock = r.growLblock(cb.lblock)
-				length := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
+				length, err := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
+				if err != nil && refusal == nil {
+					refusal = err
+				}
 				order = append(order, gridContrib{band: band, cb: cb, length: length, passes: passes})
-				if r.overrun {
+				if r.overrun || err != nil {
 					gridCut = order
 					return refusal
 				}

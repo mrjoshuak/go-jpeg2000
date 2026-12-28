@@ -1535,7 +1535,8 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// stepping over it would return the image without it. One that does
 		// not end where the next begins is damaged, and not what it says.
 		err := readPacketInto(r, grid, c, res, prec, layer, keep)
-		if err != nil && !(r.useSOP && sops.endsElsewhere(start)) {
+		refused := isPacketValue(err)
+		if err != nil && !refused && !(r.useSOP && sops.endsElsewhere(start)) {
 			perr = err
 			return false
 		}
@@ -1556,16 +1557,25 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		// outcome of the two.
 		if r.useSOP && (err != nil || r.overrun || r.short || sops.overran()) {
 			if q, k, ok := sops.after(start); ok {
-				if !lose(placeLostError(tileIdx, sops.seq-1)) {
+				damage := placeLostError(tileIdx, sops.seq-1)
+				if refused {
+					damage = fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err)
+				}
+				if !lose(damage) {
 					return false
 				}
 				sops.jump(q, k)
 				return true
 			}
 			// The segment it ran past is of no packet still to come.
-			if sops.overran() && !r.overrun && !r.short {
+			if sops.overran() && !r.overrun && !r.short && !refused {
 				return goOn(placeLostError(tileIdx, sops.seq-1))
 			}
+		}
+		// Where the packet with a value no codestream holds ends is not known,
+		// so it is the last that can be read, whatever is left.
+		if refused {
+			return goOn(fmt.Errorf("jpeg2000: tile %d: %w", tileIdx, err))
 		}
 		// A packet that runs past the end of the data is the last there is,
 		// and what follows its cut is not a packet.
@@ -1913,7 +1923,7 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		for y := 0; y < bg.cbY; {
 			y = h.row(tagRoot, h.levels-1, 0, 0, y, 0)
 			if h.done {
-				if r.overrun {
+				if r.overrun || isPacketValue(h.err) {
 					r.cut = h.parts
 				}
 				return h.err
@@ -1935,6 +1945,12 @@ func readPacketBody(r *pktReader, bands []*bandGeometry, layer int, keep bool) e
 		// length is up to 32 bits of the file's choosing, and in a 32-bit int
 		// the sum wrapped for one near 2^31, passed this test, and the slice
 		// below it stopped the program.
+		//
+		// It is not refused here. A tile may be cut inside the last packet it
+		// has, with Psot corrected (B.11), and then the header says more than
+		// there is: a length up to maxLength may be that, and only the walk
+		// knows whether the packet is the last. A longer one is no cut packet's
+		// and was refused when it was read (readLength).
 		if ct.length > int64(len(r.data)-r.pos) {
 			r.short, r.cut, r.got = true, h.parts[i:], h.parts[:i]
 			return h.err
@@ -1991,7 +2007,7 @@ type headerRead struct {
 // one of the states of one of the precinct's bands.
 type packetPart struct {
 	band, state int32
-	length      int64
+	length      int64 // 0 to maxLength, which a 32-bit int does not hold
 	passes      int
 }
 
@@ -2117,9 +2133,13 @@ func (h *headerRead) part(state int32) {
 	}
 
 	cb.lblock = r.growLblock(cb.lblock)
-	length := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
+	length, err := r.readContribution(cb.lblock, cb.passesSeen-passes, passes)
+	if err != nil && h.err == nil {
+		h.err = err
+	}
+	// One whose length is refused is among what the packet does not deliver.
 	h.parts = append(h.parts, packetPart{band: h.band, state: state, length: length, passes: passes})
-	if r.overrun {
+	if r.overrun || err != nil {
 		h.done = true
 	}
 }

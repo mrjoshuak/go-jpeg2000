@@ -389,7 +389,9 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 // and a tolerant decode reads such a codestream as far as it goes. These hold
 // the 32-bit build to the same reading. Neither oracle reads the first file at
 // all: opj_decompress and ojph_expand both refuse a contribution longer than
-// the codestream.
+// the codestream. The block of the first is an HT one, and no codestream cut
+// short has an HT segment so long, so it is refused for the length itself
+// (TestTheLongestLengthAPacketCanGive has Part 1 blocks).
 
 // TestPacketLengthPastTheDataEndsTheWalk replaces the tile data of OpenJPH's
 // file of 33 resolutions with one packet header and nothing after it: the
@@ -398,9 +400,8 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 // length is 31 one bits, 2^31-1. With the bit after each 0xFF byte stuffed
 // (B.10.1), that is the nine bytes below.
 //
-// The tile-part runs to an EOC marker that is not there, so the packet the
-// data ends inside is the codestream cut short, and a decode refuses it by
-// default. A tolerant one gets no coefficient, so every one is zero, the
+// An HT cleanup segment has fewer than 65,535 bytes (ISO/IEC 15444-15 7.1.1),
+// so a decode refuses the length by default. A tolerant one gets no coefficient, so every one is zero, the
 // inverse transform of zeros is zeros, and the level shift of an unsigned
 // 8-bit component makes each sample 2^7 (G.1.2). The index refuses the file
 // too, and a tolerant one lists the tile's 33 packets, one a resolution (B.6),
@@ -416,8 +417,8 @@ func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 	cs = append(cs[:sod+2:sod+2], 0xEF, 0xFF, 0x7F, 0xFF, 0x5F, 0xFF, 0x7F, 0xFF, 0x70)
 	binary.BigEndian.PutUint32(cs[sot+6:], 0) // Psot of 0: to the end of the codestream
 
-	if _, err := DecodeFloat(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) {
-		t.Errorf("DecodeFloat returned %v; want ErrTruncated", err)
+	if _, err := DecodeFloat(bytes.NewReader(cs)); !isPacketValue(err) {
+		t.Errorf("DecodeFloat returned %v; want the length refused", err)
 	}
 	got, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant})
 	if err != nil {
@@ -428,8 +429,8 @@ func TestPacketLengthPastTheDataEndsTheWalk(t *testing.T) {
 			t.Fatalf("sample %d is %v; with no coefficients every sample is the level shift, 128", i, v)
 		}
 	}
-	if _, err := BuildPacketIndex(cs); !errors.Is(err, ErrTruncated) {
-		t.Errorf("BuildPacketIndex returned %v; want ErrTruncated", err)
+	if _, err := BuildPacketIndex(cs); !isPacketValue(err) {
+		t.Errorf("BuildPacketIndex returned %v; want the length refused", err)
 	}
 	var idx *PacketIndex
 	underTolerantDefault(func() { idx, err = BuildPacketIndex(cs) })

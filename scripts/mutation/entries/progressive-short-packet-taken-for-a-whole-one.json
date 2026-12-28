@@ -8,8 +8,8 @@
     {
       "file": "progressive.go",
       "count": 1,
-      "old": "\t\tif r.overrun || r.short {\n\t\t\treturn addr, true\n",
-      "new": "\t\tif l < 0 && (r.overrun || r.short) {\n\t\t\treturn addr, true\n"
+      "old": "\t\tif r.overrun || r.short {\n\t\t\treturn addr, errPacketShort\n",
+      "new": "\t\tif l < 0 && (r.overrun || r.short) {\n\t\t\treturn addr, errPacketShort\n"
     }
   ],
   "existing_tests": [

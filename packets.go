@@ -1260,6 +1260,10 @@ func (idx *PacketIndex) indexTilePackets(
 				err = readPacketInto(reader, grid, c, r, p, l, true)
 			}
 			switch {
+			case isPacketValue(err):
+				// Where it ends is not known, and nothing after it is either.
+				lose()
+				walk.lost = fmt.Errorf("jpeg2000: tile %d: %w", tileIndex, err)
 			case sops.gone || useSOP && sops.misread(from, err):
 				lose()
 			case reader.overrun || reader.short || reader.unfinished:

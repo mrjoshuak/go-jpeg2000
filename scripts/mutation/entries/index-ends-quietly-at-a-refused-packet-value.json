@@ -1,0 +1,31 @@
+{
+  "id": "index-ends-quietly-at-a-refused-packet-value",
+  "codec": "T2",
+  "description": "The packet index of a file with a packet header value no codestream holds ends there and says nothing",
+  "spec": "CONTRIBUTING: what one reader refuses, every reader that reads it refuses. The decoder refuses the length by name (defect 174).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\tcase isPacketValue(err):\n",
+      "new": "\t\t\tcase isPacketValue(err) && walk.done < 0:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLblockHasNoLimit"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheLongestLengthAPacketCanGive"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

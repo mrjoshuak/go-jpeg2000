@@ -3,7 +3,9 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
+	"strings"
 	"testing"
 )
 
@@ -156,6 +158,85 @@ func TestLblockHasNoLimit(t *testing.T) {
 			if err != nil || len(packets) != 1 || !bytes.Equal(packets[0].Data, packet) {
 				t.Errorf("%s, Lblock %d: ExtractPackets does not return the packet: %v", coderName(ht), lblock, err)
 			}
+		}
+	}
+}
+
+// requireRefused holds every reader to one refusal of a packet with a value no
+// codestream holds, and a tolerant one to the image and index of the file
+// without that packet.
+func (b oneBlock) requireRefused(t *testing.T, what, says string, packet []byte, segments ...byte) {
+	t.Helper()
+	cs := b.file(packet, segments...)
+	_, errs := b.read(cs, packet)
+	for name, err := range errs {
+		if !isPacketValue(err) || !strings.Contains(err.Error(), says) || errors.Is(err, ErrTruncated) || errors.Is(err, ErrUnsupportedFeature) {
+			t.Errorf("%s: %s: %v; want it refused as %q", what, name, err, says)
+		}
+	}
+	var report Report
+	got, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant, Report: &report})
+	if err != nil {
+		t.Fatalf("%s, tolerant: %v", what, err)
+	}
+	if len(report.Tolerated) != 1 || !isPacketValue(report.Tolerated[0]) {
+		t.Errorf("%s, tolerant: the report holds %v", what, report.Tolerated)
+	}
+	requireGray(t, what, got)
+	underTolerantDefault(func() {
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			t.Fatalf("%s, tolerant: BuildPacketIndex: %v", what, err)
+		}
+		if _, has := idx.Range(PacketAddress{}); has {
+			t.Errorf("%s, tolerant: the index has the packet", what)
+		}
+		pd, err := NewProgressiveDecoderFromCodestream(cs)
+		if err == nil {
+			err = pd.FeedPacket(Packet{Data: packet})
+		}
+		if err == nil {
+			got, err = pd.Reconstruct()
+		}
+		if err != nil {
+			t.Fatalf("%s, tolerant: ProgressiveDecoder: %v", what, err)
+		}
+	})
+}
+
+// requireGray holds an image to that of no coefficients: the level shift.
+func requireGray(t *testing.T, what string, f *FloatImage) {
+	t.Helper()
+	for i, v := range f.Components[0] {
+		if v != 128 {
+			t.Fatalf("%s: sample %d is %v; the packet is not used, and the rest is 128", what, i, v)
+		}
+	}
+}
+
+// TestTheLongestLengthAPacketCanGive holds the line between a packet cut short
+// and one that is wrong (defect 174). A tile may be cut inside its last packet
+// (B.11), so a length up to the longest a segment can have may be more than
+// there is, and the packet is then not there. A longer one is of no codestream,
+// and used to lose the bits above the 32nd and be read as what was left.
+func TestTheLongestLengthAPacketCanGive(t *testing.T) {
+	for _, ht := range []bool{false, true} {
+		b := readOneBlock(t, ht)
+		most := uint64(maxLength)
+		if ht {
+			most = maxHTCleanupLength
+		}
+		n := uint64(len(b.data))
+		for _, length := range []uint64{n + 1, min(most, 1<<31-1), min(most, 1<<31), most} {
+			packet := b.packet(b.zero, 33, length)
+			got, err := DecodeFloat(bytes.NewReader(b.file(packet)))
+			if err != nil {
+				t.Fatalf("%s, %d bytes: %v; the last packet of a tile may be cut", coderName(ht), length, err)
+			}
+			requireGray(t, coderName(ht), got)
+		}
+		for _, length := range []uint64{most + 1, 1<<32 + n, 1<<40 + n, 1<<63 + n} {
+			b.requireRefused(t, coderName(ht), "more than", b.packet(b.zero, 64, length))
 		}
 	}
 }

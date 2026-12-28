@@ -1,0 +1,31 @@
+{
+  "id": "packet-segment-length-cut-to-its-word",
+  "codec": "T2",
+  "description": "A length past the longest a codeword segment can have is held there and not refused",
+  "spec": "ISO/IEC 15444-1 Table A.5: a tile-part, and so a packet, has fewer than 2^32 bytes; ISO/IEC 15444-15 7.1.1: an HT cleanup segment has fewer than 65,535. A longer one is of no codestream cut short (B.11), and was read as what was left of it (defect 174).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_values.go",
+      "count": 1,
+      "old": "\t\t\treturn 0, packetValueErrorf(\"a code-block a segment of more than %d bytes, and there can be none\", most)\n",
+      "new": "\t\t\treturn int64(most), nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLblockHasNoLimit"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheLongestLengthAPacketCanGive"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,6 +1,8 @@
 package jpeg2000
 
 import (
+	"errors"
+	"fmt"
 	"math"
 )
 
@@ -12,10 +14,39 @@ import (
 //
 //	coding passes      1 to 164             Table B.4; the code gives no other
 //	Lblock             3 and up, no limit   B.10.7.1
-//	length             0 and up             B.10.7.1
+//	length             0 to 2^32 - 1        Psot, Table A.5
+//	  HT cleanup       to 65,534            ISO/IEC 15444-15 7.1.1
+//	  HT refinement    to 2,046             ISO/IEC 15444-15 7.1.1
 
-// pastAnyData is a length no data has the bytes for.
-const pastAnyData = math.MaxInt64 >> 8
+// maxLength is the most bytes a code-block can have in a packet: a packet is in
+// one tile-part (B.11), whose length Psot gives in 32 bits. A tile-part with a
+// Psot of 0 could be longer, and a contribution of 4 GiB from at most 4,096
+// samples in one is refused with the rest. The lengths of the two HT segments
+// are bounded by the coder itself.
+const (
+	maxLength             = math.MaxUint32
+	maxHTCleanupLength    = 65534
+	maxHTRefinementLength = 2046
+)
+
+// packetValueError is the error for a packet header with a value no codestream
+// can hold. Nothing after it can be read. It is neither a packet that is cut
+// short nor one this decoder does not implement.
+type packetValueError struct{ what string }
+
+func (e *packetValueError) Error() string {
+	return "a packet header gives " + e.what
+}
+
+func packetValueErrorf(format string, args ...any) error {
+	return &packetValueError{fmt.Sprintf(format, args...)}
+}
+
+// isPacketValue reports whether err is a packetValueError.
+func isPacketValue(err error) bool {
+	var e *packetValueError
+	return errors.As(err, &e)
+}
 
 // readNumPasses decodes the coding-pass count, per Table B.4.
 func readNumPasses(r *pktReader) int {
@@ -46,14 +77,18 @@ func (r *pktReader) growLblock(lblock int64) int64 {
 }
 
 // readLength reads the length of one codeword segment of so many coding passes:
-// Lblock + floor(log2 passes) bits (Equation B-19), however many those are. One
-// the word does not hold is past any data there is, and is held there.
-func (r *pktReader) readLength(lblock int64, passes int) int64 {
-	v := int64(0)
+// Lblock + floor(log2 passes) bits (Equation B-19), however many those are. most
+// is the largest the segment can have. A larger one is refused as soon as it is
+// known to be, and is never cut to fit.
+func (r *pktReader) readLength(lblock int64, passes int, most uint64) (int64, error) {
+	v := uint64(0)
 	for n := lblock + int64(log2Floor(passes)); n > 0 && !r.overrun; n-- {
-		v = min(v<<1|int64(r.readBit()), pastAnyData)
+		v = v<<1 | uint64(r.readBit())
+		if v > most {
+			return 0, packetValueErrorf("a code-block a segment of more than %d bytes, and there can be none", most)
+		}
 	}
-	return v
+	return int64(v), nil
 }
 
 // readContribution reads the length of what a packet has of a code-block:
@@ -62,22 +97,28 @@ func (r *pktReader) readLength(lblock int64, passes int) int64 {
 // the sum is returned: a cleanup pass, with the placeholder passes before it,
 // three for each bit-plane it passes over, and then the one or two refinement
 // passes that follow it (ISO/IEC 15444-15, HT sets and their segments).
-func (r *pktReader) readContribution(lblock int64, seen, passes int) int64 {
+func (r *pktReader) readContribution(lblock int64, seen, passes int) (int64, error) {
 	if !r.ht {
-		return r.readLength(lblock, passes)
+		return r.readLength(lblock, passes, maxLength)
 	}
-	sum := int64(0) // of at most 164 segments, each held to 55 bits
+	sum := int64(0) // of at most 164 segments, each held to 16 bits
 	for passes > 0 && !r.overrun {
-		n := 1
+		n, most := 1, uint64(maxHTRefinementLength)
 		switch {
 		case seen == 0:
-			n = 3*((passes-1)/3) + 1
+			n, most = 3*((passes-1)/3)+1, maxHTCleanupLength
 		case seen%3 == 1:
 			n = min(2, passes)
+		case seen%3 == 0:
+			most = maxHTCleanupLength
 		}
-		sum += r.readLength(lblock, n)
+		length, err := r.readLength(lblock, n, most)
+		if err != nil {
+			return 0, err
+		}
+		sum += length
 		seen += n
 		passes -= n
 	}
-	return sum
+	return sum, nil
 }
