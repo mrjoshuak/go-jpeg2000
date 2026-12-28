@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-does-not-ask-whether-the-components-are-of-one-depth",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode does not ask whether the components are of one depth before it plans the channels, and a luma and color differences of unlike depths are refused in other words than without the option",
+  "spec": "OpenJPEG 2.5.4 writes no picture of three components that are not of one depth: opj_decompress writes out_0.pgm, out_1.pgm and out_2.pgm of a 4:2:0 or 4:2:2 codestream whose color differences are declared two bits deeper than its luma, or its luma two bits deeper than they, of Part 1 or of HT code-blocks, and no out.ppm. So there is nothing for the option to match, and it changes nothing of such a file: every decode that returns an image refuses it with the words Decode has for components of different precisions, which name the component, the two depths and DecodeFloat, with the option as without it. The files are testdata/oracle/nolabel-420-tiles.j2k, nolabel-422-off.j2k and nolabel-420-12.j2k and the three codestreams of ojph_compress's that hold the same samples, with one statement of the SIZ segment changed.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\th := d.header\n\tif err := checkImageComponents(h); err != nil {\n",
+      "new": "\th := d.header\n\tif err := checkImageComponents(h); err != nil && !(cfg != nil && cfg.MatchOpenJPEG) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

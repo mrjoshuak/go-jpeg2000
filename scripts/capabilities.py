@@ -409,7 +409,12 @@ def gen_float_bits(w, h, c):
 # codestream of them with no label stays red, green and blue (defect 190).
 SUBSAMPLED = {"c420": [(1, 1), (2, 2), (2, 2)], "c422": [(1, 1), (2, 1), (2, 1)],
               "c411": [(1, 1), (4, 1), (4, 1)], "c440": [(1, 1), (1, 2), (1, 2)],
-              "capart": [(1, 1), (2, 2), (2, 1)]}
+              "capart": [(1, 1), (2, 2), (2, 1)],
+              "mix420": [(1, 1), (2, 2), (2, 2)]}
+# mix420 is c420 with color differences two bits deeper than the luma: a luma
+# and chroma by their grids that no image type holds, and of which
+# opj_decompress writes the components apart (defect 193).
+SUBSAMPLED_DEPTHS = {"mix420": [8, 10, 10]}
 
 
 # The kinds of image a set of files is made from (see measure_set): noise over
@@ -470,7 +475,7 @@ def gen_set_plane(kind, w, h, depth, c):
 
 
 def make_fixture(spec):
-    """'gray8', 'rgb16@96x64', 'sgray12', 'c420', 'mix', 'float3', 'n5x8', 'half1', 'pal'."""
+    """'gray8', 'rgb16@96x64', 'sgray12', 'c420', 'mix', 'mix420', 'float3', 'n5x8', 'half1', 'pal'."""
     name, _, size = spec.partition("@")
     w, h = DEFAULT_SIZE
     if size:
@@ -479,7 +484,8 @@ def make_fixture(spec):
         comps = []
         for c, (dx, dy) in enumerate(SUBSAMPLED[name]):
             cw, ch = ceildiv(w, dx), ceildiv(h, dy)
-            comps.append(Plane(cw, ch, 8, False, gen_plane(cw, ch, 8, False, 7 + c), dx, dy))
+            depth = SUBSAMPLED_DEPTHS.get(name, [8, 8, 8])[c]
+            comps.append(Plane(cw, ch, depth, False, gen_plane(cw, ch, depth, False, 7 + c), dx, dy))
         return Raster(w, h, comps, name)
     if name == "mix":
         # Depths that differ between components. Component 0 is the shallow

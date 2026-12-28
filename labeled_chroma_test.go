@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // With Config.MatchOpenJPEG a luma and two color differences at 4:2:0 or
@@ -1676,6 +1678,152 @@ func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
 			b, err := exec.Command(tool, append([]string{"-i", in, "-o", out}, c.args...)...).CombinedOutput()
 			if err == nil || !strings.Contains(string(b), c.fails) {
 				t.Errorf("opj_decompress %v: %v, and does not say %q\n%s", c.args, err, c.fails, b[max(0, len(b)-600):])
+			}
+		}
+	})
+}
+
+// TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes: a luma
+// and two color differences at 4:2:0 or 4:2:2 that are not of one depth are
+// no image with Config.MatchOpenJPEG, as they are none without it. No image
+// type of the standard library holds channels of two depths, and
+// opj_decompress has no picture of them to match: it writes the three
+// components apart.
+//
+// The files are the three Part 1 codestreams the twins are of and the twins
+// themselves, so each block coder, with the color differences declared two
+// bits deeper than the luma, and then the luma two bits deeper than they: one
+// statement of the SIZ segment changed, which no coded byte depends on. Each
+// alone, labeled sRGB and labeled sYCC.
+//
+// Every decode that returns an image refuses each by name, with the same
+// words with the option as without it, strict or tolerant, whole, of an area,
+// a resolution down and of an area a resolution down, and the same of HT
+// code-blocks as of Part 1: Decode, DecodeConfig, DecodeConfigCost and
+// image.DecodeConfig. The readers that return no image read each:
+// DecodeFloatConfig returns the planes, each component at its own depth and
+// the twin's the Part 1 file's, DecodeMetadata the two depths, and
+// BuildPacketIndex and ExtractPackets the packets. The progressive decoder
+// refuses each for its subsampling, as it does at one depth.
+//
+// Where opj_decompress is on PATH it writes three files of each codestream
+// and no picture.
+func TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes(t *testing.T) {
+	// deeper declares the color differences, or the luma, two bits deeper.
+	deeper := func(t *testing.T, cs []byte, luma bool) []byte {
+		t.Helper()
+		out := append([]byte(nil), cs...)
+		siz, _ := mainSegment(t, out, codestream.SIZ)
+		first := siz + 4 + 2 + 32 + 2 // Ssiz of the first component (Table A.9)
+		if luma {
+			out[first] += 2
+			return out
+		}
+		out[first+3] += 2
+		out[first+6] += 2
+		return out
+	}
+	files := 0
+	for _, w := range htTwins {
+		f := w.part1(t)
+		for _, luma := range []bool{false, true} {
+			depths := []int{f.bits, f.bits + 2, f.bits + 2}
+			if luma {
+				depths = []int{f.bits + 2, f.bits, f.bits}
+			}
+			what := fmt.Sprintf("%s, depths %v", w.of, depths)
+			part1, twin := deeper(t, f.codestream(t), luma), deeper(t, readOracle(t, w.name), luma)
+			if !parseHeader(t, twin).CodingStyle.UsesHT() || parseHeader(t, part1).CodingStyle.UsesHT() {
+				t.Fatalf("%s: want the twin of HT code-blocks and the other of none", what)
+			}
+			want := fmt.Sprintf("returning components of different precisions as an image.Image (component 1 has %d bits, component 0 has %d; "+
+				"DecodeFloat returns each as it is)", depths[1], depths[0])
+			for _, enumCS := range []uint32{0, 16, 18} {
+				a, b := part1, twin
+				if enumCS != 0 {
+					a, b = colorFile(t, "jp2 ", part1, enumColr(enumCS)), colorFile(t, "jp2 ", twin, enumColr(enumCS))
+				}
+				files += 2
+				for coder, file := range map[string][]byte{"Part 1": a, "HT": b} {
+					name := fmt.Sprintf("%s, %s, EnumCS %d", what, coder, enumCS)
+					_, plain := Decode(bytes.NewReader(file))
+					if !errors.Is(plain, ErrUnsupportedFeature) || !strings.Contains(fmt.Sprint(plain), want) {
+						t.Fatalf("%s: Decode says %v, want a refusal that has %q", name, plain, want)
+					}
+					area := image.Rect(1, 1, 6, 5)
+					for _, tolerance := range []Tolerance{Strict, Tolerant} {
+						for _, option := range []bool{true, false} {
+							for _, cfg := range []*Config{
+								{MatchOpenJPEG: option, Tolerance: tolerance},
+								{MatchOpenJPEG: option, Tolerance: tolerance, DecodeArea: &area},
+								{MatchOpenJPEG: option, Tolerance: tolerance, ReduceResolution: 1},
+								{MatchOpenJPEG: option, Tolerance: tolerance, DecodeArea: &area, ReduceResolution: 1},
+							} {
+								_, err := DecodeConfig(bytes.NewReader(file), cfg)
+								_, _, cerr := DecodeConfigCost(bytes.NewReader(file), cfg)
+								if fmt.Sprint(err) != plain.Error() || fmt.Sprint(cerr) != plain.Error() {
+									t.Errorf("%s, MatchOpenJPEG %v, tolerance %d, an area %v, reduced by %d: DecodeConfig says %v and DecodeConfigCost %v; want what Decode says, %v",
+										name, option, tolerance, cfg.DecodeArea != nil, cfg.ReduceResolution, err, cerr, plain)
+								}
+							}
+						}
+					}
+					if _, _, err := image.DecodeConfig(bytes.NewReader(file)); !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(fmt.Sprint(err), want) {
+						t.Errorf("%s: image.DecodeConfig says %v", name, err)
+					}
+					md, err := DecodeMetadata(bytes.NewReader(file))
+					if err != nil || !reflect.DeepEqual(md.BitsPerComponent, depths) {
+						t.Errorf("%s: DecodeMetadata says %v, and the depths are %v", name, err, md.BitsPerComponent)
+					}
+					cs := codestreamOf(t, file)
+					if _, err := BuildPacketIndex(cs); err != nil {
+						t.Errorf("%s: BuildPacketIndex: %v", name, err)
+					}
+					if packets, err := ExtractPackets(cs); err != nil || len(packets) == 0 {
+						t.Errorf("%s: ExtractPackets returns %d packets (%v)", name, len(packets), err)
+					}
+					if _, err := NewProgressiveDecoderFromCodestream(cs); !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(fmt.Sprint(err), "subsampled components in the progressive decoder") {
+						t.Errorf("%s: NewProgressiveDecoderFromCodestream says %v", name, err)
+					}
+				}
+				cfg := &Config{MatchOpenJPEG: true}
+				pa, aerr := DecodeFloatConfig(bytes.NewReader(a), cfg)
+				pb, berr := DecodeFloatConfig(bytes.NewReader(b), cfg)
+				if aerr != nil || berr != nil {
+					t.Fatalf("%s, EnumCS %d: DecodeFloatConfig with the option: %v, %v", what, enumCS, aerr, berr)
+				}
+				if !reflect.DeepEqual(pa.Components, pb.Components) || len(pa.Components) != 3 {
+					t.Errorf("%s, EnumCS %d: the planes of HT code-blocks are not those of Part 1", what, enumCS)
+				}
+				for c, plane := range pa.Components {
+					lo, hi := plane[0], plane[0]
+					for _, v := range plane {
+						lo, hi = min(lo, v), max(hi, v)
+					}
+					// A component declared deeper holds what it held, about
+					// the middle of the deeper range.
+					if top := float32(int(1)<<depths[c] - 1); lo < 0 || hi > top || depths[c] > f.bits && lo < top/4 {
+						t.Errorf("%s, EnumCS %d: component %d of %d bits has samples from %v to %v", what, enumCS, c, depths[c], lo, hi)
+					}
+				}
+			}
+		}
+	}
+	if files != 36 {
+		t.Errorf("%d files, want 36", files)
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		for _, w := range htTwins {
+			for _, luma := range []bool{false, true} {
+				for coder, cs := range map[string][]byte{"Part 1": deeper(t, w.part1(t).codestream(t), luma), "HT": deeper(t, readOracle(t, w.name), luma)} {
+					text, files := opjOutput(t, tool, cs)
+					if len(files) != 3 || files["out_0.pgm"] == nil || files["out_1.pgm"] == nil || files["out_2.pgm"] == nil {
+						t.Errorf("%s, %s, the luma deeper %v: opj_decompress wrote %d files, want the three components apart\n%s",
+							w.of, coder, luma, len(files), text[max(0, len(text)-400):])
+					}
+				}
 			}
 		}
 	})

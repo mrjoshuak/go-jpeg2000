@@ -2220,6 +2220,15 @@ PYEOF
 	else
 		fail "an area of HT code-blocks: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
 	fi
+	# A luma and color differences that are not of one depth: no image type
+	# holds them and opj_decompress writes the components apart, so the
+	# option changes nothing and every decode that returns an image refuses
+	# the file in Decode's words, of Part 1 and of HT code-blocks alike.
+	if named_tests TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes; then
+		pass "unlike depths under the option: with MatchOpenJPEG a luma and color differences of two depths at 4:2:0 or 4:2:2 are refused by name as without it, by every decode that returns an image, of both block coders; the planar decode and the metadata read them"
+	else
+		fail "unlike depths under the option: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
 	# At a reduced resolution OpenJPEG's loops ask the corner at full size
 	# and go through samples of the reduced grid, and the option pairs as
 	# they do: its image of an image with an offset is opj_decompress -r's

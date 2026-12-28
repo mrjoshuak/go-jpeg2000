@@ -599,6 +599,30 @@ remark: Where the corner of a 4:2:0 image, or of the area decoded, is at an even
     that row the decode is returned. Not every such image is read past, and the option goes
     through the loops to say which.
 
+id: jp2.colr.chroma.openjpeg.depths
+what: A luma and two color differences at 4:2:0 or 4:2:2 that are not of one depth, with
+    Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; unsupported.go checkImageComponents; convert.c
+    imagetopnm, are_comps_similar
+basis: tool
+read-probe: ojph mix420@62x46 -reversible true ; decode api=image openjpeg=1 ; names precision|depths ;
+    expect siz.sub=1x1,2x2,2x2
+read: refused by name
+read-note: decoding tiles: jpeg2000: returning components of different precisions as an image.Image
+    (component 1 has 10 bits, component 0 has 8; DecodeFloat returns each as it is) is not supported
+write: -
+defect: 193
+evidence: TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes
+remark: opj_decompress writes no picture of such a file: three files, a component each. There is
+    nothing for the option to match, and it changes nothing: Decode, DecodeConfig, DecodeConfigCost
+    and image.DecodeConfig refuse the file in the words they have without the option
+    (api.decode.mixed), strict or tolerant, whole, of an area and a resolution down, alone, labeled
+    sRGB and labeled sYCC. DecodeFloat returns each component at its own depth, DecodeMetadata
+    reports the depths, and the packet readers read the codestream. Held on three Part 1 codestreams
+    and the three of ojph_compress's that hold the same samples in HT code-blocks, each with its
+    color differences declared two bits deeper than its luma and with its luma two bits deeper than
+    they: 36 files, and the HT one's planes are the Part 1 one's.
+
 id: jp2.colr.chroma.openjpeg.ht
 what: A decode area of a codestream of HT code-blocks at 4:2:2 or 4:2:0, with Config.MatchOpenJPEG
 source: jpeg2000.go Config.MatchOpenJPEG; jp2_channels.go openjpegPairing; color.c sycc422_to_rgb,

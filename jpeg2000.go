@@ -480,6 +480,12 @@ type Config struct {
 	// a fourth channel is on another grid than the first, of which
 	// opj_decompress writes four components apart.
 	//
+	// Channels that are not of one depth, a luma of 8 bits over color
+	// differences of 10, are refused with the option as without it. No
+	// image type of the standard library holds them, and opj_decompress
+	// writes the three components of such a file apart, which is no image
+	// to match. DecodeFloat returns each as it is.
+	//
 	// A file that names no colorspace, and with the option that is also one
 	// whose boxes are all ignored, is read by the shape of its components as
 	// Decode reads one (see Decode). Where they are a luma and two subsampled
