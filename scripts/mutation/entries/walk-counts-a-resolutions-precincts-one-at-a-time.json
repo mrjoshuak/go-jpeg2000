@@ -1,0 +1,35 @@
+{
+  "id": "walk-counts-a-resolutions-precincts-one-at-a-time",
+  "codec": "T2",
+  "description": "The packet walk counts what a tile's progressions send by going through a resolution's precincts one at a time",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: a POC marker segment bounds each progression by layers, resolution levels and components, so what the progressions send of a resolution level of a component is a number of layers, the same for each of its precincts. B.6, equation B-16: the number of precincts is the header's, and 2^31-1 square under the smallest precincts has 2^60 at its highest resolution level. The count is that number times the layers. Adding the layers once for each precinct gives the same sum and does not return for such a header, which is what the index did before it asked whether there were too many (defect 201). The tests that survive walk files whose resolution levels have a few precincts.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_walk.go",
+      "count": 1,
+      "old": "\t\ts = addSat(s, mulSat(uint64(p.count), uint64(layers)))\n",
+      "new": "\t\tfor n := uint64(0); n < uint64(p.count); n++ {\n\t\t\ts = addSat(s, uint64(layers))\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketIndexFollowsTheSubsampledGrid"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsThatAddNothingCostNothing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
