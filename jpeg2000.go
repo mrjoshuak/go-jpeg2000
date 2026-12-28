@@ -474,10 +474,11 @@ type Options struct {
 	// ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3,
 	// ColorSpaceYPbPr60 and ColorSpaceYPbPr50. On the photographs measured
 	// such a file was 4 to 33% smaller without it with Lossless, and 13 to
-	// 54% smaller at Quality 75. It is applied with no label, with
-	// ColorSpaceSRGB and ColorSpaceESRGB, and with ColorSpaceCMY, which is
-	// red, green and blue counted from the other end. DisableColorTransform
-	// leaves it out under any of them.
+	// 54% smaller at Quality 75. Nor is it applied to the inks of an
+	// *image.CMYK. It is applied with no label, with ColorSpaceSRGB and
+	// ColorSpaceESRGB, and with ColorSpaceCMY, which is red, green and blue
+	// counted from the other end. DisableColorTransform leaves it out under
+	// any of them.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
@@ -645,9 +646,9 @@ type Options struct {
 	// that have nothing to do with each other.
 	//
 	// False leaves the choice to ColorSpace: the transform is left out where
-	// that names a colorspace of luma and chroma (see ColorSpace), and
-	// applied for every other value. True leaves it out whatever ColorSpace
-	// says.
+	// that names a colorspace of luma and chroma (see ColorSpace) and for the
+	// inks of an *image.CMYK, and applied otherwise. True leaves it out
+	// whatever ColorSpace says.
 	DisableColorTransform bool
 }
 

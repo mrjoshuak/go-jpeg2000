@@ -407,3 +407,38 @@ func TestOpenJPEGReadsFilesWithoutTheColorTransform(t *testing.T) {
 		}
 	}
 }
+
+// TestTheColorTransformIsLeftOffInks: an image.CMYK is stored as its four
+// inks, which are no RGB colorspace, and the transform took the first three.
+// The field is 0 with either wavelet and either block coder, and OpenJPEG
+// returns the inks from the codestream.
+func TestTheColorTransformIsLeftOffInks(t *testing.T) {
+	m := image.NewCMYK(image.Rect(0, 0, 24, 16))
+	want := make([][]int32, 4)
+	for c := range want {
+		for i, v := range fixturePlane(c) {
+			m.Pix[4*i+c] = v
+			want[c] = append(want[c], int32(v))
+		}
+	}
+	files := map[string][]byte{}
+	for coding, o := range transformCodings {
+		o.Format = FormatJP2 // a raw codestream of inks is refused
+		var w bytes.Buffer
+		if err := Encode(&w, m, &o); err != nil {
+			t.Fatalf("%s: %v", coding, err)
+		}
+		if got := transformByte(t, w.Bytes()); got != 0 {
+			t.Errorf("%s: the multiple component transformation field is %d", coding, got)
+		}
+		if o.Lossless {
+			files[coding] = codestreamOf(t, w.Bytes())
+		}
+	}
+	tool := openJPEG(t)
+	for coding, cs := range files {
+		if got := opjPlanes(t, tool, cs, 4); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: opj_decompress returns other samples", coding)
+		}
+	}
+}

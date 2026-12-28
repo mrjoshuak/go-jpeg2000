@@ -114,7 +114,9 @@ func (e *encoder) preprocessWide() error {
 // specified within the codestream, the image must be in an RGB colourspace"
 // (ITU-T T.800 I.5.3.6), and of sYCC Table I.10 notes that the transform is
 // not recommended. Applied to luma and chroma it mixes them again: defect
-// 133.
+// 133. The inks of an image.CMYK are no RGB colorspace either, and cyan,
+// magenta and yellow with the black taken out of them took 14 to 21% more
+// bytes with it, lossless, on the photographs measured.
 //
 // "The three components input into the RCT shall have the same separation on
 // the reference grid and the same bit-depth" (ISO/IEC 15444-1 G.2, and G.3 in
@@ -125,7 +127,7 @@ func (e *encoder) mctApplies() bool {
 	if e.numComponents < 3 {
 		return false
 	}
-	if e.options.DisableColorTransform || lumaChromaLabel(e.options.ColorSpace) {
+	if e.options.DisableColorTransform || e.cmyk || lumaChromaLabel(e.options.ColorSpace) {
 		return false
 	}
 	if len(e.compDX) < 3 {
