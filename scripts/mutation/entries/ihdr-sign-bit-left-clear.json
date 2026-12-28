@@ -1,0 +1,35 @@
+{
+  "id": "ihdr-sign-bit-left-clear",
+  "codec": "JP2",
+  "description": "The image header box of a JP2 file says unsigned where every component of its codestream is signed",
+  "spec": "ISO/IEC 15444-1 I.5.3.1: BPC holds the bit depth minus one in its low seven bits and the sign in bit 7, as Ssiz does (Table A.11), so 16 signed bits are 0x8F. A decoder that takes the sign from SIZ, as this one does, returns the right samples from a file whose box contradicts it (defect 74), so a round trip survives.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encoder.go",
+      "count": 1,
+      "old": "\tif allSigned {\n\t\tbpc |= 0x80\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16RoundTrip"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEncodeFloatGrayscaleRoundtrip"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeInt16JP2"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
