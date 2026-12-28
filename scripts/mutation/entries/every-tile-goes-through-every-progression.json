@@ -1,0 +1,37 @@
+{
+  "id": "every-tile-goes-through-every-progression",
+  "codec": "T2",
+  "description": "What each progression adds to a tile is found by going through the progressions one by one again for every tile",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: the progression order changes of the main header are in force for every tile without its own, and what they add to a resolution of a component is the same in each. Going through them again for each tile reads the same packets in the same order, so only the cost differs: that of the tiles times the progressions (defect 171). The test that is killed counts the entries looked at. The one that survives reads one tile and times nothing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_walk.go",
+      "count": 1,
+      "old": "\tok := false\n\tif len(w.by.pocs) == 0 {\n",
+      "new": "\tok := false\n\tif true {\n"
+    },
+    {
+      "file": "progressions.go",
+      "count": 1,
+      "old": "\tif len(p.pocs) > entryLeaf && ",
+      "new": "\tif false && "
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCProgressionsThatAddNothingCostNothing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatProgressionsSendIsWorkedOutOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
