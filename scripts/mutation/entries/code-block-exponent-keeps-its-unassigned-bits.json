@@ -1,6 +1,6 @@
 {
   "id": "code-block-exponent-keeps-its-unassigned-bits",
-  "codec": "headers",
+  "codec": "codestream",
   "description": "The four high bits of a code-block's width and height are read as part of the exponent",
   "spec": "ISO/IEC 15444-1 A.1.3 and Table A.18: the bits marked x are assigned to nothing, and the decoder shall ignore them.",
   "symmetric": false,

@@ -406,8 +406,8 @@ func (s *segment) quantization() (QuantizationDefault, error) {
 			// are x in ISO/IEC 15444-1 Table A.29, and "the decoder shall ignore
 			// these bits" (A.1.3). The table gives this style for the reversible
 			// transform only, where a step has no use for a mantissa. Over the
-			// 9-7 opj_decompress and ojph_expand read it as a step with a
-			// mantissa of 0 (Equation E-3), and so does this decoder.
+			// 9-7 ojph_expand refuses it, and opj_decompress reads it as a step
+			// with a mantissa of 0 (Equation E-3), as this decoder does.
 			step.Exponent = s.u8() >> 3
 		} else {
 			v := s.u16()
