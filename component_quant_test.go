@@ -572,3 +572,22 @@ func TestTheQuantFixturesAreWhatTheirCommandsMake(t *testing.T) {
 		})
 	}
 }
+
+// TestADerivedExponentBelowZeroIsRefusedByName: Equation E-5 gives the exponent
+// of a subband as a difference, and T.800 states no least value for it. The
+// header is a valid one, so every reader refuses it as unsupported. In a tile-part
+// header it is not seen by a reader of the main header.
+func TestADerivedExponentBelowZeroIsRefusedByName(t *testing.T) {
+	const base = "quant-derived-97.j2k"
+	low := []byte{7<<5 | codestream.QuantizationScalarDerived, 0, 0} // 7 guard bits, and 0 for LL
+	const want = "scalar derived quantization with an exponent below 0 ("
+	testExtCases(t, []extCase{
+		{"QCD", base, func(t *testing.T, cs []byte) []byte {
+			pos, n := mainSegment(t, cs, codestream.QCD)
+			return splice(cs, pos, n, segment(codestream.QCD, low...))
+		}, want + "QCD: 0 for LL", false, true},
+		{"QCC", base, addMain(codestream.QCC, append([]byte{0}, low...)...), want + "QCC component 0: 0 for LL", false, true},
+		{"tile QCD", base, addTile(codestream.QCD, low...), want + "QCD: 0 for LL", true, false},
+		{"tile QCC", base, addTile(codestream.QCC, append([]byte{0}, low...)...), want + "QCC component 0: 0 for LL", true, false},
+	})
+}

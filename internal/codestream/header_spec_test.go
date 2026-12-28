@@ -658,7 +658,9 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD style 6", func(h *Header) { h.Quantization.QuantizationStyle = 6 },
 			"QCD: quantization style 6 is not defined (max 2)"},
 		// A derived exponent is e_0 less a resolution above the first
-		// (Equation E-5), and is five bits (Table A.30): 6 levels, 0 at the last.
+		// (Equation E-5): 6 levels, 0 at the last. Below 0 it is refused, and
+		// where there are then no bit-planes to have (Equation E-2) it is
+		// the header that is wrong.
 		{"QCD derived down to an exponent of 0", func(h *Header) {
 			h.CodingStyle.NumDecompositions = 6
 			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 7 << 5, StepSizes: []StepSize{{Exponent: 5}}}
@@ -666,7 +668,12 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD derived below 0", func(h *Header) {
 			h.CodingStyle.NumDecompositions = 6
 			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 7 << 5, StepSizes: []StepSize{{Exponent: 4}}}
-		}, "QCD: scalar derived from an exponent of 4, subband 18 of 6 decomposition levels has one of -1"},
+		}, "scalar derived quantization with an exponent below 0 (QCD: 4 for LL gives -1 after 6 decomposition levels, " +
+			"ISO/IEC 15444-1 Equation E-5) is not supported"},
+		{"QCD derived below 0, and M_b with it", func(h *Header) {
+			h.CodingStyle.NumDecompositions = 6
+			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 1 << 5, StepSizes: []StepSize{{Exponent: 4}}}
+		}, "QCD: 1 guard bits and an exponent of -1 give subband 18 -1 magnitude bit-planes"},
 		{"QCC for the last component", func(h *Header) {
 			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2, StepSizes: steps(2)}
 		}, ""},

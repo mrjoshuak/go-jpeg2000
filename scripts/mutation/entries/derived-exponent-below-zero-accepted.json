@@ -2,14 +2,14 @@
   "id": "derived-exponent-below-zero-accepted",
   "codec": "quantization",
   "description": "a scalar derived quantization whose exponents fall below 0 is accepted",
-  "spec": "ISO/IEC 15444-1 Table A.30: an exponent is five bits, 0 to 31. The one Equation E-5 derives can come out below 0, and in the byte it is kept in that is 255.",
+  "spec": "ISO/IEC 15444-1 Equation E-5 gives a derived exponent as a difference and states no least value. No reference decodes one below 0 by it (opj_decompress takes it as 0), so it is refused by name in every reader.",
   "symmetric": false,
   "edits": [
     {
       "file": "internal/codestream/header.go",
       "count": 1,
-      "old": "if e := q.exponent(i); e < 0 {",
-      "new": "if e := q.exponent(i); e < -250 {"
+      "old": "if e := q.exponent(3 * levels); e < 0 {",
+      "new": "if e := q.exponent(3 * levels); e < -250 {"
     }
   ],
   "existing_tests": [
@@ -22,6 +22,10 @@
     {
       "pkg": "./internal/codestream/",
       "run": "TestValidate_FieldRanges"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADerivedExponentBelowZeroIsRefusedByName"
     }
   ],
   "expect": {

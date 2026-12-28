@@ -547,7 +547,11 @@ func (h *Header) Validate() error {
 	if err := h.validateAuxMarkers(); err != nil {
 		return err
 	}
-	// Last, since the header is a valid one: Table A.9 allows both up to 2^32-1.
+	// Last, since the header is a valid one with these too.
+	if err := h.eachQuantization(QuantizationDefault.supported); err != nil {
+		return err
+	}
+	// Table A.9 allows both up to 2^32-1.
 	if h.ImageWidth > MaxDimension || h.ImageHeight > MaxDimension {
 		return &UnsupportedError{fmt.Sprintf("an image that ends at %dx%d on the reference grid (Xsiz and Ysiz), past this library's limit of %d,",
 			h.ImageWidth, h.ImageHeight, uint32(MaxDimension))}
@@ -801,6 +805,14 @@ func (h *Header) validateQuantization() error {
 				idx, h.NumComponents)
 		}
 	}
+	return h.eachQuantization(QuantizationDefault.validate)
+}
+
+// eachQuantization calls f for the QCC in force for each component that has one,
+// and for the QCD where a component has none, with the most decomposition levels
+// it is used over. It stops at the first error. A header that uses another part
+// of the standard has none that this package reads.
+func (h *Header) eachQuantization(f func(q QuantizationDefault, what string, levels int) error) error {
 	if h.UnsupportedExtension() != "" {
 		return nil
 	}
@@ -811,14 +823,35 @@ func (h *Header) validateQuantization() error {
 			most = max(most, levels)
 			continue
 		}
-		if err := h.QuantizationFor(c).validate(fmt.Sprintf("QCC component %d", c), levels); err != nil {
+		if err := f(h.QuantizationFor(c), fmt.Sprintf("QCC component %d", c), levels); err != nil {
 			return err
 		}
 	}
 	if most < 0 {
 		return nil
 	}
-	return h.Quantization.validate("QCD", most)
+	return f(h.Quantization, "QCD", most)
+}
+
+// supported refuses a scalar derived quantization with an exponent below 0.
+//
+// The header is a valid one. Equation E-5 gives the exponent of a subband as a
+// difference, and ISO/IEC 15444-1 states no least value for it: the five bits of
+// Table A.30 are those of the exponent that is signalled, which is that of LL.
+// Nothing here has been held to a reference for it, and there is none to hold it
+// to: opj_decompress takes such an exponent as 0, and ojph_expand does not read
+// the derived style.
+func (q QuantizationDefault) supported(what string, levels int) error {
+	if q.Style() != QuantizationScalarDerived {
+		return nil
+	}
+	// The exponents fall with the resolution, so the last is the least.
+	if e := q.exponent(3 * levels); e < 0 {
+		return &UnsupportedError{fmt.Sprintf("scalar derived quantization with an exponent below 0 "+
+			"(%s: %d for LL gives %d after %d decomposition levels, ISO/IEC 15444-1 Equation E-5)",
+			what, q.StepSizes[0].Exponent, e, levels)}
+	}
+	return nil
 }
 
 // validate checks a quantization for components of the given decomposition
@@ -830,7 +863,8 @@ func (h *Header) validateQuantization() error {
 // used to be made up, an exponent in one place and a step of 1.0 in another.
 //
 // An exponent is five bits, 0 to 31 (Tables A.29 and A.30). One that is derived
-// is no larger than the one it comes from, and can come out below 0.
+// is no larger than the one it comes from, and can come out below 0: see
+// supported.
 //
 // And a subband has G + exponent - 1 magnitude bit-planes (Equation E-2), which
 // cannot be fewer than none. That was read as one, and an image came back.
@@ -854,11 +888,6 @@ func (q QuantizationDefault) validate(what string, levels int) error {
 		first = bands - 1
 	}
 	for i := first; i < bands; i++ {
-		if e := q.exponent(i); e < 0 {
-			return fmt.Errorf("%s: scalar derived from an exponent of %d, subband %d of %d decomposition levels has one of %d, "+
-				"and there is none below 0 (ISO/IEC 15444-1 Equation E-5 and Table A.30)",
-				what, q.StepSizes[0].Exponent, i, levels, e)
-		}
 		if mb := q.bitPlanes(i); mb < 0 {
 			return fmt.Errorf("%s: %d guard bits and an exponent of %d give subband %d %d magnitude bit-planes (ISO/IEC 15444-1 Equation E-2)",
 				what, q.GuardBits(), q.exponent(i), i, mb)
@@ -871,7 +900,7 @@ func (q QuantizationDefault) validate(what string, levels int) error {
 // and then HL, LH and HH of each resolution. Scalar derived quantization has
 // that of LL alone, and one less for each resolution above the first: e_0 - N_L +
 // n_b, where n_b is the decomposition level of the subband (Equation E-5).
-// validate refuses the header where that is below 0.
+// supported refuses the header where that is below 0.
 func (q QuantizationDefault) exponent(subband int) int {
 	if q.Style() == QuantizationScalarDerived {
 		return int(q.StepSizes[0].Exponent) - (subband-1)/3
