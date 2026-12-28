@@ -288,13 +288,13 @@ type openjpegPairing struct {
 // whether there is one: opj_decompress converts the plan's channels as 4:2:2
 // or 4:2:0, and has a sample of the color differences to do it with.
 //
-// Where it has none it does not decode ("Failed to decode component 1" of an
-// area, "Failed to decode all used components" of an image at a reduced
-// resolution): an area one pixel wide at an odd column or of one row at an
-// odd row of 4:2:0, and a resolution at which a color difference component
-// has no sample. There is no picture to return, and each pixel keeps what a
-// decode without the option has there: the sample over it, or the middle of
-// the range where the component has none at that resolution.
+// Where it has none it does not decode, and says "Failed to decode component
+// 1" and "Failed to decode all used components": of an area one pixel wide
+// at an odd column or of one row at an odd row of 4:2:0, and of a resolution
+// at which a color difference component has no sample. There is no picture
+// to return, and each pixel keeps what a decode without the option has
+// there: the sample over it, or the middle of the range where the component
+// has none at that resolution.
 func (d *decoder) openjpegPairing(p *channelPlan, width, height int) (g openjpegPairing, pairs bool) {
 	if d.openjpegSYCC(p) != openjpegConverts {
 		return g, false
