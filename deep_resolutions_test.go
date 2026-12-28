@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"strings"
 	"testing"
 )
 
@@ -363,8 +364,10 @@ func TestTilePartLengthPastTheEndIsTheRestOfTheCodestream(t *testing.T) {
 			t.Fatalf("%s: expected one tile-part that ends at EOC", df.name(RPCL))
 		}
 		binary.BigEndian.PutUint32(cs[sot+6:], psot)
-		if _, err := DecodeFloat(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) {
-			t.Errorf("Psot %d: DecodeFloat returned %v; want ErrTruncated", psot, err)
+		// By what the codestream holds: a sum that wrapped is a tile-part that
+		// ends too early, and says so in other words.
+		if _, err := DecodeFloat(bytes.NewReader(cs)); !errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "the codestream holds") {
+			t.Errorf("Psot %d: DecodeFloat returned %v; want ErrTruncated for what the codestream holds", psot, err)
 		}
 		var report Report
 		got, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant, Report: &report})

@@ -2,14 +2,14 @@
   "id": "tile-part-end-in-an-int",
   "codec": "decoder",
   "description": "The tile-part scan adds Psot to the tile-part's offset in an int",
-  "spec": "ISO/IEC 15444-1 A.4.2: Psot is 32 bits, the length of the tile-part from its SOT. One that runs past the end of the codestream is a file that ends early, and the tile-part is what there is of it; ojph_expand reads such a file to the end. An int is 32 bits on 386 and arm, and there the sum wrapped once Psot was near 2^31: the tile-part's end came out before its beginning, it was passed over as a false SOT, and OpenJPH's file with only its Psot changed decoded to nothing, with no error. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is 32 bits, the length of the tile-part from its SOT. One that runs past the end of the codestream is a file that ends early, and the tile-part is what there is of it; ojph_expand reads such a file to the end. An int is 32 bits on 386 and arm, and there the sum wrapped once Psot was near 2^31: the tile-part's end came out before its beginning, it was passed over as a false SOT, and OpenJPH's file with only its Psot changed decoded to nothing, with no error. Now such a tile-part ends at the next marker, and is named as one with a wrong length and not as cut short. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
   "symmetric": false,
   "edits": [
     {
       "file": "tile_parts.go",
       "count": 1,
       "old": "\tclaimed := uint64(pos) + uint64(tp.psot)\n",
-      "new": "\tclaimed := uint64(int64(pos + int(tp.psot)))\n"
+      "new": "\tclaimed := uint64(max(pos+int(tp.psot), 0))\n"
     }
   ],
   "existing_tests": [
