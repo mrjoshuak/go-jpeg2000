@@ -23,8 +23,10 @@ import (
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
-// TestABuildOfOpenJPEGConvertsDeepESYCCWithinItsRounding holds the comment's
-// figure for e-sYCC deeper than 22 bits, on the opj_decompress on PATH.
+// TestABuildOfOpenJPEGConvertsDeepESYCCWithinItsRounding holds the
+// opj_decompress on PATH to what the C can give of e-sYCC deeper than 22
+// bits, and logs how far from its source as written it is, which is where the
+// comment's figure is read.
 //
 // color_esycc_to_rgb (src/bin/common/color.c) computes each color in floats,
 // from at most three products and three sums, so an evaluation has at most
@@ -32,10 +34,11 @@ import (
 // adds. Each moves the value by at most half the spacing of the floats at the
 // size of the sum of the terms, which is below 2^25 at 24 bits and below 2^31
 // at 30: by 1 count and by 64. So a build is within 6 and 384 counts of the
-// exact value, and so is the source as written, and the two are at most 12
-// and 768 apart. The bound of each sample is worked out from its own terms
-// (opjBandOf), and TestTheRoundingOfOpenJPEGsConversionsReachesThisFar holds
-// those largest ones.
+// exact value, and so is the source as written, on either side of it, and the
+// two are at most 12 and 768 apart. The bound of each sample is worked out
+// from its own terms (opjBandOf), and
+// TestTheRoundingOfOpenJPEGsConversionsReachesThisFar holds those largest
+// ones.
 //
 // The file is 128x128 at 4:4:4, of noise opj_compress coded at 16 bits, with
 // each coefficient then standing further up (deepened). What it stores is
@@ -44,9 +47,9 @@ import (
 // e-sYCC every sample opj_decompress writes is within the bound, and every
 // sample of the image Config.MatchOpenJPEG returns is within one of 65,535 of
 // it. The largest difference from the source as written is logged for each
-// depth: it is the figure the comment gives at 30 bits. How large it comes
-// out is the build's, and one that rounds as the source is written has 0; the
-// test fails for one past 192, which the comment would then have to say.
+// depth and held to nothing but the bound: how large it comes out is the
+// build's, and one that rounds as the source is written has 0. At 30 bits it
+// is 192 of clang's and gcc's builds for arm64.
 //
 // Under the race detector it is 32x32: a decode is on one goroutine, and what
 // that build still holds is the bound of each of those samples.
@@ -129,9 +132,6 @@ func TestABuildOfOpenJPEGConvertsDeepESYCCWithinItsRounding(t *testing.T) {
 			}
 			largest, widest = max(largest, d), max(widest, bands[i].hi-bands[i].lo)
 		}
-		if largest > 192 {
-			t.Errorf("%d bits: opj_decompress is %d counts from its source as written, and the comment of Config.MatchOpenJPEG says up to 192 at 30 bits", bits, largest)
-		}
 
 		m, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
 		if err != nil {
@@ -159,8 +159,10 @@ func TestABuildOfOpenJPEGConvertsDeepESYCCWithinItsRounding(t *testing.T) {
 // ErrUnsupportedFeature. It is the error of a decode without the option too,
 // in the same words, but for two colors and an opacity in a file that names
 // sYCC or sRGB. Those a decode without the option calls malformed, the box
-// having fewer colors than the colorspace; the option takes any count of
-// channels, and so says that no image.Image holds two colors.
+// having fewer colors than the colorspace. The option does not hold the
+// channels to the count of the colorspace's colors, since it returns some
+// that are not as many as stored, so what is left for it to refuse is two
+// colors as an image.Image.
 //
 // The files are sycc.jp2, 4:4:4, and sycc420.jp2, whose codestreams
 // opj_compress wrote, each with its SIZ segment saying that all three
