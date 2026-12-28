@@ -124,13 +124,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   rule, is refused by name.
 
 ### Changed
+- **What the documentation says of Part 2 and of the ITU-R texts is checked against them.**
+  ISO/IEC 15444-2, BT.601-5 and BT.709-3 were read beside every place that cites them, and the
+  comments and capability rows that said what a text does not, or named a wrong clause, are
+  corrected. A component transform of SGcod 3 or 5 is refused as reserved, as Table A.8 has it,
+  where the refusal named it as a transform.
 - **`Encode` refuses an option value it cannot honor** (defects 129, 130, 135), with an error that
   names the field and nothing written; so do `EncodeFloat`, `EncodeHalf` and `EncodeInt16`. A value
   too large for its field used to wrap, and the file held another image. A block size or
-  `Precision` out of range was replaced without a word. Ten kinds of file that no reader takes were
-  written, an image with no samples among them. `HTBlockWidth` and `HTBlockHeight` of 128 by 128,
-  which their comment called the default, are an error: leave them 0 for 64 by 64, which is what
-  was written.
+  `Precision` out of range was replaced without a word. Ten kinds of file that this library or a
+  reference decoder refuses were written, an image with no samples among them. `HTBlockWidth`
+  and `HTBlockHeight` of 128 by 128, which their comment called the default, are an error: leave
+  them 0 for 64 by 64, which is what was written.
 - **Five options that did nothing are an error when set** (defect 20): `CompressionRatio`,
   `PrecinctSize`, `TileOffset`, `ImageOffset` and `ICCProfile`. Use `Quality`, `PrecinctSizes` and
   `ColorSpace`.
@@ -618,6 +623,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A type 3 NLT segment whose depth or sign is not its component's is malformed** (defect 199).
+  ISO/IEC 15444-2 K.2.3 has the two equal. The decodes refused such a file as an unsupported
+  feature, and `DecodeMetadata`, `BuildPacketIndex` and `ExtractPackets` read it. Every reader
+  refuses it as malformed now, as OpenJPH 0.33.0 refuses it. A component goes by a segment of its
+  own before the one for all components (A.3.10), and by the last where a header has two, as
+  OpenJPH does: a float file with a segment for each component beside one for all of another
+  depth was refused, and decodes to OpenJPH's samples.
 - **An HT code-block whose first cleanup segment has fewer than 2 bytes is refused** (defect 198).
   A packet header that gave such a block one coding pass and no bytes was read as a block of
   zeros by every reader, with no error: a file of one block came back flat gray. OpenJPEG 2.5.4
@@ -699,7 +711,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the colorspace it is labeled with** (defect 181), and a bi-level one of more than one bit, as
   malformed. It returned some of them with the wrong colors. One gray component labeled sRGB is
   returned as gray. A file of two channels, or of five and more, is refused with
-  `ErrUnsupportedFeature` whatever its label.
+  `ErrUnsupportedFeature` whatever its label. Releases through v1.5.12 wrote the bi-level label
+  over 8-bit samples when asked to, so `Decode` refuses those files; `DecodeFloat` and
+  `Config.MatchOpenJPEG` return their samples.
 - **A damaged HT code-block that decoded to wrong samples with no error is refused in most
   cases** (defect 182), by the rules ISO/IEC 15444-15 sets for its cleanup segment, or left at
   zero and listed under `Tolerant`.
@@ -821,8 +835,8 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   At 32 bits `Decode` returned black from 2^31 up and twice the value below. `DecodeFloat` refuses
   a signed NLT component of a width other than 16 or 32 with `ErrUnsupportedFeature`.
 - **A 32-bit float file from another encoder that allows 31 bit-planes or fewer decodes exactly**
-  (defect 114). Very bright samples came back wrong with no error. No release of this library
-  wrote such a file.
+  (defect 114). Very bright samples came back wrong with no error. Releases of this library
+  wrote 31 bit-planes only where there is no wavelet, and those files decoded exactly.
 - **`DecodeMetadata` and `image.DecodeConfig` need only the start of a JP2 file** (defect 123), and
   no longer read the rest.
 - **`DecodeArea` with `ReduceResolution` decodes only the code-blocks the area reaches** (defect
@@ -1069,9 +1083,10 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   Ssiz, OpenJPH refuses the file and this library returned the unedited
   file's samples. `Decode`, `DecodeFloat`, `DecodeHalf` and
   `ProgressiveDecoder` all did so with a nil error. Each now returns an error
-  wrapping `ErrUnsupportedFeature` that names the type, or the depth, and so
-  does `DecodeInt16`, which had refused such a file as "float data".
-  `DecodeMetadata` still reads the header, and `BuildPacketIndex` and
+  wrapping `ErrUnsupportedFeature` that names the type, and so does
+  `DecodeInt16`, which had refused such a file as "float data"; a depth that
+  is not the component's is malformed in every reader (defect 199). For a
+  type, `DecodeMetadata` still reads the header, and `BuildPacketIndex` and
   `ExtractPackets` still locate the packets, which the segment does not move.
   Type 0 is refused and not decoded: reading it means leaving a component
   alone, and that is not built. A gamma or lookup-table segment carries
@@ -1367,7 +1382,7 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   decoder searched for tile-parts byte by byte, through the main header and
   through tile-part headers, and a marker segment may hold any bytes: a COM
   segment whose text is an SOT segment followed by SOD is a legal file, and it
-  decoded with 7300 of 7680 samples wrong and no error. The search now starts
+  decoded with 7,393 of 7,680 samples wrong and no error. The search now starts
   where the main header ends and resumes after each tile-part, never inside
   its header.
 - **A tile-part's claimed length was trusted without limit.** Tile-parts are
@@ -1395,9 +1410,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   of up to 256 tiles are unchanged.
 - **TLM was left out, silently, above 13,106 tile-parts.** That is what one
   segment holds. The list now continues into further segments, numbered by
-  Ztlm, and a list too long for the 256 segments a main header can hold is an
-  error from `Encode` instead of a codestream missing the marker it was asked
-  for.
+  Ztlm. A list too long for the 256 segments a main header can hold would be
+  an error, and `Encode` cannot make one: 65,535 tiles of 33 resolutions, a
+  tile-part each, need 199 segments.
 - **The JP2 `ihdr` box declared signed codestreams unsigned.** BPC was written
   as precision minus one with the sign bit always clear, contradicting SIZ for
   every signed codestream — which until now meant the `EncodeFloat` and

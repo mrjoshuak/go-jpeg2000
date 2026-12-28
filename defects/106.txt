@@ -11,4 +11,4 @@ tests: TestATilePartThatLostItsEndIsRefused,
     TestACorruptLastPacketOfATilePartIsResynchronizedOnRequest
 note: It is refused with ErrTruncated now, and a tolerant decode ends the tile there or goes on at
     the next SOP. Whole packets lost from between two tile-parts show only by PLT or SOP: with
-    neither, and lengths that agree, 26 of 478 cuts are a different valid file, read as written.
+    neither, and lengths that agree, 28 of 836 cuts are read as written. OpenJPEG refuses 23.

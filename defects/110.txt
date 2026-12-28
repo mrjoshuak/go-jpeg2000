@@ -10,4 +10,4 @@ tests: TestDamageInAFileWithSOPIsRefusedOrLeftOut,
     TestADamagedHalfFileDecodesToFiniteSamples
 note: Such a decode is an error that wraps ErrTruncated; a tolerant one goes on at the next SOP,
     reports it, and leaves out the damaged packet and what depends on it. Damage that leaves every
-    packet as long as it was is not seen: 22,337 of 27,306 one-byte changes in the sweep.
+    packet as long as it was is not seen: 22,337 of 27,306 changes then, 20,316 as of record 198.

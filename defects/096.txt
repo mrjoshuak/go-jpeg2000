@@ -9,4 +9,4 @@ tests: TestBilevelZeroIsDecodedWithTheStandardsPolarity,
     jp2.colr.bilevel
 note: ISO/IEC 15444-2 Table M.25 gives colorspace 0 a 0 for white: Decode returned it as black,
     and Encode wrote ColorSpaceBilevel as 0 over samples whose 0 is black. Decode follows the
-    table now and Encode writes 15, whose 1 is white. A file an earlier version wrote reads 0.
+    table now and Encode writes 15, whose 1 is white. A 1-bit file a release wrote reads inverted.

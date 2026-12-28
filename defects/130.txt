@@ -1,5 +1,5 @@
 id: 130
-title: Encode writes files that it and the reference decoders refuse to read
+title: Encode writes files that this library or a reference decoder refuses to read
 kind: refusal
 status: fixed
 found: 2026-12-27

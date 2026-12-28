@@ -10,4 +10,4 @@ tests: TestFloatFileOfFewBitPlanesIsExact,
     TestFloatFilesOfRelease1512AreExact
 note: It was decoded in 32 bits, and values its wavelet synthesis goes through can pass them: 2,036
     of 4,096 samples wrong with no error, at values of about 6e8 or more. It is decoded in 64
-    bits, exactly. No release of this library wrote such a file.
+    bits, exactly. Releases wrote 31 bit-planes only with no wavelet, and those were exact.

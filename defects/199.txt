@@ -1,0 +1,12 @@
+id: 199
+title: An NLT depth that is not the component's is called unsupported, and a valid float file is refused
+kind: refusal
+status: fixed
+found: 2026-12-28
+fixed-by: bf1913d
+fixed-in: unreleased
+tests: TestAnNLTDepthOtherThanTheComponentsIsMalformed,
+    TestOfTwoNLTSegmentsForOneComponentTheLastIsUsed
+note: T.801 K.2.3 has BDnlt equal Ssiz under type 3. A file where it does not was called unsupported
+    by the decodes and read by DecodeMetadata and the packet index: it is malformed in each now.
+    A component goes by its own segment before the one for all (A.3.10); such a file was refused.

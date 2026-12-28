@@ -8,6 +8,6 @@ fixed-in: unreleased
 tests: TestStraightAlphaDecodesAsNRGBA,
     TestEncodeWritesTheChannelDefinitionOpenJPEGWrites,
     jp2.cdef.alpha
-note: *image.NRGBA in, *image.RGBA out holding the unpremultiplied values: 762 of 768 pixels a
+note: *image.NRGBA in, *image.RGBA out holding the unpremultiplied values: 766 of 768 pixels a
     different color. Encode now writes the box, byte for byte OpenJPEG's, and Decode returns
     straight alpha as *image.NRGBA. A fourth channel with no box decodes as before.

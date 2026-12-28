@@ -7,5 +7,6 @@ fixed-by: 915938a
 fixed-in: unreleased
 tests: TestGenerateTLMContinuesIntoFurtherSegments,
     TestGenerateTLMRefusesWhatItCannotWrite
-note: One segment holds 13,106 entries and no second was written. The list continues by Ztlm now, and
-    one too long for 256 segments is an error from Encode.
+note: One segment holds 13,106 entries and no second was written. The list continues by Ztlm now. One
+    too long for 256 segments is an error in the writer that Encode cannot reach: 65,535 tiles of
+    33 resolutions, a tile-part each, need 199.
