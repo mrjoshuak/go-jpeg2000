@@ -2189,6 +2189,15 @@ PYEOF
 	else
 		fail "OpenJPEG's arithmetic: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_arith_test' | head -1 | cut -c1-160)"
 	fi
+	# A decode area with the option is opj_decompress -d's picture of that
+	# area, which makes the area the image: at an odd column or row its own
+	# first column or row has a Cb and Cr of 0, and it is not that part of
+	# the picture of the whole file.
+	if named_tests TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt; then
+		pass "an area as OpenJPEG pairs it: with MatchOpenJPEG a decode area of 4:2:0 or 4:2:2 is opj_decompress -d's picture of it with no sample differing, paired from the area's own corner, and one of 4:4:4 is that part of the whole picture"
+	else
+		fail "an area as OpenJPEG pairs it: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
 	if named_tests TestMatchOpenJPEGReturnsOneSubsampledGridAsStored TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid; then
 		pass "one subsampled grid: with MatchOpenJPEG channels that are all subsampled alike are returned as stored at the image's size, which is OpenJPEG's one picture of them, and a fourth channel on another grid sends the option back to the label"
 	else

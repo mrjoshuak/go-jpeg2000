@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-first-row-of-422",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the first row of a 4:2:2 file at an odd row is converted with a Cb and Cr of 0, as that of 4:2:0 is",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb: where the image offset across is odd the first column is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, and where the offset down is odd the first row of 4:2:0 is. 4:2:2 has a row of color differences for every row, and sycc422_to_rgb asks nothing of the offset down. opj_decompress -d makes a decode area the image: its corner on the reference grid is the offset, and each component has the samples at or past it. testdata/oracle/sycc422.area-1-1-8-6.ppm is opj_decompress -d's picture of an area of sycc422.jp2 at an odd row.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\toddY := dy == 2 && corner.Y&1 == 1",
+      "new": "\toddY := corner.Y&1 == 1"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -378,6 +378,28 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       is the conversion of OpenJPEG's own components with no sample
       differing: TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents.
 
+  sycc420.area-1-1-8-6.ppm,             opj_decompress -d's pictures of the
+  sycc422.area-1-1-8-6.ppm,             area (1,1)-(8,6) or (2,2)-(9,7) of
+  nolabel-420-tiles.area-1-1-8-6.ppm,   the image, as Config.DecodeArea has
+  nolabel-420-tiles.area-2-2-9-7.ppm,   it, of four files above; -d counts
+  nolabel-422-off.area-2-2-9-7.ppm      from the reference grid's origin, so
+                                        the image's offset is added
+      opj_decompress -i oracle/sycc420.jp2 -o oracle/sycc420.area-1-1-8-6.ppm -d 1,1,8,6
+      opj_decompress -i oracle/sycc422.jp2 -o oracle/sycc422.area-1-1-8-6.ppm -d 1,1,8,6
+      opj_decompress -i oracle/nolabel-420-tiles.j2k -o oracle/nolabel-420-tiles.area-1-1-8-6.ppm -d 4,2,11,7
+      opj_decompress -i oracle/nolabel-420-tiles.j2k -o oracle/nolabel-420-tiles.area-2-2-9-7.ppm -d 5,3,12,8
+      opj_decompress -i oracle/nolabel-422-off.j2k -o oracle/nolabel-422-off.area-2-2-9-7.ppm -d 3,2,10,7
+      The builds of OpenJPEG 2.5.4 named under arith-8.jp2 write the same
+      five pictures. opj_decompress makes the area the image, so an area
+      whose corner is at an odd column or row of the reference grid has its
+      own first column or row converted with a Cb and Cr of 0: four of the
+      five are other pictures than the same part of its picture of the
+      whole file, and nolabel-420-tiles.area-1-1-8-6.ppm, at (4,2), is that
+      part. TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds
+      DecodeConfig with Config.MatchOpenJPEG and Config.DecodeArea to each
+      with no sample differing, and where the tools are on PATH writes each
+      again and compares more areas.
+
   alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha
   alpha-straight.jp2                    OpenJPEG's file of it: a channel

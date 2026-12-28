@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-area-paired-from-the-images-corner",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode area is paired by whether the image's corner is odd, where OpenJPEG goes by the area's",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb: where the image offset across is odd the first column is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, and where the offset down is odd the first row of 4:2:0 is. opj_decompress -d makes a decode area the image: its corner on the reference grid is the offset, and each component has the samples at or past it. testdata/oracle/sycc420.area-1-1-8-6.ppm, sycc422.area-1-1-8-6.ppm, nolabel-420-tiles.area-2-2-9-7.ppm and nolabel-422-off.area-2-2-9-7.ppm are its pictures of areas at an odd column or row, none of them that part of its picture of the whole file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif d.region != nil {\n\t\tcorner = corner.Add(d.region.Min)\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

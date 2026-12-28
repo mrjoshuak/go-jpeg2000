@@ -8,7 +8,7 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\toddX := dx == 2 && d.header.ImageXOffset&1 == 1",
+      "old": "\toddX := dx == 2 && corner.X&1 == 1",
       "new": "\toddX := dx == 2 && false"
     }
   ],

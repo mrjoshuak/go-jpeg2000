@@ -405,17 +405,28 @@ func readOracleBytes(t *testing.T, path string) []byte {
 // planes are the three as DecodeFloat returns them, each of the image's
 // size, and are not written to; where nothing is subsampled they are what is
 // returned.
+func opjPairs(t *testing.T, file []byte, planes [][]int32) [][]int32 {
+	t.Helper()
+	h := parseHeader(t, codestreamOf(t, file))
+	return opjPairsOf(t, file, planes, image.Rect(0, 0, int(h.ImageWidth-h.ImageXOffset), int(h.ImageHeight-h.ImageYOffset)))
+}
+
+// opjPairsOf is opjPairs for a decode area, which is in the image's
+// coordinates and within the image, and of which planes hold the three
+// components as DecodeFloat returns them for that area. opj_decompress -d
+// makes the area the image: its corner on the reference grid is the offset,
+// and each chroma component has the samples at or past it.
 //
 // It is a port of the loops of sycc422_to_rgb and sycc420_to_rgb
 // (src/bin/common/color.c), which walk the luma a sample at a time and each
 // chroma component, at its own size, a sample for two: a pointer for each,
 // moved as the C moves it. Where the offset of the image is odd they convert
 // the first column, or the first line, with 0 for Cb and Cr.
-func opjPairs(t *testing.T, file []byte, planes [][]int32) [][]int32 {
+func opjPairsOf(t *testing.T, file []byte, planes [][]int32, area image.Rectangle) [][]int32 {
 	t.Helper()
 	h := parseHeader(t, codestreamOf(t, file))
-	x0, y0 := int(h.ImageXOffset), int(h.ImageYOffset)
-	maxw, maxh := int(h.ImageWidth)-x0, int(h.ImageHeight)-y0
+	x0, y0 := int(h.ImageXOffset)+area.Min.X, int(h.ImageYOffset)+area.Min.Y
+	maxw, maxh := area.Dx(), area.Dy()
 	dx, dy := int(h.ComponentInfo[1].SubsamplingX), int(h.ComponentInfo[1].SubsamplingY)
 	if dx == 1 && dy == 1 { // sycc444_to_rgb: each pixel has its own
 		return planes
@@ -427,6 +438,13 @@ func opjPairs(t *testing.T, file []byte, planes [][]int32) [][]int32 {
 	// j*dy) of the reference grid (ISO/IEC 15444-1 B.2).
 	cx0, cy0 := ceilDiv(x0, dx), ceilDiv(y0, dy)
 	comp12w, comp12h := ceilDiv(x0+maxw, dx)-cx0, ceilDiv(y0+maxh, dy)-cy0
+	if comp12w == 0 || comp12h == 0 {
+		// No sample of the color differences is in the area.
+		// opj_decompress fails, which
+		// TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt holds, and the
+		// option converts each pixel with the sample over it.
+		return planes
+	}
 	var cb, cr []int32
 	for j := 0; j < comp12h; j++ {
 		for i := 0; i < comp12w; i++ {
@@ -532,6 +550,17 @@ func opjPairs(t *testing.T, file []byte, planes [][]int32) [][]int32 {
 func asOpenJPEGConverts(t *testing.T, file []byte, bits int) [][]int32 {
 	t.Helper()
 	out := opjPairs(t, file, storedColors(t, file))
+	out[0] = append([]int32(nil), out[0]...)
+	convertSYCCAsOpenJPEG(out, bits)
+	return out
+}
+
+// asOpenJPEGConvertsArea is asOpenJPEGConverts for a decode area in the
+// image's coordinates and within the image, w wide: what opj_decompress -d
+// makes of it, which pairs from the area's corner.
+func asOpenJPEGConvertsArea(t *testing.T, file []byte, bits, w int, area image.Rectangle) [][]int32 {
+	t.Helper()
+	out := opjPairsOf(t, file, cropped(storedColors(t, file), w, area), area)
 	out[0] = append([]int32(nil), out[0]...)
 	convertSYCCAsOpenJPEG(out, bits)
 	return out

@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\t\t\tif oddX && corner.X == 0 && (dy == 1 || row%2 == 0) {",
-      "new": "\t\t\tif oddX && corner.X == 0 {"
+      "old": "\t\tif dy == 1 || row%2 == 0 {",
+      "new": "\t\tif dy == 1 || row%2 >= 0 {"
     }
   ],
   "existing_tests": [

@@ -493,9 +493,14 @@ remark: opj_decompress writes one image of three channels whose second and third
     conversion, and the option does not. With an image offset that is odd OpenJPEG converts the
     pixels in front of the first chroma sample with a Cb and Cr of 0, the first row of 4:2:0 and the
     first column in every row of 4:2:2 and every second of 4:2:0, and so does the option at full
-    size; a decode area is that part of the whole image's picture. At a reduced resolution of an
-    image with an offset OpenJPEG pairs the samples in order from the parity of the whole image's
-    offset, and the option gives each pixel the sample over it: the two differ there. Of three
+    size. opj_decompress -d makes a decode area the image, so an area that begins at an odd column
+    or row has its own first column or row converted so, and so has the option's: neither is then
+    that part of the whole image's picture. An area with no chroma sample in it opj_decompress does
+    not decode, and the option converts it with the sample over each pixel; of HT code-blocks
+    opj_decompress -d 2.5.4 loses samples of the area, which the option does not reproduce. At a
+    reduced resolution of an image with an offset OpenJPEG pairs the samples in order from the
+    parity of the whole image's offset, and the option gives each pixel the sample over it: the two
+    differ there. Of three
     channels on one subsampled grid see jp2.colr.sycc.openjpeg. Of any other shape opj_decompress
     converts nothing by it, and the option goes by the label. Without the option the label is
     believed (decode.unlabeled.sycc).

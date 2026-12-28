@@ -381,8 +381,17 @@ type Config struct {
 	// over it. opj_decompress converts those of the first row, and those of
 	// the first column in every row of 4:2:2 and every second of 4:2:0, with
 	// a Cb and Cr of 0, and so does the option at full size, where Decode
-	// gives each the nearest sample. A decode area is that part of the image
-	// the option returns for the whole file.
+	// gives each the nearest sample. A decode area opj_decompress -d makes
+	// the image, with the samples at or past its corner and no others: an
+	// area that begins at an odd column or row of the reference grid has
+	// its own first column or row converted so, and in the other rows of
+	// 4:2:0 its first pixel has the color differences of the pixel after
+	// it. So has the option's image of the area, which is then not that
+	// part of its image of the whole file. An area that holds no sample of
+	// the color differences opj_decompress does not decode, and the option
+	// converts it with the sample over each pixel. Of a codestream of HT
+	// code-blocks opj_decompress 2.5.4 writes an area with samples of the
+	// image missing, which the option does not reproduce.
 	// At a reduced resolution of an image with an offset the two part, for a
 	// file labeled sYCC as for any other: opj_decompress pairs the samples of
 	// that resolution in order, beginning by whether the offset of the whole

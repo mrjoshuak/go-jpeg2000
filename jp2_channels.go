@@ -247,45 +247,66 @@ func (d *decoder) openjpegSYCC(p *channelPlan) openjpegReading {
 //
 // Its sycc422_to_rgb and sycc420_to_rgb (src/bin/common/color.c) pair each
 // luma sample with the chroma sample over it, as placeSamples does, but for
-// the column and the row in front of the first chroma sample, which an image
-// offset that is odd makes. placeSamples gives those the nearest sample
-// (firstSample). OpenJPEG converts them with 0 for Cb and for Cr, the stored
-// value and not the middle of the range: the first row of 4:2:0 where the
-// offset down is odd; and the first column where the offset across is odd,
-// in every row of 4:2:2, and of 4:2:0 in the upper row of each two it
-// converts together after that first row and in a last row alone. The lower
-// row of two has the first chroma sample there, as here.
+// the column and the row in front of the first chroma sample it has, which
+// a corner at an odd place makes. placeSamples gives those the nearest
+// sample (firstSample), or the sample over them where an area begins past
+// it. OpenJPEG converts them with 0 for Cb and for Cr, the stored value and
+// not the middle of the range: the first row of 4:2:0 where the corner is at
+// an odd row; and the first column where it is at an odd column, in every row
+// of 4:2:2, and of 4:2:0 in the upper row of each two it converts together
+// after that first row and in a last row alone. The lower row of two has the
+// first chroma sample it holds there, which is the next pixel's: the one
+// firstSample gives a whole image, and not the one over the first pixel of
+// an area, which opj_decompress does not decode.
 //
-// At a reduced resolution of an image with an offset it pairs otherwise, by
-// whether the offset of the whole image is odd, and nothing is changed here:
-// the option's image is not OpenJPEG's there.
+// An area that holds no sample of the color differences, one pixel wide at
+// an odd column or one row at an odd row of 4:2:0, opj_decompress does not
+// decode ("Failed to decode component 1"). There is no picture to return,
+// and each pixel keeps the sample over it.
+//
+// The corner is the image's, at its offset on the reference grid, and of a
+// decode area the area's: opj_decompress -d makes the area the image, with
+// only the chroma samples at or past its corner, so its picture of an area
+// that begins at an odd column or row is not that part of its picture of the
+// whole image.
+//
+// At a reduced resolution it pairs otherwise, by whether the corner at full
+// size is odd, and nothing is changed here: the option's image is not
+// OpenJPEG's there for every corner.
 func (d *decoder) openjpegChromaOfNone(p *channelPlan, planes [][]int32, width, height int) {
 	if d.reduceRes != 0 || d.openjpegSYCC(p) != openjpegConverts {
 		return
 	}
 	dx, dy := subsampling(d.header, p.sources[1].comp)
-	oddX := dx == 2 && d.header.ImageXOffset&1 == 1
-	oddY := dy == 2 && d.header.ImageYOffset&1 == 1
-	var corner image.Point
+	corner := image.Pt(int(d.header.ImageXOffset), int(d.header.ImageYOffset))
 	if d.region != nil {
-		corner = d.region.Min
+		corner = corner.Add(d.region.Min)
 	}
+	if ceilDiv(corner.X+width, dx) == ceilDiv(corner.X, dx) || ceilDiv(corner.Y+height, dy) == ceilDiv(corner.Y, dy) {
+		return
+	}
+	oddX := dx == 2 && corner.X&1 == 1
+	oddY := dy == 2 && corner.Y&1 == 1
 	for y := 0; y < height; y++ {
-		row := y + corner.Y
-		n := 0
-		switch {
-		case oddY && row == 0:
-			n = width
-		case oddY:
-			row--
-			fallthrough
-		default:
-			if oddX && corner.X == 0 && (dy == 1 || row%2 == 0) {
-				n = min(width, 1)
-			}
+		at, row := y*width, y
+		if oddY && y == 0 {
+			clear(planes[1][:width])
+			clear(planes[2][:width])
+			continue
 		}
-		clear(planes[1][y*width : y*width+n])
-		clear(planes[2][y*width : y*width+n])
+		if oddY {
+			row--
+		}
+		if !oddX {
+			continue
+		}
+		if dy == 1 || row%2 == 0 {
+			planes[1][at], planes[2][at] = 0, 0
+			continue
+		}
+		// The next pixel is in the row: a row with a chroma sample past
+		// an odd first column is two wide or more.
+		planes[1][at], planes[2][at] = planes[1][at+1], planes[2][at+1]
 	}
 }
 

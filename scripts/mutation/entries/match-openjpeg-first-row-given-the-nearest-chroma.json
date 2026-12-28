@@ -8,7 +8,7 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\toddY := dy == 2 && d.header.ImageYOffset&1 == 1",
+      "old": "\toddY := dy == 2 && corner.Y&1 == 1",
       "new": "\toddY := false"
     }
   ],

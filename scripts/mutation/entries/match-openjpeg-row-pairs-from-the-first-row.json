@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\t\tcase oddY:\n\t\t\trow--\n\t\t\tfallthrough\n",
-      "new": "\t\tcase oddY:\n\t\t\tfallthrough\n"
+      "old": "\t\tif oddY {\n\t\t\trow--\n\t\t}\n",
+      "new": ""
     }
   ],
   "existing_tests": [
