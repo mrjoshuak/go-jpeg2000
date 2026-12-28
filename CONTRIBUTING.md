@@ -56,7 +56,9 @@ on the same documents.
    `fixed-by` naming the commit CI validated, the tests it names,
    `DEFECTS.md` regenerated with `scripts/defects.py --write`, and a
    changelog line only if a user must read it. A branch that is rebased is
-   validated again, and the record names its new head.
+   validated again, and the record names its new head. A record cannot be
+   marked fixed unless a mutation entry shows one of its tests failing
+   (`scripts/defects.py --check`), so the entry is on the change branch.
 
 A maintainer hands out defect numbers. A record is open until the commit that
 fixes it is validated; an open record needs only that the tests it names
@@ -142,7 +144,9 @@ the output. So:
 - **Prove a new test can fail.** A fix comes with an entry that puts the
   defect back, with the existing test that survives it and the new one that
   does not: one file, `scripts/mutation/entries/<id>.json`, named for the
-  entry's id. A test that needs a 32-bit `int` to fail is listed with
+  entry's id. `scripts/defects.py --check` holds every fixed defect to this: a
+  test its record names must be one an entry kills, and a test named only as
+  surviving does not count. A test that needs a 32-bit `int` to fail is listed with
   `"goarch": "386"`. A test that
   ran and failed is a kill, one that ran and passed a survival; a mutant that
   does not build, or a test that did not run, is an error.
@@ -289,9 +293,10 @@ go test ./internal/entropy/         # one package
 go test -bench=. -benchmem ./...    # benchmarks
 ```
 
-A decode runs on one goroutine, so a test that sweeps many files or cuts through
-one reads a part of them under the race detector (`underRaceDetector`) and all of
-them without it, and says in its comment what the race build still holds there.
+A test that sweeps many files, cuts or encodes reads a part of them under the
+race detector (`underRaceDetector`) and all of them without it, and says in its
+comment what the race build still holds there: a decode runs on one goroutine,
+and an encode shares its work among goroutines in the same way for every image.
 The gate and CI run both.
 
 A fuzz run is a tree of processes, so it goes under `scripts/fused`:

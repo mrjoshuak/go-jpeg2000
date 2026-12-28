@@ -8,12 +8,23 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ## [Unreleased]
 
 ### Added
-- **`Config.MatchOpenJPEG`.** `DecodeConfig` returns what OpenJPEG 2.5.4 returns where that
-  differs from this library's default: an 8-bit sYCC file, or a file with no label that is read
-  as one, as RGB where the default returns its planes, an e-sYCC file converted with sYCC's
-  matrix, and the stored samples for the colorspaces OpenJPEG does not convert. The default
-  follows the standards. Not yet what OpenJPEG returns: a file that names another colorspace over
-  subsampled second and third components, which OpenJPEG converts as sYCC (defect 193).
+- **`Config.MatchOpenJPEG`.** `DecodeConfig` and `DecodeConfigCost` do with color what
+  `opj_decompress` 2.5.4 does, where that differs from this library's default, which follows the
+  standards: sYCC, and luma with color differences at 4:2:2 or 4:2:0 whatever the file calls
+  them, converted to RGB with OpenJPEG's coefficients, each pixel with the color difference
+  OpenJPEG pairs it with; e-sYCC converted with sYCC's matrix; the stored samples for the
+  colorspaces OpenJPEG does not convert; a palette index past the last entry given the last.
+  Of a lossless file the samples are what OpenJPEG's source computes as it is written, and a build
+  of OpenJPEG may cut a sample one count the other way where its exact value is within the
+  rounding error of the cut, and e-sYCC deeper than 22 bits by more. The option's comment lists
+  what it does not match. A reduced 4:2:0 decode in which OpenJPEG reads color differences it
+  does not have, and channels of 31 bits, which its `int` cannot hold, are refused by name;
+  signed channels and two color channels beside an opacity are refused as they are without the
+  option, where OpenJPEG writes a picture, and so are channels of unequal depths, which it
+  writes apart. An area or resolution with no row or no column of the color differences, of
+  which OpenJPEG writes nothing or, of a few, one row that can go by the order of the tiles, is
+  converted with the sample over each pixel. A color profile is not applied, and OpenJPEG's
+  lossy wavelet is not reproduced.
 - **`ColorSpaceYCbCr1`**, for colorspace 1, which was reported as `ColorSpaceSYCC`.
 - **`Options.DisableColorTransform`** leaves the color transform out, in every encode function and
   with every profile, for three planes that are not red, green and blue (defect 133).
@@ -654,7 +665,8 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   up for a tile, and the packets it and the packet index look for there, follow what the tile
   holds. A file of 30 KB took `DecodeFloat` 25 s.
 - **Decoding or indexing a file with many tiles and many POC entries takes time that follows its
-  packets** (defect 171). A file of 1.04 MB took up to 52 s, and takes about half a second.
+  packets** (defect 171). A file of 1.04 MB took the index 27 s and a decode 14 s. The fixes of
+  157 and 163 took most of that, and each now takes a quarter of a second.
 - **A codestream whose packets have SOP or EPH markers that its coding style does not declare is
   refused as malformed** (defect 165). It decoded to a wrong image with no error.
 - **A wrong tile-part length (Psot), or bytes between tile-parts, is refused by every decode and
@@ -664,8 +676,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   nothing after an EOC marker is read** (defect 183).
 - **A tile-part of a tile the image does not have is refused** (defect 184). It was passed over
   with no error. `Tolerant` still passes over it, and lists it.
-- **A codestream whose POC covers resolutions with no packets is read** (defect 172). It was
-  refused as revisiting packets, though none is revisited.
+- **`BuildPacketIndex` and `ExtractPackets` read a codestream whose POC covers resolutions with
+  no packets** (defect 172). They refused it as revisiting packets, though none is revisited; a
+  decode read it.
 - **`BuildPacketIndex`, `ExtractPackets` and a `ProgressiveDecoder` made from a codestream refuse
   the POC a decode refuses** (defect 160): one that leaves out packets of a tile that holds more
   data. They took it without an error, or with SOP segments called the file damaged.
@@ -1611,6 +1624,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **Every fixed defect is held by a mutant.** `scripts/defects.py --check` refuses a record marked
+  fixed unless a mutation entry puts the defect back and one of the tests the record names then
+  fails. Six records had no such entry: 005, 007, 034, 074, 171 and 172. Each has one now, and 171
+  names the test that counts the work, in place of one that timed it and passed with the fix undone.
+- **`Config.MatchOpenJPEG` is held to OpenJPEG's source as written, each build to its rounding.**
+  The option's two conversions are compared sample for sample with `color.c` worked in exact
+  arithmetic, at eight depths from 1 to 30 bits, so a processor that passes returns what every
+  other does. The `opj_decompress` installed has to return that value too, except where a sample's
+  exact value is within the rounding error of the cut, where one count either way passes. Of the
+  96 samples of each of six pictures 6 or 7 are that close: the pinned clang build cuts 4 to 6 of
+  them the other way and a release build by GCC, which has `-ffast-math`, 3 to 6.
+  `scripts/build-oracles.sh` now prints which compiler built each tool.
 - **Exact halves are held against the tools installed.**
   `TestExactHalvesAreRoundedByEachDecodersRule` compared this library with two pictures kept in
   the tree. It now also runs `opj_decompress` on both files where every nonzero sample is an
@@ -1655,9 +1680,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   s)`, since no assertion decided it. One entry had waited out the limit in
   every run, 305 s of a shard; its test counts the walks of the tile-part scan
   now and takes under ten.
-- **The race row is 8 to 9 of its 20 minutes in CI, from 13 to 15.** A decode
-  runs on one goroutine, so the sweeps of many files or cuts read a part of
-  them under the race detector and all of them without it.
+- **Sweeps read a part of their cases under the race detector, and all of them without it.**
+  A decode runs on one goroutine, and an encode shares its work among goroutines in the same way
+  for every image. The race row had come back to 15 of its 20 minutes in CI with the tests of the
+  `Quality` limit; sixteen tests read less under the detector now, and take 49 s there on
+  one machine where they took 219.
 - **`scripts/release-check.sh` takes a beta, a candidate or a release.** A
   candidate also needs its changelog section and the register stamped; a
   release, only to be its newest candidate's commit. HEAD, not a branch name.

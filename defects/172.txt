@@ -1,11 +1,11 @@
 id: 172
-title: A valid codestream whose POC spans resolutions with no packets is refused as revisiting them
+title: The packet index refuses a valid codestream whose POC spans resolutions with no packets
 kind: refusal
 status: fixed
 found: 2026-12-27
 fixed-by: 10078e2
 fixed-in: unreleased
 tests: TestAProgressionOverEverythingIsReadWhereATileHasLittle
-note: One POC entry over 256 components and 33 resolutions, most of them with no packet in a tile,
-    was refused as revisiting more than 4,104 packets, though none is revisited. T.800 A.6.6 and
-    B.12.2 allow it. A tile's walk now visits only the packets it has.
+note: One POC entry over 256 components and 33 resolutions, most with no packet in a tile, was
+    refused by BuildPacketIndex and ExtractPackets as revisiting more than 4,104 packets, though
+    none is revisited; a decode read the file. T.800 A.6.6 and B.12.2 allow it.

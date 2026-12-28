@@ -5,8 +5,8 @@ status: fixed
 found: 2026-12-27
 fixed-by: 10078e2
 fixed-in: unreleased
-tests: TestPOCProgressionsThatAddNothingCostNothing,
-    TestATileCostsTheSameWithAnyProgressions
-note: The packets of a tile were gone through once for each POC entry, also where an entry named
-    nothing. A 1.04 MB file of 65,535 tiles and 4,681 entries took the index 52 s and DecodeFloat
-    16 to 33 s; each takes about half a second.
+tests: TestWhatProgressionsSendIsWorkedOutOnce,
+    TestPOCProgressionsThatAddNothingCostNothing
+note: A 1.04 MB file of 65,535 tiles and 4,681 POC entries that name nothing took the index 27 s
+    and DecodeFloat 14 s. The fixes of 157 and 163 brought each to over a second; this one stops
+    going through a tile's packets once for each entry, and each takes a quarter of a second.
