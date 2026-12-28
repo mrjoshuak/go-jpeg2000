@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**185 defects: 6 open, 154 fixed, 24 refused, 1 held. 179 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**186 defects: 6 open, 155 fixed, 24 refused, 1 held. 180 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -128,6 +128,7 @@ without the fix.
 | [189](defects/189.txt) | wrong-data | A 9/7 sample that reconstructs at an exact half was rounded up, one count above OpenJPEG's          | [e968960] | `TestLossyOracleFixturesDecode`, `TestLossyOracleFixturesOtherEntryPoints`                                                                                                                                                                                        |
 | [190](defects/190.txt) | wrong-data | A raw codestream with subsampled chroma is returned as red, green and blue                          | [6e344b3] | `TestACodestreamOfLumaAndChromaIsReadAsSYCC`, `TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere`, `TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore`                                                                                                          |
 | [194](defects/194.txt) | wrong-data | The reserved bits of a step size of no quantization are read as a mantissa                          | [e86aed2] | `TestBitsThatAreAssignedToNothingAreIgnored`, `TestComponentsQuantizedDifferentlyAreTheReferencesSamples`, `TestEveryReaderAppliesTheQuantizationOfTheComponent`                                                                                                  |
+| [197](defects/197.txt) | wrong-data | A file written at a Quality could come back past that Quality's limit through OpenJPEG              | [9fd0e19] | `TestQualityHoldsForOpenJPEG`, `TestReplayIsOpenJPEGsDecode`, `TestReplayIsLeftOutOnlyWhereItCannotMatter`, `TestHighpassSpreadIsABound`                                                                                                                          |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                                                           |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                                                                   |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                                                           |
@@ -314,6 +315,7 @@ still there.
 [94cd407]: https://github.com/mrjoshuak/go-jpeg2000/commit/94cd407
 [97cfda9]: https://github.com/mrjoshuak/go-jpeg2000/commit/97cfda9
 [9fc1152]: https://github.com/mrjoshuak/go-jpeg2000/commit/9fc1152
+[9fd0e19]: https://github.com/mrjoshuak/go-jpeg2000/commit/9fd0e19
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
 [a395c43]: https://github.com/mrjoshuak/go-jpeg2000/commit/a395c43
 [a669933]: https://github.com/mrjoshuak/go-jpeg2000/commit/a669933

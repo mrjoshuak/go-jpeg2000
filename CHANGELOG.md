@@ -606,6 +606,23 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **`Options.Quality` is held through OpenJPEG** (defect 197). `Quality` is the largest difference
+  allowed between a decoded sample, before it is rounded, and the source, and the encoder left
+  1/8192 of the range, 8 counts at 16 bits, for a decoder whose arithmetic is not this library's.
+  OpenJPEG 2.5.4 needs
+  more: it scales the highpass samples of the inverse 9/7 by 1.625732422 where 2/K is 1.625786
+  (defect 196), which moves a sample of an image built for it by up to 15 counts at 16 bits and
+  five decomposition levels. Of ten images built to reach the limit, six came back through
+  `opj_decompress` with a sample past it (133 for a limit of 128 at 16 bits), and two 8-bit images
+  at Quality 100, which has to be exact, with one sample a count off. The encoder now works out
+  what OpenJPEG's constant does to each sample of the image it is encoding, and its steps keep
+  both the standard's decode and OpenJPEG's inside the limit; it does so only for the blocks
+  where that could change the steps. All ten images are inside the limit through this library,
+  OpenJPEG and OpenJPH, untiled and in tiles of 16 and 17 samples. Ordinary files do not change:
+  240 encodes of six images of the conformance data, at 8 and 16 bits and Quality 100 to 50, are
+  byte for byte what they were. What OpenJPEG's 32-bit arithmetic adds is measured and not
+  proven, and no decoder other than these three has been measured; the comment on
+  `Options.Quality` says what is held for which.
 - **A palette file is read at a reduced size and with fewer layers** (defect 195). Asked for less
   than the file holds (`ReduceResolution` of 1 or more, or `QualityLayers` under the file's
   number), a decode of a valid file can give an index past the palette's last entry: the low band
@@ -1594,6 +1611,15 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **Exact halves are held against the tools installed.**
+  `TestExactHalvesAreRoundedByEachDecodersRule` compared this library with two pictures kept in
+  the tree. It now also runs `opj_decompress` on both files where every nonzero sample is an
+  exact half, holds this library to every sample of what that writes, and holds the tool to one
+  count of the picture kept; and it runs `ojph_expand`, which has to round every half by one of
+  the two rules, and logs which. A release build of OpenJPEG 2.5.4 by GCC, which its build files
+  compile with `-ffast-math`, returns the picture kept in every sample of both files. An arm64
+  build of OpenJPH 0.33.0 rounds away from zero and an x86-64 build, run under Rosetta, to even.
+  The inventory's legend now says which builds its measured notes were recorded with.
 - **A reference picture kept in the tree is one build's.** Two tests ran the reference tool that
   is installed and wanted from it the samples of the picture kept. CI's Linux builds do not write
   them. For one pair of an ink and a black of a CMYK file, `opj_decompress` as CI builds it on

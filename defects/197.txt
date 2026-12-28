@@ -1,0 +1,14 @@
+id: 197
+title: A file written at a Quality could come back past that Quality's limit through OpenJPEG
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: 9fd0e19
+fixed-in: unreleased
+tests: TestQualityHoldsForOpenJPEG,
+    TestReplayIsOpenJPEGsDecode,
+    TestReplayIsLeftOutOnlyWhereItCannotMatter,
+    TestHighpassSpreadIsABound
+note: OpenJPEG 2.5.4 scales the 9-7 highpass by a constant 33 ppm low, more than the margin left for
+    another decoder. Of ten built images six came back with a sample past the limit, by up to 5
+    at 16 bits, and two of 8 bits were not exact at Quality 100. The constant is allowed for now.
