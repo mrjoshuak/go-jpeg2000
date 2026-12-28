@@ -15,10 +15,6 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestPacketWalkOrdersB12"
-    },
-    {
-      "pkg": "./",
       "run": "TestThePositionWalkTakesTheTimeOfWhatItVisits"
     }
   ],
@@ -26,6 +22,10 @@
     {
       "pkg": "./",
       "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketWalkOrdersB12"
     }
   ],
   "expect": {

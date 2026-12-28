@@ -12,16 +12,15 @@
       "new": "\t\t\tif next := y + 1; next < int64(pi.ty1) {"
     }
   ],
-  "existing_tests": [
-    {
-      "pkg": "./",
-      "run": "TestPacketWalkOrdersB12"
-    }
-  ],
+  "existing_tests": [],
   "added_tests": [
     {
       "pkg": "./",
       "run": "TestThePositionWalkVisitsWhatTheStandardsLoopsVisit"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPacketWalkOrdersB12"
     }
   ],
   "expect": {
