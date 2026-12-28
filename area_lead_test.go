@@ -112,6 +112,12 @@ func TestASubsampledComponentReachesTheImagesCorner(t *testing.T) {
 // place, column and row of the same files, and each 4x4 from an even corner.
 // Those at the leading edge hold no sample's own place and are made from the
 // tile that has the first, which for lead-empty.j2k is not the first tile.
+//
+// Under the race detector it is one area in twenty-one, another at each
+// reduction. Each is decoded on one goroutine, in which the detector has
+// nothing to find; what that build still holds is that pooled buffers
+// overwritten at their return change no sample. Every area is decoded without
+// it.
 func TestAnAreaBeforeTheFirstSampleIsThatPartOfTheFullDecode(t *testing.T) {
 	for _, f := range leadFiles {
 		cs := readOracle(t, f.file)

@@ -291,9 +291,11 @@ fi
 # -race also turns on the poisoning of pooled buffers (poison_on.go in
 # internal/entropy and internal/dwt), so a read after a Put fails here in one
 # goroutine.
-# The timeout is twice go test's default: with the conformance data present
-# the root package decodes a 2048x2048 three-component file under the
-# detector, which is a minute of its three here and more on a slower machine.
+# The timeout is twice go test's default. The row took 8 and 9 minutes in CI
+# on 2026-12-28, nearly all of it the root package, and takes more on a busy
+# machine. A test that sweeps many files or cuts on one goroutine reads a part
+# of them under the detector (underRaceDetector) and all of them in the row
+# above.
 if out=$(go test -race -timeout 20m ./... 2>&1); then
 	pass "go test -race ./... ($(echo "$out" | grep -c '^ok') packages)"
 else

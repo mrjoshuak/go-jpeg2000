@@ -99,6 +99,12 @@ func (p areaPlanes) cut(r image.Rectangle) areaPlanes {
 // subsampled sample covers two columns from an even one, so the last of a tile
 // that ends at an odd column is written into the first column of the next
 // tile, and an area of that column alone needs both.
+//
+// Under the race detector it is one area in twenty-one, another at each
+// reduction. Each is decoded on one goroutine, in which the detector has
+// nothing to find; what that build still holds is that pooled buffers
+// overwritten at their return change no sample. Every area is decoded without
+// it.
 func TestAnAreaInTilesIsThatPartOfTheFullDecode(t *testing.T) {
 	for _, f := range areaGridFiles {
 		cs := readOracle(t, f.file)

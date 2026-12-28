@@ -702,6 +702,11 @@ func TestAPrecinctWhoseFirstPacketIsInALateLayerDecodesToItsSource(t *testing.T)
 // TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut
 // reads the codestreams made to stress the claim both ways at every cut that
 // matters to it: after each packet and in the middle of each.
+//
+// Under the race detector it is every 48th packet. Each cut is read on one
+// goroutine, in which the detector has nothing to find; what that build still
+// holds is that pooled buffers overwritten at their return change no answer.
+// Every packet is cut at without it.
 func TestAPrecinctBuiltOnItsFirstPacketAnswersAsOneBuiltFromTheHeaderAtEveryCut(t *testing.T) {
 	late, _ := lateLayerCodestream(t)
 	inputs := map[string][]byte{"the late-layer codestream": late}
