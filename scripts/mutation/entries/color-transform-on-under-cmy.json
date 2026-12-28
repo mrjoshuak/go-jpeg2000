@@ -1,0 +1,35 @@
+{
+  "id": "color-transform-on-under-cmy",
+  "codec": "encode",
+  "description": "The color transform is applied under the CMY label, as it is under an RGB colorspace",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". CMY is not one (ITU-T T.801 Table M.25, EnumCS 11), so the sentence decides and not the size. Measured on a photograph of 512x384 as CMY: 157737 bytes with the transform and 182203 without, lossless; 79292 and 111853 at Quality 75.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSRGB, ColorSpaceESRGB, ColorSpaceROMMRGB:",
+      "new": "\tcase ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSRGB, ColorSpaceESRGB, ColorSpaceROMMRGB, ColorSpaceCMY:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformIsLeftOffLumaAndChroma"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryColorSpaceIsOnOneSideOfTheColorTransform"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

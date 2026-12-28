@@ -1,0 +1,35 @@
+{
+  "id": "color-transform-off-under-romm-rgb",
+  "codec": "encode",
+  "description": "The color transform is left out under the ROMM-RGB label, as under a label that is no RGB colorspace",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". ROMM-RGB is one by its name and its definition (ISO 22028-2; ITU-T T.801 Table M.25, EnumCS 21): three components of red, green and blue. A JP2 file is not written under it, so the label is read for a raw codestream.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "\tcase ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSRGB, ColorSpaceESRGB, ColorSpaceROMMRGB:",
+      "new": "\tcase ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSRGB, ColorSpaceESRGB:"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformIsLeftOffLumaAndChroma"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryColorSpaceIsOnOneSideOfTheColorTransform"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

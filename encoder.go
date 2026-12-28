@@ -48,7 +48,9 @@ type encoder struct {
 
 	// madeRGB is an image whose colors Encode stores as the red, green and
 	// blue it made of them: a color.YCbCr through color.YCbCrToRGB. No label
-	// the caller chose makes those a luma and two color differences.
+	// the caller chose makes those anything else, so a raw codestream of them
+	// has the color transform under any, and a JP2 file takes no label for
+	// them but sRGB (labelRefusal).
 	madeRGB bool
 
 	// ycc is an image stored as the luma and the two color differences its
@@ -762,8 +764,9 @@ func (e *encoder) preprocess() error {
 		return e.preprocessWide()
 	}
 
-	// Apply MCT where mctApplies says it is used: to three components that
-	// are not luma and chroma already, unless the caller wants none.
+	// Apply MCT where mctApplies says it is used: to three components the
+	// caller does not say are something other than red, green and blue,
+	// unless the caller wants none.
 	//
 	// The transform mixes the first three components sample by sample, so they
 	// must share a grid. Subsampling them differently makes that impossible,

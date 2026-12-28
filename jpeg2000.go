@@ -487,18 +487,22 @@ type Options struct {
 	// The color transform of ISO/IEC 15444-1 Annex G is for red, green and
 	// blue: "If a multiple component transform is specified within the
 	// codestream, the image must be in an RGB colourspace" (ITU-T T.800
-	// I.5.3.6). It is left out where ColorSpace says the three colors are a
-	// luma and two color differences already, which it would mix again:
-	// ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3,
-	// ColorSpaceYPbPr60 and ColorSpaceYPbPr50. On the photographs measured
-	// such a file was 4 to 33% smaller without it with Lossless, and 13 to
-	// 54% smaller at Quality 75. Nor is it applied to the inks of an
-	// *image.CMYK, or to the planes of an *image.YCbCr. It is applied with
-	// no label, with ColorSpaceSRGB and ColorSpaceESRGB, and with
-	// ColorSpaceCMY, which is red, green and blue counted from the other end;
-	// and under any label to the RGB Encode makes of an *image.YCbCr, which
-	// in FormatJ2K it does whatever is asked here. DisableColorTransform
-	// leaves it out in every case.
+	// I.5.3.6). It is applied with no label and with the RGB colorspaces,
+	// ColorSpaceSRGB, ColorSpaceESRGB and ColorSpaceROMMRGB, and left out
+	// under every other value, in FormatJ2K as in FormatJP2. Where ColorSpace
+	// says the three colors are a luma and two color differences already,
+	// the transform would mix them again: on the photographs measured a file
+	// under ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2,
+	// ColorSpaceYCbCr3, ColorSpaceYPbPr60 or ColorSpaceYPbPr50 was 4 to 33%
+	// smaller without it with Lossless, and 13 to 54% smaller at Quality 75.
+	// Under ColorSpaceCMY it is the standard that leaves it out and not the
+	// size: the photograph measured was 15% larger without it with Lossless
+	// and 41% larger at Quality 75. To have the transform on such samples in
+	// a raw codestream, which carries no label, name none. Nor is it applied
+	// to the inks of an *image.CMYK, or to the planes of an *image.YCbCr. It
+	// is applied to the RGB Encode makes of an *image.YCbCr, which in
+	// FormatJ2K it makes whatever is asked here. DisableColorTransform leaves
+	// it out in every case.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
@@ -674,10 +678,10 @@ type Options struct {
 	// are something else it makes larger: luma and chroma, or three planes
 	// that have nothing to do with each other.
 	//
-	// False leaves the choice to ColorSpace: the transform is left out where
-	// that names a colorspace of luma and chroma (see ColorSpace) and for the
-	// inks of an *image.CMYK, and applied otherwise. True leaves it out
-	// whatever ColorSpace says.
+	// False leaves the choice to ColorSpace: the transform is applied where
+	// that names no colorspace or an RGB one, and left out under every other
+	// (see ColorSpace), for the inks of an *image.CMYK and for the planes of
+	// an *image.YCbCr. True leaves it out whatever ColorSpace says.
 	DisableColorTransform bool
 }
 

@@ -108,15 +108,20 @@ func (e *encoder) preprocessWide() error {
 // decides, for every entry point, both block coders and both wavelets.
 //
 // The transform takes red, green and blue apart into a luma and two color
-// differences. It is left out where the caller says the components are that
-// already (lumaChromaLabel), or asks for none
-// (Options.DisableColorTransform): "If a multiple component transform is
+// differences, and is for them alone: "If a multiple component transform is
 // specified within the codestream, the image must be in an RGB colourspace"
-// (ITU-T T.800 I.5.3.6), and of sYCC Table I.10 notes that the transform is
-// not recommended. Applied to luma and chroma it mixes them again: defect
-// 133. The inks of an image.CMYK are no RGB colorspace either, and cyan,
-// magenta and yellow with the black taken out of them took 16 to 26% more
-// bytes with it, lossless, on the photographs measured.
+// (ITU-T T.800 I.5.3.6). So it is used where the caller names no colorspace
+// or an RGB one (rgbLabel), and left out under every other label, and where
+// the caller asks for none (Options.DisableColorTransform).
+//
+// For CMY it is that sentence which decides, against the sizes: a photograph
+// as CMY is 15% larger without the transform lossless, and 41% larger at
+// Quality 75. For the labels of a luma and two color differences the sizes
+// agree with it, and of sYCC Table I.10 notes that the transform is not
+// recommended: applied to luma and chroma it mixes them again, defect 133.
+// The inks of an image.CMYK are no RGB colorspace either, and cyan, magenta
+// and yellow with the black taken out of them took 16 to 26% more bytes with
+// it, lossless, on the photographs measured.
 //
 // The label is the caller's word for the caller's samples. Where Encode made
 // the samples itself, the RGB of an image.YCbCr (encoder.madeRGB), they are
@@ -140,7 +145,7 @@ func (e *encoder) mctApplies() bool {
 	if e.ycc {
 		return false
 	}
-	if lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {
+	if !rgbLabel(e.options.ColorSpace) && !e.madeRGB {
 		return false
 	}
 	if len(e.compDX) < 3 {

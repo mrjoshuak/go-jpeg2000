@@ -3,6 +3,9 @@ package jpeg2000
 import (
 	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"image"
 	"math"
 	"reflect"
@@ -45,27 +48,98 @@ func transformByte(t *testing.T, file []byte) byte {
 	return mainHeaderSegment(t, codestreamOf(t, file), 0xFF52)[4]
 }
 
-// transformLabels is every value of Options.ColorSpace Encode takes for three
-// colors, a depth it takes it at, and whether the transform goes with it: with
-// no label, the RGB colorspaces and CMY, and not with a luma and two color
-// differences.
+// transformLabels is every value Options.ColorSpace has, a depth Encode takes
+// it at, whether the color transform goes with it, and whether a JP2 file of
+// three colors takes it. The transform goes with no label and with the RGB
+// colorspaces, and with nothing else: ITU-T T.800 I.5.3.6, "If a multiple
+// component transform is specified within the codestream, the image must be
+// in an RGB colourspace". A raw codestream takes every value, since it writes
+// none of them, and is where the others are read from.
+//
+// TestEveryColorSpaceIsOnOneSideOfTheColorTransform holds this list to the
+// constants jpeg2000.go declares, so that one added later is put on a side.
 var transformLabels = []struct {
 	name      string
+	constant  string
 	label     ColorSpace
 	precision int
 	transform byte
+	jp2       bool
 }{
-	{"no label", ColorSpaceUnspecified, 0, 1},
-	{"unknown", ColorSpaceUnknown, 0, 1},
-	{"sRGB", ColorSpaceSRGB, 0, 1},
-	{"e-sRGB", ColorSpaceESRGB, 10, 1},
-	{"CMY", ColorSpaceCMY, 0, 1},
-	{"sYCC", ColorSpaceSYCC, 0, 0},
-	{"e-sYCC", ColorSpaceEYCC, 0, 0},
-	{"YCbCr(2)", ColorSpaceYCbCr2, 0, 0},
-	{"YCbCr(3)", ColorSpaceYCbCr3, 0, 0},
-	{"YPbPr(1125/60)", ColorSpaceYPbPr60, 10, 0},
-	{"YPbPr(1250/50)", ColorSpaceYPbPr50, 0, 0},
+	{"no label", "ColorSpaceUnspecified", ColorSpaceUnspecified, 0, 1, true},
+	{"unknown", "ColorSpaceUnknown", ColorSpaceUnknown, 0, 1, true},
+	{"sRGB", "ColorSpaceSRGB", ColorSpaceSRGB, 0, 1, true},
+	{"e-sRGB", "ColorSpaceESRGB", ColorSpaceESRGB, 10, 1, true},
+	{"ROMM-RGB", "ColorSpaceROMMRGB", ColorSpaceROMMRGB, 0, 1, false},
+	{"CMY", "ColorSpaceCMY", ColorSpaceCMY, 0, 0, true},
+	{"sYCC", "ColorSpaceSYCC", ColorSpaceSYCC, 0, 0, true},
+	{"e-sYCC", "ColorSpaceEYCC", ColorSpaceEYCC, 0, 0, true},
+	{"YCbCr(1)", "ColorSpaceYCbCr1", ColorSpaceYCbCr1, 0, 0, false},
+	{"YCbCr(2)", "ColorSpaceYCbCr2", ColorSpaceYCbCr2, 0, 0, true},
+	{"YCbCr(3)", "ColorSpaceYCbCr3", ColorSpaceYCbCr3, 0, 0, true},
+	{"YPbPr(1125/60)", "ColorSpaceYPbPr60", ColorSpaceYPbPr60, 10, 0, true},
+	{"YPbPr(1250/50)", "ColorSpaceYPbPr50", ColorSpaceYPbPr50, 0, 0, true},
+	{"PhotoYCC", "ColorSpacePhotoYCC", ColorSpacePhotoYCC, 0, 0, false},
+	{"CIELab", "ColorSpaceCIELab", ColorSpaceCIELab, 0, 0, false},
+	{"CIEJab", "ColorSpaceCIEJab", ColorSpaceCIEJab, 0, 0, false},
+	// The colorspaces of one color and of four, which are no RGB one either.
+	{"grayscale", "ColorSpaceGray", ColorSpaceGray, 0, 0, false},
+	{"bi-level", "ColorSpaceBilevel", ColorSpaceBilevel, 0, 0, false},
+	{"CMYK", "ColorSpaceCMYK", ColorSpaceCMYK, 0, 0, false},
+	{"YCCK", "ColorSpaceYCCK", ColorSpaceYCCK, 0, 0, false},
+}
+
+// TestEveryColorSpaceIsOnOneSideOfTheColorTransform reads the ColorSpace
+// constants out of jpeg2000.go: each is in transformLabels once, under its own
+// name, and rgbLabel, which is what mctApplies asks, says of each what the
+// list does. The side "on" is exactly no label, unknown, and the three RGB
+// colorspaces.
+func TestEveryColorSpaceIsOnOneSideOfTheColorTransform(t *testing.T) {
+	src, err := parser.ParseFile(token.NewFileSet(), "jpeg2000.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []string
+	for _, d := range src.Decls {
+		block, ok := d.(*ast.GenDecl)
+		if !ok || block.Tok != token.CONST || len(block.Specs) == 0 {
+			continue
+		}
+		if typ, ok := block.Specs[0].(*ast.ValueSpec).Type.(*ast.Ident); !ok || typ.Name != "ColorSpace" {
+			continue
+		}
+		for _, s := range block.Specs {
+			for _, n := range s.(*ast.ValueSpec).Names {
+				declared = append(declared, n.Name)
+			}
+		}
+	}
+	if len(declared) < 20 {
+		t.Fatalf("found %d ColorSpace constants in jpeg2000.go: %v", len(declared), declared)
+	}
+	listed, on := map[string]int{}, []string{}
+	for _, l := range transformLabels {
+		listed[l.constant]++
+		if got := rgbLabel(l.label); got != (l.transform == 1) {
+			t.Errorf("rgbLabel(%s) is %t, and the list has the transform at %d", l.constant, got, l.transform)
+		}
+		if l.transform == 1 {
+			on = append(on, l.constant)
+		}
+	}
+	for _, name := range declared {
+		if listed[name] != 1 {
+			t.Errorf("%s is in transformLabels %d times: say whether the color transform goes with it", name, listed[name])
+		}
+		delete(listed, name)
+	}
+	for name := range listed {
+		t.Errorf("transformLabels has %s, which jpeg2000.go does not declare", name)
+	}
+	want := []string{"ColorSpaceUnspecified", "ColorSpaceUnknown", "ColorSpaceSRGB", "ColorSpaceESRGB", "ColorSpaceROMMRGB"}
+	if !reflect.DeepEqual(on, want) {
+		t.Errorf("the transform goes with %v, want %v", on, want)
+	}
 }
 
 // transformCodings is both wavelets with both block coders, and tiles of a
@@ -80,7 +154,10 @@ var transformCodings = map[string]Options{
 }
 
 // TestTheColorTransformIsLeftOffLumaAndChroma reads the field out of a file
-// for each label, as a raw codestream, which has no label, and as a JP2 file.
+// for each value of Options.ColorSpace, as a raw codestream, which has no
+// label and takes every one, and as a JP2 file where a JP2 file of three
+// colors takes it. It is 1 with no label and under an RGB colorspace, and 0
+// under a luma and two color differences, under CMY, and under every other.
 // With Options.DisableColorTransform it is 0 under every label.
 func TestTheColorTransformIsLeftOffLumaAndChroma(t *testing.T) {
 	opaque, _, _ := lossyTestImage("rgb8", 13, 7)
@@ -93,7 +170,14 @@ func TestTheColorTransformIsLeftOffLumaAndChroma(t *testing.T) {
 						o := o
 						o.Format, o.ColorSpace, o.Precision = format, l.label, l.precision
 						var w, off bytes.Buffer
-						if err := Encode(&w, img, &o); err != nil {
+						err := Encode(&w, img, &o)
+						if format == FormatJP2 && !l.jp2 {
+							if err == nil {
+								t.Error("a JP2 file of three colors is written under this label")
+							}
+							return
+						}
+						if err != nil {
 							t.Fatal(err)
 						}
 						if got := transformByte(t, w.Bytes()); got != l.transform {
@@ -445,12 +529,13 @@ func TestTheColorTransformIsLeftOffInks(t *testing.T) {
 
 // TestTheColorTransformStaysOnRGBEncodeMade: where Encode stores an
 // image.YCbCr as the red, green and blue color.YCbCrToRGB makes of it, a label
-// of luma and chroma is not true of those, whoever chose it. That is every
-// raw codestream, where the transform is used under every label, and a JP2
-// file under ColorSpaceSRGB or, with no label, at a depth the planes are not
-// stored at. The option still leaves it out. A JP2 file otherwise holds the
-// planes, with no transform, under no label or ColorSpaceSYCC, and under any
-// other label is refused, the label being true of neither.
+// that is not an RGB colorspace is not true of those, whoever chose it. That
+// is every raw codestream, where the transform is used under every value of
+// Options.ColorSpace, and a JP2 file under ColorSpaceSRGB or, with no label,
+// at a depth the planes are not stored at. The option still leaves it out. A
+// JP2 file otherwise holds the planes, with no transform, under no label or
+// ColorSpaceSYCC, and under any other label is refused, the image saying
+// what its samples are by its type.
 func TestTheColorTransformStaysOnRGBEncodeMade(t *testing.T) {
 	r := image.Rect(0, 0, 13, 7)
 	full, half, alpha := image.NewYCbCr(r, image.YCbCrSubsampleRatio444), image.NewYCbCr(r, image.YCbCrSubsampleRatio420), image.NewNYCbCrA(r, image.YCbCrSubsampleRatio422)
@@ -477,6 +562,9 @@ func TestTheColorTransformStaysOnRGBEncodeMade(t *testing.T) {
 	}
 	for _, l := range transformLabels {
 		rows = append(rows, row{l.name, FormatJ2K, l.label, l.precision, 1})
+		if !l.jp2 {
+			continue // refused for any image of three colors; TestEncodeRefusesAnImageYCbCrUnderAnyOtherLabel has each
+		}
 		jp2 := row{l.name, FormatJP2, l.label, l.precision, -1}
 		switch l.label {
 		case ColorSpaceSRGB:

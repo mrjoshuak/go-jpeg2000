@@ -1,15 +1,15 @@
 {
   "id": "color-transform-label-read-in-jp2-alone",
   "codec": "encode",
-  "description": "A label of luma and chroma leaves the color transform out of a JP2 file and not out of a raw codestream of the same samples",
+  "description": "A label that is no RGB colorspace leaves the color transform out of a JP2 file and not out of a raw codestream of the same samples",
   "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". Table I.10, the note under EnumCS 18: the transforms of Annex G are not recommended with sYCC data. What the samples are does not depend on whether the file can say it: Options.ColorSpace documents that FormatJ2K takes from the label whether to use the transform, and the codestream of the two formats is the same bytes.",
   "symmetric": false,
   "edits": [
     {
       "file": "wide.go",
       "count": 1,
-      "old": "\tif lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {",
-      "new": "\tif lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB && e.options.Format != FormatJ2K {"
+      "old": "\tif !rgbLabel(e.options.ColorSpace) && !e.madeRGB {",
+      "new": "\tif !rgbLabel(e.options.ColorSpace) && !e.madeRGB && e.options.Format != FormatJ2K {"
     }
   ],
   "existing_tests": [

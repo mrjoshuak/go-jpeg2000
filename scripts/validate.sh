@@ -2067,14 +2067,15 @@ PYEOF
 		fail "quality under 8 bits: $(printf '%s\n' "$out" | grep -E '^\s+quality_depth_test' | head -1 | cut -c1-160)"
 	fi
 
-	# The color transform is for red, green and blue (defect 133): it is left
-	# out under a label of luma and chroma, for the inks of an image.CMYK and
-	# by Options.DisableColorTransform, and a reference decoder returns the
-	# samples of those files.
-	if named_tests TestTheColorTransformIsLeftOffLumaAndChroma TestALumaChromaLabelMakesTheFileSmaller \
-		TestDisableColorTransformInEveryEncoder TestDisableColorTransformGoesWithEveryProfile \
-		TestTheColorTransformStaysOnRGBEncodeMade; then
-		pass "color transform: left out under a label of luma and chroma and by Options.DisableColorTransform, in every Encode function and with every profile"
+	# The color transform is for red, green and blue (defect 133, T.800
+	# I.5.3.6): it is applied with no label and under the labels that are RGB
+	# colorspaces, and left out under every other, for the inks of an
+	# image.CMYK and by Options.DisableColorTransform, and a reference decoder
+	# returns the samples of those files.
+	if named_tests TestEveryColorSpaceIsOnOneSideOfTheColorTransform TestTheColorTransformIsLeftOffLumaAndChroma \
+		TestALumaChromaLabelMakesTheFileSmaller TestDisableColorTransformInEveryEncoder \
+		TestDisableColorTransformGoesWithEveryProfile TestTheColorTransformStaysOnRGBEncodeMade; then
+		pass "color transform: left out under every label that is no RGB colorspace and by Options.DisableColorTransform, in every Encode function and with every profile"
 	else
 		fail "color transform: $(printf '%s\n' "$out" | grep -E '^\s+color_transform_test' | head -1 | cut -c1-160)"
 	fi

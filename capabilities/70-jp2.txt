@@ -221,7 +221,7 @@ read: untested: opj_decompress converts none of these, so nothing checks the con
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ; via none ; expect
     colr.enumcs=11
 write: offered, unverified
-write-note: 9979 bytes written; no oracle here reads it
+write-note: 9910 bytes written; no oracle here reads it
 defect: 95, 131, 143, 181
 evidence: TestAFileHasTheChannelsOfItsColorspace
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
@@ -233,10 +233,11 @@ remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2
     YCbCr(2) applied to 2^n - 1 less each of C, M and Y, with K unmodified, and this package does
     not implement the way back to CMYK. OpenJPEG converts none, no image type holds the four stored
     components as what they are, and until defect 95 was fixed the file came back with K as the
-    alpha. Encode refuses the label too. A file of one, three or four channels that are not as many as its
-    colorspace has colors is refused as malformed, with a channel definition box or without, but for
-    one gray component labeled sRGB, and one of another count as unsupported; until defect 181 one without the box was returned as stored, CMY of one
-    component as its ink. Config.MatchOpenJPEG returns it as stored.
+    alpha. Encode refuses the label too. A file of one, three or four channels that are not as many
+    as its colorspace has colors is refused as malformed, with a channel definition box or without,
+    but for one gray component labeled sRGB, and one of another count as unsupported; until defect
+    181 one without the box was returned as stored, CMY of one component as its ink.
+    Config.MatchOpenJPEG returns it as stored.
 
 id: jp2.colr.bilevel
 what: Color specification: enumerated bi-level (0, 0 is white) and bi-level(2) (15, 1 is white)

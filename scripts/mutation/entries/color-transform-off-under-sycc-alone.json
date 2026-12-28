@@ -1,15 +1,15 @@
 {
   "id": "color-transform-off-under-sycc-alone",
   "codec": "encode",
-  "description": "Of the labels that name a luma and two color differences only sYCC leaves the color transform out",
+  "description": "Of the labels that are no RGB colorspace only sYCC leaves the color transform out",
   "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". Table I.10, the note under EnumCS 18: the transforms of Annex G are not recommended with sYCC data. ITU-T T.801 Table M.25 defines e-sYCC (24), YCbCr(2) (3), YCbCr(3) (4), YPbPr(1125/60) (22) and YPbPr(1250/50) (23) as a luma and two color differences too. Measured on the same photograph, each is 13 to 19% smaller without the transform, lossless.",
   "symmetric": false,
   "edits": [
     {
-      "file": "colorspace.go",
+      "file": "wide.go",
       "count": 1,
-      "old": "\tcase ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpaceYPbPr60, ColorSpaceYPbPr50:",
-      "new": "\tcase ColorSpaceSYCC:"
+      "old": "\tif !rgbLabel(e.options.ColorSpace) && !e.madeRGB {",
+      "new": "\tif e.options.ColorSpace == ColorSpaceSYCC && !e.madeRGB {"
     }
   ],
   "existing_tests": [

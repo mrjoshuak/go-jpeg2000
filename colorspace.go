@@ -584,17 +584,26 @@ func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
 	return "", ""
 }
 
-// lumaChromaLabel reports whether a colorspace the caller names has a luma
-// and two color differences for its three colors: the labels Encode accepts
-// for three colors that are neither RGB nor CMY. The color transform is left
-// out for these (mctApplies), in a raw codestream as in a JP2 file, since
-// what the samples are does not depend on whether the file can say it.
+// rgbLabel reports whether Options.ColorSpace leaves three colors to be red,
+// green and blue: no label, or a colorspace that is an RGB one by its
+// definition (sRGB, e-sRGB and ROMM-RGB). The color transform is applied
+// under these and under no other (mctApplies), in a raw codestream as in a
+// JP2 file, since what the samples are does not depend on whether the file
+// can say it: "If a multiple component transform is specified within the
+// codestream, the image must be in an RGB colourspace" (ITU-T T.800 I.5.3.6).
 //
-// Every other value keeps the transform: no label, the RGB colorspaces, and
-// CMY, which is RGB counted from the other end and gains from it as much.
-func lumaChromaLabel(cs ColorSpace) bool {
+// So it is left out under every other value, each of which says the samples
+// are something else: a luma and two color differences (sYCC, e-sYCC, the
+// three YCbCr, both YPbPr, PhotoYCC), CMY, CIELab and CIEJab, and the
+// colorspaces of one color and of four. For the six of luma and chroma that
+// Encode writes the sizes agree with the rule (defect 133). For CMY they do
+// not, and the rule decides: a photograph of 512x384 as CMY is 157,737 bytes
+// with the transform and 182,203 without, lossless, and 79,292 and 111,853 at
+// Quality 75, which is 15% and 41% more. A caller who wants the transform on
+// such samples in a raw codestream, which carries no label, names none.
+func rgbLabel(cs ColorSpace) bool {
 	switch cs {
-	case ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2, ColorSpaceYCbCr3, ColorSpaceYPbPr60, ColorSpaceYPbPr50:
+	case ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSRGB, ColorSpaceESRGB, ColorSpaceROMMRGB:
 		return true
 	}
 	return false

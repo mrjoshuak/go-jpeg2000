@@ -139,7 +139,7 @@ write-note: OpenJPEG decodes it exactly
 defect: 133
 
 id: mct.luma-chroma
-what: No component transform on components the caller says are luma and chroma
+what: No component transform on components the caller says are not an RGB colorspace
 source: T.800 I.5.3.6 ("the image must be in an RGB colourspace"), Table I.10 NOTE under 18, J.14.1;
     opj_compress -mct 0
 basis: source
@@ -148,13 +148,17 @@ write-probe: go rgba8 Lossless=true *ColorSpace=ColorSpaceSYCC ; expect cod.mct=
 write: verified
 write-note: OpenJPEG decodes it exactly
 defect: 133
-evidence: TestTheColorTransformIsLeftOffLumaAndChroma, TestTheColorTransformIsLeftOffInks,
+evidence: TestEveryColorSpaceIsOnOneSideOfTheColorTransform,
+    TestTheColorTransformIsLeftOffLumaAndChroma, TestTheColorTransformIsLeftOffInks,
     TestALumaChromaLabelMakesTheFileSmaller
-remark: The transform is left out under ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2,
-    ColorSpaceYCbCr3, ColorSpaceYPbPr60 and ColorSpaceYPbPr50, in a raw codestream as in a JP2 file,
-    and for the inks of an image.CMYK. Until defect 133 it was applied to them: a photograph as
-    luma and chroma was 16% larger lossless and 60% larger at Quality 75 than without it. The JP2
-    files are read back through OpenJPEG in jp2.colr.sycc, jp2.colr.eycc and encode.cmyk.
+remark: The transform is applied with no label and under ColorSpaceSRGB, ColorSpaceESRGB and
+    ColorSpaceROMMRGB, the RGB colorspaces among the values of Options.ColorSpace, and left out
+    under every other, in a raw codestream as in a JP2 file, and for the inks of an image.CMYK.
+    Until defect 133 it was applied under all: a photograph as luma and chroma was 16% larger
+    lossless and 60% larger at Quality 75 than without it. Under ColorSpaceCMY it is I.5.3.6 that
+    decides and not the size: the same photograph as CMY is 15% larger lossless without the
+    transform, and 41% at Quality 75. The JP2 files are read back through OpenJPEG in
+    jp2.colr.sycc, jp2.colr.eycc and encode.cmyk.
 
 id: mct.rct
 what: Reversible color transform (RCT)

@@ -8,7 +8,7 @@
     {
       "file": "wide.go",
       "count": 1,
-      "old": "\tif lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {",
+      "old": "\tif !rgbLabel(e.options.ColorSpace) && !e.madeRGB {",
       "new": "\tif false {"
     }
   ],
