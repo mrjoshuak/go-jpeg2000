@@ -145,6 +145,12 @@ func tilesInOrder(t *testing.T, cs []byte, order []int) []byte {
 // writes one row. And of the two decodes of nochromaFlips it writes a row
 // from one order of the tile-parts and nothing from the other: the day a
 // build of OpenJPEG stops doing that, this fails and says so.
+//
+// Under the race detector the option is asked one decode in nine. Each is on
+// one goroutine, in which the detector has nothing to find; what that build
+// still holds is that pooled buffers overwritten at their return change no
+// sample of an area with no color difference. Every decode is asked without
+// it, and opj_decompress is asked every one of its own with it and without.
 func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t *testing.T) {
 	// converted is the conversion of the planes of a request.
 	converted := func(file []byte, r nochromaRequest) []int {
@@ -177,7 +183,7 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 			}
 		}
 	}
-	noColumn, noRow := 0, 0
+	noColumn, noRow, asked := 0, 0, 0
 	for _, f := range nochromaFiles {
 		cs := f.codestream(t)
 		files := map[string][]byte{"the codestream": cs, "sRGB": colorFile(t, "jp2 ", cs, enumColr(16))}
@@ -186,6 +192,9 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 				noRow++
 			} else {
 				noColumn++
+			}
+			if asked++; underRaceDetector && asked%9 != 0 {
+				continue
 			}
 			returned(f.name, files, r, converted(cs, r))
 		}
@@ -206,6 +215,9 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 			if flip.area == r.area && flip.reduce == r.reduce && r.column {
 				flips++
 			}
+		}
+		if asked++; underRaceDetector && asked%9 != 0 {
+			continue
 		}
 		returned(nochromaOrdered.name, map[string][]byte{"the codestream": ordered, "its tile-parts in another order": swapped}, r, converted(ordered, r))
 	}
