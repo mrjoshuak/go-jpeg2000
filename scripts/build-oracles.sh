@@ -142,3 +142,15 @@ fi
 } >"$PREFIX/oracle-versions"
 
 echo "OpenJPEG $OPENJPEG_VERSION ($OPENJPEG_COMMIT) and OpenJPH $OPENJPH_VERSION ($OPENJPH_COMMIT) in $PREFIX/bin"
+
+# Which compiler built them is printed because a reference's floating-point
+# results are its build's: OpenJPEG's build files give GCC -ffast-math in a
+# release build and clang nothing, and the two can cut a sample a count apart.
+compiler() {
+	sed -n "/^-- The $2 compiler identification is /{s///p;q;}" "$WORK/$1.log"
+}
+fast=without
+if grep -rqs --include=flags.make --include=build.ninja -e -ffast-math "$WORK/openjpeg-build"; then
+	fast=with
+fi
+echo "built by: OpenJPEG with $(compiler openjpeg C), $fast -ffast-math; OpenJPH with $(compiler openjph CXX)"
