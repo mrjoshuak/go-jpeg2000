@@ -1,0 +1,9 @@
+id: 174
+title: A code-block length over 32 bits loses its high bits, and one past its tile-part reads as blank
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: A length of 2^32 + 70 is read as 70 and the file decodes as if it said so. A length that fits
+    the word and passes the end of the tile-part gives a blank block and no error. Both files are
+    malformed, and OpenJPEG refuses both.

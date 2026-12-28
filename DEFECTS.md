@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**159 defects: 17 open, 116 fixed, 25 refused, 1 held. 142 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**167 defects: 25 open, 116 fixed, 25 refused, 1 held. 142 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -19,25 +19,33 @@ security defect found from now on is listed without its details until the releas
 
 ## Open
 
-| #                      | Kind       | What you would see                                                                                | Known since | Planned for |
-| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                 | 2026-12-27  | unscheduled |
-| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                                   | 2026-12-27  | v1.6.0      |
-| [160](defects/160.txt) | wrong-data | A QCD or POC segment with values the standard does not allow is read on to a wrong or blank image | 2026-12-27  | v1.6.0      |
-| [161](defects/161.txt) | wrong-data | A damaged HT code-block whose Scup is outside its bounds decodes with no error                    | 2026-12-27  | v1.6.0      |
-| [164](defects/164.txt) | wrong-data | An NLT segment in a tile-part header is passed over, and a half file comes back as integers       | 2026-12-27  | v1.6.0      |
-| [165](defects/165.txt) | wrong-data | SOP or EPH markers that Scod does not declare are read as packet data, with no error              | 2026-12-27  | v1.6.0      |
-| [166](defects/166.txt) | wrong-data | A codestream whose CAP says all blocks are HT and whose COD says none decodes silently            | 2026-12-27  | v1.6.0      |
-| [167](defects/167.txt) | wrong-data | A JP2 header box that is second, or behind the codestream, changes or loses the color silently    | 2026-12-27  | v1.6.0      |
-| [168](defects/168.txt) | wrong-data | An scRGB file (colorspace 25 or 26) is returned as if it were sRGB or gray                        | 2026-12-27  | v1.6.0      |
-| [169](defects/169.txt) | wrong-data | The component transform is undone over components on different grids, with no error               | 2026-12-27  | v1.6.0      |
-| [170](defects/170.txt) | wrong-data | A tile-part whose Psot is too short decodes wrong, and the readers disagree on one too long       | 2026-12-27  | v1.6.0      |
-| [163](defects/163.txt) | security   | A planar decode of a small file can take a very long time (details follow with the fix)           | 2026-12-27  | v1.6.0      |
-| [162](defects/162.txt) | refusal    | A legal channel definition box is refused as malformed, and a faulty one is called unsupported    | 2026-12-27  | v1.6.0      |
-| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                               | 2026-12-19  | unscheduled |
-| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                             | 2026-12-26  | unscheduled |
-| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                            | 2026-12-27  | v1.6.0      |
-| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger                 | 2026-12-27  | v1.6.0      |
+| #                      | Kind       | What you would see                                                                                               | Known since | Planned for |
+| ---------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                                | 2026-12-27  | unscheduled |
+| [148](defects/148.txt) | wrong-data | A lossless encode of an image.YCbCr does not return its samples                                                  | 2026-12-27  | v1.6.0      |
+| [160](defects/160.txt) | wrong-data | A QCD or POC segment with values the standard does not allow is read on to a wrong or blank image                | 2026-12-27  | v1.6.0      |
+| [161](defects/161.txt) | wrong-data | A damaged HT code-block whose Scup is outside its bounds decodes with no error                                   | 2026-12-27  | v1.6.0      |
+| [164](defects/164.txt) | wrong-data | An NLT segment in a tile-part header is passed over, and a half file comes back as integers                      | 2026-12-27  | v1.6.0      |
+| [165](defects/165.txt) | wrong-data | SOP or EPH markers that Scod does not declare are read as packet data, with no error                             | 2026-12-27  | v1.6.0      |
+| [166](defects/166.txt) | wrong-data | A codestream whose CAP says all blocks are HT and whose COD says none decodes silently                           | 2026-12-27  | v1.6.0      |
+| [167](defects/167.txt) | wrong-data | A JP2 header box that is second, or behind the codestream, changes or loses the color silently                   | 2026-12-27  | v1.6.0      |
+| [168](defects/168.txt) | wrong-data | An scRGB file (colorspace 25 or 26) is returned as if it were sRGB or gray                                       | 2026-12-27  | v1.6.0      |
+| [169](defects/169.txt) | wrong-data | The component transform is undone over components on different grids, with no error                              | 2026-12-27  | v1.6.0      |
+| [170](defects/170.txt) | wrong-data | A tile-part whose Psot is too short decodes wrong, and the readers disagree on one too long                      | 2026-12-27  | v1.6.0      |
+| [173](defects/173.txt) | wrong-data | A valid packet whose Lblock passes 32 is read from the wrong bit, with no error                                  | 2026-12-27  | v1.6.0      |
+| [174](defects/174.txt) | wrong-data | A code-block length over 32 bits loses its high bits, and one past its tile-part reads as blank                  | 2026-12-27  | v1.6.0      |
+| [175](defects/175.txt) | wrong-data | More than 74 zero bit-planes in a packet header put the rest of the header out of place                          | 2026-12-27  | v1.6.0      |
+| [176](defects/176.txt) | wrong-data | A palette entry with bits set above its column's depth comes out black                                           | 2026-12-27  | v1.6.0      |
+| [163](defects/163.txt) | security   | A planar decode of a small file can take a very long time (details follow with the fix)                          | 2026-12-27  | v1.6.0      |
+| [171](defects/171.txt) | security   | Indexing or decoding a file of about a megabyte can take most of a minute (details follow with the fix)          | 2026-12-27  | v1.6.0      |
+| [178](defects/178.txt) | security   | Reconstructing a small file with the progressive decoder can take a very long time (details follow with the fix) | 2026-12-27  | v1.6.0      |
+| [162](defects/162.txt) | refusal    | A legal channel definition box is refused as malformed, and a faulty one is called unsupported                   | 2026-12-27  | v1.6.0      |
+| [172](defects/172.txt) | refusal    | A valid codestream whose POC spans resolutions with no packets is refused as revisiting them                     | 2026-12-27  | v1.6.0      |
+| [177](defects/177.txt) | refusal    | A tile size over 2^31 - 1 is refused, though the standard allows it and the image is small                       | 2026-12-27  | v1.6.0      |
+| [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                                              | 2026-12-19  | unscheduled |
+| [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                                            | 2026-12-26  | unscheduled |
+| [132](defects/132.txt) | other      | Below 8 bits a lossy file is exact and several times its lossless size                                           | 2026-12-27  | v1.6.0      |
+| [133](defects/133.txt) | other      | The color transform cannot be turned off, and makes a YCbCr file up to 80% larger                                | 2026-12-27  | v1.6.0      |
 
 ## Fixed, not yet released
 

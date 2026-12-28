@@ -1,0 +1,9 @@
+id: 173
+title: A valid packet whose Lblock passes 32 is read from the wrong bit, with no error
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: T.800 B.10.7 sets no limit on Lblock. With it raised past 32 and the length written behind
+    leading zeros, 36 of 64 samples of an 8x8 block are wrong and the index gives the packet a
+    length of 0. OpenJPEG refuses the file.

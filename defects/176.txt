@@ -1,0 +1,9 @@
+id: 176
+title: A palette entry with bits set above its column's depth comes out black
+kind: wrong-data
+status: open
+found: 2026-12-27
+target: v1.6.0
+note: An entry of a 30-bit or 31-bit column with the 32nd bit of its four bytes set is taken as
+    negative and clipped to 0. T.800 I.5.3.4 has the value in the low-order bits. The padding is
+    not zero, so the file is malformed; OpenJPEG refuses it.
