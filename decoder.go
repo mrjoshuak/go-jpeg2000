@@ -2116,12 +2116,11 @@ func (d *decoder) inverseNLT(componentData [][]int32) error {
 
 // decodePlanes decodes all tiles and applies the inverse component transform,
 // the inverse DC level shift and the inverse NLT point transform, returning
-// the reconstructed component sample planes. It is shared by the FloatImage
-// and HalfImage decode paths.
+// the reconstructed component sample planes. It is shared by decodeTilesFloat,
+// decodeHalf and decodeInt16. Each has run checkSupported before it comes
+// here, since each first reads the NLT segments to say what the file holds,
+// and can only do that for a file this decoder supports.
 func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, height int, err error) {
-	if err := d.checkSupported(); err != nil {
-		return nil, 0, 0, err
-	}
 	if err := d.checkCut(); err != nil {
 		return nil, 0, 0, err
 	}
