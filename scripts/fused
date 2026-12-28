@@ -82,16 +82,20 @@ import time
 # plain suite's binaries are charged the same there, within a tenth. The
 # time is a fuse against a hang and not a measure of speed, so it is set from
 # CI, which is the slow one: about four times the longest of fourteen runs
-# there, 943 seconds for the gate and 667 for the mutation harness, and ten
-# minutes at the least. CI runs the two with FUSED_REPORT set, so the last
-# line of each step's log is the measurement to set these from.
+# there, 943 seconds for the gate, and ten minutes at the least. The mutation
+# harness takes longer with every entry, so its time is measured again as
+# they are added: 667 seconds on 2026-12-22, and on 2026-12-28, with 392
+# entries, 2,552 on one runner and past 2,700 on the other. CI runs the two
+# with FUSED_REPORT set, so the last line of each step's log is the
+# measurement to set these from.
 CEILINGS = {
     # scripts/validate.sh: every go build, test binary, helper and oracle it
     # starts. 1,383 MiB, under the race detector, and 755 seconds.
     "gate": ("6G", "75m"),
     # scripts/mutation/run.py: one mutant's build and tests at a time. 1,335
-    # MiB and 347 seconds.
-    "mutation": ("5G", "45m"),
+    # MiB and 347 seconds then; with 392 entries, 1,303 MiB and 2,552 seconds
+    # in CI.
+    "mutation": ("5G", "180m"),
     # scripts/coverage.sh: the suite once, instrumented. 758 MiB and 50
     # seconds.
     "coverage": ("3G", "10m"),

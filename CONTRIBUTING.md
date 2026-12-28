@@ -225,7 +225,7 @@ under it, at ceilings kept in one table in `scripts/fused`:
 <!-- ceilings: the output of scripts/fused --ceilings -->
 ```
 gate            6G   75m
-mutation        5G   45m
+mutation        5G  180m
 coverage        3G   10m
 inventory       3G   10m
 test binary  1536M
@@ -259,7 +259,7 @@ On 2026-12-22, on the 16 processors of an Apple M-series machine with Go
 | The same with the heavy headers                                | 6,423 MiB in each of three runs                 | 12,800 MiB             |
 | A fuzz run's coordinating process, with 4 workers and with 16  | 425 MiB and 1,762 MiB                           | 1,536 MiB, or as given |
 | `scripts/validate.sh` with `STRICT=1`                          | 1,383 MiB and 755 seconds at the most           | 6 GiB and 75 minutes   |
-| `scripts/mutation/run.py`                                      | 1,335 MiB and 347 seconds at the most           | 5 GiB and 45 minutes   |
+| `scripts/mutation/run.py`                                      | 1,335 MiB and 347 seconds at the most           | 5 GiB and 3 hours      |
 | `scripts/coverage.sh`                                          | 758 MiB and 50 seconds at the most              | 3 GiB and 10 minutes   |
 | `scripts/capabilities.py`                                      | 704 MiB in 15 seconds                           | 3 GiB and 10 minutes   |
 
@@ -270,6 +270,9 @@ ceiling:
 ```bash
 J2K_TEST_FUSE_MIB=12800 J2K_HEADER_EXTREMES=all go test -count=1 -run '^TestHeaderExtremesCostNoMoreThanTheyDeclare$' .
 ```
+
+The mutation run takes longer with every entry: with 392 of them, on
+2026-12-28, it took 2,552 seconds in CI, and its ceiling is four times that.
 
 The gate plants a runaway under each fuse and requires it to be ended at its
 ceiling.
