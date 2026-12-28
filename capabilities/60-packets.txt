@@ -188,7 +188,8 @@ read: equivalent: Config.Tolerance, SetDefaultTolerance
 write: -
 defect: 104, 106, 110
 evidence: TestATolerantDecodeOfACutCodestreamIsTheReferencesPartialDecode
-remark: A codestream cut short is the one deviation Tolerant goes past; Report lists it. Its decode of
+remark: A codestream cut short is one deviation Tolerant goes past, and Report lists it; the comment on
+    Tolerant has the others, a sample past the palette's last entry among them (jp2.pclr). Its decode of
     each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier
     layers gave a code-block the cut packet names, OpenJPEG's partial decode. The packet index follows
     SetDefaultTolerance and has no Report.

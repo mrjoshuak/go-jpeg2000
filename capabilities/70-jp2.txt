@@ -563,7 +563,49 @@ remark: Decode applies the palette through the component mapping box and returns
     TestPaletteConformanceFile. An image.Paletted given to Encode is expanded to RGB before it is
     coded. A palette entry with a bit set above its column's depth is refused as malformed, since
     T.800 I.5.3.4 pads a value with zeros; until defect 176 it came out white or black
-    (TestAPaletteEntryDeeperThanItsColumnIsRefused).
+    (TestAPaletteEntryDeeperThanItsColumnIsRefused). A sample past the last entry is refused in a whole
+    decode, by an error that names the index and the box; a tolerant decode takes the last entry and
+    lists it, and jp2.pclr.openjpeg, jp2.pclr.reduce and jp2.pclr.layers take it as OpenJPEG does.
+
+id: jp2.pclr.reduce
+what: A palette applied at a reduced resolution, where the low band passes the last entry
+source: T.800 I.5.3.4; jp2.c opj_jp2_apply_pclr; opj_decompress -r
+basis: source
+read-probe: opj gray8 ; derive jp2 pclr=100 ; decode api=image reduce=1 ; out converted ;
+    expect pclr.entries=100
+read: exact
+read-note: 2728 samples
+write: -
+defect: 195
+evidence: TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture
+remark: An index past the last entry takes the last and one below 0 the first, as in OpenJPEG. The
+    result is not a reduced picture in either decoder: the average of two indices is not that of their
+    colors. A 9/7 file's index can be rounded one apart in the two decoders, and is then another color.
+
+id: jp2.pclr.layers
+what: A palette applied to a decode of fewer layers than the file has
+source: T.800 I.5.3.4; jp2.c opj_jp2_apply_pclr; opj_decompress -l
+basis: source
+read-probe: opj gray8 -r 4,2,1 ; derive jp2 pclr=100 ; decode api=image layers=1 ; out converted ;
+    expect cod.layers=3 pclr.entries=100
+read: exact
+read-note: 10492 samples
+write: -
+defect: 195
+evidence: TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture
+
+id: jp2.pclr.openjpeg
+what: A sample past the last entry of the palette in a whole decode, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; jp2.c opj_jp2_apply_pclr
+basis: source
+read-probe: opj gray8 ; derive jp2 pclr=100 ; decode api=image openjpeg=1 ; out converted ;
+    expect pclr.entries=100
+read: exact
+read-note: 10492 samples
+write: -
+defect: 195
+evidence: TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture
+remark: It takes the last entry, as OpenJPEG does. Without the option Decode refuses the file (jp2.pclr).
 
 id: jp2.cdef.alpha
 what: Channel definition box: an opacity channel, straight or premultiplied

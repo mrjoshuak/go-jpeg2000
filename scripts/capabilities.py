@@ -2842,6 +2842,7 @@ def derive_jp2(data, args, ctx=None):
       ipr=1        ihdr IPR = 1 and a jp2i box
       cdef=a:b:c,...  a channel definition box: channel, type, association
       pclr=1       a palette of 256 RGB entries and the cmap that applies it
+      pclr=N       the same of the first N of them, so that a sample of N or more is no index of it
       res=1        a resolution superbox with capture and display resolutions
       xml=1 uuid=1 uinf=1   those boxes, between the header and the codestream
       unknown=1    a box of a type no part of the standard defines
@@ -2863,7 +2864,8 @@ def derive_jp2(data, args, ctx=None):
     inner = box("ihdr", ihdr)
     if mixed:
         inner += box("bpcc", bytes(ssiz))
-    channels = 3 if opt.get("pclr") == "1" else ncomp
+    entries = {"1": 256}.get(opt.get("pclr"), int(opt.get("pclr", 0)))
+    channels = 3 if entries else ncomp
     if opt.get("icc") == "1":
         inner += box("colr", b"\x02\x00\x00" + tiny_icc(channels < 3))
     else:
@@ -2871,9 +2873,9 @@ def derive_jp2(data, args, ctx=None):
         inner += box("colr", b"\x01\x00\x00" + struct.pack(">I", enumcs))
     if opt.get("colr2"):
         inner += box("colr", b"\x01\x00\x00" + struct.pack(">I", int(opt["colr2"])))
-    if opt.get("pclr") == "1":
-        entries = b"".join(bytes([(i * 7) & 255, (i * 13) & 255, 255 - i]) for i in range(256))
-        inner += box("pclr", struct.pack(">HB", 256, 3) + b"\x07\x07\x07" + entries)
+    if entries:
+        rows = b"".join(bytes([(i * 7) & 255, (i * 13) & 255, 255 - i]) for i in range(entries))
+        inner += box("pclr", struct.pack(">HB", entries, 3) + b"\x07\x07\x07" + rows)
         inner += box("cmap", b"".join(struct.pack(">HBB", 0, 1, col) for col in range(3)))
     if opt.get("cdef"):
         rows = [tuple(int(v) for v in row.split(":")) for row in opt["cdef"].split(",")]
