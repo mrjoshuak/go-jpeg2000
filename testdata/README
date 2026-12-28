@@ -620,6 +620,18 @@ oracle/
       for both, 641 wrong samples in the first. Read by
       TestOneBitImagesOfOpenJPHDecodeExactly.
 
+  deep16-97-ht.j2c                      48x40 in three 16-bit components, noise
+                                        of 0 and 65535, irreversible HT
+  deep16-97-ht.ppm                      ojph_expand's decode of it
+      scripts/capabilities.py --fixture endsrgb16@48x40 ends.ppm
+      ojph_compress -i ends.ppm -o oracle/deep16-97-ht.j2c -reversible false -num_decomps 3 -image_offset "{9,5}" -tile_offset "{4,2}" -tile_size "{29,27}"
+      ojph_expand -i oracle/deep16-97-ht.j2c -o oracle/deep16-97-ht.ppm
+      Written and read by OpenJPH 0.33.0, whose decode is within 2 of the
+      source. opj_decompress 2.5.4 is up to 4 from ojph_expand on it, and
+      more than 1 from it in 2,217 of the 5,760 samples. Read by
+      TestDeepIrreversibleHTFileDecodesAsOpenJPH, which holds every reader
+      to within 1 of ojph_expand.
+
   noguard.j2k                           68x70, 1-bit noise by OpenJPEG with no
                                         guard bits
   noguard.opj.raw                       opj_decompress's decode of it, a byte

@@ -71,6 +71,9 @@ testdata/oracle with its provenance, or a derivation.
 Reading grades
   exact                  every sample equals the oracle's own decode
   within N               irreversible coding: no sample further than N from it
+  as near the source     irreversible coding, where the oracle's own decode is not
+                         near enough to the truth to be held to: over a set of
+                         files, no further from the source than the oracle is
   refused by name        an error that names the feature
   refused for another feature   the only fixture is refused, by name, for something
                          else it carries, so this capability is not reached
@@ -103,6 +106,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import zlib
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -115,13 +119,13 @@ STRICT = os.environ.get("STRICT", "0") == "1"
 DEFAULT_SIZE = (61, 43)
 TOOL_TIMEOUT = 120
 
-READ_GRADES = ("exact", "within", "refused by name", "refused for another feature", "refused, not by name",
+READ_GRADES = ("exact", "within", "as near the source", "refused by name", "refused for another feature", "refused, not by name",
                "wrong", "crash", "no API", "untested", "equivalent", "none", "-")
 WRITE_GRADES = ("verified", "offered, unverified", "not offered", "option does nothing", "wrong",
                 "untested", "equivalent", "none", "-")
 # Worst first: the grade of a record measured on several files is the worst of them.
 SEVERITY = ["crash", "wrong", "refused, not by name", "refused for another feature", "refused by name",
-            "within", "exact"]
+            "within", "as near the source", "exact"]
 
 
 class Gap(Exception):
@@ -154,7 +158,7 @@ FIELDS = ["id", "what", "source", "basis", "covers",
           "defect", "evidence", "remark"]
 REQUIRED = ["id", "what", "source", "basis", "read", "write"]
 BASES = ("source", "tool", "library", "memory")
-MEASURED = ("exact", "within", "refused by name", "refused for another feature", "refused, not by name",
+MEASURED = ("exact", "within", "as near the source", "refused by name", "refused for another feature", "refused, not by name",
             "wrong", "crash", "verified", "option does nothing")
 UNMEASURED = ("no API", "equivalent", "none", "-")
 
@@ -405,6 +409,63 @@ SUBSAMPLED = {"c420": [(1, 1), (2, 2), (2, 2)], "c422": [(1, 1), (2, 1), (2, 1)]
               "capart": [(1, 1), (2, 2), (2, 1)]}
 
 
+# The kinds of image a set of files is made from (see measure_set): noise over
+# the whole range, noise of its two ends alone, a gradient over the whole
+# range, one value everywhere, and a photograph. The photograph is the one 16-bit image of the ISO/IEC 15444-4
+# suite, file7.jp2, whose codestream is lossless: photograph() has OpenJPEG
+# decode it, and a shallower depth is its upper bits.
+PHOTOGRAPH_FILE = "file7.jp2"
+PHOTOGRAPH = {}
+PHOTOGRAPH_LOCK = threading.Lock()
+
+
+def photograph(tools):
+    """Read the photograph the "photo" fixtures are cut from, once."""
+    with PHOTOGRAPH_LOCK:
+        if PHOTOGRAPH:
+            return
+        if not tools.conf:
+            raise Missing("the photograph is a file of the ISO/IEC 15444-4 suite, which is not here; "
+                          "run scripts/fetch-conformance.sh")
+        with open(os.path.join(tools.conf, "input", "conformance", PHOTOGRAPH_FILE), "rb") as fh:
+            data = fh.read()
+        # The codestream without its boxes, so that nothing converts its colors.
+        data = data[data.index(b"jp2c") + 4:]
+        facts = facts_of(data)
+        if facts.get("cod.xform") != 1 or facts.get("siz.depth") != 16:
+            raise Broken(f"{PHOTOGRAPH_FILE} is not the lossless 16-bit file the photograph is taken from")
+        path = os.path.join(tools.work, "photograph.j2k")
+        with open(path, "wb") as fh:
+            fh.write(data)
+        try:
+            PHOTOGRAPH["planes"] = opj_decode(tools, path, os.path.join(tools.work, "photograph"), (), facts)[0]
+        except Refused as e:
+            raise Gap(f"OpenJPEG does not read {PHOTOGRAPH_FILE}: {e}")
+
+
+def gen_set_plane(kind, w, h, depth, c):
+    """Component c of a "photo", "noise", "ends", "ramp" or "flat" fixture."""
+    hi = (1 << depth) - 1
+    if kind == "photo":
+        src = PHOTOGRAPH["planes"][(c + 1) % 3]
+        x0, y0 = (src.w - w) // 2, (src.h - h) // 2
+        if x0 < 0 or y0 < 0:
+            raise Broken(f"the photograph is {src.w}x{src.h}, smaller than {w}x{h}")
+        return [src.data[(y0 + y) * src.w + x0 + x] >> (16 - depth) for y in range(h) for x in range(w)]
+    if kind == "ramp":
+        # Each component runs its own way: across, down, and back across.
+        at = [lambda x, y: x * h + y, lambda x, y: y * w + x, lambda x, y: w * h - 1 - x * h - y][c]
+        return [at(x, y) * hi // (w * h - 1) for y in range(h) for x in range(w)]
+    if kind == "flat":
+        return [hi * (3 + 2 * c) // 10] * (w * h)
+    s = (depth * 2654435761 + c * 1013904223 + 12345) & 0x7FFFFFFF
+    out = []
+    for _ in range(w * h):
+        s = (s * 1103515245 + 12345) & 0x7FFFFFFF
+        out.append((s >> 8) & hi if kind == "noise" else hi * (s >> 8 & 1))
+    return out
+
+
 def make_fixture(spec):
     """'gray8', 'rgb16@96x64', 'sgray12', 'c420', 'mix', 'float3', 'n5x8', 'half1', 'pal'."""
     name, _, size = spec.partition("@")
@@ -471,6 +532,11 @@ def make_fixture(spec):
         depth = int(m.group(1))
         hi = (1 << depth) - 1
         return Raster(w, h, [Plane(w, h, depth, False, [hi if (x + y) & 1 else 0 for y in range(h) for x in range(w)])], name)
+    m = re.fullmatch(r"(photo|noise|ends|ramp|flat)(rgb)?(\d+)", name)
+    if m:
+        depth = int(m.group(3))
+        return Raster(w, h, [Plane(w, h, depth, False, gen_set_plane(m.group(1), w, h, depth, c))
+                             for c in range(3 if m.group(2) else 1)], name)
     if name == "pal":
         return Raster(w, h, [Plane(w, h, 8, False, gen_plane(w, h, 8, False, 3))], name)
     m = re.fullmatch(r"(s?)(gray|ya|rgb|rgba|n(\d+)x)(\d+)", name)
@@ -1002,7 +1068,7 @@ def probe_oracles(text, side):
         if head in ("opj", "file", "fixture"):
             return {"OpenJPEG"}
         if head == "ojph":
-            return {"OpenJPH", "OpenJPEG"} if (" derive " in text or "ref opj" in text) else {"OpenJPH"}
+            return {"OpenJPH", "OpenJPEG"} if re.search(" derive | over |ref opj", text) else {"OpenJPH"}
         return set()
     m = re.search(r" ; via (\w+)", text)
     via = m.group(1) if m else "opj"
@@ -1088,6 +1154,13 @@ def capprobe(tools, *args):
 #   meta K=V ...     with api=meta, what DecodeMetadata has to report
 #   derive NAME ...  rewrite the oracle's file (see DERIVE); OpenJPEG must
 #                    still decode the result to the same samples
+#   over A | B ...   measure a set of files and not one (see measure_set): the
+#                    options before it, followed by each of these lists in
+#                    turn ("-" is none), on each fixture of a comma list and at
+#                    each depth: "opj photo,noise:15,16@96x72 -I ; over - | -r 4"
+#                    is eight files
+#   held source      over a set: hold this library to the source, no further
+#                    from it than the oracle is, and not to the oracle's decode
 #   lossy            the coding is not reversible end to end: the control is a
 #                    sanity bound, not equality, and 9/7 is held to one count
 #   tol N            the bound, if not the default
@@ -1113,7 +1186,7 @@ def parse_probe(text):
         raise Broken("empty probe")
     p = {"text": text, "kind": head[0], "args": head[1:], "expect": [], "decode": {}, "derive": [],
          "lossy": False, "tol": None, "names": None, "out": None, "via": None, "baseline": [],
-         "ref": None, "meta": []}
+         "ref": None, "meta": [], "over": [], "held": None}
     for seg in segs[1:]:
         word, _, rest = seg.partition(" ")
         rest = rest.strip()
@@ -1125,6 +1198,12 @@ def parse_probe(text):
                 p["decode"][k] = v
         elif word == "derive":
             p["derive"].append(rest.split())
+        elif word == "over":
+            p["over"] = [[] if v.strip() == "-" else v.split() for v in rest.split(" | ")]
+        elif word == "held":
+            if rest != "source":
+                raise Broken(f"a set is held to the source or to the oracle, not to {rest!r}")
+            p["held"] = rest
         elif word == "lossy":
             p["lossy"] = True
         elif word == "tol":
@@ -1388,7 +1467,7 @@ def control(raster, decoded, lossy, who):
             continue
         lo, hi = src.range()
         mae = sum(abs(a - b) for a, b in zip(got.data, want)) / max(len(want), 1)
-        if mae > (hi - lo) / 4 or len(set(got.data)) < 2:
+        if mae > (hi - lo) / 4 or (len(set(got.data)) < 2 and len(set(want)) > 1):
             raise Gap(f"control: {who}'s decode of its own lossy file is not the image (mean error {mae:.0f})")
 
 
@@ -1852,6 +1931,100 @@ def oracle_file(tools, probe, stem):
     return path, facts, raster, full, kind
 
 
+def set_specs(spec):
+    """The fixtures "photo,noise:15,16@96x72" names: [(fixture, its depth)]."""
+    m = re.fullmatch(r"([a-z,]+):([\d,]+)(@\d+x\d+)", spec)
+    if not m:
+        raise Broken(f"{spec!r} is not a set of fixtures, which is KIND,KIND:DEPTH,DEPTH@WxH")
+    return [(kind + depth + m.group(3), int(depth)) for kind in m.group(1).split(",") for depth in m.group(2).split(",")]
+
+
+# How much further from the source than the oracle a decode in a set may be. A
+# decoder with less error in it is not nearer the source in every file: where
+# the coding threw away far more than either decoder adds, which of two
+# decodes a count apart lands nearer is chance. So the mean error may be above
+# the oracle's by a hundredth of a count and a ten-thousandth of it, and the
+# largest by two counts. A decode a count off, or truncated and not rounded,
+# is far outside the first on every file coded finely.
+def no_further(ours, theirs):
+    """Whether errors() of our decode is no worse than errors() of the oracle's."""
+    return ours[1] <= theirs[1] + 0.01 + theirs[1] / 10000 and ours[0] <= theirs[0] + 2
+
+
+def errors(a, b):
+    """(the largest difference, the mean one) between two lists of planes."""
+    diffs = [abs(x - y) for p, q in zip(a, b) for x, y in zip(p, q)]
+    return max(diffs), sum(diffs) / len(diffs)
+
+
+def measure_set(tools, probe, stem):
+    """Grade a read over a set of files: every fixture named, coded with every list of options.
+
+    An OpenJPH file is held to ojph_expand's decode, and OpenJPEG's decode of it is
+    measured beside it. An OpenJPEG file, which nothing else here reads, is held to
+    OpenJPEG's decode, or to the source under "held source"; how far the two decoders
+    are apart goes in the note either way."""
+    if probe["decode"] or probe["derive"] or probe["ref"] or probe["out"] or not probe["lossy"]:
+        raise Broken("a set is measured on lossy files as their encoder wrote them, by their planes")
+    if probe["held"] and probe["kind"] != "opj":
+        raise Broken("'held source' is for files only OpenJPEG reads")
+    specs = set_specs(probe["args"][0])
+    if any(spec.startswith("photo") for spec, _ in specs):
+        photograph(tools)
+    tol = 1 if probe["tol"] is None else probe["tol"]
+    files = apart = oracles_apart = peak = nearer = 0
+    beyond = []
+    for spec, depth in specs:
+        for options in probe["over"]:
+            name = " ".join([spec, *options])
+            one = dict(probe, args=[spec, *probe["args"][1:], *options])
+            path, facts, raster, full, _ = oracle_file(tools, one, f"{stem}.{files}")
+            check_expect(probe["expect"], facts, f"the oracle's file of {name}")
+            if any(comp[0] != depth for comp in facts["_comps"]):
+                raise Unreached(f"the oracle's file of {name} is not of {depth} bits")
+            res, planes = our_decode(tools, path, f"{stem}.{files}.ours", {})
+            if not res.get("ok"):
+                cls, note = refusal(res, probe)
+                return cls, f"{name}: {note}"
+            if len(planes) != len(full) or any((res["width"], res["height"]) != (p.w, p.h) for p in full):
+                return "wrong", f"{name}: decoded to other planes than the oracle's"
+            top = (1 << depth) - 1
+            ours = [[min(max(v, 0), top) for v in plane] for plane in planes]
+            theirs, source = [p.data for p in full], [p.data for p in raster.comps]
+            far = errors(ours, theirs)[0]
+            if probe["kind"] == "ojph":
+                try:
+                    other = opj_decode(tools, path, f"{stem}.{files}.opj", (), facts)[0]
+                except Refused as e:
+                    raise Gap(f"OpenJPEG does not read OpenJPH's file of {name}: {e}")
+                control(raster, other, True, "OpenJPEG")
+                other = [p.data for p in other]
+                apart = max(apart, errors(ours, other)[0])
+                oracles_apart = max(oracles_apart, errors(theirs, other)[0])
+            else:
+                apart = max(apart, far)
+            if probe["held"]:
+                own, its = errors(ours, source), errors(theirs, source)
+                nearer += own[1] < its[1]
+                if not no_further(own, its):
+                    beyond.append(f"{name}: {own[0]} from the source at most and {own[1]:.3f} on average, and the "
+                                  f"oracle {its[0]} and {its[1]:.3f}")
+            elif far > tol:
+                beyond.append(f"{name}: up to {far} from the oracle's decode")
+            peak = max(peak, far)
+            files += 1
+    if beyond:
+        return "wrong", f"{len(beyond)} of {files} files, the first {beyond[0]}"
+    if probe["held"]:
+        return "as near the source", (f"{files} files, none further from the source than OpenJPEG's decode by more than "
+                                      f"chance allows (no_further in the runner) and {nearer} nearer on average; the two decoders are up to {apart} apart")
+    note = f"{files} files, no sample further than {peak} from the oracle's decode"
+    if probe["kind"] == "ojph":
+        note += (f"; OpenJPEG's decode of them is up to {oracles_apart} from OpenJPH's and up to {apart} from this "
+                 "library's")
+    return f"within {tol}", note
+
+
 def measure_read(tools, probe, stem):
     """Grade this library reading a file someone else wrote. Returns (grade, note)."""
     kind = probe["kind"]
@@ -1864,6 +2037,8 @@ def measure_read(tools, probe, stem):
         return measure_fixture(tools, probe, stem)
     if kind not in ("opj", "ojph"):
         raise Broken(f"a read probe starts with opj, ojph, conf, file or fixture, not {kind!r}")
+    if probe["over"]:
+        return measure_set(tools, probe, stem)
     path, facts, raster, full, kind = oracle_file(tools, probe, stem)
     check_expect(probe["expect"], facts, "the oracle's file")
     if opts.get("api") == "meta":
@@ -3373,7 +3548,8 @@ def md_table(header, rows):
     return out
 
 
-READ_COLUMNS = [("exact", "exact"), ("within", "within a bound"), ("refused by name", "refused by name"),
+READ_COLUMNS = [("exact", "exact"), ("within", "within a bound"),
+                ("as near the source", "as near the source"), ("refused by name", "refused by name"),
                 ("refused for another feature", "refused for another"), ("refused, not by name", "refused, unnamed"),
                 ("wrong", "wrong"), ("crash", "crash"),
                 ("no API", "no API"), ("untested", "untested"), ("equivalent", "equivalent"), ("none", "none")]
@@ -3416,7 +3592,7 @@ def status_table(areas):
         def n(t, *keys):
             v = sum(t.get(k, 0) for k in keys)
             return str(v) if v else ""
-        cells = [n(r, "exact", "within"),
+        cells = [n(r, "exact", "within", "as near the source"),
                  n(r, "refused by name", "refused for another feature", "refused, not by name"),
                  n(r, "wrong", "crash"), n(r, "untested", "no API"), n(w, "verified"), n(w, "wrong"),
                  n(w, "not offered", "option does nothing")]
@@ -3471,12 +3647,14 @@ def generate(records, areas):
            "`scripts/validate.sh` and fails if any measured grade differs from the one recorded here, in",
            "either direction, or if a tool has grown an option this list does not have.", "",
            "## Scoreboard", ""]
-    nr = sum(r.get(k, 0) for k in ("exact", "within", "refused by name", "refused for another feature",
+    nr = sum(r.get(k, 0) for k in ("exact", "within", "as near the source", "refused by name",
+                                   "refused for another feature",
                                    "refused, not by name", "wrong", "crash", "no API", "untested"))
     nw = sum(w.get(k, 0) for k in ("verified", "offered, unverified", "not offered", "option does nothing", "wrong",
                                    "untested"))
     out += [f"**Reading: of {nr} capabilities, {are(g('exact', 0))} read exactly and {g('within', 0)} within a stated "
-            f"bound of the oracle; {are(g('refused by name', 0))} refused by name, "
+            f"bound of the oracle, and {are(g('as near the source', 0))} held to the source, no further from it than "
+            f"the oracle; {are(g('refused by name', 0))} refused by name, "
             f"{g('refused for another feature', 0)} sit behind a refusal of something else in the only file that "
             f"carries them, and {are(g('refused, not by name', 0))} refused without naming a feature; "
             f"{are(g('wrong', 0) + g('crash', 0))} read wrong; "
@@ -3510,6 +3688,10 @@ def generate(records, areas):
             "*Reading* is this library decoding a file someone else wrote.", "",
             "- **exact**: every sample equals the oracle's own decode of the same file.",
             "- **within N**: irreversible coding; no sample is further than N from the oracle's decode.",
+            "- **as near the source**: irreversible coding at a depth where the oracle's own decode is further",
+            "  from the truth than this library's: over a set of files, this library's decode is no further",
+            "  from the source than the oracle's is, by mean and by largest error, beyond what chance allows",
+            "  between two decodes a count apart. The note says how far apart the two decoders are.",
             "- **refused by name**: an error that names the feature. The row's note quotes it.",
             "- **refused for another feature**: the only file that carries the capability is refused, by",
             "  name, for something else in it. Nothing is learned about this capability.",
@@ -3783,7 +3965,7 @@ def main(argv):
                         for k in sorted(installed)) or "no oracle"
     summary = (f"capabilities: {len(records)} records, {measured} grades measured with {oracles}, "
                f"{len(mismatches)} differ from the record, {len(problems)} problem(s), {len(gaps)} gap(s); reads {r.get('exact', 0)} exactly, "
-               f"{r.get('within', 0)} within a bound, refuses {r.get('refused by name', 0)} by name and "
+               f"{r.get('within', 0) + r.get('as near the source', 0)} within a bound, refuses {r.get('refused by name', 0)} by name and "
                f"{r.get('refused for another feature', 0) + r.get('refused, not by name', 0)} otherwise, "
                f"gets {r.get('wrong', 0) + r.get('crash', 0)} wrong; "
                f"writes {w.get('verified', 0)} verified, {w.get('wrong', 0)} wrong")

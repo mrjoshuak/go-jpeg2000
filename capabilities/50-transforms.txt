@@ -1,8 +1,8 @@
 #area: Quantization, wavelets and component transforms
 #about: ISO/IEC 15444-1 Annexes E, F and G. An irreversible decode is compared with the oracle's own
 #about: decode of the same file and held to one count, which is what rounding in two correct
-#about: implementations can differ by. At 16 bits the bound against OpenJPEG is two, and the row says
-#about: why: OpenJPEG is itself two counts from OpenJPH on a 16-bit file both of them read.
+#about: implementations can differ by. At 15 and 16 bits OpenJPEG is itself counts away from OpenJPH on
+#about: the files both of them read, so there an HT file is held to OpenJPH and a Part 1 file to its source.
 
 id: wavelet.53
 what: Reversible 5/3 wavelet
@@ -29,30 +29,36 @@ write: verified
 write-note: OpenJPEG decodes it within 1 of the source, inside the 1.0 its Quality allows
 
 id: wavelet.97.16bit
-what: Irreversible 9/7 wavelet, 16-bit samples
+what: Irreversible 9/7 wavelet, 15- and 16-bit samples
 source: T.800 F.3; dwt.c opj_dwt_decode_real (32-bit floats)
 basis: source
-read-probe: opj gray16@128x128 -I ; lossy ; tol 2 ; expect cod.xform=0 siz.depth=16
-read: within 2
-read-note: 3897 of 16384 samples differ from the oracle's decode, none by more than 2
+read-probe: opj photo,noise,ends,ramp,flat,photorgb,endsrgb:15,16@128x96 -I ; over - | -r 4 | -r 8 |
+    -n 4 -d 9,9 -t 33,35 -T 9,9 ; lossy ; held source ; expect cod.xform=0
+read: as near the source
+read-note: 56 files, none further from the source than OpenJPEG's decode by more than chance allows
+    (no_further in the runner) and 37 nearer on average; the two decoders are up to 5 apart
 write-probe: go gray16 Quality=90 ; expect cod.xform=0 siz.depth=16
 write: verified
 write-note: OpenJPEG decodes it within 237 of the source, inside the 256.0 its Quality allows
-remark: Two counts and not one, because OpenJPEG is the outlier at this depth: its own decode of a
-    16-bit irreversible file is up to three counts from the source, where OpenJPH's and this
-    library's are within one. On this raster it is within two of this library.
+remark: Held to the source and not to OpenJPEG's decode, because OpenJPEG is the outlier at these
+    depths and nothing else here reads its files. dwt.c multiplies the highpass samples by
+    1.625732422, which its comment calls a historic value, where 2/K is 1.625786, and at 16 bits that
+    is counts. wavelet.97.16bit.spread holds the same transform to OpenJPH's decode, to one count.
 
 id: wavelet.97.16bit.spread
-what: The same 16-bit irreversible file read by both references
+what: Irreversible 9/7 wavelet, 15- and 16-bit HT files, which both references read
 source: ojph_compress -reversible false; opj_decompress (ht_dec.c, dwt.c)
 basis: tool
-read-probe: ojph gray16@128x128 -reversible false ; lossy ; ref opj ; tol 2 ; expect cod.xform=0
-    siz.depth=16
-read: within 2
-read-note: 3805 of 16384 samples differ from the oracle's decode, none by more than 2
+read-probe: ojph photo,noise,ends,ramp,flat,photorgb,endsrgb:15,16@128x96 -reversible false ; over -
+    | -qstep 0.001 | -qstep 0.02 | -num_decomps 3 -image_offset {9,9} -tile_offset {9,9} -tile_size
+    {33,35} ; lossy ; expect cod.xform=0
+read: within 1
+read-note: 56 files, no sample further than 1 from the oracle's decode; OpenJPEG's decode of them is
+    up to 5 from OpenJPH's and up to 5 from this library's
 write: -
-remark: This holds the library to OpenJPEG's decode of a file OpenJPH wrote. Against OpenJPH's own
-    decode of it the bound is one (ht.16bit); the difference is OpenJPEG's.
+evidence: TestDeepIrreversibleHTFileDecodesAsOpenJPH
+remark: Held to OpenJPH's decode. OpenJPEG's distance from it, which the note gives, is why no Part
+    1 file of these depths is held to OpenJPEG.
 
 id: wavelet.97.12bit
 what: Irreversible 9/7 wavelet, 12-bit samples (cinema and medical depths)

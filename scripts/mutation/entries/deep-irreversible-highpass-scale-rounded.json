@@ -1,0 +1,31 @@
+{
+  "id": "deep-irreversible-highpass-scale-rounded",
+  "codec": "decoder",
+  "description": "the inverse 9/7 multiplies the highpass samples by half of OpenJPEG's 1.625732422 and not by 1/K",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 divides the highpass samples by K = 1.230174104914001. OpenJPEG 2.5.4 multiplies by a historic value 33 parts in a million too small, which is counts at 16 bits: with it 2,215 of the 5,760 samples of a 16-bit file are more than 1 from ojph_expand's, the furthest by 4. The transform's own tests in internal/dwt and the 8-bit fixtures of TestLossyOracleFixturesDecode see it too; what the added test alone holds is the size of the error at 16 bits, through every reader.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/dwt/dwt.go",
+      "count": 1,
+      "old": "k97Inv  = 0.812893066115961 ",
+      "new": "k97Inv  = 0.812866211 "
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestIrreversibleRoundTripWithinBound"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDeepIrreversibleHTFileDecodesAsOpenJPH"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
