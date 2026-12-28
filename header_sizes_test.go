@@ -108,21 +108,27 @@ func TestTLMSegmentsAreJoinedOnce(t *testing.T) {
 // every segment is itself an SOT segment and none leads to SOD, so each is a
 // candidate whose walk fails, and each walk went on through every segment
 // after it: 0.19 s for 16,000 of them, 16 times that for each fourfold
-// count. 96,000, 1.1 MB, took about 7 s. A walk now stops where an earlier
-// one has already been.
+// count. A walk now stops where an earlier one has already been.
 //
-// The control is the same 96,000 segments as COM segments in the header of
-// one tile-part: one candidate and one walk through all of them, which no
-// candidate after it can repeat. The SOT segments take about 1.3 times as
-// long, and took two thousand times as long when each walked the rest.
-// The limit is ten times.
+// What is held is a count: the walks from every candidate in turn, as the
+// scan makes them, step on each segment once between them. When each walks
+// the rest they step on 8,002,000 for 4,000 segments.
+//
+// The count does not say that a decode makes its walks in one scan, so the
+// decode is timed too. Its control is the same 4,000 segments as COM segments
+// in the header of one tile-part: one candidate and one walk through all of
+// them, which no candidate after it can repeat. The SOT segments take about
+// as long, and the limit is ten times. A longer run decides nothing more, and
+// makes a scan that walks the rest again wait as the square of its length:
+// with 96,000 segments a failing test took more than 300 s to say so.
 func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
+	const n = 4000
 	segments := func(marker byte, candidates int) []byte {
 		s := baseHeader(64, 64)
 		s.tiles = 0
 		cs := s.codestream()
 		cs = cs[:len(cs)-2]
-		for k := 0; k < 96000; k++ {
+		for k := 0; k < n; k++ {
 			m := byte(0x90)
 			if k >= candidates {
 				m = marker
@@ -133,10 +139,24 @@ func TestTheTilePartScanWalksASegmentOnce(t *testing.T) {
 		}
 		return append(cs, 0xFF, 0xD9)
 	}
-	cs, control := segments(0x90, 96000), segments(0x64, 1)
-	took, base, ok := timesControl("96,000 SOT segments with no SOD", 256<<20, 10,
+	cs, control := segments(0x90, n), segments(0x64, 1)
+
+	scan := tilePartScan{cs: cs, limit: lastTilePartEnd(cs), tiles: 1}
+	first, steps := firstSOT(cs), 0
+	for k := 0; k < n; k++ {
+		if _, fault := scan.header(first + 12*k + 12); fault == nil {
+			t.Fatalf("the walk from SOT segment %d of %d reached an SOD, and there is none", k, n)
+		}
+		steps += len(scan.walked)
+	}
+	if steps != n {
+		t.Errorf("the walks from %d SOT segments that reach no SOD stepped on %d segments between them, past one each", n, steps)
+	}
+
+	took, base, ok := timesControl("4,000 SOT segments with no SOD", 256<<20, 10,
 		func() error { _, err := Decode(bytes.NewReader(control)); return err },
 		func() error { _, err := Decode(bytes.NewReader(cs)); return err })
+	t.Logf("%v, and the control %v: %.1f times", took, base, float64(took)/float64(base))
 	if !ok {
 		t.Errorf("decoding %d bytes of SOT segments that reach no SOD took %v, and the same segments as COM in one "+
 			"tile-part header %v: past ten times", len(cs), took, base)
