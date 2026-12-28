@@ -65,6 +65,12 @@ const (
 	// openjpegFloatBits is for 32-bit arithmetic: 2^-17 of the range, half a
 	// count at 16 bits. It is a measurement with headroom, not a bound: the
 	// most TestOpenJPEGsFloatsStayInTheirRoom finds is under a sixth of it.
+	// That is on a replay of OpenJPEG's operations in test code, with a multiply
+	// and add rounded twice and once, and not on a build of it, which may round
+	// in another order (GCC's release build has -ffast-math).
+	// TestReplayIsOpenJPEGsDecode holds the build installed to this room. Three
+	// of 2.5.4 were tried: arm64 by clang and by GCC 16 with -ffast-math, and
+	// x86-64 by clang with -ffast-math.
 	openjpegFloatBits = 17
 
 	// colorMismatch is how far the forward and inverse color matrices, given

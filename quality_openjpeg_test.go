@@ -310,7 +310,9 @@ func TestQualityHoldsForOpenJPEG(t *testing.T) {
 // its decode of every source as it is encoded now. The replay is not rounded,
 // so it may be half a count and what float32 leaves from the integer.
 func TestReplayIsOpenJPEGsDecode(t *testing.T) {
-	compare := func(t *testing.T, name string, c *qualityCase, steps []codestream.StepSize, raster string) {
+	// compare returns the largest distance of the raster from the source, and by
+	// how much more than rounding it is from the replay.
+	compare := func(t *testing.T, name string, c *qualityCase, steps []codestream.StepSize, raster string) (out int, apart float64) {
 		t.Helper()
 		_, _, chans, _, want := readOracleRaster(t, raster)
 		if chans != c.comps || len(want) != c.comps*len(c.source[0]) {
@@ -323,7 +325,11 @@ func TestReplayIsOpenJPEGsDecode(t *testing.T) {
 			if math.Abs(v-float64(w)) > near {
 				t.Fatalf("%s: sample %d of component %d is %.4f by the replay and %d by opj_decompress", name, i/chans, i%chans, v, w)
 			}
+			apart = max(apart, math.Abs(v-float64(w))-0.5)
+			d := w - c.source[i%chans][i/chans]
+			out = max(out, max(d, -d))
 		}
+		return out, apart
 	}
 
 	for _, f := range qualityFixtures[:2] {
@@ -374,7 +380,14 @@ func TestReplayIsOpenJPEGsDecode(t *testing.T) {
 				if msg, err := exec.Command(decompress, "-i", in, "-o", out).CombinedOutput(); err != nil {
 					t.Fatalf("%s: %v\n%s", name, err, msg)
 				}
-				compare(t, name, c, chosenSteps(t, img, o), out)
+				// The tool installed is held to the limit and to the replay, and
+				// not to a picture: builds of it round differently.
+				worst, apart := compare(t, name, c, chosenSteps(t, img, o), out)
+				budget := errorBudget(f.quality, f.depth)
+				t.Logf("%s: at most %d from the source, of %.2f; %.4f more than rounding from the replay", name, worst, budget, apart)
+				if limit := int(budget + 0.5); f.quality == 100 && f.depth == 8 && worst != 0 || worst > limit {
+					t.Errorf("%s: a sample opj_decompress wrote is %d from the source, and the limit is %.4f", name, worst, budget)
+				}
 			}
 		}
 	})

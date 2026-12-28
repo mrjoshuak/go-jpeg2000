@@ -455,9 +455,13 @@ type Options struct {
 	//
 	// OpenJPEG scales part of the wavelet by a constant that is not the
 	// standard's. What that does to each sample is worked out for the image being
-	// encoded and allowed for, at any number of levels. What its 32-bit
-	// arithmetic adds is measured and not proven: the most found was 0.077 counts
-	// at 16 bits, and 0.5 is left for it.
+	// encoded and allowed for, at any number of levels. Two smaller things are
+	// measured and not proven. One is what its 32-bit arithmetic adds, which
+	// differs between builds: the most found, replaying its operations, was 0.077
+	// counts at 16 bits, and 0.5 is left for it. The other, past five levels only,
+	// is what the constant does to the error of quantization: for each level, the
+	// most found in a sample of tile sizes was 7.26 times 1/30000 of the
+	// difference allowed, and 8 times is left for it.
 	//
 	// Two limits can widen the steps past what was asked at deep decompositions:
 	// the five-bit QCD exponent field, and the 30 bit-plane ceiling the block
