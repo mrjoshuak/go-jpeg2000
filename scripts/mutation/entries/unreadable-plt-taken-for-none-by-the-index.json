@@ -2,14 +2,14 @@
   "id": "unreadable-plt-taken-for-none-by-the-index",
   "codec": "decode",
   "description": "The packet index takes a PLT segment that cannot be read for no PLT",
-  "spec": "ISO/IEC 15444-1 A.7.3: PLT is optional, and lists the length of every packet of the tile-part. The index places the packets by it; a decode does without.",
+  "spec": "ISO/IEC 15444-1 A.7.3: \"Every marker segment in this series shall end with a completed packet header length.\" opj_decompress 2.5.4 refuses a PLT that ends inside a length (\"Error reading PLT marker\").",
   "symmetric": false,
   "edits": [
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\t\tpltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)\n\t\tif err != nil {",
-      "new": "\t\tpltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)\n\t\tif err != nil && tp.pos < 0 {"
+      "old": "\t\tpltLens, err := tp.plt(cs)\n\t\tif err != nil && strict {\n",
+      "new": "\t\tpltLens, err := tp.plt(cs)\n\t\tif err != nil && tp.pos < 0 {\n"
     }
   ],
   "existing_tests": [
@@ -21,7 +21,7 @@
   "added_tests": [
     {
       "pkg": "./",
-      "run": "TestAPLTThatCannotBeReadIsForTheIndexToRefuse"
+      "run": "TestAMalformedPLTIsRefusedByEveryReader"
     }
   ],
   "expect": {

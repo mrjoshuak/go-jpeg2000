@@ -1,0 +1,31 @@
+{
+  "id": "plt-that-lists-nothing-refused",
+  "codec": "decode",
+  "description": "A PLT segment with Zplt and no length is refused",
+  "spec": "ISO/IEC 15444-1 Table A.37 has an Lplt of 4 or more, and opj_compress 2.5.4 -PLT writes 3 in a tile-part with no packets: testdata/oracle/tpr-no-packet.j2k. opj_decompress returns the source from it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\tif len(body) < 1 {\n",
+      "new": "\tif len(body) < 2 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketThatContradictsItsPLTIsRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPLTThatListsNothingIsRead"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

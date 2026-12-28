@@ -118,9 +118,14 @@ func generatePLT(lengths []int) ([]byte, error) {
 
 // parsePLT reads the packet lengths from one PLT marker segment body, which is
 // everything after Lplt: a Zplt byte followed by the Iplt list.
+//
+// Zplt is any number, "relative to all other PLT marker segments present in the
+// current header" (A.7.3): nothing says that they begin at 0 or leave none out.
+// A segment that lists no length has an Lplt of 3, where Table A.37 begins at 4.
+// It is read as it stands: OpenJPEG writes it in a tile-part with no packets.
 func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 	if len(body) < 1 {
-		return 0, nil, fmt.Errorf("PLT segment is empty")
+		return 0, nil, fmt.Errorf("PLT segment has no Zplt (ISO/IEC 15444-1 Table A.37)")
 	}
 	zplt = int(body[0])
 	n := 0
@@ -129,7 +134,8 @@ func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 		// Guard the accumulator: a segment of 0x80 bytes would otherwise
 		// shift a length past any bound the caller could check.
 		if n > (1<<31-1)>>7 {
-			return 0, nil, fmt.Errorf("PLT packet length overflows")
+			// Table A.36 sets no limit, so this is one of ours.
+			return 0, nil, unsupportedf("a packet of more than %d bytes (PLT, ISO/IEC 15444-1 A.7.3)", 1<<31-1)
 		}
 		n = n<<7 | int(b&0x7F)
 		started = true
@@ -139,7 +145,7 @@ func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 		}
 	}
 	if started {
-		return 0, nil, fmt.Errorf("PLT segment ends inside a packet length")
+		return 0, nil, fmt.Errorf("PLT segment ends inside a packet length (ISO/IEC 15444-1 A.7.3)")
 	}
 	return zplt, lengths, nil
 }
@@ -235,7 +241,7 @@ func (l *pltList) put(zplt int, lens []int) error {
 		*l = append(*l, nil)
 	}
 	if (*l)[zplt] != nil {
-		return fmt.Errorf("a second segment with Zplt %d in one tile-part header", zplt)
+		return fmt.Errorf("a second segment with Zplt %d in one tile-part header (ISO/IEC 15444-1 A.7.3)", zplt)
 	}
 	(*l)[zplt] = append([]int{}, lens...)
 	return nil
@@ -252,8 +258,7 @@ func (l pltList) lengths() []int {
 
 // headerPLT returns the lengths the PLT segments of a tile-part header list. The
 // header is the marker segments of cs from from up to its SOD marker at sod, as
-// walkTileParts found them. An error is for the index, which goes by them; a
-// decode does without.
+// walkTileParts found them. What an error means is for tilePart.plt to say.
 func headerPLT(cs []byte, from, sod int) ([]int, error) {
 	var list pltList
 	for p := from; p < sod; {

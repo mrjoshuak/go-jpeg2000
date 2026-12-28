@@ -343,6 +343,23 @@ func (tp *tilePart) isotError(tiles int) error {
 		"%d, numbered from 0 (Isot, ISO/IEC 15444-1 A.4.2)", tp.pos, tp.tile, tiles)
 }
 
+// plt returns the packet lengths the header of the tile-part lists, and the error
+// for PLT marker segments that cannot be read (ISO/IEC 15444-1 A.7.3), which is
+// the same for every reader. One that is tolerant has the packets without them, by
+// their headers. The decodes used to do that whatever their tolerance, and say
+// nothing, where the packet index refused the file (defect 192).
+func (tp *tilePart) plt(cs []byte) ([]int, error) {
+	lens, err := headerPLT(cs, tp.pos+12, tp.sod)
+	if err == nil {
+		return lens, nil
+	}
+	var refusal *unsupportedError
+	if errors.As(err, &refusal) {
+		return nil, unsupportedf("%s, in tile-part %d of tile %d,", refusal.feature, tp.index, tp.tile)
+	}
+	return nil, fmt.Errorf("jpeg2000: malformed codestream: tile %d: the header of tile-part %d: %w", tp.tile, tp.index, err)
+}
+
 // psotError is what is wrong with the Psot of a misstated tile-part. One that
 // is too large is a tile-part shorter than it declares, which is also what
 // bytes lost from it look like, and wraps ErrTruncated.

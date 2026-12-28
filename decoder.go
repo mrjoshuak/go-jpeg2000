@@ -88,7 +88,7 @@ type decoder struct {
 	// tolerant says the decode goes past a deviation from the standard
 	// rather than refusing it, and report, when the caller gave one, is
 	// where it lists them; see tolerate. malformed holds the tile-parts that
-	// indexTileParts found with a header or a length that is wrong, and
+	// indexTileParts found with a header, a PLT or a length that is wrong, and
 	// misstated the tiles of those with a wrong length; cuts holds what it found
 	// cut short, and openTile the tile whose last tile-part runs to an EOC
 	// marker the codestream does not have, -1 for none: a packet the walk of
@@ -1269,6 +1269,10 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			}
 			return nil
 		}
+		// A strict decode returns the first, as above.
+		if _, err := tp.plt(d.codestream); err != nil && (d.tolerant || len(d.malformed) == 0) {
+			d.malformed = append(d.malformed, err)
+		}
 		out[tp.tile] = append(out[tp.tile], [2]int{tp.sod + 2, tp.end})
 		if tp.declared > 0 {
 			if d.partsDeclared == nil {
@@ -1698,7 +1702,7 @@ func (d *decoder) partPLT(tile, part int, data []byte, first int, sop bool) (lis
 		}
 		lens, err := headerPLT(d.codestream, r[0], sod)
 		if err != nil {
-			return nil, nil // a decode does not need them (A.7.3)
+			return nil, nil // indexTileParts listed it, and the packets are read without them
 		}
 		// Psot counts from the SOT segment, which is before the header.
 		size := int64(binary.BigEndian.Uint32(d.codestream[r[0]-6:])) - int64(sod+2-(r[0]-12))

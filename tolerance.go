@@ -11,8 +11,8 @@ package jpeg2000
 // Three kinds of deviation are tolerated today: bytes that are not there or not
 // what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
-// (ErrUnsupportedFeature), and a tile-part whose header cannot be read, whose
-// length is wrong or whose tile the image does not have.
+// (ErrUnsupportedFeature), and a tile-part whose header or PLT cannot be read,
+// whose length is wrong or whose tile the image does not have.
 
 import (
 	"errors"
@@ -42,7 +42,8 @@ const (
 	// tile-part whose length (Psot) is wrong ends at the next SOT or EOC marker,
 	// or before zeros in front of it, and its tile is left out unless it then
 	// has all its packets and they end there too. A tile-part of a tile the image
-	// does not have is passed over. Nothing else this decoder does not implement
+	// does not have is passed over. Packets whose PLT marker segments cannot be
+	// read are read by their headers. Nothing else this decoder does not implement
 	// is tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -128,7 +129,10 @@ type Report struct {
 	//     where it is not the last, listed once for a tile. After a wrong length with no other entry for its tile, the
 	//     tile has all its packets, and they ended where its data does. Or a
 	//     tile-part is of a tile the image does not have (Isot), listed once for
-	//     a tile number, and what it held is not used.
+	//     a tile number, and what it held is not used. Or the PLT marker segments
+	//     of a tile-part cannot be read, listed once for it, and its packets were
+	//     read by their headers. A PLT with a length past 2^31-1 is listed as an
+	//     ErrUnsupportedFeature.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most

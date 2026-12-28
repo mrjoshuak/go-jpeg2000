@@ -2980,6 +2980,16 @@ PYEOF
 		fail "PLT segments by Zplt: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
 	fi
 
+	# A PLT that A.7.3 does not allow. The decodes read past it with no word and
+	# the packet index refused the file (defect 192). OpenJPEG refuses the one
+	# that ends inside a length, which the test holds in a subtest where it is
+	# installed. The Lplt of 3 it writes for a tile-part with no packets is read.
+	if named_tests TestAMalformedPLTIsRefusedByEveryReader TestATolerantReaderReadsPastAMalformedPLT TestEachMalformedPLTIsListed TestAPLTThatListsNothingIsRead; then
+		pass "malformed PLT: every reader of the tile-parts refuses it in the same words, and a tolerant one reads on by the packet headers"
+	else
+		fail "malformed PLT: $(printf '%s\n' "$out" | grep -E '_test\.go' | head -1 | cut -c1-120)"
+	fi
+
 	# The order of a tile's tile-parts. They "shall appear in order (see
 	# TPsot)" (A.4.2); the decoder refuses a file where they do not, and so do
 	# OpenJPEG and OpenJPH. The packet index did not look: it indexed such a

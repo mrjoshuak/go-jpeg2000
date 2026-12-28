@@ -204,9 +204,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // changed is not known. A tile that no sample of any component falls in has no
 // packets, there or not.
 //
-// It refuses a tile-part whose length (Psot) is not where it ends, and one
-// of a tile the image does not have, as a decode does. A tolerant index takes
-// them as a tolerant decode does: see Tolerant.
+// It refuses a tile-part whose length (Psot) is not where it ends, one of a tile
+// the image does not have, and one whose PLT marker segments cannot be read, as a
+// decode does. A tolerant index takes them as a tolerant decode does: see
+// Tolerant.
 //
 // One whose POC marker segments leave out packets of a tile that has more data
 // after those they name is refused, whatever the tolerance, as a decode refuses
@@ -299,10 +300,6 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		if open {
 			openTile = int(tileIndex)
 		}
-		pltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)
-		if err != nil {
-			return err
-		}
 		// Everything before SOD had to be read to find the packets; with PLT
 		// that is all that has to be read.
 		idx.readBytes += sodPos - pos
@@ -350,11 +347,17 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				w.header = th
 			}
 		}
-		if short && strict {
-			return tilePartCutError(cs, pos)
-		}
 		if tp.misstated && strict {
 			return tp.psotError()
+		}
+		// Without the lengths of a PLT that cannot be read, a tolerant index walks
+		// the tile-part's packets, as it does those of one with no PLT.
+		pltLens, err := tp.plt(cs)
+		if err != nil && strict {
+			return err
+		}
+		if short && strict {
+			return tilePartCutError(cs, pos)
 		}
 		w.misstated = w.misstated || tp.misstated
 		// After the header of the tile's part, so that a codestream that uses

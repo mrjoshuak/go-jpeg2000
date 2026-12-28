@@ -291,7 +291,7 @@ write-probe: go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *WritePacket
 write: verified
 write-note: OpenJPEG decodes it exactly
 defect: 103
-evidence: TestGeneratePLTRefusesWhatItCannotWrite
+evidence: TestGeneratePLTRefusesWhatItCannotWrite, TestAMalformedPLTIsRefusedByEveryReader
 remark: OpenJPEG accepts the file and decodes it, which does not check the lengths: it does not use
     them, and neither does OpenJPH. What holds them here is that they add up to the packet data
     of each tile-part. A tile-part header holds 256 PLT segments, numbered by one byte, and a
@@ -299,7 +299,10 @@ remark: OpenJPEG accepts the file and decodes it, which does not check the lengt
     OpenJPEG's; the list used to stop at the 256th segment without a word (defect 24). No encode
     here builds a tile-part that large, so that is held where the segments are written and not
     measured through a file. The packet index reads a tile that has PLT in some of its tile-parts
-    only (TestATileWithPLTInSomeOfItsTilePartsIsIndexedRight; defect 103).
+    only (TestATileWithPLTInSomeOfItsTilePartsIsIndexedRight; defect 103). A PLT that A.7.3 does not
+    allow is refused by every decode and by the index; a tolerant one goes by the packets' headers.
+    The Lplt of 3 that OpenJPEG writes in a tile-part with no packets is read, though Table A.37
+    begins at 4 (TestAPLTThatListsNothingIsRead).
 
 id: marker.plt.segments
 what: A tile-part with more packets than one PLT segment holds

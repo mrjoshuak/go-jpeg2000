@@ -793,6 +793,16 @@ oracle/
       "Expected SOP marker", one for each packet without a segment.
       Read by TestSOPInFrontOfSomePacketsIsRead.
 
+  tpr-no-packet.j2k                     tiles of 8x8 on an offset image, a
+                                        tile-part for each of four resolutions,
+                                        with PLT
+      opj_compress -i oracle/mixed48x40.pgm -o oracle/tpr-no-packet.j2k -n 4 -p RPCL -TP R -PLT -t 8,8 -d 7,7
+      The tiles at the edges are a sample or a few across, so some of their
+      resolutions hold none, and OpenJPEG writes a tile-part with no packet for
+      those, whose PLT has an Lplt of 3 and lists nothing. Table A.37 of ISO/IEC
+      15444-1 has 4 or more.
+      Read by TestAPLTThatListsNothingIsRead.
+
 releases/
   Files written by past releases of this library, in forms of the format
   they wrote and this one does not, kept so that they go on being read.

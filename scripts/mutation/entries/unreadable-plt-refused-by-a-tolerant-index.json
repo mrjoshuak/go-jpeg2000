@@ -1,0 +1,31 @@
+{
+  "id": "unreadable-plt-refused-by-a-tolerant-index",
+  "codec": "decode",
+  "description": "A tolerant packet index refuses a file for a PLT segment that cannot be read, though the packets say how long they are",
+  "spec": "ISO/IEC 15444-1 A.7.3: PLT is optional, and a packet's own header says its length (B.10).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tif err != nil && strict {\n\t\t\treturn err\n",
+      "new": "\t\tif err != nil {\n\t\t\treturn err\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexMatchesTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATolerantReaderReadsPastAMalformedPLT"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

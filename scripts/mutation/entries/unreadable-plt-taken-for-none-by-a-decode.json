@@ -1,0 +1,31 @@
+{
+  "id": "unreadable-plt-taken-for-none-by-a-decode",
+  "codec": "decode",
+  "description": "A decode takes a PLT segment that cannot be read for no PLT, and says nothing, as it did",
+  "spec": "ISO/IEC 15444-1 A.7.3: \"Every marker segment in this series shall end with a completed packet header length.\" opj_decompress 2.5.4 refuses a PLT that ends inside a length (\"Error reading PLT marker\").",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "err != nil && (d.tolerant || len(d.malformed) == 0) {\n\t\t\td.malformed = append(d.malformed, err)\n",
+      "new": "err != nil && tp.pos < 0 {\n\t\t\td.malformed = append(d.malformed, err)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketThatContradictsItsPLTIsRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMalformedPLTIsRefusedByEveryReader"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

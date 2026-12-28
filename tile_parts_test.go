@@ -375,25 +375,3 @@ func TestAStrayByteIsNotTakenForAPacket(t *testing.T) {
 		t.Errorf("the index has %d packets of the tile, err %v", len(held), err)
 	}
 }
-
-// TestAPLTThatCannotBeReadIsForTheIndexToRefuse breaks a PLT segment. PLT is
-// optional (T.800 A.7.3): a decode returns every sample without it, and the
-// index, which goes by it, refuses the file.
-func TestAPLTThatCannotBeReadIsForTheIndexToRefuse(t *testing.T) {
-	o := DefaultOptions()
-	o.TilePartsPerResolution, o.WritePacketLengths = true, true
-	f := newPsotFile(t, 64, o)
-	at := f.at[1] + 12
-	if binary.BigEndian.Uint16(f.cs[at:]) != 0xFF58 {
-		t.Fatal("no PLT segment after SOT")
-	}
-	cs := append([]byte{}, f.cs...)
-	cs[at+1+int(binary.BigEndian.Uint16(cs[at+2:]))] |= 0x80 // the last length goes on
-	img, err := Decode(bytes.NewReader(cs))
-	if err != nil || !bytes.Equal(img.(*image.Gray).Pix, f.src.Pix) {
-		t.Errorf("Decode: samples are wrong, or %v", err)
-	}
-	if _, err := BuildPacketIndex(cs); err == nil || !strings.Contains(err.Error(), "PLT") {
-		t.Errorf("BuildPacketIndex: %v, want an error that names PLT", err)
-	}
-}

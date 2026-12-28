@@ -1,0 +1,31 @@
+{
+  "id": "unreadable-plt-listed-once-for-a-file",
+  "codec": "decode",
+  "description": "A tolerant decode lists the first PLT that cannot be read and says nothing of the others",
+  "spec": "Report.Tolerated has the error a strict decode would have returned for each deviation, and a PLT is of one tile-part (ISO/IEC 15444-1 A.7.3).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "err != nil && (d.tolerant || len(d.malformed) == 0) {",
+      "new": "err != nil && len(d.malformed) == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPacketThatContradictsItsPLTIsRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEachMalformedPLTIsListed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
