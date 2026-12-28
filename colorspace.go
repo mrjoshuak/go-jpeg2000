@@ -560,6 +560,10 @@ func (e *encoder) labelRefusal(enumcs uint32) (what, why string) {
 	if e.cmyk && enumcs != box.CSCMYK {
 		return name + " on an image.CMYK", "it is stored as its four inks and labeled CMYK; convert it to RGB to label it otherwise"
 	}
+	if e.madeRGB && enumcs != box.CSSRGB {
+		return name + " on the RGB made of an image.YCbCr", "its planes are stored under ColorSpaceSYCC, at 8 bits, " +
+			"and the RGB of its colors under ColorSpaceSRGB; under any other label the samples would be neither"
+	}
 	n, opacity := e.numComponents, ""
 	if e.opacity != 0 {
 		n, opacity = n-1, " and an opacity"
@@ -599,11 +603,16 @@ func (e *encoder) namesColorSpace() bool {
 }
 
 // enumCS is the enumerated colorspace a JP2 file of this image is written
-// with: Options.ColorSpace, or where that names none, CMYK for an image.CMYK
-// and what colrEnum gives any other.
+// with: Options.ColorSpace, or where that names none, CMYK for an image.CMYK,
+// sYCC for the planes of an image.YCbCr, whose luma and chroma are those of
+// IEC 61966-2-1 Amendment 1 Annex F as JFIF's are, and what colrEnum gives any
+// other.
 func (e *encoder) enumCS() uint32 {
 	if e.cmyk && !e.namesColorSpace() {
 		return box.CSCMYK
+	}
+	if e.ycc && !e.namesColorSpace() {
+		return box.CSsYCC
 	}
 	return colrEnum(e.options.ColorSpace, e.numComponents)
 }

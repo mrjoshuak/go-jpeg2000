@@ -121,7 +121,9 @@ func (e *encoder) preprocessWide() error {
 // The label is the caller's word for the caller's samples. Where Encode made
 // the samples itself, the RGB of an image.YCbCr (encoder.madeRGB), they are
 // red, green and blue under any label, and the transform is for them: left
-// out, six photographs came out 2 to 72% larger lossless.
+// out, six photographs came out 2 to 72% larger lossless. Where it stores the
+// planes of one instead (encoder.ycc), they are luma and chroma with no label
+// chosen at all, and the transform is left out as under the label.
 //
 // "The three components input into the RCT shall have the same separation on
 // the reference grid and the same bit-depth" (ISO/IEC 15444-1 G.2, and G.3 in
@@ -133,6 +135,9 @@ func (e *encoder) mctApplies() bool {
 		return false
 	}
 	if e.options.DisableColorTransform || e.cmyk {
+		return false
+	}
+	if e.ycc {
 		return false
 	}
 	if lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {

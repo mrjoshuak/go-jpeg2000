@@ -45,13 +45,16 @@ func stirred(x, y, c int) uint16 {
 	return uint16(uint32(x*7+y*13+c*29+100)*2654435761>>7) | 1
 }
 
-// storedSamples encodes m losslessly, in both formats and with both block
-// coders (inks in JP2 alone), and returns the depth and the samples the codestream holds, pixel
-// by pixel, which DecodeFloat returns as they are stored. The file has to
-// decode as an image too.
-func storedSamples(t *testing.T, m image.Image) (depth int, pixels [][]int) {
+// storedSamples encodes m losslessly, in a JP2 file with both block coders
+// and as a raw codestream (inks in JP2 alone), and returns the depth and the
+// samples each holds, pixel by pixel, which DecodeFloat returns as they are
+// stored. The file has to decode as an image too. The two formats hold the
+// same samples for every image but one of Y, Cb and Cr, whose planes only a
+// JP2 file can say it holds: raw is then the RGB of them.
+func storedSamples(t *testing.T, m image.Image) (depth int, pixels, raw [][]int) {
 	t.Helper()
-	for i, o := range []Options{{Format: FormatJP2}, {Format: FormatJ2K}, {Format: FormatJP2, HighThroughput: true}} {
+	planes := m.ColorModel() == color.YCbCrModel || m.ColorModel() == color.NYCbCrAModel
+	for _, o := range []Options{{Format: FormatJP2}, {Format: FormatJ2K}, {Format: FormatJP2, HighThroughput: true}} {
 		if o.Format == FormatJ2K && m.ColorModel() == color.CMYKModel {
 			continue
 		}
@@ -77,20 +80,33 @@ func storedSamples(t *testing.T, m image.Image) (depth int, pixels [][]int) {
 				got[p] = append(got[p], int(plane[p]))
 			}
 		}
-		if i > 0 && fmt.Sprint(got) != fmt.Sprint(pixels) {
-			t.Fatalf("the samples differ between formats or block coders")
+		if meta.BitsPerComponent[0] != depth && depth != 0 {
+			t.Fatalf("stored in %d bits as %v, and in %d before", meta.BitsPerComponent[0], o.Format, depth)
 		}
-		depth, pixels = meta.BitsPerComponent[0], got
+		depth = meta.BitsPerComponent[0]
+		if o.Format == FormatJ2K {
+			raw = got
+			if !planes && fmt.Sprint(raw) != fmt.Sprint(pixels) {
+				t.Fatalf("the samples differ between formats")
+			}
+			continue
+		}
+		if pixels != nil && fmt.Sprint(got) != fmt.Sprint(pixels) {
+			t.Fatalf("the samples differ between block coders")
+		}
+		pixels = got
 	}
-	return depth, pixels
+	return depth, pixels, raw
 }
 
 // TestEncodeStoresEveryImageTypeExactly holds a lossless encode of every
 // image type of package image, and of types of a caller's own, to the depth
 // and the samples written out here for each pixel from the type's own values.
-// Those of a YCbCr are its RGB by color.YCbCrToRGB, the one conversion Encode
-// makes. The images start away from the origin, and each is encoded again as
-// a single pixel.
+// Those of a YCbCr are its Y, Cb and Cr in a JP2 file, which Decode returns
+// in the type they came in (defect 148), and in a raw codestream, which
+// cannot say it holds them, their RGB by color.YCbCrToRGB, the one conversion
+// Encode makes. The images start away from the origin, and each is encoded
+// again as a single pixel.
 //
 // Every type but the first six used to be stored in 8 bits, an image of
 // 16-bit grays as three components (defect 127), and an image.CMYK as RGB.
@@ -149,6 +165,8 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 		want  func(x, y int) []int
 		back  string // what Decode returns for the JP2 file
 	}
+	// raw is what a raw codestream holds of an image, where it is not the same.
+	raw := map[string]func(x, y int) []int{}
 	one := func(at func(x, y int) int) func(x, y int) []int {
 		return func(x, y int) []int { return []int{at(x, y)} }
 	}
@@ -183,9 +201,8 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 			return []int{int(hi(x, y, 0)), int(hi(x, y, 1)), int(hi(x, y, 2)), int(hi(x, y, 3))}
 		}, "*image.CMYK"},
 		{"NYCbCrA", nycbcra, 8, func(x, y int) []int {
-			r, g, b := color.YCbCrToRGB(hi(x, y, 0), hi(x, y, 1), hi(x, y, 2))
-			return []int{int(r), int(g), int(b), int(hi(x, y, 3))}
-		}, "*image.NRGBA"},
+			return []int{int(hi(x, y, 0)), int(hi(x, y, 1)), int(hi(x, y, 2)), int(hi(x, y, 3))}
+		}, "*image.NYCbCrA"},
 		{"a type of 16-bit grays", own(color.Gray16Model, func(x, y int) color.Color { return color.Gray16{Y: stirred(x, y, 0)} }),
 			16, one(func(x, y int) int { return int(stirred(x, y, 0)) }), "*image.Gray16"},
 		{"a type of 8-bit grays", own(color.GrayModel, func(x, y int) color.Color { return color.Gray{Y: hi(x, y, 0)} }),
@@ -219,6 +236,10 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 				return []int{v, v, v}
 			}, "*image.RGBA64"},
 	}
+	raw["NYCbCrA"] = func(x, y int) []int {
+		r, g, b := color.YCbCrToRGB(hi(x, y, 0), hi(x, y, 1), hi(x, y, 2))
+		return []int{int(r), int(g), int(b), int(hi(x, y, 3))}
+	}
 	for _, r := range []image.YCbCrSubsampleRatio{image.YCbCrSubsampleRatio444, image.YCbCrSubsampleRatio422,
 		image.YCbCrSubsampleRatio420, image.YCbCrSubsampleRatio440, image.YCbCrSubsampleRatio411, image.YCbCrSubsampleRatio410} {
 		m := image.NewYCbCr(rect, r)
@@ -230,9 +251,13 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 		}
 		cases = append(cases, imageCase{r.String(), m, 8, func(x, y int) []int {
 			c := m.YCbCrAt(x, y)
+			return []int{int(c.Y), int(c.Cb), int(c.Cr)}
+		}, "*image.YCbCr"})
+		raw[r.String()] = func(x, y int) []int {
+			c := m.YCbCrAt(x, y)
 			r, g, b := color.YCbCrToRGB(c.Y, c.Cb, c.Cr)
 			return []int{int(r), int(g), int(b)}
-		}, "*image.RGBA"})
+		}
 	}
 	pal := func(name string, p color.Palette, depth int, back string, samples ...[]int) {
 		m := paletted(p)
@@ -266,7 +291,7 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 						m = p
 					}
 				}
-				depth, got := storedSamples(t, m)
+				depth, got, coded := storedSamples(t, m)
 				if depth != c.depth {
 					t.Fatalf("stored in %d bits, and the image has %d", depth, c.depth)
 				}
@@ -274,6 +299,12 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 					x, y := r.Min.X+i%r.Dx(), r.Min.Y+i/r.Dx()
 					if want := c.want(x, y); fmt.Sprint(px) != fmt.Sprint(want) {
 						t.Fatalf("pixel (%d,%d) is stored as %v, and the image has %v", x, y, px, want)
+					}
+					if raw[c.name] == nil {
+						continue
+					}
+					if want := raw[c.name](x, y); fmt.Sprint(coded[i]) != fmt.Sprint(want) {
+						t.Fatalf("pixel (%d,%d) is stored in a raw codestream as %v, want %v", x, y, coded[i], want)
 					}
 				}
 				var buf bytes.Buffer
@@ -283,9 +314,6 @@ func TestEncodeStoresEveryImageTypeExactly(t *testing.T) {
 				back := decodeBytes(t, buf.Bytes())
 				if name := fmt.Sprintf("%T", back); name != c.back {
 					t.Errorf("Decode returns a %s, want %s", name, c.back)
-				}
-				if strings.Contains(c.name, "YCbCr") {
-					return // the color in 8 bits, which the samples above are
 				}
 				for i := range got {
 					x, y := i%r.Dx(), i/r.Dx()
@@ -321,7 +349,7 @@ func TestEncodeTakesAlphaFromAPalettesEntries(t *testing.T) {
 	// The entry decides though no pixel has it: images that share a palette
 	// are stored alike.
 	m := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.RGBA{R: 1, G: 2, B: 3, A: 255}, want})
-	if _, px := storedSamples(t, m); len(px[0]) != 4 {
+	if _, px, _ := storedSamples(t, m); len(px[0]) != 4 {
 		t.Errorf("stored in %d components with a translucent entry in the palette, want 4", len(px[0]))
 	}
 }

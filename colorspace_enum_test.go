@@ -425,12 +425,21 @@ func TestEncodeLabelsOnlyWhatTheColorspaceIs(t *testing.T) {
 		ColorSpaceCIEJab: {}, ColorSpaceROMMRGB: {},
 	}
 	rect := image.Rect(0, 0, 8, 8)
+	// An image.YCbCr says what its samples are, where the others leave it to
+	// the label: its planes are sYCC's, at their 8 bits, and the RGB Encode
+	// makes of them at another depth or under ColorSpaceSRGB is sRGB's. Under
+	// any other label the file would hold neither (defect 148).
+	planes := map[ColorSpace][]int{ColorSpaceSRGB: any, ColorSpaceSYCC: {8}}
 	images := []struct {
 		m      image.Image
 		colors int
+		only   map[ColorSpace][]int
 	}{
-		{image.NewGray(rect), 1}, {image.NewGray16(rect), 1}, {image.NewYCbCr(rect, image.YCbCrSubsampleRatio444), 3},
-		{image.NewRGBA(rect), 3}, {image.NewNRGBA(rect), 3}, {image.NewNRGBA64(rect), 3}, {image.NewCMYK(rect), 4},
+		{image.NewGray(rect), 1, nil}, {image.NewGray16(rect), 1, nil},
+		{image.NewYCbCr(rect, image.YCbCrSubsampleRatio444), 3, planes},
+		{image.NewYCbCr(rect, image.YCbCrSubsampleRatio420), 3, planes},
+		{image.NewNYCbCrA(rect, image.YCbCrSubsampleRatio422), 3, planes},
+		{image.NewRGBA(rect), 3, nil}, {image.NewNRGBA(rect), 3, nil}, {image.NewNRGBA64(rect), 3, nil}, {image.NewCMYK(rect), 4, nil},
 	}
 	for cs := ColorSpaceSRGB; cs <= ColorSpaceYCbCr1; cs++ {
 		label, ok := labels[cs]
@@ -439,8 +448,11 @@ func TestEncodeLabelsOnlyWhatTheColorspaceIs(t *testing.T) {
 		}
 		for _, im := range images {
 			for _, depth := range any {
-				fits := false
-				for _, d := range label.depths {
+				fits, depths := false, label.depths
+				if im.only != nil {
+					depths = im.only[cs]
+				}
+				for _, d := range depths {
 					fits = fits || d == depth && label.colors == im.colors
 				}
 				var buf bytes.Buffer

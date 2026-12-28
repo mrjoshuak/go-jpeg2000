@@ -17,8 +17,9 @@ import (
 // returns, for each file, the dimensions and the color model of the image
 // Decode returns for it, over the image types Decode returns: Gray, Gray16,
 // RGBA and RGBA64, and from a JP2 file's boxes NRGBA and NRGBA64 for a
-// straight opacity, CMYK, and the channels a palette makes. It used to return
-// a nil ColorModel for every file.
+// straight opacity, CMYK, YCbCr and NYCbCrA for the planes of an sYCC file,
+// and the channels a palette makes. It used to return a nil ColorModel for
+// every file.
 //
 // The files are written by OpenJPEG 2.5.4 and OpenJPH 0.33 (testdata/oracle,
 // where each has its command) where one has the layout, and by this library
@@ -26,7 +27,8 @@ import (
 func TestImageDecodeConfigModelIsDecodes(t *testing.T) {
 	files := map[string][]byte{}
 	for _, name := range []string{"style-reset.j2k", "depth12-gray.j2k", "deep25.j2c", "depth5-rgb.j2k", "sycc.jp2",
-		"alpha-straight.jp2", "cmyk.jp2", "pclr.jp2", "cdef-order.jp2", "esycc-cdef.jp2"} {
+		"alpha-straight.jp2", "cmyk.jp2", "pclr.jp2", "cdef-order.jp2", "esycc-cdef.jp2",
+		"sycc420.jp2", "sycc420-off11.jp2", "sycc420-12.jp2", "sycc-apart.jp2", "sycc420-four.jp2"} {
 		data, err := os.ReadFile(filepath.Join("testdata", "oracle", name))
 		if err != nil {
 			t.Fatal(err)
@@ -50,6 +52,8 @@ func TestImageDecodeConfigModelIsDecodes(t *testing.T) {
 	encode("RGBA64 opaque JP2", opaque, FormatJP2)
 	encode("RGBA64 with alpha J2K", alpha, FormatJ2K)
 	encode("NRGBA64 JP2", &image.NRGBA64{Pix: alpha.Pix, Stride: alpha.Stride, Rect: alpha.Rect}, FormatJP2)
+	files["sYCC with a straight opacity"] = editJP2(t, files["sycc420-four.jp2"], withBox("cdef",
+		cdefBody([3]uint16{0, 0, 1}, [3]uint16{1, 0, 2}, [3]uint16{2, 0, 3}, [3]uint16{3, 1, 0})))
 	pclr := files["pclr.jp2"]
 	files["a palette of one column"] = editJP2(t, pclr, edits(replacedBox("cmap", cmapBody([3]int{0, 1, 1})),
 		replacedBox("colr", enumColr(17))))
@@ -84,7 +88,7 @@ func TestImageDecodeConfigModelIsDecodes(t *testing.T) {
 		})
 	}
 	for _, want := range []color.Model{color.GrayModel, color.Gray16Model, color.RGBAModel, color.RGBA64Model,
-		color.NRGBAModel, color.NRGBA64Model, color.CMYKModel} {
+		color.NRGBAModel, color.NRGBA64Model, color.CMYKModel, color.YCbCrModel, color.NYCbCrAModel} {
 		if !seen[want] {
 			t.Errorf("no file decoded to the model %v, so it was not compared", want)
 		}

@@ -443,10 +443,14 @@ func TestTheColorTransformIsLeftOffInks(t *testing.T) {
 	}
 }
 
-// TestTheColorTransformStaysOnRGBEncodeMade: Encode stores an image.YCbCr as
-// the red, green and blue color.YCbCrToRGB makes of it, and a label of luma
-// and chroma is not true of those, whoever chose it. The transform is used
-// under every label, and the option still leaves it out.
+// TestTheColorTransformStaysOnRGBEncodeMade: where Encode stores an
+// image.YCbCr as the red, green and blue color.YCbCrToRGB makes of it, a label
+// of luma and chroma is not true of those, whoever chose it. That is every
+// raw codestream, where the transform is used under every label, and a JP2
+// file under ColorSpaceSRGB or, with no label, at a depth the planes are not
+// stored at. The option still leaves it out. A JP2 file otherwise holds the
+// planes, with no transform, under no label or ColorSpaceSYCC, and under any
+// other label is refused, the label being true of neither.
 func TestTheColorTransformStaysOnRGBEncodeMade(t *testing.T) {
 	r := image.Rect(0, 0, 13, 7)
 	full, half, alpha := image.NewYCbCr(r, image.YCbCrSubsampleRatio444), image.NewYCbCr(r, image.YCbCrSubsampleRatio420), image.NewNYCbCrA(r, image.YCbCrSubsampleRatio422)
@@ -456,25 +460,58 @@ func TestTheColorTransformStaysOnRGBEncodeMade(t *testing.T) {
 		}
 	}
 	images := map[string]image.Image{"4:4:4": full, "4:2:0": half, "4:2:2 with an alpha": alpha}
+	type row struct {
+		name      string
+		format    Format
+		label     ColorSpace
+		precision int
+		transform int // the field, or -1 for a refusal
+	}
+	rows := []row{
+		{"sRGB at 10 bits", FormatJP2, ColorSpaceSRGB, 10, 1},
+		{"no label at 10 bits", FormatJP2, ColorSpaceUnspecified, 10, 1},
+		{"unknown at 12 bits", FormatJP2, ColorSpaceUnknown, 12, 1},
+		{"sYCC at 10 bits", FormatJP2, ColorSpaceSYCC, 10, -1},
+		{"sYCC at 8 bits", FormatJP2, ColorSpaceSYCC, 8, 0},
+		{"no label at 8 bits", FormatJP2, ColorSpaceUnspecified, 8, 0},
+	}
 	for _, l := range transformLabels {
+		rows = append(rows, row{l.name, FormatJ2K, l.label, l.precision, 1})
+		jp2 := row{l.name, FormatJP2, l.label, l.precision, -1}
+		switch l.label {
+		case ColorSpaceSRGB:
+			jp2.transform = 1
+		case ColorSpaceUnspecified, ColorSpaceUnknown, ColorSpaceSYCC:
+			jp2.transform = 0
+		}
+		rows = append(rows, jp2)
+	}
+	for _, l := range rows {
 		for shape, img := range images {
-			for _, format := range []Format{FormatJ2K, FormatJP2} {
-				for _, lossless := range []bool{true, false} {
-					o := Options{Format: format, Lossless: lossless, ColorSpace: l.label, Precision: l.precision}
-					var w, off bytes.Buffer
-					if err := Encode(&w, img, &o); err != nil {
-						t.Fatalf("%s, %s, %v: %v", l.name, shape, format, err)
-					}
-					if got := transformByte(t, w.Bytes()); got != 1 {
-						t.Errorf("%s, %s, %v, lossless %t: the multiple component transformation field is %d", l.name, shape, format, lossless, got)
-					}
-					o.DisableColorTransform = true
-					if err := Encode(&off, img, &o); err != nil {
-						t.Fatal(err)
-					}
-					if got := transformByte(t, off.Bytes()); got != 0 {
-						t.Errorf("%s, %s, %v, lossless %t: with DisableColorTransform the field is %d", l.name, shape, format, lossless, got)
-					}
+			for _, lossless := range []bool{true, false} {
+				name := fmt.Sprintf("%s, %s, %v, lossless %t", l.name, shape, l.format, lossless)
+				o := Options{Format: l.format, Lossless: lossless, ColorSpace: l.label, Precision: l.precision}
+				var w, off bytes.Buffer
+				err := Encode(&w, img, &o)
+				if l.transform < 0 {
+					requireRefused(t, err, &w, "an image.YCbCr", "ColorSpaceSYCC", "ColorSpaceSRGB")
+					continue
+				}
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got := transformByte(t, w.Bytes()); int(got) != l.transform {
+					t.Errorf("%s: the multiple component transformation field is %d", name, got)
+				}
+				o.DisableColorTransform = true
+				if err := Encode(&off, img, &o); err != nil {
+					t.Fatal(err)
+				}
+				if got := transformByte(t, off.Bytes()); got != 0 {
+					t.Errorf("%s: with DisableColorTransform the field is %d", name, got)
+				}
+				if l.transform == 0 && !bytes.Equal(w.Bytes(), off.Bytes()) {
+					t.Errorf("%s: DisableColorTransform changes a file that has no transform", name)
 				}
 			}
 		}

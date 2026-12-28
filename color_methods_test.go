@@ -300,8 +300,11 @@ func TestColorMethodsOfJPHAndJPX(t *testing.T) {
 					if err != nil {
 						t.Fatalf("with MatchOpenJPEG: %v", err)
 					}
-					if asJP2 := decodeBytes(t, colorFile(t, "jp2 ", streams[k], c.colr...)); !reflect.DeepEqual(matched, asJP2) {
-						t.Error("with MatchOpenJPEG the image is not that of a JP2 file with the same boxes")
+					// A JP2 file of sYCC comes back as its planes, and as
+					// OpenJPEG's RGB only with the option (defect 148).
+					asJP2, err := DecodeConfig(bytes.NewReader(colorFile(t, "jp2 ", streams[k], c.colr...)), &Config{MatchOpenJPEG: c.jp2.sycc})
+					if err != nil || !reflect.DeepEqual(matched, asJP2) {
+						t.Errorf("with MatchOpenJPEG the image is not that of a JP2 file with the same boxes (%v)", err)
 					}
 
 					img, err := Decode(bytes.NewReader(file))

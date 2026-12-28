@@ -150,9 +150,12 @@ func TestColorSpacesAreOpenJPEGsEnumeration(t *testing.T) {
 }
 
 // TestNoDecodeReturnsTheYCbCrAnImageHeld encodes an image.YCbCr, whole and
-// subsampled, and an image.NYCbCrA, and asks every decode for the file. What
-// each returns is the RGB that color.YCbCrToRGB gives, or a refusal, and never
-// the Y, Cb and Cr that went in.
+// subsampled, and an image.NYCbCrA, as a raw codestream, and asks every decode
+// for it. A codestream has no box to say that its components are Y, Cb and
+// Cr, so Encode stores the RGB that color.YCbCrToRGB gives, and what each
+// decode returns is that RGB, or a refusal, and never the Y, Cb and Cr that
+// went in. A JP2 file holds them and returns them
+// (TestAnImageYCbCrComesBackFromALosslessFile).
 func TestNoDecodeReturnsTheYCbCrAnImageHeld(t *testing.T) {
 	rect := image.Rect(0, 0, 16, 12)
 	fill := func(m *image.YCbCr) *image.YCbCr {
@@ -218,62 +221,58 @@ func TestNoDecodeReturnsTheYCbCrAnImageHeld(t *testing.T) {
 				t.Errorf("returned %T", m)
 			}
 		}
-		for _, format := range []Format{FormatJP2, FormatJ2K} {
-			var buf bytes.Buffer
-			if err := Encode(&buf, c.m, &Options{Format: format, Lossless: true}); err != nil {
+		var buf bytes.Buffer
+		if err := Encode(&buf, c.m, &Options{Format: FormatJ2K, Lossless: true}); err != nil {
+			t.Fatal(err)
+		}
+		file := buf.Bytes()
+		entries := map[string]func(t *testing.T){
+			"Decode": func(t *testing.T) {
+				m, err := Decode(bytes.NewReader(file))
+				pixels(t, m, err)
+			},
+			"image.Decode": func(t *testing.T) {
+				m, _, err := image.Decode(bytes.NewReader(file))
+				pixels(t, m, err)
+			},
+			"DecodeConfig MatchOpenJPEG": func(t *testing.T) {
+				m, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				pixels(t, m, err)
+			},
+			"DecodeFloat": func(t *testing.T) {
+				f, err := DecodeFloat(bytes.NewReader(file))
+				planar(t, f, err)
+			},
+			"DecodeInt16": func(t *testing.T) {
+				if _, err := DecodeInt16(bytes.NewReader(file)); err == nil {
+					t.Error("returned samples of an unsigned file")
+				}
+			},
+			"DecodeHalf": func(t *testing.T) {
+				if _, err := DecodeHalf(bytes.NewReader(file)); err == nil {
+					t.Error("returned samples of an integer file")
+				}
+			},
+		}
+		entries["ProgressiveDecoder"] = func(t *testing.T) {
+			pd, err := NewProgressiveDecoderFromCodestream(file)
+			if err != nil {
 				t.Fatal(err)
 			}
-			file := buf.Bytes()
-			entries := map[string]func(t *testing.T){
-				"Decode": func(t *testing.T) {
-					m, err := Decode(bytes.NewReader(file))
-					pixels(t, m, err)
-				},
-				"image.Decode": func(t *testing.T) {
-					m, _, err := image.Decode(bytes.NewReader(file))
-					pixels(t, m, err)
-				},
-				"DecodeConfig MatchOpenJPEG": func(t *testing.T) {
-					m, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
-					pixels(t, m, err)
-				},
-				"DecodeFloat": func(t *testing.T) {
-					f, err := DecodeFloat(bytes.NewReader(file))
-					planar(t, f, err)
-				},
-				"DecodeInt16": func(t *testing.T) {
-					if _, err := DecodeInt16(bytes.NewReader(file)); err == nil {
-						t.Error("returned samples of an unsigned file")
-					}
-				},
-				"DecodeHalf": func(t *testing.T) {
-					if _, err := DecodeHalf(bytes.NewReader(file)); err == nil {
-						t.Error("returned samples of an integer file")
-					}
-				},
+			packets, err := ExtractPackets(file)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if format == FormatJ2K { // the progressive decoder reads a codestream
-				entries["ProgressiveDecoder"] = func(t *testing.T) {
-					pd, err := NewProgressiveDecoderFromCodestream(file)
-					if err != nil {
-						t.Fatal(err)
-					}
-					packets, err := ExtractPackets(file)
-					if err != nil {
-						t.Fatal(err)
-					}
-					for _, p := range packets {
-						if err := pd.FeedPacket(p); err != nil {
-							t.Fatal(err)
-						}
-					}
-					f, err := pd.Reconstruct()
-					planar(t, f, err)
+			for _, p := range packets {
+				if err := pd.FeedPacket(p); err != nil {
+					t.Fatal(err)
 				}
 			}
-			for entry, run := range entries {
-				t.Run(fmt.Sprintf("%s/%v/%s", name, format, entry), run)
-			}
+			f, err := pd.Reconstruct()
+			planar(t, f, err)
+		}
+		for entry, run := range entries {
+			t.Run(name+"/"+entry, run)
 		}
 	}
 }

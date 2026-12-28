@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
@@ -136,11 +137,16 @@ func TestESYCCIsConvertedAsPIMA7667AnnexBDefines(t *testing.T) {
 // TestSYCCDecodeMatchesOpenJPEG holds Decode of an sYCC file OpenJPEG 2.5.4
 // wrote (testdata/oracle/sycc.jp2) to opj_decompress 2.5.4's own conversion of
 // it (testdata/oracle/sycc.ppm, from opj_decompress -i oracle/sycc.jp2 -o
-// oracle/sycc.ppm), which applies the same BT.601 inverse. OpenJPEG rounds its
-// products toward zero with coefficients to three places, where this rounds to
-// the nearest with Amendment 1's four, so a sample may differ by one. Before
-// defect 17 was fixed 6,922 of 10,492 samples of the capability runner's
-// fixture differed, by up to 51.
+// oracle/sycc.ppm), which applies the same BT.601 inverse. Decode returns the
+// file's Y, Cb and Cr in an image.YCbCr (defect 148), and the color of a
+// pixel is then package image's conversion of them, color.YCbCrToRGB. A file
+// of sYCC that an image.YCbCr does not hold, deeper or with a palette, is
+// converted by convertSYCCToRGB, which is held here on the same planes.
+// OpenJPEG rounds its products toward zero with coefficients to three places,
+// where both of those round to the nearest, with Amendment 1's four places
+// and with JFIF's five, so a sample may differ by one. Before defect 17 was
+// fixed 6,922 of 10,492 samples of the capability runner's fixture differed,
+// by up to 51.
 func TestSYCCDecodeMatchesOpenJPEG(t *testing.T) {
 	const w, h = 16, 12
 	ppm, err := os.ReadFile(filepath.Join("testdata", "oracle", "sycc.ppm"))
@@ -156,27 +162,40 @@ func TestSYCCDecodeMatchesOpenJPEG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rgba, ok := m.(*image.RGBA)
+	ycc, ok := m.(*image.YCbCr)
 	if !ok {
-		t.Fatalf("Decode returned %T, want *image.RGBA", m)
+		t.Fatalf("Decode returned %T, want *image.YCbCr", m)
 	}
-	if b := rgba.Bounds(); b.Dx() != w || b.Dy() != h {
-		t.Fatalf("decoded %dx%d, want %dx%d", b.Dx(), b.Dy(), w, h)
+	if b := ycc.Bounds(); b.Dx() != w || b.Dy() != h || ycc.SubsampleRatio != image.YCbCrSubsampleRatio444 {
+		t.Fatalf("decoded %dx%d at %v, want %dx%d at 4:4:4", b.Dx(), b.Dy(), ycc.SubsampleRatio, w, h)
 	}
-	over, exact := 0, 0
+	planes := [][]int32{make([]int32, w*h), make([]int32, w*h), make([]int32, w*h)}
 	for i := 0; i < w*h; i++ {
-		for c := 0; c < 3; c++ {
-			d := int(rgba.Pix[4*i+c]) - int(want[3*i+c])
-			if d == 0 {
-				exact++
-			}
-			if d < -1 || d > 1 {
-				over++
+		planes[0][i], planes[1][i], planes[2][i] = int32(ycc.Y[i]), int32(ycc.Cb[i]), int32(ycc.Cr[i])
+	}
+	convertSYCCToRGB(planes, 8)
+	for name, at := range map[string]func(i, c int) int{
+		"the color of the image.YCbCr": func(i, c int) int {
+			r, g, b := color.YCbCrToRGB(ycc.Y[i], ycc.Cb[i], ycc.Cr[i])
+			return int([3]uint8{r, g, b}[c])
+		},
+		"convertSYCCToRGB of its planes": func(i, c int) int { return int(planes[c][i]) },
+	} {
+		over, exact := 0, 0
+		for i := 0; i < w*h; i++ {
+			for c := 0; c < 3; c++ {
+				d := at(i, c) - int(want[3*i+c])
+				if d == 0 {
+					exact++
+				}
+				if d < -1 || d > 1 {
+					over++
+				}
 			}
 		}
+		if over > 0 {
+			t.Errorf("%s: %d of %d samples differ from OpenJPEG's by more than one", name, over, 3*w*h)
+		}
+		t.Logf("%s: %d of %d samples are OpenJPEG's exactly, the rest within one", name, exact, 3*w*h)
 	}
-	if over > 0 {
-		t.Errorf("%d of %d samples differ from OpenJPEG's by more than one", over, 3*w*h)
-	}
-	t.Logf("%d of %d samples are OpenJPEG's exactly, the rest within one", exact, 3*w*h)
 }

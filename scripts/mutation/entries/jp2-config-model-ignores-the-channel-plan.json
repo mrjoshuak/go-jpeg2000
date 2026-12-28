@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif p.cmyk {\n\t\treturn color.CMYKModel\n\t}\n\tm := imageColorModel(len(p.sources), p.precision)\n",
-      "new": "\tif p.cmyk || p.opacity == box.ChannelOpacity {\n\t\treturn imageColorModel(len(p.sources), p.precision)\n\t}\n\tm := imageColorModel(len(p.sources), p.precision)\n"
+      "old": "\tif p.cmyk {\n\t\treturn color.CMYKModel\n\t}\n\tif p.ycc {\n",
+      "new": "\tif p.cmyk || p.opacity == box.ChannelOpacity {\n\t\treturn imageColorModel(len(p.sources), p.precision)\n\t}\n\tif p.ycc {\n"
     }
   ],
   "existing_tests": [

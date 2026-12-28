@@ -56,6 +56,10 @@ type channelPlan struct {
 	// cmyk is a file whose colorspace is CMYK: its four channels are
 	// returned as they are, in an image.CMYK.
 	cmyk bool
+	// ycc is a file whose colorspace is sYCC and whose channels an
+	// image.YCbCr holds, or with a straight opacity an image.NYCbCrA: they
+	// are returned as they are, not converted (plansYCC).
+	ycc bool
 	// precision is the depth of every channel, which an image of the
 	// standard library holds at one depth. Every component is unsigned:
 	// checkImageComponents refuses a signed one before the plan is made.
@@ -111,7 +115,107 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if err := d.checkConversion(len(p.sources), p.precision, matchOpenJPEG); err != nil {
 		return nil, err
 	}
+	p.ycc = d.plansYCC(p, matchOpenJPEG)
 	return p, nil
+}
+
+// plansYCC reports whether a plan's channels are returned as the planes of an
+// image.YCbCr, or of an image.NYCbCrA: the luma and the two color differences
+// the file stores, which an image of red, green and blue does not give back
+// (defect 148). It is one answer for every decode to an image.Image and for
+// image.DecodeConfig, since planChannels is where each of them asks.
+//
+// The file is one labeled sYCC, whose Y, Cb and Cr are those of the two types
+// (IEC 61966-2-1 Amendment 1 Annex F, as JFIF), with what the types hold: three
+// colors of 8 bits, each a component as it is, the luma at every sample of the
+// image and the two color differences on one grid, and a fourth channel only
+// where the file calls it a straight opacity. Any other file of that label is
+// converted to RGB as it was: deeper, with a palette, or with an opacity that
+// is premultiplied or not said to be one. So is every file under
+// Config.MatchOpenJPEG, which asks for OpenJPEG's conversion.
+func (d *decoder) plansYCC(p *channelPlan, matchOpenJPEG bool) bool {
+	if matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {
+		return false
+	}
+	if n := len(p.sources); n != 3 && (n != 4 || p.opacity != box.ChannelOpacity) {
+		return false
+	}
+	if dx, dy := subsampling(d.header, p.sources[0].comp); dx != 1 || dy != 1 {
+		return false
+	}
+	bx, by := subsampling(d.header, p.sources[1].comp)
+	rx, ry := subsampling(d.header, p.sources[2].comp)
+	return bx == rx && by == ry
+}
+
+// yccRatio returns the subsampling ratio of the image.YCbCr a plan of ycc is
+// returned in, and the factors of its chroma: the file's, where the type has
+// that ratio and holds each sample where the file has it, and 4:4:4
+// otherwise, with the sample the decoder puts over each pixel.
+//
+// A sample of a component covers XRsiz by YRsiz places of the grid from a
+// multiple of the two (placeSamples). Go reads the chroma of a pixel at its
+// own coordinates over the factors (image.YCbCr.COffset), and the image
+// returned begins at (0, 0). So the two agree where the corner of the planes
+// (planeCorner) is at a multiple of the factors on that grid, and not where
+// an image offset, a reduction of one or a decode area puts it between two.
+func (d *decoder) yccRatio(p *channelPlan) (ratio image.YCbCrSubsampleRatio, dx, dy int) {
+	dx, dy = subsampling(d.header, p.sources[1].comp)
+	switch [2]int{dx, dy} {
+	case [2]int{2, 1}:
+		ratio = image.YCbCrSubsampleRatio422
+	case [2]int{2, 2}:
+		ratio = image.YCbCrSubsampleRatio420
+	case [2]int{1, 2}:
+		ratio = image.YCbCrSubsampleRatio440
+	case [2]int{4, 1}:
+		ratio = image.YCbCrSubsampleRatio411
+	case [2]int{4, 2}:
+		ratio = image.YCbCrSubsampleRatio410
+	default:
+		return image.YCbCrSubsampleRatio444, 1, 1
+	}
+	if x, y := d.planeCorner(d.reduceRes); x%dx != 0 || y%dy != 0 {
+		return image.YCbCrSubsampleRatio444, 1, 1
+	}
+	return ratio, dx, dy
+}
+
+// yccImage returns the channels of a plan of ycc, each a plane of width by
+// height as the decoder places a component's samples, as an image.YCbCr or
+// with a fourth an image.NYCbCrA. A chroma sample is taken at the first place
+// it covers. A sample past the range, which only a lossy decode makes, is
+// clamped to it.
+func (d *decoder) yccImage(p *channelPlan, planes [][]int32, width, height int) image.Image {
+	ratio, dx, dy := d.yccRatio(p)
+	r := image.Rect(0, 0, width, height)
+	var m *image.YCbCr
+	var withAlpha *image.NYCbCrA
+	if len(planes) == 4 {
+		withAlpha = image.NewNYCbCrA(r, ratio)
+		m = &withAlpha.YCbCr
+	} else {
+		m = image.NewYCbCr(r, ratio)
+	}
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			i := y*width + x
+			m.Y[y*m.YStride+x] = uint8(clampInt32(planes[0][i], 0, 255))
+			if withAlpha != nil {
+				withAlpha.A[y*withAlpha.AStride+x] = uint8(clampInt32(planes[3][i], 0, 255))
+			}
+			if x%dx != 0 || y%dy != 0 {
+				continue
+			}
+			c := (y/dy)*m.CStride + x/dx
+			m.Cb[c] = uint8(clampInt32(planes[1][i], 0, 255))
+			m.Cr[c] = uint8(clampInt32(planes[2][i], 0, 255))
+		}
+	}
+	if withAlpha != nil {
+		return withAlpha
+	}
+	return m
 }
 
 // checkCount refuses a count of channels no image type holds: an image.Image
@@ -142,6 +246,12 @@ func (p *channelPlan) checkBudget(numComp, width, height, limit int) error {
 func (p *channelPlan) colorModel() color.Model {
 	if p.cmyk {
 		return color.CMYKModel
+	}
+	if p.ycc {
+		if len(p.sources) == 4 {
+			return color.NYCbCrAModel
+		}
+		return color.YCbCrModel
 	}
 	m := imageColorModel(len(p.sources), p.precision)
 	switch {
@@ -596,6 +706,9 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	}
 	if p.cmyk {
 		return cmykImage(planes, width, height), nil
+	}
+	if p.ycc {
+		return d.yccImage(p, planes, width, height), nil
 	}
 	if conv := d.colorConversion(matchOpenJPEG); conv != nil {
 		conv(planes, precision)

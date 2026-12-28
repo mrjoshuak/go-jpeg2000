@@ -1033,19 +1033,12 @@ func (d *decoder) decodeTile(
 		return fmt.Errorf("decoding tile data: %w", err)
 	}
 
-	// Compute image offset at reduced resolution
-	reduce := tileDecoder.ReduceResolution()
-	imgXOff := codestream.CeilShift(int(h.ImageXOffset), reduce)
-	imgYOff := codestream.CeilShift(int(h.ImageYOffset), reduce)
-
 	// A region decode is the same copy with a different origin and extent: the
 	// destination plane covers the region rather than the image, so a sample
 	// outside it falls off the same bounds check that already guards the edges.
 	// Nothing else in this loop has to know about it.
-	if r := d.region; r != nil {
-		imgXOff += r.Min.X
-		imgYOff += r.Min.Y
-	}
+	reduce := tileDecoder.ReduceResolution()
+	imgXOff, imgYOff := d.planeCorner(reduce)
 
 	// Apply inverse DWT and copy tile data to output
 	for _, tc := range tile.Components {
@@ -1082,6 +1075,19 @@ func (d *decoder) decodeTile(
 	}
 
 	return nil
+}
+
+// planeCorner returns where the corner of the output planes is on the grid a
+// component's samples are placed by, reduce levels down: the image's offset
+// at that resolution, and from there the corner of the decode area if there
+// is one.
+func (d *decoder) planeCorner(reduce int) (x, y int) {
+	x = codestream.CeilShift(int(d.header.ImageXOffset), reduce)
+	y = codestream.CeilShift(int(d.header.ImageYOffset), reduce)
+	if r := d.region; r != nil {
+		x, y = x+r.Min.X, y+r.Min.Y
+	}
+	return x, y
 }
 
 // subsampling returns XRsiz and YRsiz of a component, and 1 for what the header

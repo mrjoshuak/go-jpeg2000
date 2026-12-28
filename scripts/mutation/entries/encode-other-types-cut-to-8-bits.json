@@ -8,8 +8,8 @@
     {
       "file": "image_samples.go",
       "count": 1,
-      "old": "layouts := sampleLayouts(e.img.ColorModel())",
-      "new": "layouts := append([]sampleLayout{{components: 3, precision: 8, read: func(c color.Color) ([4]int32, bool) {\n\t\tr, g, b, a := c.RGBA()\n\t\treturn [4]int32{int32(r >> 8), int32(g >> 8), int32(b >> 8)}, a == 0xFFFF\n\t}}}, sampleLayouts(e.img.ColorModel())...)"
+      "old": "layouts := sampleLayouts(e.img.ColorModel(), e.storesPlanes())",
+      "new": "layouts := append([]sampleLayout{{components: 3, precision: 8, read: func(c color.Color) ([4]int32, bool) {\n\t\tr, g, b, a := c.RGBA()\n\t\treturn [4]int32{int32(r >> 8), int32(g >> 8), int32(b >> 8)}, a == 0xFFFF\n\t}}}, sampleLayouts(e.img.ColorModel(), e.storesPlanes())...)"
     }
   ],
   "existing_tests": [

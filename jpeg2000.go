@@ -313,6 +313,11 @@ type Config struct {
 	//     15444-2 names for e-sYCC, has the chroma halved. The result is
 	//     within one count of opj_decompress's: this rounds to the nearest,
 	//     where OpenJPEG computes in float32 and truncates.
+	//   - sYCC (18) in three components of 8 bits is converted to RGB, as it
+	//     is at any other depth and as opj_decompress converts it, where
+	//     Decode returns its Y, Cb and Cr in an *image.YCbCr or
+	//     *image.NYCbCrA. The result is within one count of opj_decompress's,
+	//     which truncates where this rounds to the nearest.
 	//   - Bi-level (0), YCbCr(2) (3), YCbCr(3) (4), CMY (11), e-sRGB (20),
 	//     YPbPr(1125/60) (22) and YPbPr(1250/50) (23) are returned as stored,
 	//     not converted, and e-sRGB at any depth.
@@ -412,6 +417,10 @@ type Options struct {
 	// smooth synthetic image was the same size at 92 to 94. The 16-bit
 	// photograph measured was smaller at every Quality than with Lossless.
 	//
+	// The difference is in the samples the file stores. Of an *image.YCbCr
+	// stored as its planes (see Encode) those are Y, Cb and Cr, each held to
+	// it, and not the red, green and blue a viewer makes of them.
+	//
 	// The difference is held for any decoder that puts a coefficient in the
 	// middle of its quantization step, as OpenJPEG, OpenJPH and this package
 	// do. Two limits can widen the steps past what was asked at deep
@@ -462,9 +471,14 @@ type Options struct {
 
 	// ColorSpace specifies the color space a JP2 file is labeled with. The
 	// samples are stored as given, not converted. ColorSpaceUnspecified and
-	// ColorSpaceUnknown label an image by its channels: gray, sRGB, or CMYK
-	// for an *image.CMYK. FormatJ2K has no label, and takes from this only
-	// whether to use the color transform.
+	// ColorSpaceUnknown label an image by its channels: gray, sRGB, CMYK for
+	// an *image.CMYK, or sYCC for the planes of an *image.YCbCr. FormatJ2K
+	// has no label, and takes from this only whether to use the color
+	// transform.
+	//
+	// An *image.YCbCr or *image.NYCbCrA is the one image this chooses the
+	// samples of: its planes with no label or ColorSpaceSYCC, and the RGB of
+	// its colors with ColorSpaceSRGB (see Encode).
 	//
 	// The color transform of ISO/IEC 15444-1 Annex G is for red, green and
 	// blue: "If a multiple component transform is specified within the
@@ -475,11 +489,12 @@ type Options struct {
 	// ColorSpaceYPbPr60 and ColorSpaceYPbPr50. On the photographs measured
 	// such a file was 4 to 33% smaller without it with Lossless, and 13 to
 	// 54% smaller at Quality 75. Nor is it applied to the inks of an
-	// *image.CMYK. It is applied with no label, with ColorSpaceSRGB and
-	// ColorSpaceESRGB, and with ColorSpaceCMY, which is red, green and blue
-	// counted from the other end; and under any label to an image Encode
-	// stores as the RGB of its colors, as it does an *image.YCbCr.
-	// DisableColorTransform leaves it out in every case.
+	// *image.CMYK, or to the planes of an *image.YCbCr. It is applied with
+	// no label, with ColorSpaceSRGB and ColorSpaceESRGB, and with
+	// ColorSpaceCMY, which is red, green and blue counted from the other end;
+	// and under any label to the RGB Encode makes of an *image.YCbCr, which
+	// in FormatJ2K it does whatever is asked here. DisableColorTransform
+	// leaves it out in every case.
 	//
 	// A label the image does not fit is refused, and so is one Decode would
 	// refuse to read:
@@ -487,6 +502,10 @@ type Options struct {
 	//   - ColorSpaceGray is for one component, and ColorSpaceBilevel for one
 	//     of one bit (Precision 1);
 	//   - ColorSpaceCMYK is for an *image.CMYK, which takes no other;
+	//   - an *image.YCbCr or *image.NYCbCrA takes ColorSpaceSYCC, at 8 bits,
+	//     and ColorSpaceSRGB, and no other: its planes are sYCC's and the RGB
+	//     of its colors sRGB's, and a file of either under another label
+	//     would say what it does not hold;
 	//   - ColorSpaceSRGB, ColorSpaceSYCC, ColorSpaceEYCC, ColorSpaceYCbCr2 and
 	//     ColorSpaceCMY are for three colors, with or without an alpha;
 	//   - so are ColorSpaceESRGB, at 10, 12 or 16 bits, ColorSpaceYCbCr3 and
@@ -532,6 +551,11 @@ type Options struct {
 	//
 	// The color transform needs the first three components on one grid, so it
 	// is not applied when the factors of those three differ.
+	//
+	// An *image.YCbCr or *image.NYCbCrA stored as its planes (see Encode) is
+	// on its own grid with an empty list, the one its SubsampleRatio gives.
+	// Factors given here are used instead, as for any other image: its chroma
+	// at every pixel, decimated by them.
 	//
 	// EncodeFloat and EncodeHalf do not subsample, and refuse any factor but 1.
 	ComponentSubsampling []image.Point
@@ -692,7 +716,17 @@ func DefaultOptions() *Options {
 // is returned as an *image.NRGBA or *image.NRGBA64, a premultiplied one as an
 // *image.RGBA or *image.RGBA64. A fourth channel with no channel definition
 // box is returned as premultiplied. A CMYK file of 8 bits is returned as an
-// *image.CMYK holding its samples. What those boxes describe that no image
+// *image.CMYK holding its samples. A file labeled sYCC whose three colors are
+// unsigned components of 8 bits, the luma at every sample of the image and
+// the two color differences on one grid, is returned as an *image.YCbCr
+// holding its samples, and with a straight opacity as an *image.NYCbCrA. It
+// has the file's subsampling where that is a ratio the type has and the
+// type's grid holds each sample where the file has it; where it is not, or an
+// image offset, a reduced resolution or a decode area puts the corner of the
+// image between two samples, it is 4:4:4 with each sample at the pixels it
+// covers. The color of a pixel is then what package image makes of its Y, Cb
+// and Cr, color.YCbCrToRGB. An sYCC file of any other shape is converted to
+// RGB, and so is every one with Config.MatchOpenJPEG. What those boxes describe that no image
 // type of the standard library holds is refused with an error that wraps
 // ErrUnsupportedFeature, and a malformed box with an error that names it. So is a
 // file of one, three or four channels that are not as many as the colors of the
@@ -782,10 +816,21 @@ func DecodeConfig(r io.Reader, cfg *Config) (image.Image, error) {
 //     premultiplied by it;
 //   - CMYK is its four inks, in a JP2 file labeled CMYK. FormatJ2K, which has
 //     no label, is refused;
-//   - YCbCr is converted to RGB before it is stored, as three components of 8
-//     bits, and NYCbCrA to those and its straight alpha, by
-//     color.YCbCrToRGB. This is the one conversion made. Lossless keeps that
-//     RGB exactly, and no decode returns the Y, Cb and Cr;
+//   - YCbCr is its Y, Cb and Cr in a JP2 file, three components of 8 bits
+//     labeled sYCC, and NYCbCrA those and its straight alpha. The chroma of
+//     an *image.YCbCr or *image.NYCbCrA is stored once a sample, on the grid
+//     of its SubsampleRatio, where the file's grid holds each sample at the
+//     pixels Go reads it for, as it does when the rectangle begins at a
+//     multiple of the ratio's factors that is not negative. Of any other,
+//     such as a SubImage from an odd corner, the chroma is stored for every
+//     pixel. Either way Lossless keeps every sample, and Decode returns the
+//     file as an *image.YCbCr or *image.NYCbCrA with the color At gave for
+//     each pixel;
+//   - YCbCr is converted to RGB by color.YCbCrToRGB instead, the one
+//     conversion made, where a file cannot say it holds Y, Cb and Cr of 8
+//     bits or the caller asks for RGB: in FormatJ2K, which has no label,
+//     under ColorSpaceSRGB, and with a Precision other than 8. Lossless
+//     keeps that RGB exactly, which does not give the Y, Cb and Cr back;
 //   - a palette is expanded to RGB, with an alpha if any of its entries is
 //     not opaque.
 //

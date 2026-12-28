@@ -144,6 +144,7 @@ type sampleLayout struct {
 	opacity    uint16 // encoder.opacity
 	cmyk       bool   // encoder.cmyk
 	madeRGB    bool   // encoder.madeRGB
+	ycc        bool   // encoder.ycc
 	// read returns the samples of a color, and false where they would not
 	// be the color exactly.
 	read func(c color.Color) ([4]int32, bool)
@@ -273,8 +274,84 @@ func cmykLayout() sampleLayout {
 	}}
 }
 
+// yccLayout holds the luma and the two color differences of a color.YCbCr as
+// they are, which is how a file that can say what they are stores them
+// (encoder.storesPlanes).
+func yccLayout() sampleLayout {
+	return sampleLayout{components: 3, precision: 8, ycc: true, read: func(c color.Color) (s [4]int32, ok bool) {
+		y, ok := c.(color.YCbCr)
+		return [4]int32{int32(y.Y), int32(y.Cb), int32(y.Cr)}, ok
+	}}
+}
+
+// nyccaLayout is yccLayout with the alpha of a color.NYCbCrA, which is
+// straight.
+func nyccaLayout() sampleLayout {
+	l := sampleLayout{components: 4, precision: 8, opacity: box.ChannelOpacity, ycc: true}
+	l.read = func(c color.Color) (s [4]int32, ok bool) {
+		y, ok := c.(color.NYCbCrA)
+		return [4]int32{int32(y.Y), int32(y.Cb), int32(y.Cr), int32(y.A)}, ok
+	}
+	return l
+}
+
+// ycbcrGrid returns the factors by which an image.YCbCr or image.NYCbCrA
+// holds its chroma coarser than its luma, as XRsiz and YRsiz take them, and 1
+// and 1 where a component on that grid would not have each sample where Go
+// reads it, or the image is of another type.
+//
+// A component has its samples at the multiples of XRsiz and YRsiz from the
+// origin of the reference grid (ISO/IEC 15444-1 B.2), which is where this
+// encoder puts the image's corner: Options.ImageOffset is not implemented. So
+// the sample over column x of the image is x/XRsiz, counted from the corner.
+// Go counts from the origin of the image's own coordinates
+// (image.YCbCr.COffset), which is the same sample where Rect.Min is a
+// multiple of the factors and not where it is odd, as in a SubImage: the
+// first sample then covers one column, and no grid of the format has it so.
+// It is asked of COffset, column by column and row by row, as
+// checkYCbCrPlanes asks it for the size of the planes.
+func ycbcrGrid(m image.Image) (dx, dy int) {
+	var p *image.YCbCr
+	switch m := m.(type) {
+	case *image.YCbCr:
+		p = m
+	case *image.NYCbCrA:
+		p = &m.YCbCr
+	default:
+		return 1, 1
+	}
+	switch p.SubsampleRatio {
+	case image.YCbCrSubsampleRatio422:
+		dx, dy = 2, 1
+	case image.YCbCrSubsampleRatio420:
+		dx, dy = 2, 2
+	case image.YCbCrSubsampleRatio440:
+		dx, dy = 1, 2
+	case image.YCbCrSubsampleRatio411:
+		dx, dy = 4, 1
+	case image.YCbCrSubsampleRatio410:
+		dx, dy = 4, 2
+	default:
+		return 1, 1
+	}
+	r := p.Rect
+	grid := image.YCbCr{SubsampleRatio: p.SubsampleRatio, Rect: r}
+	for x := r.Min.X; x < r.Max.X; x++ {
+		if grid.COffset(x, r.Min.Y) != (x-r.Min.X)/dx {
+			return 1, 1
+		}
+	}
+	grid.CStride = 1
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		if grid.COffset(r.Min.X, y) != (y-r.Min.Y)/dy {
+			return 1, 1
+		}
+	}
+	return dx, dy
+}
+
 // ycbcrLayout holds the 8-bit RGB of a color.YCbCr, as color.YCbCrToRGB
-// defines it.
+// defines it: what is stored where the planes are not (encoder.storesPlanes).
 func ycbcrLayout() sampleLayout {
 	return sampleLayout{components: 3, precision: 8, madeRGB: true, read: func(c color.Color) (s [4]int32, ok bool) {
 		y, ok := c.(color.YCbCr)
@@ -296,8 +373,10 @@ func nycbcraLayout() sampleLayout {
 }
 
 // sampleLayouts returns the layouts an image of this color model might have,
-// in the order they are tried: the model's own first.
-func sampleLayouts(model color.Model) []sampleLayout {
+// in the order they are tried: the model's own first. planes is
+// encoder.storesPlanes, which says whether a model of luma and chroma is
+// stored as that or as its RGB.
+func sampleLayouts(model color.Model, planes bool) []sampleLayout {
 	if p, ok := model.(color.Palette); ok {
 		return paletteLayouts(p)
 	}
@@ -318,8 +397,14 @@ func sampleLayouts(model color.Model) []sampleLayout {
 	case color.CMYKModel:
 		return append([]sampleLayout{cmykLayout()}, others...)
 	case color.YCbCrModel:
+		if planes {
+			return append([]sampleLayout{yccLayout()}, others...)
+		}
 		return append([]sampleLayout{ycbcrLayout()}, others...)
 	case color.NYCbCrAModel:
+		if planes {
+			return append([]sampleLayout{nyccaLayout()}, others...)
+		}
 		return append([]sampleLayout{nycbcraLayout()}, others...)
 	}
 	return others
@@ -411,7 +496,7 @@ func (e *encoder) extractColors() error {
 			return err
 		}
 	}
-	layouts := sampleLayouts(e.img.ColorModel())
+	layouts := sampleLayouts(e.img.ColorModel(), e.storesPlanes())
 	if !e.options.Lossless {
 		layouts = append(layouts, roundedLayout())
 	}
@@ -428,6 +513,7 @@ func (e *encoder) extractColors() error {
 		e.opacity = l.opacity
 		e.cmyk = l.cmyk
 		e.madeRGB = l.madeRGB
+		e.ycc = l.ycc
 		e.componentPrecision = make([]int, l.components)
 		e.componentSigned = make([]bool, l.components)
 		for c := range e.componentPrecision {

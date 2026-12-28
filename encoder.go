@@ -51,6 +51,12 @@ type encoder struct {
 	// the caller chose makes those a luma and two color differences.
 	madeRGB bool
 
+	// ycc is an image stored as the luma and the two color differences its
+	// colors hold, the Y, Cb and Cr of a color.YCbCr, with its alpha if it
+	// has one. A JP2 file of it is labeled sYCC, and the color transform,
+	// which would mix the three again, is left out.
+	ycc bool
+
 	// Per-component subsampling and the plane dimensions that follow from it.
 	// compW and compH are the size of componentData[c]; for an unsubsampled
 	// component they are the image's own width and height.
@@ -411,6 +417,42 @@ func (e *encoder) extractImageData() error {
 	return e.applySubsampling()
 }
 
+// storesPlanes reports whether an image of luma and chroma is stored as that:
+// the Y, Cb and Cr of its colors, and not the red, green and blue
+// color.YCbCrToRGB makes of them, which do not give them back (defect 148).
+//
+// It is where the file can say what the three are, and the caller has not
+// asked for something else. A raw codestream has no label, and three
+// components without one are read as red, green and blue, by Decode as by
+// every other reader. ColorSpaceSRGB asks for RGB by name, and so does a depth
+// other than the 8 bits the planes have. Under any other label neither form
+// is true, and labelRefusal refuses it.
+func (e *encoder) storesPlanes() bool {
+	if e.options.Format != FormatJP2 {
+		return false
+	}
+	if e.namesColorSpace() && e.options.ColorSpace != ColorSpaceSYCC {
+		return false
+	}
+	return e.options.Precision == 0 || e.options.Precision == 8
+}
+
+// planeGrid is the subsampling of an image stored as its planes where
+// Options.ComponentSubsampling asks for none: the grid the image holds its
+// chroma on (ycbcrGrid), so that each sample is stored once and where it is.
+// The luma and an alpha are at full resolution.
+func (e *encoder) planeGrid() []image.Point {
+	if !e.ycc {
+		return nil
+	}
+	dx, dy := ycbcrGrid(e.img)
+	if dx == 1 && dy == 1 {
+		return nil
+	}
+	grid := []image.Point{{X: 1, Y: 1}, {X: dx, Y: dy}, {X: dx, Y: dy}, {X: 1, Y: 1}}
+	return grid[:e.numComponents]
+}
+
 // applySubsampling reduces each component to its own grid, after the planes
 // have been read at the image's full resolution.
 //
@@ -431,6 +473,9 @@ func (e *encoder) applySubsampling() error {
 	}
 
 	subs := e.options.ComponentSubsampling
+	if len(subs) == 0 {
+		subs = e.planeGrid()
+	}
 	if len(subs) == 0 {
 		return nil
 	}

@@ -120,7 +120,82 @@ oracle/
       opj_decompress -i oracle/sycc.jp2 -o oracle/sycc.ppm
       OpenJPEG 2.5.4 converts sYCC with BT.601's inverse matrix to three
       places, truncating. TestSYCCDecodeMatchesOpenJPEG holds Decode of
-      sycc.jp2 to within one of it.
+      sycc.jp2 to within one of it: the color of each pixel of the
+      image.YCbCr Decode returns, and convertSYCCToRGB of its planes.
+
+  sycc420.jp2, sycc422.jp2,             JP2 files OpenJPEG labels sYCC whose
+  sycc440.jp2, sycc411.jp2,             chroma is subsampled: 12x8, with Cb
+  sycc410.jp2, sycc-2x4.jp2,            and Cr by 2x2, 2x1, 1x2, 4x1, 4x2, 2x4
+  sycc-apart.jp2                        and, apart, Cb by 2x2 and Cr by 2x1
+      raw() { python3 -c "import sys; w, h, g = int(sys.argv[1]), int(sys.argv[2]), [int(v) for v in sys.argv[3:]]; sys.stdout.buffer.write(bytes((i*(7+4*c) + c*61) % 251 + 3 for c in range(len(g)//2) for i in range(w*h // (g[2*c]*g[2*c+1]))))" "$@"; }
+      raw 12 8 1 1 2 2 2 2 > 420.raw; opj_compress -i 420.raw -o oracle/sycc420.jp2 -F 12,8,3,8,u@1x1:2x2:2x2 -n 3
+      raw 12 8 1 1 2 1 2 1 > 422.raw; opj_compress -i 422.raw -o oracle/sycc422.jp2 -F 12,8,3,8,u@1x1:2x1:2x1 -n 2
+      raw 12 8 1 1 1 2 1 2 > 440.raw; opj_compress -i 440.raw -o oracle/sycc440.jp2 -F 12,8,3,8,u@1x1:1x2:1x2 -n 2
+      raw 12 8 1 1 4 1 4 1 > 411.raw; opj_compress -i 411.raw -o oracle/sycc411.jp2 -F 12,8,3,8,u@1x1:4x1:4x1 -n 2
+      raw 12 8 1 1 4 2 4 2 > 410.raw; opj_compress -i 410.raw -o oracle/sycc410.jp2 -F 12,8,3,8,u@1x1:4x2:4x2 -n 2
+      raw 12 8 1 1 2 4 2 4 > 2x4.raw; opj_compress -i 2x4.raw -o oracle/sycc-2x4.jp2 -F 12,8,3,8,u@1x1:2x4:2x4 -n 2
+      raw 12 8 1 1 2 2 2 1 > apart.raw; opj_compress -i apart.raw -o oracle/sycc-apart.jp2 -F 12,8,3,8,u@1x1:2x2:2x1 -n 2
+      Sample i of plane c of the raw input is (i*(7+4*c) + c*61) % 251 + 3,
+      the luma first and then each chroma plane at its own size, so that no
+      sample is 0 and no two planes are alike. opj_compress 2.5.4 writes
+      each with XRsiz and YRsiz as given, colr method 1 with EnumCS 18, the
+      multiple component transformation field 0 and no channel definition
+      box. opj_decompress returns each component at its own size when asked
+      for one (-c 0, -c 1, -c 2). Asked for the image it converts 4:2:0 and
+      4:2:2 to RGB and writes a .ppm, and for 4:4:0, 4:1:1, 4:1:0, 2x4 and
+      the two grids apart it writes three .pgm files of the components.
+      TestDecodeReturnsAnSYCCFileAsItsPlanes holds Decode of the first six
+      to the samples above, TestOpenJPEGReturnsThePlanesOfAnSYCCFile to
+      opj_decompress -c at every resolution, and
+      TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes to DecodeFloat for every
+      area. sycc-apart.jp2 is in TestEveryReaderGivesAnSYCCFileOneVerdict,
+      as a file no image.YCbCr holds.
+
+  sycc420-odd.jp2                       the same at 13x7, 4:2:0
+      raw 13 7 1 1 2 2 2 2 > odd.raw; opj_compress -i odd.raw -o oracle/sycc420-odd.jp2 -F 13,7,3,8,u@1x1:2x2:2x2 -n 2
+      A chroma plane of it is 7x4. opj_compress reads 13*7/4 = 22 samples of
+      each from the raw file, which is what raw writes, and leaves the last
+      6 at 0.
+
+  sycc420-off22.jp2,                    sycc420.jp2 with the image at (2, 2)
+  sycc420-off11.jp2,                    and at (1, 1) on the reference grid,
+  sycc420-tiles.jp2                     and at (2, 2) in tiles of 5x3 from
+                                        (1, 1)
+      opj_compress -i 420.raw -o oracle/sycc420-off22.jp2 -F 12,8,3,8,u@1x1:2x2:2x2 -n 3 -d 2,2
+      opj_compress -i 420.raw -o oracle/sycc420-off11.jp2 -F 12,8,3,8,u@1x1:2x2:2x2 -n 2 -d 1,1
+      opj_compress -i 420.raw -o oracle/sycc420-tiles.jp2 -F 12,8,3,8,u@1x1:2x2:2x2 -n 2 -d 2,2 -T 1,1 -t 5,3
+      A chroma plane is 6x4 in each. At (1, 1) the first chroma sample is
+      at column 2 of the grid, one past the image's first column, so no
+      image.YCbCr has the file's grid and Decode returns one at 4:4:4.
+      opj_decompress 2.5.4's RGB of sycc420-off11.jp2 has red and blue 0 in
+      the whole first row and in the first pixel of rows 1, 3, 5 and 7: 37
+      of its 288 samples are more than one count from this library's, by up
+      to 255. Its components, a plane at a time, are the samples above.
+
+  sycc420-four.jp2,                     sycc420.jp2 with a fourth component at
+  sycc420-12.jp2,                       1x1, at 12 bits, signed, and with the
+  sycc-signed.jp2,                      luma at 2x2 as the chroma is, each
+  sycc-luma-2x2.jp2                     labeled sYCC by opj_compress
+      raw 12 8 1 1 2 2 2 2 1 1 > four.raw; opj_compress -i four.raw -o oracle/sycc420-four.jp2 -F 12,8,4,8,u@1x1:2x2:2x2:1x1 -n 2
+      python3 -c "import sys; sys.stdout.buffer.write(b''.join((((i*(7+4*c) + c*61) % 251 + 3)*16 + c).to_bytes(2, 'big') for c, n in enumerate((96, 24, 24)) for i in range(n)))" > 12.raw; opj_compress -i 12.raw -o oracle/sycc420-12.jp2 -F 12,8,3,12,u@1x1:2x2:2x2 -n 2
+      opj_compress -i 420.raw -o oracle/sycc-signed.jp2 -F 12,8,3,8,s@1x1:2x2:2x2 -n 2
+      raw 12 8 2 2 2 2 2 2 > luma.raw; opj_compress -i luma.raw -o oracle/sycc-luma-2x2.jp2 -F 12,8,3,8,u@2x2:2x2:2x2 -n 2
+      Files of sYCC that no image.YCbCr holds, which Decode converts or
+      refuses as it did: TestEveryReaderGivesAnSYCCFileOneVerdict. With a
+      channel definition box that calls the fourth component a straight
+      opacity, put on in the test, the first is returned as an
+      image.NYCbCrA.
+
+  sycc420-odd-ht.j2c,                   HT codestreams of OpenJPH's, 13x7 at
+  sycc420-tiles-ht.j2c                  4:2:0: whole, and at (2, 2) in tiles
+                                        of 5x3 from (1, 1)
+      python3 -c "import sys; sys.stdout.buffer.write(bytes((i*(7+4*c) + c*61) % 251 + 3 for c, n in enumerate((91, 28, 28)) for i in range(n)))" > ht.yuv
+      ojph_compress -i ht.yuv -o oracle/sycc420-odd-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 2
+      ojph_compress -i ht.yuv -o oracle/sycc420-tiles-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {2,2} -tile_size {5,3} -tile_offset {1,1}
+      ojph_compress takes every sample of the 7x4 chroma planes. A
+      codestream has no colorspace, so the tests put each in a JPH file
+      with a colr box of EnumCS 18. opj_decompress 2.5.4 returns the planes
+      a component at a time, and ojph_expand the .yuv file.
 
   ycbcr3.jp2                            sycc.jp2 labelled YCbCr(3) (EnumCS 4)
   photoycc.jp2                          and PhotoYCC (EnumCS 9), with
