@@ -1142,7 +1142,7 @@ func (d *decoder) findTileData(tileIdx int) []byte {
 // several — OpenJPH's "-tileparts R", one per resolution — then decoded from
 // its lowest resolution alone: the right dimensions, holding a blurred image.
 //
-// Where each begins and ends is tilePartsOf's to say. The tile-parts recorded
+// Where each begins and ends is walkTileParts's to say. The tile-parts recorded
 // never overlap, so a tile's data cannot add up to more than the codestream
 // holds: 256 nested headers each claiming the rest of the file once made a 4 MB
 // input allocate 1 GB.
@@ -1154,24 +1154,22 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	out := map[int][][2]int{}
 	d.malformed, d.cuts, d.openTile, d.partsDeclared, d.ended = nil, nil, -1, nil, false
 	tiles := int(min(uint64(d.header.NumTilesX)*uint64(d.header.NumTilesY), codestream.MaxTiles))
-	var parts []tilePart
-	parts, d.ended = tilePartsOf(d.codestream, d.header.Length, tiles)
-	for i := range parts {
-		tp := &parts[i]
+	d.ended, _ = walkTileParts(d.codestream, d.header.Length, tiles, func(tp *tilePart) error {
 		if tp.err != nil {
 			if tp.cut {
 				d.cuts = append(d.cuts, tp.err)
 			} else {
 				d.malformed = append(d.malformed, tp.err)
 			}
-			continue
+			return nil
 		}
 		if tp.short {
 			d.cuts = append(d.cuts, tilePartCutError(d.codestream, tp.pos))
 		}
 		if tp.misstated {
-			// A strict decode returns the first, and has no use for the rest.
-			if d.tolerant || len(d.malformed) == 0 {
+			// A strict decode returns the first, and has no use for the rest;
+			// a report has the first of each tile.
+			if d.tolerant && !d.misstated[tp.tile] || len(d.malformed) == 0 {
 				d.malformed = append(d.malformed, tp.psotError())
 			}
 			if d.misstated == nil {
@@ -1186,7 +1184,7 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			if d.tilePartErr[tp.tile] == nil {
 				d.tilePartErr[tp.tile] = tilePartOrderError(tp.tile, tp.index, len(out[tp.tile]))
 			}
-			continue
+			return nil
 		}
 		out[tp.tile] = append(out[tp.tile], [2]int{tp.sod + 2, tp.end})
 		if tp.declared > 0 {
@@ -1206,7 +1204,8 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 			}
 			d.tilePartHeaders[tp.tile] = append(d.tilePartHeaders[tp.tile], [2]int{tp.pos + 12, tp.sod})
 		}
-	}
+		return nil
+	})
 	return out
 }
 
@@ -1557,7 +1556,11 @@ func (w *tilePartWalk) resume() bool {
 func (d *decoder) partPLT(tile, dataStart int) []int {
 	for _, r := range d.tilePartHeaders[tile] {
 		if r[1] == dataStart-2 {
-			return headerPLT(d.codestream[r[0]:r[1]])
+			lens, err := headerPLT(d.codestream, r[0], r[1])
+			if err != nil {
+				return nil // a decode does not need them (A.7.3)
+			}
+			return lens
 		}
 	}
 	return nil

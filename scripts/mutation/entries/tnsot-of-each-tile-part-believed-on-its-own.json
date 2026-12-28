@@ -1,0 +1,31 @@
+{
+  "id": "tnsot-of-each-tile-part-believed-on-its-own",
+  "codec": "decode",
+  "description": "Each tile-part is taken by its own TNsot, whatever the others of its tile say",
+  "spec": "ISO/IEC 15444-1 A.4.2, Table A.6: TNsot is \"the correct number of tile-parts for that tile and zero\". With 1 3 3 on a tile of three the index ended the tile after the first and held one of three packets with no error, where a decode, and ojph_expand on such a file, return every sample.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\ttp.declared = counts[tp.tile].declared\n",
+      "new": "\t\t_ = counts\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

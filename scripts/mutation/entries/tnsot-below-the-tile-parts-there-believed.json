@@ -1,0 +1,31 @@
+{
+  "id": "tnsot-below-the-tile-parts-there-believed",
+  "codec": "decode",
+  "description": "A tile with more tile-parts than any TNsot says is taken to end where that says",
+  "spec": "ISO/IEC 15444-1 A.4.2, Table A.6: TNsot is \"the correct number of tile-parts for that tile and zero\". With 2 2 2 on a tile of three the index held two of three packets with no error, where a decode, and opj_decompress 2.5.4 with a warning, return every sample.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif c.declared > 0 && c.declared < c.held {",
+      "new": "\t\tif c.declared < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

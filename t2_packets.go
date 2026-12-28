@@ -1627,8 +1627,9 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	d.resyncs += sops.resyncs
 	// Where a tile-part's length is wrong its data is what the markers around
 	// it leave, and the tile is shown to be what was read only by its packets
-	// ending where that does. SOP segments show it packet by packet.
-	if d.misstated[tileIdx] && !sops.seen && (len(left) > 0 || r.overrun || r.short) {
+	// being all there and ending where that does. SOP segments show it packet by
+	// packet.
+	if d.misstated[tileIdx] && !sops.seen && (stopped || len(left) > 0 || r.overrun || r.short) {
 		return d.tolerate(packetsAdriftError(tileIdx))
 	}
 	if tileIdx == d.openTile && (r.overrun || r.short) {

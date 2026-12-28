@@ -1,0 +1,31 @@
+{
+  "id": "misstated-tile-short-of-packets-shown-by-the-decode",
+  "codec": "decode",
+  "description": "A tolerant decode uses a tile with a wrong Psot that does not have all its packets",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length to the end of the data of the tile-part. A zero byte is also a packet with nothing in it (B.10.3), so zeros after that end move every packet read after them on by one. With packets missing nothing shows that those there are the ones they are read as.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "!sops.seen && (stopped || len(left) > 0",
+      "new": "!sops.seen && (len(left) > 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAStrayByteIsNotTakenForAPacket"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

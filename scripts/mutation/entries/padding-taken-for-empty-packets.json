@@ -1,0 +1,31 @@
+{
+  "id": "padding-taken-for-empty-packets",
+  "codec": "decode",
+  "description": "Zeros between two tile-parts are read as packets of the first",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length to the end of the data of the tile-part. A zero byte is also a packet with nothing in it (B.10.3), so zeros after that end move every packet read after them on by one. A tolerant decode returned the source from such a file, and then lost the whole tile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "c >= sod+2 && allZero(cs[c:q]) {",
+      "new": "c >= sod+2 && len(cs[c:q]) == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderHasOneVerdictOnTileParts"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

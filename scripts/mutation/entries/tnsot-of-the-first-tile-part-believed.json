@@ -1,0 +1,31 @@
+{
+  "id": "tnsot-of-the-first-tile-part-believed",
+  "codec": "decode",
+  "description": "A tile has as many tile-parts as the first TNsot says, where a later one says more",
+  "spec": "ISO/IEC 15444-1 A.4.2, Table A.6: TNsot is \"the correct number of tile-parts for that tile and zero\". Of a tile of three with 2 and 3 in the two tile-parts that are there, one is missing; by the first alone none is, and a decode returned an image without it and no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tc.declared = max(c.declared, tp.declared)\n",
+      "new": "\t\tif c.declared == 0 {\n\t\t\tc.declared = tp.declared\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheLargestTNsotSaysWhatIsMissing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

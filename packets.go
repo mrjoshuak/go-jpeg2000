@@ -2,7 +2,6 @@ package jpeg2000
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -204,8 +203,7 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // packets, there or not.
 //
 // It refuses a tile-part whose length (Psot) is not where it ends, as a decode
-// does. A tolerant index ends it at the next SOT or EOC marker, and has no
-// packet of its tile unless the tile's packets end there too.
+// does. A tolerant index takes it as a tolerant decode does: see Tolerant.
 //
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
@@ -271,41 +269,23 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// folds counts the tile-part headers applied, which tileHeaderRefusal
 	// bounds: each is applied over every component.
 	folds := 0
-	tileParts, _ := tilePartsOf(cs, mainHeader.Length, int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles)))
-	for i := range tileParts {
-		tp := &tileParts[i]
+	tiles := int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles))
+	_, err = walkTileParts(cs, mainHeader.Length, tiles, func(tp *tilePart) error {
 		if tp.cut && !strict {
-			break // the codestream ends inside this header
+			return errStopWalk // the codestream ends inside this header
 		}
 		if tp.err != nil {
-			return nil, tp.err
+			return tp.err
 		}
 		pos, tpEnd := tp.pos, tp.end
 		tileIndex := uint16(tp.tile)
 		short, open := tp.short, tp.open
 		tpHeaderPos, sodPos := pos+12, tp.sod+2 // the data starts after SOD
 
-		var pltSegs pltList
-		for p := tpHeaderPos; p < tp.sod; {
-			m := binary.BigEndian.Uint16(cs[p:])
-			// A reserved marker has no segment to step over (A.1).
-			if codestream.Marker(m).IsReserved() {
-				p += 2
-				continue
-			}
-			segLen := int(binary.BigEndian.Uint16(cs[p+2:]))
-			if m == uint16(codestream.PLT) {
-				zplt, lens, err := parsePLT(cs[p+4 : p+2+segLen])
-				if err != nil {
-					return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
-				}
-				if err := pltSegs.put(zplt, lens); err != nil {
-					return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
-				}
-			}
-			p += 2 + segLen
+		pltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)
+		if err != nil {
+			return err
 		}
-		pltLens := pltSegs.lengths()
 		// Everything before SOD had to be read to find the packets; with PLT
 		// that is all that has to be read.
 		idx.readBytes += sodPos - pos
@@ -330,7 +310,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// file could repeat one tile-part without end, each making the walk
 		// step over every packet already found.
 		if tp.index != w.parts {
-			return nil, tilePartOrderError(tp.tile, tp.index, w.parts)
+			return tilePartOrderError(tp.tile, tp.index, w.parts)
 		}
 		w.parts++
 		// What this tile-part's header declares is added to what the tile's
@@ -339,31 +319,31 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		// entries that came first, so adding entries never reorders them.
 		if sodPos-2 > tpHeaderPos {
 			if err := codestream.ParseTilePartHeader(mainHeader, cs[tpHeaderPos:sodPos-2], &w.tph); err != nil {
-				return nil, tilePartHeaderError(int(tileIndex), err)
+				return tilePartHeaderError(int(tileIndex), err)
 			}
 			if w.tph.Overrides() {
 				folds++
 				if err := tileHeaderRefusal(folds, int(mainHeader.NumComponents), len(cs)); err != nil {
-					return nil, err
+					return err
 				}
 				th, err := tileHeader(mainHeader, header, &w.tph, int(tileIndex), scopeLayout)
 				if err != nil {
-					return nil, err
+					return err
 				}
 				w.header = th
 			}
 		}
 		if short && strict {
-			return nil, tilePartCutError(cs, pos)
+			return tilePartCutError(cs, pos)
 		}
 		if tp.misstated && strict {
-			return nil, tp.psotError()
+			return tp.psotError()
 		}
 		w.misstated = w.misstated || tp.misstated
 		// After the header of the tile's part, so that a codestream that uses
 		// what is not implemented is refused for that.
 		if err := componentAddressRefusal(header); err != nil {
-			return nil, err
+			return err
 		}
 		if idx.layers == nil {
 			idx.layers = layersDescribed(header, header.CodingStyle.NumResolutions(), int(header.NumComponents))
@@ -383,7 +363,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				lost = packetsMissingError(int(tileIndex), w.parts-1)
 			}
 			if lost != nil && strict {
-				return nil, lost
+				return lost
 			}
 			if lost != nil {
 				// The tile ends where the packets were lost.
@@ -393,7 +373,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				idx.giveUp(w)
 				w.finished = true
 				if err := idx.indexTilePackets(w.header, tileIndex, cs, len(cs), len(cs), nil, w); err != nil {
-					return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
+					return fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
 				}
 			}
 		}
@@ -413,14 +393,18 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
 		}
 		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
-			return nil, fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
+			return fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
 		}
 		if w.lost != nil && strict {
-			return nil, w.lost
+			return w.lost
 		}
 		if open && w.cut && strict {
-			return nil, errPacketCut
+			return errPacketCut
 		}
+		return nil
+	})
+	if err != nil && err != errStopWalk {
+		return nil, err
 	}
 
 	// A tile whose last tile-part was never seen — TNsot was zero, or the
@@ -481,8 +465,8 @@ type tileWalk struct {
 	// the last one its PLT lists.
 	missing bool
 	// misstated says a tile-part's Psot was wrong, and adrift that the packets
-	// of one did not end where its data did, with no SOP segment to say which
-	// they are.
+	// of one did not end where its data did, or that the tile does not have
+	// them all, with no SOP segment to say which they are.
 	misstated, adrift bool
 	// unsure are the entries of the packets read since the walk last knew its
 	// place by an SOP segment, any of which was misread if it finds the place
@@ -1295,6 +1279,7 @@ func (idx *PacketIndex) indexTilePackets(
 	if walk.finished {
 		walk.ended, walk.tailBy = true, header
 		if n := idx.packetsOf(walk, header, numRes, numComp) - walk.done; n > 0 {
+			walk.adrift = walk.adrift || !(useSOP && walk.seen)
 			idx.tails = append(idx.tails, absentTail{at: len(idx.entries), tile: tileIndex, header: header, from: walk.done, n: n})
 		}
 	}

@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\tif tp.end >= sod+2 && s.boundary(tp.end) {",
-      "new": "\tif tp.end >= sod+2 {"
+      "old": "claimed >= uint64(sod+2) && s.boundary(int(claimed)) {",
+      "new": "claimed >= uint64(sod+2) {"
     }
   ],
   "existing_tests": [

@@ -8,6 +8,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -18,8 +19,10 @@ type tilePart struct {
 	pos  int // of its SOT marker
 	sod  int // of its SOD marker: its data begins two bytes on
 	end  int // where its data ends
+	next int // where the next marker is, which is end unless zeros lie between
 	tile int
-	// index and declared are TPsot, and TNsot, which is 0 where it is not given.
+	// index is TPsot, and declared how many tile-parts the tile has, 0 where no
+	// TNsot says; see count.
 	index, declared int
 	psot            uint32
 
@@ -30,16 +33,15 @@ type tilePart struct {
 	// misstated says Psot is not where the tile-part ends: end is where the
 	// next marker is, and psotError what is wrong.
 	misstated bool
-
 	// err is why there is no tile-part here, and cut says it is that the
 	// codestream ends inside its header. The other fields are not set then.
 	err error
 	cut bool
 }
 
-// tilePartsOf returns the tile-parts of a codestream from the first, which
-// begins at first, and whether an EOC marker follows the last. tiles is how
-// many tiles the image has.
+// walkTileParts calls visit with each tile-part of a codestream from the first,
+// which begins at first, until it returns an error, and reports whether an EOC
+// marker follows the last. tiles is how many tiles the image has.
 //
 // A tile-part ends where Psot says, and an SOT or EOC marker, or the end of
 // the codestream, is there (ISO/IEC 15444-1 A.4.2). With a Psot of 0 it is the
@@ -53,35 +55,67 @@ type tilePart struct {
 // fewer tile-parts than it declares or does not declare them, the data is
 // looked through for the SOT markers of others. Elsewhere it is not looked at.
 //
-// No two tile-parts overlap, and a header that cannot be read is an entry with
-// err, after which the search for the next SOT goes on.
-func tilePartsOf(cs []byte, first, tiles int) (parts []tilePart, ended bool) {
+// An EOC marker ends the codestream (A.4.4), whatever follows it.
+//
+// No two tile-parts overlap, and where a header cannot be read visit is given its
+// err, after which the search for the next SOT goes on. visit does not keep tp.
+//
+// The tile-parts are gone through more than once and not listed: 14 bytes of a
+// file make one, and a list of them took 40 times the size of the file.
+func walkTileParts(cs []byte, first, tiles int, visit func(tp *tilePart) error) (ended bool, err error) {
 	s := tilePartScan{cs: cs, limit: lastTilePartEnd(cs)}
-	parts, ended = s.all(first)
-	if !partsMissing(parts, tiles) {
-		return parts, ended
+	counts := s.count(first)
+	if partsMissing(counts, tiles) {
+		s.look = true
+		counts = s.count(first)
 	}
-	s.look = true
-	return s.all(first)
+	return s.all(first, func(tp *tilePart) error {
+		tp.declared = counts[tp.tile].declared
+		return visit(tp)
+	})
+}
+
+// errStopWalk is what visit returns to end a walk that has nothing wrong.
+var errStopWalk = errors.New("stop")
+
+// partCount is how many tile-parts of a tile the codestream holds, in their
+// order, and how many the tile has, 0 where it does not say.
+type partCount struct{ held, declared int }
+
+// count counts the tile-parts of each tile. Each TNsot is their number or 0, for
+// not saying (ISO/IEC 15444-1 A.4.2, Table A.6). Files have ones that are too
+// small, which OpenJPEG or OpenJPH reads all the same, so a tile has as many as
+// the largest says, and no fewer than there are.
+func (s *tilePartScan) count(first int) map[int]partCount {
+	counts := map[int]partCount{}
+	_, _ = s.all(first, func(tp *tilePart) error {
+		c := counts[tp.tile]
+		if tp.err != nil || tp.index != c.held {
+			return nil // one out of its order is refused for that
+		}
+		c.held++
+		c.declared = max(c.declared, tp.declared)
+		counts[tp.tile] = c
+		return nil
+	})
+	for t, c := range counts {
+		if c.declared > 0 && c.declared < c.held {
+			c.declared = c.held
+			counts[t] = c
+		}
+	}
+	return counts
 }
 
 // partsMissing reports whether a tile has no tile-part, or fewer than it
 // declares, or does not declare how many.
-func partsMissing(parts []tilePart, tiles int) bool {
-	held, declared := map[int]int{}, map[int]int{}
-	for _, tp := range parts {
-		if tp.err != nil {
-			continue
-		}
-		held[tp.tile]++
-		declared[tp.tile] = max(declared[tp.tile], tp.declared)
-	}
-	for t, n := range declared {
-		if n == 0 || held[t] < n {
+func partsMissing(counts map[int]partCount, tiles int) bool {
+	for _, c := range counts {
+		if c.declared == 0 || c.held < c.declared {
 			return true
 		}
 	}
-	return len(held) < tiles
+	return len(counts) < tiles
 }
 
 // tilePartScan finds the tile-parts of a codestream one after another.
@@ -107,21 +141,25 @@ type headerFault struct {
 	ranOut bool
 }
 
-func (s *tilePartScan) all(first int) (parts []tilePart, ended bool) {
+func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended bool, err error) {
+	var tp tilePart
 	for pos := first; pos < len(s.cs); {
 		if s.marker(pos, codestream.EOC) {
-			return parts, true
+			return true, nil
 		}
-		tp := s.at(pos)
-		parts = append(parts, tp)
-		pos = tp.end
+		tp = s.at(pos)
+		pos = tp.next
 		if tp.err != nil {
-			if pos = s.next(tp.pos+2, s.limit, false); pos < 0 {
-				return parts, false
-			}
+			pos = s.next(tp.pos+2, s.limit)
+		}
+		if err := visit(&tp); err != nil {
+			return false, err
+		}
+		if pos < 0 {
+			break
 		}
 	}
-	return parts, false
+	return false, nil
 }
 
 // at reads the tile-part that has to begin at pos.
@@ -155,28 +193,34 @@ func (s *tilePartScan) at(pos int) tilePart {
 	}
 	tp.sod = sod
 
-	if past || tp.psot == 0 {
-		tp.end = s.next(sod+2, s.limit, false)
-		tp.misstated = tp.end >= 0
-		if !tp.misstated {
-			tp.end = s.limit
-			tp.short, tp.open = past, tp.psot == 0 && s.limit == len(cs)
-		}
-		return tp
-	}
-	tp.end = int(claimed)
-	if tp.end >= sod+2 && s.boundary(tp.end) {
+	// Where the next marker is, for a Psot that does not lead to it.
+	to := s.limit
+	if !past && tp.psot > 0 && claimed >= uint64(sod+2) && s.boundary(int(claimed)) {
+		tp.end, tp.next = int(claimed), int(claimed)
 		if !s.look {
 			return tp
 		}
-		if q := s.next(sod+2, tp.end, false); q >= 0 {
-			tp.end, tp.misstated = q, true
-		}
-		return tp
+		to = tp.end
 	}
-	tp.misstated = true
-	if tp.end = s.next(sod+2, s.limit, true); tp.end < 0 {
-		tp.end = s.limit
+	q := s.next(sod+2, to)
+	switch {
+	case q < 0 && tp.end > 0:
+		return tp
+	case (past || tp.psot == 0) && (q < 0 || s.marker(q, codestream.EOC)):
+		// The last: it runs to the EOC marker, or to the end without one.
+		tp.short, tp.open = past, tp.psot == 0 && q < 0 && s.limit == len(cs)
+	default:
+		tp.misstated = true
+	}
+	if q < 0 {
+		q = s.limit
+	}
+	tp.end, tp.next = q, q
+	// Zeros up to the marker are packets with nothing in them or padding that
+	// is in no tile-part. They are taken for padding, and the tile is used only
+	// if it then has every packet.
+	if c := int(min(claimed, uint64(q))); tp.misstated && tp.psot > 0 && c >= sod+2 && allZero(cs[c:q]) {
+		tp.end = c
 	}
 	return tp
 }
@@ -186,10 +230,22 @@ func (s *tilePartScan) marker(pos int, m codestream.Marker) bool {
 	return pos+2 <= len(s.cs) && binary.BigEndian.Uint16(s.cs[pos:]) == uint16(m)
 }
 
+func allZero(b []byte) bool {
+	for _, v := range b {
+		if v != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // boundary reports whether a tile-part can end at pos: at an SOT or EOC
 // marker, or the first byte of one that the codestream ends inside, or the end
-// of a codestream without an EOC marker.
+// of a codestream without an EOC marker; and not just past an EOC marker.
 func (s *tilePartScan) boundary(pos int) bool {
+	if s.marker(pos-2, codestream.EOC) {
+		return false
+	}
 	if pos == len(s.cs) {
 		return s.limit == pos
 	}
@@ -197,10 +253,10 @@ func (s *tilePartScan) boundary(pos int) bool {
 		pos == len(s.cs)-1 && s.limit == len(s.cs) && s.cs[pos] == 0xFF
 }
 
-// next returns where the next tile-part begins, from from up to to, or -1. It
-// is an SOT segment followed by marker segments that end in SOD, and with eoc
-// an EOC marker is taken for the end as well.
-func (s *tilePartScan) next(from, to int, eoc bool) int {
+// next returns where the next tile-part begins, or the EOC marker is, from from
+// up to to, or -1. A tile-part is an SOT segment followed by marker segments
+// that end in SOD.
+func (s *tilePartScan) next(from, to int) int {
 	for p := from; p < to; {
 		i := bytes.IndexByte(s.cs[p:to], 0xFF)
 		if i < 0 {
@@ -211,7 +267,7 @@ func (s *tilePartScan) next(from, to int, eoc bool) int {
 		case s.marker(p, codestream.SOP) && p+4 <= len(s.cs) && binary.BigEndian.Uint16(s.cs[p+2:]) == 4:
 			p += sopSegmentLen // its number may read as a marker
 			continue
-		case eoc && s.marker(p, codestream.EOC):
+		case s.marker(p, codestream.EOC):
 			return p
 		case s.marker(p, codestream.SOT) && p+14 <= len(s.cs) && binary.BigEndian.Uint16(s.cs[p+2:]) == 10:
 			if _, fault := s.header(p + 12); fault == nil {
@@ -252,7 +308,7 @@ func (s *tilePartScan) header(p int) (sod int, fault *headerFault) {
 			continue
 		}
 		if m>>8 != 0xFF {
-			fault = &headerFault{fmt.Errorf("expected a marker at offset %d, got 0x%04X", p, m), false}
+			fault = &headerFault{fmt.Errorf("expected a marker at offset %d (ISO/IEC 15444-1 A.1), got 0x%04X", p, m), false}
 			break
 		}
 		if p+4 > s.limit {
@@ -279,23 +335,23 @@ func (s *tilePartScan) header(p int) (sod int, fault *headerFault) {
 // is too large is a tile-part shorter than it declares, which is also what
 // bytes lost from it look like, and wraps ErrTruncated.
 func (tp *tilePart) psotError() error {
-	held := tp.end - tp.pos
+	held := tp.next - tp.pos
 	if tp.psot == 0 {
 		return fmt.Errorf("jpeg2000: malformed codestream: tile %d: tile-part %d has a Psot of 0, which only the last "+
-			"tile-part of a codestream may have, and another begins %d bytes on", tp.tile, tp.index, held)
+			"tile-part of a codestream may have (ISO/IEC 15444-1 A.4.2), and another begins %d bytes on", tp.tile, tp.index, held)
 	}
 	if uint64(tp.psot) > uint64(held) {
-		return fmt.Errorf("jpeg2000: tile %d: tile-part %d declares %d bytes (Psot), and the next marker is after %d of them: %w",
+		return fmt.Errorf("jpeg2000: tile %d: tile-part %d declares %d bytes (Psot), and the next marker is after %d of them (ISO/IEC 15444-1 A.4.2): %w",
 			tp.tile, tp.index, tp.psot, held, ErrTruncated)
 	}
 	return fmt.Errorf("jpeg2000: malformed codestream: tile %d: tile-part %d declares %d bytes (Psot), which do not end at an "+
-		"SOT or EOC marker; it has %d", tp.tile, tp.index, tp.psot, held)
+		"SOT or EOC marker (ISO/IEC 15444-1 A.4.2): the next is after %d", tp.tile, tp.index, tp.psot, held)
 }
 
-// packetsAdriftError is the error for a tile with a misstated tile-part whose
-// packets do not end where its data then does: nothing shows that they are the
+// packetsAdriftError is the error for a tile with a misstated tile-part that does
+// not have all its packets, or whose packets do not end where its data then does: nothing shows that they are the
 // packets they were read as.
 func packetsAdriftError(tile int) error {
-	return fmt.Errorf("jpeg2000: tile %d: its packets do not end where its tile-parts do, so none of it is used: %w",
+	return fmt.Errorf("jpeg2000: tile %d: its packets are not all there or do not end where its tile-parts do, so none of it is used: %w",
 		tile, ErrTruncated)
 }

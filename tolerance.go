@@ -38,9 +38,11 @@ const (
 	// goes on at the next SOP segment where the file has them, without that
 	// packet and the later packets of the precincts that lost one. An HT
 	// code-block whose coefficients need more bit-planes than this decoder
-	// has, or whose bytes are not those of a code-block, is left at zero. A tile-part whose length (Psot) is wrong ends at the
-	// next SOT or EOC marker, and its tile is left out unless its packets end
-	// there too. Nothing else this decoder does not implement is
+	// has, or whose bytes are not those of a code-block, is left at zero. A
+	// tile-part whose length (Psot) is wrong ends at the next SOT or EOC marker,
+	// or before zeros in front of it, and its tile is left out unless it then
+	// has all its packets and they end there too. Nothing else this decoder
+	// does not implement is
 	// tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -121,8 +123,8 @@ type Report struct {
 	//     Damage inside a block can look like this too.
 	//   - neither: a tile-part has a header that cannot be read, and what it
 	//     held is missing; or a length (Psot) that is less than it has, or 0
-	//     where it is not the last. After a wrong length with no other entry for
-	//     its tile, the tile's packets ended where its data does.
+	//     where it is not the last, listed once for a tile. After a wrong length with no other entry for its tile, the
+	//     tile has all its packets, and they ended where its data does.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most

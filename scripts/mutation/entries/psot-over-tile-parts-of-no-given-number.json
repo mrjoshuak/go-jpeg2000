@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tif n == 0 || held[t] < n {",
-      "new": "\t\tif held[t] < n {"
+      "old": "\t\tif c.declared == 0 ||",
+      "new": "\t\tif"
     }
   ],
   "existing_tests": [

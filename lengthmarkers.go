@@ -250,30 +250,32 @@ func (l pltList) lengths() []int {
 	return out
 }
 
-// headerPLT returns the lengths the PLT segments of a tile-part header list,
-// and none where they cannot be read: a decode does not need them. hdr is the
-// marker segments between the SOT segment and SOD, which have been walked.
-func headerPLT(hdr []byte) []int {
+// headerPLT returns the lengths the PLT segments of a tile-part header list. The
+// header is the marker segments of cs from from up to its SOD marker at sod, as
+// walkTileParts found them. An error is for the index, which goes by them; a
+// decode does without.
+func headerPLT(cs []byte, from, sod int) ([]int, error) {
 	var list pltList
-	for p := 0; p+4 <= len(hdr); {
-		m := binary.BigEndian.Uint16(hdr[p:])
-		if codestream.Marker(m).IsReserved() {
+	for p := from; p < sod; {
+		m := codestream.Marker(binary.BigEndian.Uint16(cs[p:]))
+		// A reserved marker has no segment to step over (A.1).
+		if m.IsReserved() {
 			p += 2
 			continue
 		}
-		n := int(binary.BigEndian.Uint16(hdr[p+2:]))
-		if n < 2 || n > len(hdr)-p-2 {
-			return nil
-		}
-		if m == uint16(codestream.PLT) {
-			zplt, lens, err := parsePLT(hdr[p+4 : p+2+n])
-			if err != nil || list.put(zplt, lens) != nil {
-				return nil
+		end := p + 2 + int(binary.BigEndian.Uint16(cs[p+2:]))
+		if m == codestream.PLT {
+			zplt, lens, err := parsePLT(cs[p+4 : end])
+			if err == nil {
+				err = list.put(zplt, lens)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("PLT at offset %d: %w", p, err)
 			}
 		}
-		p += 2 + n
+		p = end
 	}
-	return list.lengths()
+	return list.lengths(), nil
 }
 
 // sopAhead reports whether data begins with the SOP segment of a packet after

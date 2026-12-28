@@ -1,0 +1,31 @@
+{
+  "id": "tile-part-read-through-eoc",
+  "codec": "decode",
+  "description": "A tile-part with a Psot of 0 runs through an EOC marker to the next SOT marker",
+  "spec": "ISO/IEC 15444-1 A.4.4: the EOC marker \"indicates the end of the codestream\". So does the data of the last tile-part, by A.4.2. opj_decompress 2.5.4 stops at the marker.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tcase s.marker(p, codestream.EOC):\n\t\t\treturn p\n",
+      "new": "\t\tcase s.marker(p, codestream.EOC) && from < 0:\n\t\t\treturn p\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoReaderGoesPastEOC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

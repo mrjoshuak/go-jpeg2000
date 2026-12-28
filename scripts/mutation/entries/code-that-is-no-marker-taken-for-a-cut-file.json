@@ -1,0 +1,31 @@
+{
+  "id": "code-that-is-no-marker-taken-for-a-cut-file",
+  "codec": "decode",
+  "description": "A tile-part header with a code that is no marker is taken for one the codestream ends inside",
+  "spec": "ISO/IEC 15444-1 A.1: every marker is two bytes and the first is 0xFF. With 0x1234 where one belongs, a strict decode called the file cut short and a tolerant one returned the tile blank without naming it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif past || fault.ranOut &&",
+      "new": "\t\tif true || fault.ranOut &&"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodeThatIsNoMarkerInATilePartHeaderIsNamed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

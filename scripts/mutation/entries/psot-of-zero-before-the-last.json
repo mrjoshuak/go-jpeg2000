@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\ttp.misstated = tp.end >= 0\n",
-      "new": "\t\ttp.misstated = tp.end >= 0 && tp.psot != 0\n"
+      "old": "\tdefault:\n\t\ttp.misstated = true\n",
+      "new": "\tdefault:\n\t\ttp.misstated = tp.psot != 0\n"
     }
   ],
   "existing_tests": [

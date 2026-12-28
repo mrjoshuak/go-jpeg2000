@@ -9,7 +9,7 @@
       "file": "decoder.go",
       "count": 1,
       "old": "\t\tif tp.index != len(out[tp.tile]) {\n",
-      "new": "\t\tif len(out[tp.tile]) > 0 {\n\t\t\tcontinue\n\t\t}\n\t\tif tp.index != len(out[tp.tile]) {\n"
+      "new": "\t\tif len(out[tp.tile]) > 0 {\n\t\t\treturn nil\n\t\t}\n\t\tif tp.index != len(out[tp.tile]) {\n"
     }
   ],
   "existing_tests": [

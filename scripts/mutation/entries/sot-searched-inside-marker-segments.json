@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tpos = tp.end\n",
-      "new": "\t\tpos = tp.end\n\t\tif q := s.next(tp.pos+12, tp.end, false); q >= 0 {\n\t\t\tpos = q\n\t\t}\n"
+      "old": "\t\tpos = tp.next\n",
+      "new": "\t\tpos = tp.next\n\t\tif q := s.next(tp.pos+12, tp.next); q >= 0 {\n\t\t\tpos = q\n\t\t}\n"
     }
   ],
   "existing_tests": [

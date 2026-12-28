@@ -1,0 +1,31 @@
+{
+  "id": "tile-parts-after-eoc-read",
+  "codec": "decode",
+  "description": "Tile-parts are read on after an EOC marker between two of them",
+  "spec": "ISO/IEC 15444-1 A.4.4: the EOC marker \"indicates the end of the codestream\". A decode read on past it and returned every sample, and the index stopped there with two of three packets, both with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\t\treturn true, nil\n",
+      "new": "\t\t\tif pos+2 < len(s.cs) && s.marker(pos+2, codestream.SOT) {\n\t\t\t\tpos += 2\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\treturn true, nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartsPerResolution$"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoReaderGoesPastEOC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

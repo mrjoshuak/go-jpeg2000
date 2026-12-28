@@ -271,10 +271,10 @@ func TestATilePartHeaderThatCannotBeReadIsNamed(t *testing.T) {
 func TestAnSOPNumberIsNotTakenForAMarker(t *testing.T) {
 	cs := []byte{0xFF, 0x91, 0, 4, 0xFF, 0x90, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1, 0xFF, 0x93, 0x55, 0xFF, 0xD9}
 	s := tilePartScan{cs: cs, limit: len(cs) - 2}
-	if q := s.next(0, s.limit, true); q >= 0 {
+	if q := s.next(0, s.limit); q >= 0 {
 		t.Errorf("a marker at %d", q)
 	}
-	if q := s.next(4, s.limit, true); q != 4 {
+	if q := s.next(4, s.limit); q != 4 {
 		t.Errorf("without the SOP segment in front the SOT is at %d, want 4", q)
 	}
 }

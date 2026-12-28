@@ -1,0 +1,31 @@
+{
+  "id": "misstated-tile-short-of-packets-shown-by-the-index",
+  "codec": "decode",
+  "description": "A tolerant index hands out the packets of a tile with a wrong Psot that does not have all of them",
+  "spec": "ISO/IEC 15444-1 A.4.2: Psot is the length to the end of the data of the tile-part. A zero byte is also a packet with nothing in it (B.10.3), so zeros after that end move every packet read after them on by one. With packets missing nothing shows that those there are the ones they are read as.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\t\twalk.adrift = walk.adrift || !(useSOP && walk.seen)\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderTakesATilePartToEndInOnePlace"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAStrayByteIsNotTakenForAPacket"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

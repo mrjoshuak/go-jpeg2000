@@ -1,0 +1,31 @@
+{
+  "id": "unreadable-plt-taken-for-none-by-the-index",
+  "codec": "decode",
+  "description": "The packet index takes a PLT segment that cannot be read for no PLT",
+  "spec": "ISO/IEC 15444-1 A.7.3: PLT is optional, and lists the length of every packet of the tile-part. The index places the packets by it; a decode does without.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "\t\tpltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)\n\t\tif err != nil {",
+      "new": "\t\tpltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)\n\t\tif err != nil && tp.pos < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPLTIndexMatchesTheWalk"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPLTThatCannotBeReadIsForTheIndexToRefuse"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
