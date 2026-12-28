@@ -229,8 +229,8 @@ oracle/
   sycc420-tiles-ht.j2c                  4:2:0: whole, and at (2, 2) in tiles
                                         of 5x3 from (1, 1)
       python3 -c "import sys; sys.stdout.buffer.write(bytes((i*(7+4*c) + c*61) % 251 + 3 for c, n in enumerate((91, 28, 28)) for i in range(n)))" > ht.yuv
-      ojph_compress -i ht.yuv -o oracle/sycc420-odd-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 2
-      ojph_compress -i ht.yuv -o oracle/sycc420-tiles-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {2,2} -tile_size {5,3} -tile_offset {1,1}
+      ojph_compress -i ht.yuv -o oracle/sycc420-odd-ht.j2c -dims "{13,7}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 2
+      ojph_compress -i ht.yuv -o oracle/sycc420-tiles-ht.j2c -dims "{13,7}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 1 -image_offset "{2,2}" -tile_size "{5,3}" -tile_offset "{1,1}"
       ojph_compress takes every sample of the 7x4 chroma planes. A
       codestream has no colorspace, so the tests put each in a JPH file
       with a colr box of EnumCS 18. opj_decompress 2.5.4 returns the planes
@@ -489,9 +489,9 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
   nolabel-420-12-ht.j2c                 nolabel-420-12.j2k in HT code-blocks,
                                         on the same grid and in the same tiles
       ht() { python3 -c "import sys; b, luma, n, row, rows, pad = [int(v) for v in sys.argv[1:]]; k = 1 if b == 8 else 2; s = lambda c, i: ((((i*(7+4*c) + c*61) % 251 + 3) << (b-8)) + (c if b > 8 else 0)).to_bytes(k, 'little'); z = bytes(k); sys.stdout.buffer.write(b''.join(s(0, i) for i in range(luma)) + b''.join(b''.join(s(c, j*row + i) if j*row + i < n else z for i in range(row)) + z*pad for c in (1, 2) for j in range(rows)))" "$@"; }
-      ht 8 96 24 6 4 0 > a.yuv; ojph_compress -i a.yuv -o oracle/nolabel-420-tiles-ht.j2c -dims {12,8} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {3,1} -tile_size {5,3} -tile_offset {1,1}
-      ht 8 91 42 6 7 1 > d.yuv; ojph_compress -i d.yuv -o oracle/nolabel-422-off-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 8 -downsamp {1,1},{2,1},{2,1} -reversible true -num_decomps 1 -image_offset {1,0}
-      ht 12 91 22 7 4 0 > c.yuv; ojph_compress -i c.yuv -o oracle/nolabel-420-12-ht.j2c -dims {13,7} -num_comps 3 -signed false -bit_depth 12 -downsamp {1,1},{2,2},{2,2} -reversible true -num_decomps 1 -image_offset {2,2} -tile_size {5,3} -tile_offset {1,1}
+      ht 8 96 24 6 4 0 > a.yuv; ojph_compress -i a.yuv -o oracle/nolabel-420-tiles-ht.j2c -dims "{12,8}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 1 -image_offset "{3,1}" -tile_size "{5,3}" -tile_offset "{1,1}"
+      ht 8 91 42 6 7 1 > d.yuv; ojph_compress -i d.yuv -o oracle/nolabel-422-off-ht.j2c -dims "{13,7}" -num_comps 3 -signed false -bit_depth 8 -downsamp "{1,1},{2,1},{2,1}" -reversible true -num_decomps 1 -image_offset "{1,0}"
+      ht 12 91 22 7 4 0 > c.yuv; ojph_compress -i c.yuv -o oracle/nolabel-420-12-ht.j2c -dims "{13,7}" -num_comps 3 -signed false -bit_depth 12 -downsamp "{1,1},{2,2},{2,2}" -reversible true -num_decomps 1 -image_offset "{2,2}" -tile_size "{5,3}" -tile_offset "{1,1}"
       Written by OpenJPH 0.33.0, each from the samples its Part 1 twin
       holds. ht's arguments are the depth; the luma samples; how many
       samples of each color difference plane are the formula's, the others
