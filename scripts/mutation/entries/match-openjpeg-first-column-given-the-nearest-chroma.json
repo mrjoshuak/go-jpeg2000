@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-first-column-given-the-nearest-chroma",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a pixel in front of the first chroma sample of its row has that sample, where OpenJPEG converts it with a Cb and Cr of 0",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb: where the image offset across is odd the first column is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, and where the offset down is odd the first row of 4:2:0 is. testdata/oracle/nolabel-420-tiles.j2k has an image offset of (3, 1) and nolabel-422-off.j2k one of (1, 0); nolabel-420-tiles.ppm and nolabel-422-off.ppm are opj_decompress's pictures of them.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\toddX := dx == 2 && d.header.ImageXOffset&1 == 1",
+      "new": "\toddX := dx == 2 && false"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamOfLumaAndChromaIsReadAsSYCC"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

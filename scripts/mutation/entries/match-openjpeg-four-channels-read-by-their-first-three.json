@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-four-channels-read-by-their-first-three",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG four channels of a file that does not name sYCC are converted as sYCC where the first three have the shape of 4:2:0, as three are",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the file names sYCC, and where the first is subsampled as much across as down and the second is subsampled across whatever the file names (src/bin/jp2/opj_decompress.c). Its color_sycc_to_rgb converts 4:4:4, 4:2:2 and 4:2:0, and of any other shape prints CAN NOT CONVERT and leaves the samples. The shape is asked of an image of three components only: of four it converts the first three where the file names sYCC, and otherwise goes by the label.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif n < 3 || n > 3 && !named {",
+      "new": "\tif n < 3 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

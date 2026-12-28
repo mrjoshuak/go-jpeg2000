@@ -2160,7 +2160,7 @@ PYEOF
 	# option goes by the label as it did.
 	if named_tests TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing \
 		TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes; then
-		pass "labeled chroma: with MatchOpenJPEG, 4:2:0 and 4:2:2 are within 1 of OpenJPEG's image under every label but CMYK, YCCK and CIELab, which are refused, and no other shape and no decode without the option changes"
+		pass "labeled chroma: with MatchOpenJPEG, 4:2:0 and 4:2:2 are OpenJPEG's image with no sample differing under every label but CMYK, YCCK and CIELab, which are refused, and no decode without the option changes"
 	else
 		fail "labeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+(labeled_chroma|unlabeled_chroma)_test' | head -1 | cut -c1-160)"
 	fi
@@ -2170,6 +2170,29 @@ PYEOF
 		pass "labeled chroma: OpenJPEG writes the codestream's image of 4:2:0 and 4:2:2 under every colorspace number but CIELab's, and converts nothing by shape of the others"
 	else
 		fail "labeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
+
+	# What Config.MatchOpenJPEG converts it computes as OpenJPEG does (defect
+	# 193, widened): its coefficients, its floating-point types, its order
+	# and its cut toward zero, so that a lossless file is its picture with no
+	# sample differing at 8, 12 and 16 bits, where the standard's conversion
+	# was a count away at 8 and as many as 8 at 16. The pictures are those of
+	# a build that rounds each product, which is what the source says; one
+	# that fuses a product is a count away in the pixels chosen for it.
+	# Three channels that are all subsampled, on one grid, are returned as
+	# stored, which is the one picture OpenJPEG writes of them, and a lossy
+	# file is the conversion of this package's own components.
+	if named_tests TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth \
+		TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents \
+		TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture; then
+		pass "OpenJPEG's arithmetic: with MatchOpenJPEG a lossless sYCC or e-sYCC file at 8, 12 and 16 bits is OpenJPEG's picture with no sample differing, a lossy one the conversion of its own components, and without the option the standard's conversion stays"
+	else
+		fail "OpenJPEG's arithmetic: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_arith_test' | head -1 | cut -c1-160)"
+	fi
+	if named_tests TestMatchOpenJPEGReturnsOneSubsampledGridAsStored TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid; then
+		pass "one subsampled grid: with MatchOpenJPEG channels that are all subsampled alike are returned as stored at the image's size, which is OpenJPEG's one picture of them, and a fourth channel on another grid sends the option back to the label"
+	else
+		fail "one subsampled grid: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
 	fi
 
 	# A decode area over a grid of tiles with offsets: only the tiles it

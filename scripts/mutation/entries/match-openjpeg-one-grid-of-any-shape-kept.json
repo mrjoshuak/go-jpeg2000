@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-one-grid-of-any-shape-kept",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG three channels on one grid that is not as far apart across as down are returned as stored under every label, as those of a square grid are",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the file names sYCC, and where the first is subsampled as much across as down and the second is subsampled across whatever the file names (src/bin/jp2/opj_decompress.c). Its color_sycc_to_rgb converts 4:4:4, 4:2:2 and 4:2:0, and of any other shape prints CAN NOT CONVERT and leaves the samples. Three components all at 2x1 or all at 1x2 it takes for sYCC only where the file names sYCC: under e-sYCC (24) it converts them with color_esycc_to_rgb, and under any other label writes them as stored without a message (testdata/oracle/sycc-luma-2x1.jp2 and sycc-luma-1x2.jp2, relabeled).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tif !named && (g[0][0] != g[0][1] || g[1][0] == 1) {",
+      "new": "\tif !named && g[1][0] == 1 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReturnsOneSubsampledGridAsStored"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

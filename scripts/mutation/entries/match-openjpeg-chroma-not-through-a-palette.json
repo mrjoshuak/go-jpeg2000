@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif len(p.sources) != 3 || !d.lumaAndChroma(p) {",
-      "new": "\tif matchOpenJPEG && p.palette != nil || len(p.sources) != 3 || !d.lumaAndChroma(p) {"
+      "old": "\tif n < 3 || n > 3 && !named {",
+      "new": "\tif p.palette != nil || n < 3 || n > 3 && !named {"
     }
   ],
   "existing_tests": [

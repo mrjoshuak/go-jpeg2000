@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tcase cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1:",
-      "new": "\tcase cs != ColorSpaceUnspecified && cs != ColorSpaceUnknown || p.palette != nil || dx == 1 && dy == 1:"
+      "old": "\tif dx, dy := subsampling(d.header, p.sources[1].comp); cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1 {",
+      "new": "\tif dx, dy := subsampling(d.header, p.sources[1].comp); cs != ColorSpaceUnspecified && cs != ColorSpaceUnknown || p.palette != nil || dx == 1 && dy == 1 {"
     }
   ],
   "existing_tests": [

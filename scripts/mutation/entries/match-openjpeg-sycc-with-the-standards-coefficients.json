@@ -1,0 +1,35 @@
+{
+  "id": "match-openjpeg-sycc-with-the-standards-coefficients",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the green of sYCC is computed with the standard's coefficients to six places, 0.344136 and 0.714136, where OpenJPEG has three",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc_to_rgb: with cb and cr less half the range, r = y + (int)(1.402 * (float)cr), g = y - (int)(0.344 * (float)cb + 0.714 * (float)cr) and b = y + (int)(1.772 * (float)cb), each clipped to the range. IEC 61966-2-1 Amendment 1 Annex F gives the inverse to six places, which is what Decode computes without the option above 8 bits: within one count of OpenJPEG's up to 12 bits and as many as 8 from it at 16. testdata/oracle/arith-8.jp2, arith-12.jp2 and arith-16.jp2 are lossless files of 8x4 samples at 4:4:4; arith-N-sycc.ppm and arith-N-esycc.ppm are the pictures opj_decompress 2.5.4, built with -ffp-contract=off, writes of each labeled sYCC (18) and e-sYCC (24). Config.MatchOpenJPEG returns each with none of its 96 samples differing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "y-int32(float64(0.344*cb)+float64(0.714*cr))",
+      "new": "y-int32(float64(0.344136*cb)+float64(0.714136*cr))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

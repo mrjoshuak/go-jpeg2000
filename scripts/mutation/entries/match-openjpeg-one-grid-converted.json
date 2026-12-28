@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-one-grid-converted",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG three channels that are all subsampled, on one grid, go by the label, so a file that names sYCC is converted",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the file names sYCC, and where the first is subsampled as much across as down and the second is subsampled across whatever the file names (src/bin/jp2/opj_decompress.c). Its color_sycc_to_rgb converts 4:4:4, 4:2:2 and 4:2:0, and of any other shape prints CAN NOT CONVERT and leaves the samples. Of three components on one subsampled grid it prints \"color_sycc_to_rgb CAN NOT CONVERT\" and writes one picture of the stored samples: testdata/oracle/sycc-luma-2x2.ppm of sycc-luma-2x2.jp2, and the same for 2x1, 1x2 and 4x4.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tcase g[0] == g[1]:\n\t\treturn openjpegKeeps\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGReturnsOneSubsampledGridAsStored"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

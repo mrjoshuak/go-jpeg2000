@@ -1,0 +1,35 @@
+{
+  "id": "match-openjpeg-sycc-green-fused",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the first product of the green of sYCC is fused into the sum, as a build of OpenJPEG for arm64 computes it and one for x86-64 does not",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc_to_rgb: with cb and cr less half the range, r = y + (int)(1.402 * (float)cr), g = y - (int)(0.344 * (float)cb + 0.714 * (float)cr) and b = y + (int)(1.772 * (float)cb), each clipped to the range. The C has two products of doubles and their sum, each an operation rounded by itself, and that is what a build for x86-64 computes and one with -ffp-contract=off anywhere. clang's and gcc's builds for arm64 fuse the first product into the sum (fmadd), which gives another green for 14 of the 65,536 pairs of color differences at 8 bits. The option returns one result on every platform, the one the source says. testdata/oracle/arith-8.jp2, arith-12.jp2 and arith-16.jp2 are lossless files of 8x4 samples at 4:4:4; arith-N-sycc.ppm and arith-N-esycc.ppm are the pictures opj_decompress 2.5.4, built with -ffp-contract=off, writes of each labeled sYCC (18) and e-sYCC (24). Config.MatchOpenJPEG returns each with none of its 96 samples differing. The first six pixels of each file are ones a fused product gives another green.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "y-int32(float64(0.344*cb)+float64(0.714*cr))",
+      "new": "y-int32(math.FMA(0.344, cb, 0.714*cr))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

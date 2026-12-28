@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-chroma-on-two-grids-converted",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a luma over two color differences on different grids is converted as sYCC by the grid of the first of them",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the file names sYCC, and where the first is subsampled as much across as down and the second is subsampled across whatever the file names (src/bin/jp2/opj_decompress.c). Its color_sycc_to_rgb converts 4:4:4, 4:2:2 and 4:2:0, and of any other shape prints CAN NOT CONVERT and leaves the samples. Its three conversions ask that the second and third components be subsampled alike; of two grids it writes the components apart, which is no picture, and the option goes by the label.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tcase g[1] != g[2]:\n\t\treturn openjpegByLabel\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-fourth-channel-on-any-grid",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the first three of four channels labeled sYCC are converted as OpenJPEG converts them whatever grid the fourth is on",
+  "spec": "opj_decompress 2.5.4 takes three components for sYCC where the file names sYCC, and where the first is subsampled as much across as down and the second is subsampled across whatever the file names (src/bin/jp2/opj_decompress.c). Its color_sycc_to_rgb converts 4:4:4, 4:2:2 and 4:2:0, and of any other shape prints CAN NOT CONVERT and leaves the samples. Of four components of which the fourth is not on the grid of the first it writes four files, which is no picture to match (testdata/oracle/sycc420-four-sub.jp2), and the option goes by the label: IEC 61966-2-1's conversion, as without it. With the fourth on the grid of the first it writes one picture of four channels (sycc420-four.jp2, sycc-luma-2x2-four.jp2).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tfor _, further := range g[3:] {\n\t\tif further != g[0] {\n\t\t\treturn openjpegByLabel\n\t\t}\n\t}\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

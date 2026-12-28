@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tcase matchOpenJPEG && dx == 2 && dy <= 2:",
-      "new": "\tcase dx == 2 && dy <= 2:"
+      "old": "\tif matchOpenJPEG && d.openjpegSYCC(p) == openjpegConverts {",
+      "new": "\tif d.openjpegSYCC(p) == openjpegConverts {"
     }
   ],
   "existing_tests": [

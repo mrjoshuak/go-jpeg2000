@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tcase matchOpenJPEG && dx == 2 && dy <= 2:",
-      "new": "\tcase matchOpenJPEG && dx <= 2 && dy <= 2:"
+      "old": "\tif !named && (g[0][0] != g[0][1] || g[1][0] == 1) {",
+      "new": "\tif !named && g[0][0] != g[0][1] {"
     }
   ],
   "existing_tests": [

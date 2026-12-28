@@ -1,0 +1,35 @@
+{
+  "id": "match-openjpeg-sycc-rounded-to-nearest",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the red of sYCC is rounded to the nearest whole number, where OpenJPEG cuts it toward zero",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc_to_rgb: with cb and cr less half the range, r = y + (int)(1.402 * (float)cr), g = y - (int)(0.344 * (float)cb + 0.714 * (float)cr) and b = y + (int)(1.772 * (float)cb), each clipped to the range. The cast to int cuts toward zero (ISO C 6.3.1.4), and nothing is added before it. testdata/oracle/arith-8.jp2, arith-12.jp2 and arith-16.jp2 are lossless files of 8x4 samples at 4:4:4; arith-N-sycc.ppm and arith-N-esycc.ppm are the pictures opj_decompress 2.5.4, built with -ffp-contract=off, writes of each labeled sYCC (18) and e-sYCC (24). Config.MatchOpenJPEG returns each with none of its 96 samples differing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "colorspace.go",
+      "count": 1,
+      "old": "y+int32(1.402*cr)",
+      "new": "y+int32(math.Floor(1.402*cr+0.5))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

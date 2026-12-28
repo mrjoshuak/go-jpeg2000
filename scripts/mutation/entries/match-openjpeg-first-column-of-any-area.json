@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-first-column-of-any-area",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the first column of a decode area is converted with a Cb and Cr of 0 wherever the area begins, as the first column of the image is",
+  "spec": "OpenJPEG 2.5.4, src/bin/common/color.c, sycc422_to_rgb and sycc420_to_rgb: where the image offset across is odd the first column is converted with a Cb and Cr of 0, in every row of 4:2:2 and in the upper row of each two of 4:2:0, and where the offset down is odd the first row of 4:2:0 is. A decode area with the option is that part of the image the option returns for the whole file: only an area that begins at the image's first column has it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\t\t\tif oddX && corner.X == 0 && (dy == 1 || row%2 == 0) {",
+      "new": "\t\t\tif oddX && (dy == 1 || row%2 == 0) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

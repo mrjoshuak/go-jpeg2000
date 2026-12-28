@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tcase matchOpenJPEG && dx == 2 && dy <= 2:",
-      "new": "\tcase matchOpenJPEG && (dx != 1 || dy != 1):"
+      "old": "\tcase g[0] == one && (g[1] == one || g[1] == two || g[1] == [2]int{2, 2}):",
+      "new": "\tcase g[0] == one && (g[1] == one || g[1] == two || g[1][0] > 1):"
     }
   ],
   "existing_tests": [
