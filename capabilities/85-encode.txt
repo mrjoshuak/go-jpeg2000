@@ -99,7 +99,7 @@ write-probe: go ycbcr420@64x48 Lossless=true Format=FormatJP2 ; out converted ; 
     siz.sub=1x1,2x2,2x2 colr.enumcs=18 cod.mct=0
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 18
-defect: 148
+defect: 148, 188
 evidence: TestAnImageYCbCrComesBackFromALosslessFile TestAnImageNYCbCrAComesBackFromALosslessFile
     TestTheChromaGridIsTheImagesWhereTheFileHoldsIt TestOpenJPEGReadsThePlanesOfAnImageYCbCr
     TestOpenJPHReadsThePlanesOfAnImageYCbCr TestQualityBoundsTheYCbCrOfAnImageYCbCr

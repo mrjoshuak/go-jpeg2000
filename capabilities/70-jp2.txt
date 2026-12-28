@@ -222,7 +222,7 @@ write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceCMY ;
     colr.enumcs=11
 write: offered, unverified
 write-note: 9910 bytes written; no oracle here reads it
-defect: 95, 131, 143, 181
+defect: 95, 131, 143, 181, 188
 evidence: TestAFileHasTheChannelsOfItsColorspace
 remark: Decode converts YCbCr(2) with BT.601-5's full-range inverse and CMY as 2^n - 1 less each
     ink, which an audit of 2026-12-24 found right against T.801 and BT.601-5. Writing only labels
