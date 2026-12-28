@@ -490,6 +490,21 @@ oracle/
       for both, 641 wrong samples in the first. Read by
       TestOneBitImagesOfOpenJPHDecodeExactly.
 
+  noguard.j2k                           68x70, 1-bit noise by OpenJPEG with no
+                                        guard bits
+  noguard.opj.raw                       opj_decompress's decode of it, a byte
+  noguard.r1.opj.raw                    a sample, and one level down (34x35)
+      python3 -c "import random, sys; R = random.Random(1228); sys.stdout.buffer.write(bytes(R.randrange(2) for _ in range(68*70)))" > n.raw
+      opj_compress -i n.raw -o oracle/noguard.j2k -F 68,70,1,1,u -n 4 -GuardBits 0
+      opj_decompress -i oracle/noguard.j2k -o oracle/noguard.opj.raw
+      opj_decompress -i oracle/noguard.j2k -o oracle/noguard.r1.opj.raw -r 1
+      The QCD has no guard bits and an exponent of 1 for the LL band, which
+      is no bit-plane by Equation E-2 of ISO/IEC 15444-1; every other band
+      has one or more. That is too few to hold the source: 2,002 of the
+      4,760 samples opj_decompress returns are not n.raw's, so a test holds
+      the decoder to OpenJPEG's decodes and not to the source. Read by
+      TestPart1BandOfNoBitPlaneDecodesAsOpenJPEGDoes.
+
   blocks16.j2k                         mixed48x40.pgm in 16x16 code-blocks,
   blocks16-ht.j2c                       lossless, from each encoder
       opj_compress -i oracle/mixed48x40.pgm -o oracle/blocks16.j2k -n 3 -b 16,16

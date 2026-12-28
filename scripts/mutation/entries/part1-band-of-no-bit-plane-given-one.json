@@ -1,0 +1,31 @@
+{
+  "id": "part1-band-of-no-bit-plane-given-one",
+  "codec": "T1",
+  "description": "The LL band of a Part 1 file, given no magnitude bit-plane, is decoded as having one",
+  "spec": "ISO/IEC 15444-1 Equation E-2: M_b = G + exponent - 1, which is 0 for the LL band of a 1-bit image opj_compress 2.5.4 writes with -GuardBits 0. With one given to it, 101 of the 4,760 samples of testdata/oracle/noguard.j2k are not the ones opj_decompress 2.5.4 returns, and there is no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\treturn h.Quantization.bitPlanes(0)\n",
+      "new": "\t\tif !h.CodingStyle.UsesHT() {\n\t\t\treturn max(1, h.Quantization.bitPlanes(0))\n\t\t}\n\t\treturn h.Quantization.bitPlanes(0)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart1CodeBlockLeftNoBitPlaneIsZeros"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPart1BandOfNoBitPlaneDecodesAsOpenJPEGDoes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
