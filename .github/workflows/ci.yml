@@ -227,7 +227,11 @@ jobs:
           FUSED_REPORT: "1"
         run: python3 scripts/mutation/run.py
 
+      # The gate runs when the mutation harness has failed too. A mismatch
+      # there ended the job before the gate started, and in December 2026 that
+      # hid two failures of the gate for three runs, an hour each.
       - name: Run the conformance gate
+        if: ${{ !cancelled() }}
         env:
           STRICT: "1"
           FUSED_REPORT: "1"
