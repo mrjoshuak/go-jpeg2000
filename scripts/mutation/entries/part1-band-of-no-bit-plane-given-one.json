@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/header.go",
       "count": 1,
-      "old": "\t\treturn h.Quantization.bitPlanes(0)\n",
-      "new": "\t\tif !h.CodingStyle.UsesHT() {\n\t\t\treturn max(1, h.Quantization.bitPlanes(0))\n\t\t}\n\t\treturn h.Quantization.bitPlanes(0)\n"
+      "old": "\t\treturn q.bitPlanes(0)\n",
+      "new": "\t\tif !h.CodingStyle.UsesHT() {\n\t\t\treturn max(1, q.bitPlanes(0))\n\t\t}\n\t\treturn q.bitPlanes(0)\n"
     }
   ],
   "existing_tests": [

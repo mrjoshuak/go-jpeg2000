@@ -1,0 +1,31 @@
+{
+  "id": "derived-exponent-below-zero-accepted",
+  "codec": "quantization",
+  "description": "a scalar derived quantization whose exponents fall below 0 is accepted",
+  "spec": "ISO/IEC 15444-1 Table A.30: an exponent is five bits, 0 to 31. The one Equation E-5 derives can come out below 0, and in the byte it is kept in that is 255.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "if e := q.exponent(i); e < 0 {",
+      "new": "if e := q.exponent(i); e < -250 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestBandMb_ScalarDerived"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestValidate_FieldRanges"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

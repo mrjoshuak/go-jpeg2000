@@ -1,0 +1,39 @@
+{
+  "id": "derived-exponents-not-derived",
+  "codec": "quantization",
+  "description": "every subband of a scalar derived quantization is dequantized with the exponent of LL",
+  "spec": "ISO/IEC 15444-1 E.1.1.1, Equation E-5: the exponent of a subband n_b levels down is epsilon_0 - N_L + n_b.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\ts.Exponent = uint8(q.exponent(subband))\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSupportedNeighborsDecodeAsBefore"
+    },
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestBandMb_ScalarDerived"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestComponentsQuantizedDifferentlyAreTheReferencesSamples"
+    },
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestDequantize_ScalarDerived"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

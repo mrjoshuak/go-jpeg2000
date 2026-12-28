@@ -1,0 +1,45 @@
+{
+  "id": "every-component-takes-the-first-ones-steps",
+  "codec": "quantization",
+  "description": "every component is decoded with the bit-planes and step sizes of the first",
+  "spec": "ISO/IEC 15444-1 A.6.5: a QCC is in force for its component. ojph_compress -colour_trans true -qfactor N writes one for each component, and with components of unlike depths one for each that is unlike the first.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/tcd/tcd.go",
+      "count": 1,
+      "old": "q := h.QuantizationFor(tc.Index)",
+      "new": "q := h.QuantizationFor(0)"
+    },
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "h.BandMb(tc.Index, res, b)",
+      "new": "h.BandMb(0, res, b)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSupportedNeighborsDecodeAsBefore"
+    },
+    {
+      "pkg": "./",
+      "run": "TestTilePartQuantizationIsApplied"
+    },
+    {
+      "pkg": "./internal/tcd/",
+      "run": "TestDequantize_ComponentBitDepth"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestComponentsQuantizedDifferentlyAreTheReferencesSamples"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

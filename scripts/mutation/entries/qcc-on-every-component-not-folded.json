@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "unsupported.go",
+      "file": "internal/codestream/header.go",
       "count": 1,
-      "old": "out.Quantization = q0",
-      "new": "out.Quantization = h.Quantization"
+      "old": "\tqcc, ok := h.qccFor(component)\n\tif !ok {\n",
+      "new": "\tqcc, ok := h.qccFor(component)\n\tif !ok || component >= 0 {\n"
     }
   ],
   "existing_tests": [

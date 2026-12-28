@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/header.go",
       "count": 1,
-      "old": "\treturn h.Quantization.bitPlanes(0)\n",
-      "new": "\treturn max(1, h.Quantization.bitPlanes(0))\n"
+      "old": "\treturn q.bitPlanes(0)\n",
+      "new": "\treturn max(1, q.bitPlanes(0))\n"
     }
   ],
   "existing_tests": [

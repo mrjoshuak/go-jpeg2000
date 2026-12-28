@@ -1,0 +1,31 @@
+{
+  "id": "progressive-takes-the-first-ones-bit-planes",
+  "codec": "quantization",
+  "description": "the progressive decoder gives every component the bit-planes of the first",
+  "spec": "ISO/IEC 15444-1 A.6.5 and Equation E-2: the guard bits and exponents of a component are those of its own QCC. The progressive decoder reads its packets by itself, and asks the header for them as the whole decode does.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "h.BandMb(comp, res, b)",
+      "new": "h.BandMb(0, res, b)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSupportedNeighborsDecodeAsBefore"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderAppliesTheQuantizationOfTheComponent"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

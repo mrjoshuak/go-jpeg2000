@@ -1,0 +1,35 @@
+{
+  "id": "main-qcc-before-the-tiles-own",
+  "codec": "quantization",
+  "description": "a QCC of the main header is taken where a tile-part header has one for the same component",
+  "spec": "ISO/IEC 15444-1 A.6.5: a QCC in a tile-part header comes before a QCC of the main header, for its tile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\tif qcc, ok := h.ComponentQuantization[uint16(component)]; ok {\n\t\treturn qcc, true\n\t}\n\tqcc, ok := h.mainQuantization[uint16(component)]\n",
+      "new": "\tif qcc, ok := h.mainQuantization[uint16(component)]; ok {\n\t\treturn qcc, true\n\t}\n\tqcc, ok := h.ComponentQuantization[uint16(component)]\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilePartQuantizationIsApplied"
+    },
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestForTilePrecedence"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestComponentsQuantizedDifferentlyAreTheReferencesSamples"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
