@@ -283,7 +283,7 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 				n, over, _ := differing(got, want)
 				if c.enumCS == 18 {
 					rounds = n == 0
-					f.requireAFusedGreen(t, got, want)
+					requireAFusedGreen(t, f.planes(), f.bits, got, want)
 					continue
 				}
 				switch {
@@ -299,19 +299,19 @@ func TestMatchOpenJPEGConvertsWithOpenJPEGsArithmetic(t *testing.T) {
 	}
 }
 
-// requireAFusedGreen holds a picture opj_decompress wrote of the file labeled
-// sYCC to the one checked in, or to that with the green of a build that
-// fuses the first product, or the second.
-func (f arithFile) requireAFusedGreen(t *testing.T, got, want []int) {
+// requireAFusedGreen holds a picture opj_decompress wrote of three stored
+// components it reads as sYCC to want, which is their conversion with each
+// product rounded, or to that with the green of a build that fuses the first
+// product, or the second.
+func requireAFusedGreen(t *testing.T, stored [][]int32, bits int, got, want []int) {
 	t.Helper()
 	if n, _, _ := differing(got, want); n == 0 {
 		return
 	}
-	stored := f.planes()
 	for _, first := range []bool{true, false} {
 		fused := append([]int(nil), want...)
 		for i := range stored[0] {
-			fused[3*i+1] = int(syccGreenFused(stored[0][i], stored[1][i], stored[2][i], f.bits, first))
+			fused[3*i+1] = int(syccGreenFused(stored[0][i], stored[1][i], stored[2][i], bits, first))
 		}
 		if n, _, _ := differing(got, fused); n == 0 {
 			d, _, _ := differing(fused, want)
@@ -326,19 +326,40 @@ func (f arithFile) requireAFusedGreen(t *testing.T, got, want []int) {
 // compress has opj_compress write the file from its planes.
 func (f arithFile) compress(t *testing.T) []byte {
 	t.Helper()
+	return opjCompressRaw(t, f.raw(), f.args()...)
+}
+
+// opjCompressRaw has opj_compress write a JP2 file from raw samples, with
+// the arguments given after -i and -o, and skips the test where it is not on
+// PATH.
+func opjCompressRaw(t *testing.T, raw []byte, args ...string) []byte {
+	t.Helper()
 	compress, err := exec.LookPath("opj_compress")
 	if err != nil {
 		t.Skip("opj_compress is not on PATH")
 	}
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in.raw"), filepath.Join(dir, "out.jp2")
-	if err := os.WriteFile(in, f.raw(), 0o644); err != nil {
+	if err := os.WriteFile(in, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if text, err := exec.Command(compress, append([]string{"-i", in, "-o", out}, f.args()...)...).CombinedOutput(); err != nil {
+	if text, err := exec.Command(compress, append([]string{"-i", in, "-o", out}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("opj_compress: %v\n%s", err, text[max(0, len(text)-600):])
 	}
 	return readOracleBytes(t, out)
+}
+
+// pamBody returns the samples of a picture opj_decompress wrote of four
+// channels of 8 bits, which is a PAM whatever its name, and fails where it
+// is not one of that size.
+func pamBody(t *testing.T, d []byte, w, h int) []byte {
+	t.Helper()
+	end := bytes.Index(d, []byte("ENDHDR\n"))
+	head := fmt.Sprintf("WIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\n", w, h)
+	if !bytes.HasPrefix(d, []byte("P7\n")) || end < 0 || !bytes.Contains(d[:end], []byte(head)) || len(d)-end-len("ENDHDR\n") != 4*w*h {
+		t.Fatalf("not a picture of four channels, %dx%d: %q", w, h, d[:min(len(d), 90)])
+	}
+	return d[end+len("ENDHDR\n"):]
 }
 
 // write puts the file and its two pictures in testdata/oracle, as a build of
@@ -531,13 +552,14 @@ func cropped(planes [][]int32, w int, area image.Rectangle) [][]int32 {
 // conversion of sYCC a decode applies without Config.MatchOpenJPEG is from
 // the one OpenJPEG applies, which the option applies: both over the same Y,
 // Cb and Cr, the color differences at their ends, at the middle and at
-// 100,000 places between. Up to 12 bits no sample is more than one count
-// from OpenJPEG's, which is its truncation against the standard's rounding.
-// Above that the coefficients tell: IEC 61966-2-1 has them to six places
-// over 8 bits and OpenJPEG to three at every depth, and at 16 bits a green
-// is 8 counts from OpenJPEG's.
+// 100,000 places between, at every depth from 8 bits to 16. Up to 12 bits no
+// sample is more than one count from OpenJPEG's, which is its truncation
+// against the standard's rounding. Above that the coefficients tell: IEC
+// 61966-2-1 has them to six places over 8 bits and OpenJPEG to three at
+// every depth, so a sample is 2 counts from OpenJPEG's at 13 bits, 3 at 14,
+// 4 at 15 and 8 at 16.
 func TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth(t *testing.T) {
-	for bits, want := range map[int]int32{8: 1, 10: 1, 12: 1, 16: 8} {
+	for bits, want := range map[int]int32{8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 2, 14: 3, 15: 4, 16: 8} {
 		top := int32(1)<<bits - 1
 		planes := make([][]int32, 3)
 		for _, cb := range []int32{0, top / 2, top} {
@@ -562,5 +584,110 @@ func TestTheStandardsSYCCAndOpenJPEGsPartWithTheDepth(t *testing.T) {
 		if furthest != want {
 			t.Errorf("at %d bits the standard's conversion is up to %d from OpenJPEG's, want %d", bits, furthest, want)
 		}
+	}
+}
+
+// colorPlanes splits interleaved red, green and blue into three planes.
+func colorPlanes(rgb []int) [][]int32 {
+	out := make([][]int32, 3)
+	for i, v := range rgb {
+		out[i%3] = append(out[i%3], int32(v))
+	}
+	return out
+}
+
+// interleaved is the reverse.
+func interleaved(planes [][]int32) []int {
+	var out []int
+	for i := range planes[0] {
+		out = append(out, int(planes[0][i]), int(planes[1][i]), int(planes[2][i]))
+	}
+	return out
+}
+
+// TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents: of a file coded
+// with the 9-7 wavelet, what Config.MatchOpenJPEG has of OpenJPEG's is the
+// conversion, of the components this decoder returns. sycc-97.jp2 is
+// opj_compress's, 8x8 of noise, labeled sYCC, and of its 192 samples this
+// decoder returns one a count from the one opj_decompress returns, before
+// any color is converted (sycc-97-stored.ppm is its picture of the same file
+// called sRGB): the two round the wavelet's results apart. OpenJPEG's
+// picture of the file, sycc-97.ppm, is the conversion of its own components
+// as the option converts, no sample differing; the option's image is the
+// same conversion of this decoder's; and so one sample of it is two counts
+// from OpenJPEG's, a count of Cb being 1.772 of blue.
+//
+// Where opj_decompress is on PATH its components are held to within one of
+// those checked in, and its picture to the conversion of its components.
+func TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents(t *testing.T) {
+	file := readOracle(t, "sycc-97.jp2")
+	called := editJP2(t, file, replacedBox("colr", enumColr(16)))
+	_, _, _, _, theirs := readOracleRaster(t, filepath.Join("testdata", "oracle", "sycc-97-stored.ppm"))
+	_, _, _, _, picture := readOracleRaster(t, filepath.Join("testdata", "oracle", "sycc-97.ppm"))
+
+	ours := imageColors(t, decodeBytes(t, called), 8)
+	if n, over, _ := differing(ours, theirs); n != 1 || over != 0 {
+		t.Errorf("%d of %d components are not OpenJPEG's, %d by more than one; want one, by one", n, len(theirs), over)
+	}
+
+	converted := colorPlanes(theirs)
+	convertSYCCAsOpenJPEG(converted, 8)
+	if n, _, at := differing(interleaved(converted), picture); n != 0 {
+		t.Errorf("the conversion of OpenJPEG's components differs from its picture in %d of %d samples, the first in pixel %d", n, len(picture), at/3)
+	}
+
+	matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatalf("with MatchOpenJPEG: %v", err)
+	}
+	want := colorPlanes(ours)
+	convertSYCCAsOpenJPEG(want, 8)
+	requireColors(t, "with MatchOpenJPEG", matched, 8, want)
+	if n, over, _ := differing(imageColors(t, matched, 8), picture); n != 1 || over != 1 {
+		t.Errorf("with MatchOpenJPEG %d of %d samples are not OpenJPEG's, %d by more than one; want one, by two", n, len(picture), over)
+	}
+
+	t.Run("opj_decompress", func(t *testing.T) {
+		tool := openJPEG(t)
+		text, files := opjOutput(t, tool, called)
+		if files["out.ppm"] == nil || len(files) != 1 {
+			t.Fatalf("opj_decompress wrote %d files of the file called sRGB\n%s", len(files), text)
+		}
+		_, _, _, stored := rasterOf(t, files["out.ppm"])
+		if n, over, _ := differing(stored, theirs); over != 0 {
+			t.Errorf("%d of %d components of this opj_decompress are more than one from those checked in", over, len(theirs))
+		} else if n != 0 {
+			t.Logf("%d of %d components of this opj_decompress are one from those checked in", n, len(theirs))
+		}
+		text, files = opjOutput(t, tool, file)
+		if files["out.ppm"] == nil || len(files) != 1 {
+			t.Fatalf("opj_decompress wrote %d files\n%s", len(files), text)
+		}
+		_, _, _, got := rasterOf(t, files["out.ppm"])
+		own := colorPlanes(stored)
+		convertSYCCAsOpenJPEG(own, 8)
+		requireAFusedGreen(t, colorPlanes(stored), 8, got, interleaved(own))
+	})
+}
+
+// TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits counts the pairs of
+// color differences of 8 bits for which 0.344*cb + 0.714*cr is cut to
+// another whole number with its first product fused into the sum than with
+// each product rounded, as the source of sycc_to_rgb has it and
+// convertSYCCAsOpenJPEG computes: 14 of the 65,536, which is the number of
+// greens an opj_decompress built by clang or by gcc for arm64 wrote one count
+// from one built with -ffp-contract=off.
+func TestAFusedProductPartsFromTheSourceIn14PairsAt8Bits(t *testing.T) {
+	n := 0
+	for cb := -128; cb < 128; cb++ {
+		for cr := -128; cr < 128; cr++ {
+			b, r := float64(float32(cb)), float64(float32(cr))
+			if int32(float64(0.344*b)+float64(0.714*r)) != int32(math.FMA(0.344, b, 0.714*r)) {
+				n++
+			}
+		}
+	}
+	if n != 14 {
+		t.Errorf("%d pairs, want 14", n)
 	}
 }

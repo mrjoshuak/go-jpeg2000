@@ -229,9 +229,10 @@ func (f unlabeledFile) requireOpenJPEGsColors(t *testing.T, what string, m image
 // codestream's ratio where package image has it and the image's corner is on
 // the chroma grid; deeper it is an image.RGBA64. Its colors are within one of
 // the image opj_decompress returns, where it returns one. With
-// Config.MatchOpenJPEG the image is of red, green and blue: within one of
-// OpenJPEG's too, and at 8 bits the conversion of sYCC applied to the planes
-// Decode returns without the option, which is what a file labeled sYCC gets.
+// Config.MatchOpenJPEG the image is of red, green and blue: OpenJPEG's
+// image where it returns one, no sample differing, which is its pairing and
+// its conversion of the stored planes (asOpenJPEGConverts), and the
+// standard's conversion of them where it returns the components apart.
 // DecodeMetadata goes on saying that the file names no colorspace.
 func TestACodestreamOfLumaAndChromaIsReadAsSYCC(t *testing.T) {
 	for _, f := range unlabeledFiles {

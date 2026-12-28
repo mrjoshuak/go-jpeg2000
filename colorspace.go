@@ -127,12 +127,14 @@ func (d *decoder) checkConversion(p *channelPlan, matchOpenJPEG bool) error {
 }
 
 // colorConversion is the conversion Decode applies to a plan's channels for
-// the colorspace they are in (readAs): none where Config.MatchOpenJPEG asks
-// for the samples OpenJPEG returns stored, OpenJPEG's for e-sYCC under the
-// same option, and otherwise the standard's. Channels that are not read by a
-// number of the file's have none of the three: the file gives no number, or
-// their shape overrules the one it gives, and they are converted only where
-// they are read as sYCC.
+// the colorspace they are in (readAs). With Config.MatchOpenJPEG it is
+// OpenJPEG's: its sycc_to_rgb where opj_decompress converts the channels
+// with it, by their label or their shape (openjpegSYCC); none where it takes
+// them for sYCC and cannot convert them, or returns the samples of the
+// file's colorspace as stored; and its color_esycc_to_rgb for e-sYCC.
+// Otherwise it is the standard's. Channels of a file that gives no number
+// have none of those by label, and are converted only where they are read as
+// sYCC.
 func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConversion {
 	if cp := d.codePoints(); cp != nil {
 		return codePointsConversion(cp)
@@ -147,7 +149,7 @@ func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConve
 	}
 	cs, ok := d.enumCS()
 	switch {
-	case !ok, p.colorSpace != d.getColorSpace():
+	case !ok:
 		// No number to go by: only what the channels are read as.
 	case matchOpenJPEG && openjpegStores(cs):
 		return nil
@@ -318,7 +320,8 @@ var openjpegESYCC = [8]float64{0.0000368, 1.40199, 1.0003, 0.344125, 0.7141128, 
 // The two products of the green are each rounded before they are added, for
 // the reason and with the consequence convertEYCCAsOpenJPEG gives: of the
 // 65,536 pairs of color differences at 8 bits, an opj_decompress built for
-// arm64 has 14 greens one count from these.
+// arm64 by clang or by gcc, which fuse the first product, has 14 greens one
+// count from these.
 func convertSYCCAsOpenJPEG(componentData [][]int32, precision int) {
 	if len(componentData) < 3 {
 		return

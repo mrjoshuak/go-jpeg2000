@@ -132,7 +132,9 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // what the file calls them, and planChannels keeps its answer in the plan,
 // where every decode to an image.Image and image.DecodeConfig find it: the
 // conversion to RGB (colorConversion) and the planes returned as they are
-// (plansYCC) both follow from it. Metadata.ColorSpace does not: it says what
+// (plansYCC) both follow from it, and with the option the conversion follows
+// from openjpegSYCC, which this asks and which also says where OpenJPEG
+// leaves the samples as stored. Metadata.ColorSpace does not: it says what
 // the file names.
 //
 // A file names none where it is a codestream alone, and where its JP2 header
@@ -155,11 +157,13 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // whether or not a palette is between the components and the channels. So the
 // samples the option returned as stored were not OpenJPEG's: of
 // testdata/oracle/sycc420.jp2 labeled sRGB, 282 of 288 were more than one
-// away, by up to 246. With the option the answer for those two shapes, 4:2:2
-// and 4:2:0, is sYCC whatever the file names; the three colorspaces the
-// option does not change, CMYK, YCCK and CIELab, are refused all the same,
-// each where it was. Of any other shape opj_decompress converts nothing by
-// it, and the answer is the one given without the option.
+// away, by up to 246. With the option the answer is sYCC wherever
+// opj_decompress converts the channels with its sycc_to_rgb (openjpegSYCC):
+// for those two shapes, 4:2:2 and 4:2:0, whatever the file names; the three
+// colorspaces the option does not change, CMYK, YCCK and CIELab, are refused
+// all the same, each where it was. Of any other shape opj_decompress
+// converts nothing by it, and the answer is the one given without the
+// option.
 func (d *decoder) readAs(p *channelPlan, matchOpenJPEG bool) ColorSpace {
 	cs := d.getColorSpace()
 	if matchOpenJPEG && d.openjpegSYCC(p) == openjpegConverts {
@@ -205,18 +209,25 @@ const (
 // down, 4:2:2 and 4:2:0. Of three on one subsampled grid it prints
 // "color_sycc_to_rgb CAN NOT CONVERT" and writes one picture, of the stored
 // samples. Of any other it prints the same and writes a file for each
-// component.
+// component; and so it writes, converted or not, where a fourth channel is
+// on another grid than the first is, there being no one picture of
+// components of two sizes.
 func (d *decoder) openjpegSYCC(p *channelPlan) openjpegReading {
 	n, named := len(p.sources), d.getColorSpace() == ColorSpaceSYCC
 	if n < 3 || n > 3 && !named {
 		return openjpegByLabel
 	}
-	var g [3][2]int
+	g := make([][2]int, n)
 	for i := range g {
 		g[i][0], g[i][1] = subsampling(d.header, p.sources[i].comp)
 	}
 	if !named && (g[0][0] != g[0][1] || g[1][0] == 1) {
 		return openjpegByLabel
+	}
+	for _, further := range g[3:] {
+		if further != g[0] {
+			return openjpegByLabel
+		}
 	}
 	one, two := [2]int{1, 1}, [2]int{2, 1}
 	switch {
@@ -224,7 +235,7 @@ func (d *decoder) openjpegSYCC(p *channelPlan) openjpegReading {
 		return openjpegByLabel
 	case g[0] == one && (g[1] == one || g[1] == two || g[1] == [2]int{2, 2}):
 		return openjpegConverts
-	case g[0] == g[1] && n == 3:
+	case g[0] == g[1]:
 		return openjpegKeeps
 	}
 	return openjpegByLabel

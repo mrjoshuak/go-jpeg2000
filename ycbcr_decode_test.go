@@ -405,9 +405,10 @@ func syccConstructs(t *testing.T) []syccConstruct {
 // decode that returns an image.Image, and through image.DecodeConfig, which
 // says the model of that image: Decode, DecodeConfig, DecodeConfigCost and
 // image.Decode return one type or refuse together, and the model reported is
-// that type's. With Config.MatchOpenJPEG no file comes back as planes, and
-// one of sYCC or of no label that is not returned as planes comes back the
-// same with it and without. DecodeMetadata says what the file names: sYCC, or
+// that type's. With Config.MatchOpenJPEG no file comes back as planes: the
+// channels are converted as OpenJPEG converts them, returned as stored, or
+// the image Decode returns, as each construct says (syccConstruct.matched).
+// DecodeMetadata says what the file names: sYCC, or
 // nothing of a file returned as planes that names nothing. The decodes that
 // return components return the stored ones as before, DecodeInt16 and
 // DecodeHalf refuse an unsigned integer file as before, and the readers of

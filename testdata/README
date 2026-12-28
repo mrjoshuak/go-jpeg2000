@@ -209,6 +209,22 @@ oracle/
       begins at, and where opj_decompress is on PATH to what it writes and
       prints under each label.
 
+  sycc-luma-2x2-four.jp2,               four components labeled sYCC: all at
+  sycc-luma-2x2-four.ppm,               2x2, with opj_decompress's picture;
+  sycc420-four-sub.jp2                  and at 4:2:0 with the fourth at 2x2
+      raw 12 8 2 2 2 2 2 2 2 2 > four22.raw; opj_compress -i four22.raw -o oracle/sycc-luma-2x2-four.jp2 -F 12,8,4,8,u@2x2:2x2:2x2:2x2 -n 1
+      opj_decompress -i oracle/sycc-luma-2x2-four.jp2 -o oracle/sycc-luma-2x2-four.ppm
+      raw 12 8 1 1 2 2 2 2 2 2 > foursub.raw; opj_compress -i foursub.raw -o oracle/sycc420-four-sub.jp2 -F 12,8,4,8,u@1x1:2x2:2x2:2x2 -n 1
+      Of the first opj_decompress 2.5.4 prints "CAN NOT CONVERT" and
+      writes one picture of the four as stored, 6x4, which is a PAM (P7)
+      under the name it was given. Of the second it converts the three and
+      writes four .pgm files, the fourth of another size than the rest.
+      TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid holds Decode with
+      Config.MatchOpenJPEG to the picture of the first, and of the second
+      to the image Decode returns without it; where the tools are on PATH
+      TestMatchOpenJPEGReturnsOneSubsampledGridAsStored makes both again
+      and holds opj_decompress to this.
+
   sycc420-odd-ht.j2c,                   HT codestreams of OpenJPH's, 13x7 at
   sycc420-tiles-ht.j2c                  4:2:0: whole, and at (2, 2) in tiles
                                         of 5x3 from (1, 1)
@@ -343,6 +359,24 @@ oracle/
       where the tools are on PATH makes each file again and holds the
       installed opj_decompress to the pictures, or to the green a fused
       product gives.
+
+  sycc-97.jp2                           a JP2 file OpenJPEG labels sYCC, 8x8
+                                        of noise, coded with the 9-7 wavelet
+  sycc-97.ppm, sycc-97-stored.ppm       opj_decompress's conversion of it,
+                                        and its picture of the same file
+                                        called sRGB: the components
+      python3 -c "import sys; s, out = 6, bytearray()
+for i in range(8*8*3): s = (s*1664525 + 1013904223) % (1 << 32); out.append(s >> 24)
+sys.stdout.buffer.write(bytes(out))" > n.raw
+      opj_compress -i n.raw -o oracle/sycc-97.jp2 -F 8,8,3,8,u -mct 0 -n 2 -I
+      opj_decompress -i oracle/sycc-97.jp2 -o oracle/sycc-97.ppm
+      python3 -c "import sys; d = bytearray(open(sys.argv[1], 'rb').read()); i = d.index(b'colr'); d[i+7:i+11] = (16).to_bytes(4, 'big'); open(sys.argv[2], 'wb').write(d)" oracle/sycc-97.jp2 rgb.jp2; opj_decompress -i rgb.jp2 -o oracle/sycc-97-stored.ppm
+      The builds of OpenJPEG 2.5.4 named under arith-8.jp2 write the same
+      file and the same two pictures. Of the 192 components this decoder
+      returns one a count from opj_decompress's, and so one sample of what
+      Config.MatchOpenJPEG returns is two counts from sycc-97.ppm, which
+      is the conversion of OpenJPEG's own components with no sample
+      differing: TestMatchOpenJPEGOfALossyFileConvertsItsOwnComponents.
 
   alpha-straight.png                    24x16 RGBA, the alpha 64 to 255 and
                                         every color no more than its alpha

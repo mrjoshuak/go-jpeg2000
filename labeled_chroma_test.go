@@ -145,8 +145,8 @@ func convertedFiles() []unlabeledFile {
 // TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel puts each
 // codestream of 4:2:0 or 4:2:2 in a JP2 file under each thing a file can say
 // of its color. With Config.MatchOpenJPEG the image is the one the option
-// returns for the codestream alone, which is within one of the image
-// opj_decompress returns for it: under sRGB, gray, bi-level, CMY, the video
+// returns for the codestream alone, which is the image opj_decompress
+// returns for it, no sample differing: under sRGB, gray, bi-level, CMY, the video
 // encodings, e-sRGB, e-sYCC, a number that names nothing, a profile and no
 // box. CMYK, YCCK and CIELab are refused with the option as without it.
 //
@@ -227,8 +227,10 @@ func TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 }
 
 // TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes: every
-// area at every resolution of a 4:2:0 or 4:2:2 file labeled sRGB, or CMY, is
-// with Config.MatchOpenJPEG the conversion from sYCC of the planes DecodeFloat
+// area of a 4:2:0 or 4:2:2 file labeled sRGB, or CMY, is with
+// Config.MatchOpenJPEG that part of what OpenJPEG makes of the whole file at
+// full size, its pairing of luma and chroma and its arithmetic (opjPairs);
+// and at a reduced resolution the same arithmetic on the planes DecodeFloat
 // returns for the same request. What the channels are read as is asked once,
 // of the whole file, and not again for a part of it.
 func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testing.T) {
@@ -307,8 +309,9 @@ func storedLabels() []chromaLabel {
 // option stores. For 4:4:0, 4:1:1, 4:1:0, 2x4 and color differences on two
 // grids opj_decompress returns the components apart and no image; of three of
 // one size, at every sample or not, it returns the stored samples; and four
-// components it does not take for sYCC. Where Decode refuses to convert the
-// label, its error goes on saying that the option returns the stored samples.
+// components it does not take for sYCC under these labels. Where Decode
+// refuses to convert the label, its error goes on saying that the option
+// returns the stored samples.
 func TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing(t *testing.T) {
 	for _, name := range unconvertedShapes {
 		cs := codestreamOf(t, readOracle(t, name))
@@ -415,15 +418,17 @@ func TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents(t *testing.T)
 // on every file of the three tests above, and holds what they take from it.
 // Under each label over 4:2:0 or 4:2:2 it writes the files it writes for the
 // codestream alone, CMYK and YCCK among them, and another image only under
-// CIELab; Decode with Config.MatchOpenJPEG is within one of it. Of the shapes
+// CIELab; Decode with Config.MatchOpenJPEG is that image. Of the shapes
 // it converts nothing of it writes, under a label the option stores, what it
 // writes for the codestream alone. A palette that changes no value changes
 // nothing of its image, and with Cb and Cr in the other order its image is
 // that of the same file labeled sYCC. At a reduction it goes by the shape as
-// much, and the option's image is within one of its where the image has no
-// offset, and is not where it has one. A restricted profile it applies after
+// much, and the option's image is its own where the image has no offset,
+// and is not where it has one. A restricted profile it applies after
 // converting, which is another image, and the option's is that of the
-// codestream: that part needs the conformance files, for a profile.
+// codestream; over three components of one size it applies the profile
+// alone, and the option returns the stored samples. That part needs the
+// conformance files, for a profile.
 func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 	tool := openJPEG(t)
 	same := func(a, b map[string][]byte) bool {
@@ -590,6 +595,27 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 		if err != nil || werr != nil || !reflect.DeepEqual(matched, want) {
 			t.Errorf("with MatchOpenJPEG the image is not the one of the codestream alone (%v, %v)", err, werr)
 		}
+
+		// Over three components of one size opj_decompress converts
+		// nothing by their shape, and the profile alone makes its picture
+		// another than the stored samples, which are what the option
+		// returns: this package applies no profile.
+		plain := colorFile(t, "jp2 ", codestreamOf(t, readOracle(t, "sycc.jp2")), append([]byte{2, 0, 0}, md.ICCProfile...))
+		text, files = opjOutput(t, tool, plain)
+		if files["out.ppm"] == nil || len(files) != 1 {
+			t.Fatalf("opj_decompress wrote %d files of three components under a profile\n%s", len(files), text)
+		}
+		matched, err = DecodeConfig(bytes.NewReader(plain), &Config{MatchOpenJPEG: true})
+		if err != nil {
+			t.Fatalf("with MatchOpenJPEG, three components under a profile: %v", err)
+		}
+		requireColors(t, "with MatchOpenJPEG, three components under a profile", matched, 8, storedColors(t, plain))
+		_, _, _, theirs := rasterOf(t, files["out.ppm"])
+		if n, _, _ := differing(imageColors(t, matched, 8), theirs); n == 0 {
+			t.Errorf("opj_decompress writes the stored samples under a profile it applied to the other file")
+		} else {
+			t.Logf("opj_decompress applies the profile: %d of %d samples are not the stored ones", n, len(theirs))
+		}
 	})
 }
 
@@ -618,27 +644,25 @@ var oneGridFiles = []oneGridFile{
 // from (testdata/README): sample i of plane c is syccSample(c, i).
 func (f oneGridFile) remade(t *testing.T) []byte {
 	t.Helper()
-	compress, err := exec.LookPath("opj_compress")
-	if err != nil {
-		t.Skip("opj_compress is not on PATH")
-	}
+	grid := fmt.Sprintf("%dx%d", f.dx, f.dy)
+	return opjCompressRaw(t, syccRaw(12*8/(f.dx*f.dy), 3), "-F", "12,8,3,8,u@"+grid+":"+grid+":"+grid, "-n", fmt.Sprint(f.levels))
+}
+
+// syccRaw is the raw input of planes of which the first has n samples and
+// each further one as many as given, or n: sample i of plane c is
+// syccSample(c, i).
+func syccRaw(n, planes int, further ...int) []byte {
 	var raw []byte
-	for c := 0; c < 3; c++ {
-		for i := 0; i < 12*8/(f.dx*f.dy); i++ {
+	for c := 0; c < planes; c++ {
+		count := n
+		if c > 0 && c <= len(further) {
+			count = further[c-1]
+		}
+		for i := 0; i < count; i++ {
 			raw = append(raw, syccSample(c, i))
 		}
 	}
-	dir := t.TempDir()
-	in, out := filepath.Join(dir, "in.raw"), filepath.Join(dir, "out.jp2")
-	if err := os.WriteFile(in, raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	grid := fmt.Sprintf("%dx%d", f.dx, f.dy)
-	text, err := exec.Command(compress, "-i", in, "-o", out, "-F", "12,8,3,8,u@"+grid+":"+grid+":"+grid, "-n", fmt.Sprint(f.levels)).CombinedOutput()
-	if err != nil {
-		t.Fatalf("opj_compress: %v\n%s", err, text[max(0, len(text)-600):])
-	}
-	return readOracleBytes(t, out)
+	return raw
 }
 
 // oneGridLabels are what such a file names: sYCC as opj_compress wrote it,
@@ -786,28 +810,84 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 		// opj_decompress converts those and writes the fourth with them.
 		four := readOracle(t, "sycc420-four.jp2")
 		text, files := opjOutput(t, tool, four)
-		d := files["out.ppm"]
-		end := bytes.Index(d, []byte("ENDHDR\n"))
-		if len(files) != 1 || !bytes.HasPrefix(d, []byte("P7\n")) || end < 0 || !bytes.Contains(d[:end], []byte("WIDTH 12\nHEIGHT 8\nDEPTH 4\nMAXVAL 255\n")) {
-			t.Fatalf("opj_decompress does not write sycc420-four.jp2 as one picture of four channels, 12x8\n%s", text)
+		if len(files) != 1 || files["out.ppm"] == nil {
+			t.Fatalf("opj_decompress does not write sycc420-four.jp2 as one picture\n%s", text)
 		}
-		body := d[end+len("ENDHDR\n"):]
+		body := pamBody(t, files["out.ppm"], 12, 8)
 		matched, err := DecodeConfig(bytes.NewReader(four), &Config{MatchOpenJPEG: true})
 		if err != nil {
 			t.Fatalf("sycc420-four.jp2, with MatchOpenJPEG: %v", err)
 		}
 		rgba, ok := matched.(*image.RGBA)
-		if !ok || len(rgba.Pix) != len(body) {
-			t.Fatalf("with MatchOpenJPEG sycc420-four.jp2 is a %T, and opj_decompress wrote %d bytes", matched, len(body))
+		if !ok || !bytes.Equal(rgba.Pix, body) {
+			t.Errorf("with MatchOpenJPEG sycc420-four.jp2 is a %T that is not opj_decompress's picture", matched)
 		}
-		differ := 0
-		for i := range body {
-			if body[i] != rgba.Pix[i] {
-				differ++
-			}
+
+		// All four on one subsampled grid: it cannot convert, and writes
+		// the four as stored in one picture, which is the one checked in.
+		name := "sycc-luma-2x2-four.jp2"
+		if again := opjCompressRaw(t, syccRaw(24, 4), "-F", "12,8,4,8,u@2x2:2x2:2x2:2x2", "-n", "1"); !bytes.Equal(again, readOracle(t, name)) {
+			t.Errorf("opj_compress writes %d bytes that are not %s", len(again), name)
 		}
-		if differ != 0 {
-			t.Errorf("sycc420-four.jp2: %d of %d samples are not opj_decompress's", differ, len(body))
+		text, files = opjOutput(t, tool, readOracle(t, name))
+		if len(files) != 1 || !bytes.Equal(files["out.ppm"], readOracle(t, "sycc-luma-2x2-four.ppm")) || !strings.Contains(text, "CAN NOT CONVERT") {
+			t.Errorf("opj_decompress does not write %s as the picture checked in, saying it cannot convert\n%s", name, text)
+		}
+
+		// The fourth on another grid than the first: it converts the three
+		// and writes the four apart, which is no picture.
+		name = "sycc420-four-sub.jp2"
+		if again := opjCompressRaw(t, syccRaw(96, 4, 24, 24, 24), "-F", "12,8,4,8,u@1x1:2x2:2x2:2x2", "-n", "1"); !bytes.Equal(again, readOracle(t, name)) {
+			t.Errorf("opj_compress writes %d bytes that are not %s", len(again), name)
+		}
+		text, files = opjOutput(t, tool, readOracle(t, name))
+		if len(files) != 4 || files["out_3.pgm"] == nil || strings.Contains(text, "CAN NOT CONVERT") {
+			t.Errorf("opj_decompress writes %d files of %s\n%s", len(files), name, text)
 		}
 	})
+}
+
+// TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid: of four channels whose
+// first three a file calls sYCC, opj_decompress writes one picture where the
+// fourth is on the grid of the first, and Config.MatchOpenJPEG returns it.
+// With all four on one subsampled grid that is the stored samples, which
+// sycc-luma-2x2-four.ppm is, at the components' size. With the three at
+// 4:2:0 and the fourth on the chroma's grid opj_decompress writes four
+// components apart, which is no picture, and the option goes by the label
+// as it did: the standard's conversion, which is what Decode returns.
+func TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid(t *testing.T) {
+	file := readOracle(t, "sycc-luma-2x2-four.jp2")
+	matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatalf("with MatchOpenJPEG: %v", err)
+	}
+	rgba, ok := matched.(*image.RGBA)
+	if !ok || rgba.Rect != image.Rect(0, 0, 12, 8) {
+		t.Fatalf("with MatchOpenJPEG the image is a %T of %v", matched, matched.Bounds())
+	}
+	body := pamBody(t, readOracle(t, "sycc-luma-2x2-four.ppm"), 6, 4)
+	for i := 0; i < 6*4; i++ {
+		at := rgba.PixOffset(i%6*2, i/6*2)
+		if got, want := rgba.Pix[at:at+4], body[4*i:4*i+4]; !bytes.Equal(got, want) {
+			t.Fatalf("with MatchOpenJPEG sample (%d,%d) of the components is %v, and OpenJPEG's picture has %v", i%6, i/6, got, want)
+		}
+	}
+	standard := storedColors(t, file)
+	convertSYCCToRGB(standard, 8)
+	requireColors(t, "Decode", decodeBytes(t, file), 8, standard)
+
+	file = readOracle(t, "sycc420-four-sub.jp2")
+	matched, err = DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatalf("with MatchOpenJPEG: %v", err)
+	}
+	if got := decodeBytes(t, file); !reflect.DeepEqual(matched, got) {
+		t.Errorf("with MatchOpenJPEG the image of four channels on two grids is not the %T Decode returns", got)
+	}
+	standard = storedColors(t, file)
+	convertSYCCToRGB(standard, 8)
+	requireColors(t, "with MatchOpenJPEG", matched, 8, standard)
+	if theirs := asOpenJPEGConverts(t, file, 8); reflect.DeepEqual(theirs, standard) {
+		t.Error("the standard's conversion of the file is OpenJPEG's: it shows nothing")
+	}
 }

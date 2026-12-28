@@ -198,17 +198,21 @@ func TestSYCCDecodeMatchesOpenJPEG(t *testing.T) {
 		}
 		t.Logf("%s: %d of %d samples are OpenJPEG's exactly, the rest within one", name, exact, 3*w*h)
 	}
+}
 
-	// With Config.MatchOpenJPEG, OpenJPEG's own picture.
+// TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture holds Decode with
+// Config.MatchOpenJPEG of the same file to the same picture with no sample
+// differing: the option converts with OpenJPEG's three places and cuts toward
+// zero as it does, where the two conversions above round to the nearest and
+// are within one.
+func TestMatchOpenJPEGOfAnSYCCFileIsOpenJPEGsPicture(t *testing.T) {
+	const w, h = 16, 12
+	_, _, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", "sycc.ppm"))
 	matched, err := DecodeConfig(bytes.NewReader(readOracle(t, "sycc.jp2")), &Config{MatchOpenJPEG: true})
 	if err != nil {
 		t.Fatalf("with MatchOpenJPEG: %v", err)
 	}
-	rgb := make([]int, len(want))
-	for i, v := range want {
-		rgb[i] = int(v)
-	}
-	requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, 255, rgb)
+	requireOpenJPEGsPicture(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
 }
 
 // TestYCbCrColorsAreWithinOneOfTheConversion holds the two conversions of
