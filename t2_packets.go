@@ -1172,6 +1172,30 @@ type packetRange struct {
 func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 	numPrec func(res, comp int) int, pos *posInfo, visit func(layer, res, comp, prec int) bool) {
 
+	// there is the resolutions that have a precinct, each with the components
+	// that do, for the orders with the layer outside the component.
+	type level struct {
+		res   int
+		comps []int
+	}
+	var there []level
+	if order != codestream.RPCL && order != codestream.PCRL && order != codestream.CPRL {
+		for r := rg.resStart; r < rg.resEnd; r++ {
+			var comps []int
+			for c := rg.compStart; c < rg.compEnd; c++ {
+				if numPrec(r, c) > 0 {
+					comps = append(comps, c)
+				}
+			}
+			if len(comps) > 0 {
+				there = append(there, level{r, comps})
+			}
+		}
+		if len(there) == 0 {
+			return
+		}
+	}
+
 	// visitAll runs the precinct dimension for one (layer, res, comp) triple.
 	// A packet exists per precinct, so this is where a multi-precinct
 	// codestream stops being one packet per resolution.
@@ -1199,10 +1223,10 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 
 	switch order {
 	case codestream.RLCP:
-		for r := rg.resStart; r < rg.resEnd; r++ {
+		for _, at := range there {
 			for l := 0; l < rg.layEnd; l++ {
-				for c := rg.compStart; c < rg.compEnd; c++ {
-					if !visitAll(l, r, c) {
+				for _, c := range at.comps {
+					if !visitAll(l, at.res, c) {
 						return
 					}
 				}
@@ -1286,9 +1310,9 @@ func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
 		pos.eachStart(rg, layers)
 	default: // LRCP
 		for l := 0; l < rg.layEnd; l++ {
-			for r := rg.resStart; r < rg.resEnd; r++ {
-				for c := rg.compStart; c < rg.compEnd; c++ {
-					if !visitAll(l, r, c) {
+			for _, at := range there {
+				for _, c := range at.comps {
+					if !visitAll(l, at.res, c) {
 						return
 					}
 				}
