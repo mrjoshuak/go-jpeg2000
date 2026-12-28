@@ -4043,11 +4043,12 @@ PYEOF
 	# they reconstruct to there.
 	#
 	# The limits are those of TestLossyOracleFixturesDecode, for its reasons:
-	# one count, because the references run the synthesis in single precision
-	# and this library in double, so a value within about 1e-3 of a half can
-	# round either way; at most 2% of samples that close to a half (0.7% is the
-	# most measured); and a mean signed difference under 0.01, where
-	# truncating instead of rounding gave 0.5.
+	# one count; at most 1% of samples close enough to a half to round the
+	# other way (0.23% is the most measured on the sixteen files); and a mean
+	# signed difference under 0.01, where truncating instead of rounding gave
+	# 0.5. A row whose name ends in _n1 is held to every sample: with no
+	# wavelet and a unit step both decoders round the same exact halves by the
+	# same rule.
 	#
 	# The control is the reference's own round trip, and it is not a
 	# formality: OpenJPEG 2.5.4 writes a damaged irreversible codestream for a
@@ -4083,7 +4084,9 @@ PYEOF
 			return
 		fi
 		set -- $got
-		if python3 -c 'import sys; mx, bias, pct = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= 1 and abs(bias) <= 0.01 and pct <= 2 else 1)' "$1" "$2" "$3"; then
+		local most=1
+		case $name in *_n1) most=0 ;; esac
+		if python3 -c 'import sys; mx, bias, pct, most = (float(v) for v in sys.argv[1:]); sys.exit(0 if mx <= most and abs(bias) <= 0.01 and pct <= most else 1)' "$1" "$2" "$3" "$most"; then
 			pass "read lossy tiled $name: we decode the reference's codestream as it does ($3% of samples one count apart, mean signed difference $2; its own round trip is ${ctl%% *} from the source)"
 		else
 			fail "read lossy tiled $name: max difference $1, mean signed difference $2, $3% of samples differ from the reference's own decode"
@@ -4094,7 +4097,7 @@ PYEOF
 	# gate has already lost a check to a variable a helper called in between
 	# had overwritten.
 	lt_rows() {
-		local ht c tile nres name ext f d rgbsrc
+		local ht c tile nres name ext f d rgbsrc dec decs twin kind
 		if [ "$lt_ready" = 0 ]; then
 			fail "lossy tiled: could not build the encode and decode probes"
 		else
@@ -4146,18 +4149,30 @@ PYEOF
 			done
 
 			# At Quality 100 the steps are sized for half a count, so an 8-bit
-			# image has to come back exactly, tiled as it does untiled.
+			# image has to come back exactly, tiled and untiled (the _u twin
+			# lt_write makes), and from every decoder that reads the file. A
+			# decode that is not there is a failure: lt_write has reported why,
+			# and a row that vanishes with it would leave the count short.
 			for c in p1 ht; do
+				decs="opj_decompress"
+				[ "$c" = ht ] && have ojph_expand && decs="opj_decompress ojph_expand"
 				for name in "${c}_gray8_t20_q100" "${c}_rgb8_t13_q100" "${c}_rgb8_t20_1res_q100"; do
 					ext=pgm
 					case $name in *rgb8*) ext=ppm ;; esac
-					f="$WORK/ltw_$name.j2k"
-					[ -f "$f.opj_decompress.$ext" ] || continue
-					if d=$(cmp_raster "$f.opj_decompress.$ext" "$f.$ext"); then
-						pass "write lossy tiled $name: OpenJPEG decodes it exactly"
-					else
-						fail "write lossy tiled $name at Quality 100: $d"
-					fi
+					for dec in $decs; do
+						for twin in "" _u; do
+							f="$WORK/ltw_$name$twin.j2k"
+							kind=tiled
+							[ -n "$twin" ] && kind="untiled twin of"
+							if [ ! -f "$f.$dec.$ext" ]; then
+								fail "write lossy $kind $name at Quality 100: no decode by $dec to compare"
+							elif d=$(cmp_raster "$f.$dec.$ext" "$WORK/ltw_$name.j2k.$ext"); then
+								pass "write lossy $kind $name: $dec decodes it exactly"
+							else
+								fail "write lossy $kind $name at Quality 100: $dec: $d"
+							fi
+						done
+					done
 				done
 			done
 
