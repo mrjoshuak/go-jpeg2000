@@ -48,21 +48,24 @@ starts with white space continues the value above it.
 
 --check fails if a record is malformed, an id is not its file's number (so
 no two share one), a test or an inventory row it names does not exist, a
-fixed-by is not a commit behind HEAD (as after a rebase), DEFECTS.md is not
-what the records generate, or the README does not link to it. It reads the
-tags too. A release's are vX.Y.Z and its candidates' vX.Y.Z-rc.N; any other,
-a beta's for one, sets nothing and asks for nothing. It fails if a record
-whose fix one of those tags holds is still unreleased or names another
-release than the first to hold it, and if a release, from v1.6.0 on, is not
-on the very commit of one of its candidates. A shallow clone has no history
-to ask: that is a gap, and a failure under STRICT=1 as in scripts/validate.sh.
+record is fixed and no mutation entry (scripts/mutation/entries) names one of
+its tests, a fixed-by is not a commit behind HEAD (as after a rebase),
+DEFECTS.md is not what the records generate, or the README does not link to
+it. It reads the tags too. A release's are vX.Y.Z and its candidates'
+vX.Y.Z-rc.N; any other, a beta's for one, sets nothing and asks for
+nothing. It fails if a record whose fix one of those tags holds is still
+unreleased or names another release than the first to hold it, and if a
+release, from v1.6.0 on, is not on the very commit of one of its candidates.
+A shallow clone has no history to ask: that is a gap, and a failure
+under STRICT=1 as in scripts/validate.sh.
 
 --stamped is what scripts/release-check.sh asks before a candidate is
 tagged: --check, with no gap allowed, and no record left unreleased or naming
 a release after the one being cut.
 
 How a test is found, what the inventory's rows are and how a table is padded
-are scripts/capabilities.py's, imported here and not written again.
+are scripts/capabilities.py's, and how a mutation entry is read and names a test
+is scripts/mutation/run.py's, imported here and not written again.
 
 Python 3 standard library only.
 """
@@ -81,6 +84,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 DIR = "defects"
 DOCUMENT = "DEFECTS.md"
+ENTRIES = "scripts/mutation/entries"
 FIELDS = ["id", "title", "kind", "status", "embargo", "found", "fixed-by", "fixed-in", "target", "tests", "note"]
 KINDS = ["wrong-data", "security", "refusal", "other"]
 STATUSES = ["open", "fixed", "refused", "held"]
@@ -105,6 +109,19 @@ def known():
     """(tests, rows): the test functions and the inventory rows that exist."""
     cap = capabilities()
     return set(cap.go_tests()), {rec["id"] for rec in cap.load_inventory()[0]}
+
+
+def mutated(root=REPO):
+    """The test functions that the mutation entries under root name, a subtest by the function it is in.
+    What is wrong with an entry's file is for scripts/mutation/run.py --check to say."""
+    harness = os.path.join(HERE, "mutation")
+    if harness not in sys.path:
+        sys.path.insert(0, harness)
+    sys.dont_write_bytecode = True
+    import run
+    return {name.split("/")[0] for entry in run.load_entries(os.path.join(root, ENTRIES))[0]
+            for phase in ("existing_tests", "added_tests") for test in entry.get(phase, [])
+            for name in run.named_tests(test["run"])}
 
 
 class Record(dict):
@@ -153,8 +170,9 @@ def load(root=REPO):
     return records, problems
 
 
-def check_records(records, tests, rows):
-    """Problems with the records themselves. tests and rows are the names that exist."""
+def check_records(records, tests, rows, mutants):
+    """Problems with the records themselves. tests and rows are the names that exist, and mutants the
+    tests that a mutation entry names."""
     problems = []
     for rec in records:
         def bad(text):
@@ -211,6 +229,9 @@ def check_records(records, tests, rows):
                 bad(f"is {status}, and its fixed-in {rec['fixed-in']!r} is neither a version nor unreleased")
             if not rec.names():
                 bad(f"is {status} and names no test: nothing is {status} without one")
+        if status == "fixed" and rec.names() and not mutants.intersection(rec.names()):
+            bad(f"is fixed, and no entry in {ENTRIES}/ names one of its tests ({', '.join(rec.names())}): add one that "
+                "undoes the fix and names the test that then fails")
         for name in rec.names():
             if re.fullmatch(r"(Test|Fuzz)\w*", name):
                 if name not in tests:
@@ -383,7 +404,7 @@ def check(root=REPO, names=None):
     records, problems = load(root)
     if not records:
         problems.append(f"{DIR}/ holds no record")
-    problems += check_records(records, *(names or known()))
+    problems += check_records(records, *(names or known()), mutated(root))
     more, gaps = check_history(records, root)
     problems += more
     if not problems:
@@ -405,7 +426,7 @@ def release(version, at, root=REPO, names=None, say=print):
     """Write version into every record that is unreleased and whose fix is the commit at or behind it.
     For when a candidate of that release is cut: its tag goes on the commit that holds the result."""
     records, problems = load(root)
-    problems += check_records(records, *(names or known()))
+    problems += check_records(records, *(names or known()), mutated(root))
     if not VERSION.fullmatch(version):
         problems.append(f"{version!r} is not a version, vX.Y.Z")
     commits = commits_behind(root, at)
@@ -489,6 +510,9 @@ def self_test(say=print):
     def second_file(copy):
         shutil.copy(os.path.join(copy, DIR, "001.txt"), os.path.join(copy, DIR, "005.txt"))
 
+    def no_entry(copy):
+        os.remove(os.path.join(copy, ENTRIES, "planted.json"))
+
     def tag(*args):
         """A fault that is a tag: git tag NAME [COMMIT], made in the copy."""
         return lambda copy: sh(copy, "tag", *args)
@@ -506,6 +530,7 @@ def self_test(say=print):
         # the register as made has to pass like that.
         root = os.path.join(base, "made")
         os.makedirs(os.path.join(root, DIR))
+        os.makedirs(os.path.join(root, ENTRIES))
         sh(root, "init", "-q")
         sh(root, "commit", "-q", "--allow-empty", "-m", "first fix")
         first = git(root, "rev-parse", "HEAD")
@@ -519,6 +544,8 @@ def self_test(say=print):
         landed = git(root, "rev-parse", "HEAD")
         sh(root, "tag", "v9.1.0-beta.1")
         write(root, "README.md", f"The defects are in [{DOCUMENT}]({DOCUMENT}).\n")
+        # Record 1 is fixed, and this entry is what lets it pass: it names a subtest of the test.
+        write(root, f"{ENTRIES}/planted.json", '{"id": "planted", "added_tests": [{"pkg": "./", "run": "TestPlanted/a"}]}')
         write(root, f"{DIR}/001.txt", self_record(1, status="fixed", tests="TestPlanted",
                                                   **{"fixed-by": first[:9], "fixed-in": "v9.0.0"}))
         write(root, f"{DIR}/002.txt", self_record(2, status="open", target="unscheduled"))
@@ -544,6 +571,8 @@ def self_test(say=print):
             ("an id that is not its file's number", edit(f"{DIR}/002.txt", "id: 2", "id: 7"), "id 7 is not its file's number"),
             ("a second file for one defect", second_file, "id 1 is not its file's number"),
             ("a record fixed with no test named", edit(f"{DIR}/001.txt", "tests: TestPlanted\n", ""), "names no test"),
+            ("a fixed record none of whose tests a mutation entry names", no_entry,
+             f"001.txt: is fixed, and no entry in {ENTRIES}/ names one of its tests (TestPlanted)"),
             ("an open record with a fixed-by", edit(f"{DIR}/002.txt", "target: unscheduled", "fixed-by: abcdef0"),
              "is open and has a fixed-by"),
             ("a status the register does not have", edit(f"{DIR}/001.txt", "status: fixed", "status: done"),
@@ -648,7 +677,7 @@ def main(argv):
         return release(args.release, args.at)
     if args.write:
         records, problems = load()
-        if not problems + check_records(records, *known()):
+        if not problems + check_records(records, *known(), mutated()):
             with open(os.path.join(REPO, DOCUMENT), "w") as fh:
                 fh.write(generate(records))
             print(f"defects: wrote {DOCUMENT} from {len(records)} records")
@@ -667,6 +696,7 @@ def main(argv):
     count = tally(records)
     print(f"defects: {len(records)} records, {count['open']} open, {count['fixed']} fixed, {count['refused']} refused "
           f"and {count['held']} held; every test and inventory row they name exists, "
+          "a mutation entry names a test of each fixed one, "
           + ("the history could not be asked, " if gaps else
              "every fix is a commit behind HEAD and in the release its record says, ")
           + f"and {DOCUMENT} is what they generate"
