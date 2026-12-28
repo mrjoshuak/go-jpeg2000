@@ -1,9 +1,13 @@
 id: 195
 title: A palette file is refused where a decoded index is past the palette's last entry
 kind: refusal
-status: open
+status: fixed
 found: 2026-12-28
-target: v1.6.0
-note: A file of 4 entries whose indices are 0 to 3 is refused at ReduceResolution 1, and one coded
-    lossy at full size: "component 0 holds the palette index 4". The low band of the wavelet,
-    and a lossy decode, overshoot the last entry. OpenJPEG 2.5.4 reads both files.
+fixed-by: 0d98d7f
+fixed-in: unreleased
+tests: TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture,
+    TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict,
+    TestAnAreaOfAPaletteFileIsThatPartOfTheWhole
+note: A valid file was refused at a reduced size or with fewer layers, where a decoded index can
+    pass the last entry: 11 of 18 such decodes of three 5-3 files. It takes the last entry there
+    now, as in OpenJPEG 2.5.4. Whole, it is an error still; Tolerant and MatchOpenJPEG take it.

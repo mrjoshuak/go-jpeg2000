@@ -174,8 +174,10 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   `ColorSpaceSRGB`, and in a raw codestream, the RGB is stored as before.
 - **`Decode` returns an 8-bit sYCC file as an `*image.YCbCr`, or an `*image.NYCbCrA` where it has
   an alpha channel**, holding the stored planes, whoever wrote the file. It returned an
-  `*image.RGBA` of the converted colors. Read through `At`, each color is within one count of the
-  old one; code that asserts the type has to take the new ones. `Config.MatchOpenJPEG` returns the
+  `*image.RGBA` of the converted colors. Read through `At`, each color is within one count of
+  that conversion, for every Y, Cb and Cr (`TestYCbCrColorsAreWithinOneOfTheConversion`); it is
+  not what v1.5.12 returned, which converted with BT.709's coefficients (defect 17). Code that
+  asserts the type has to take the new ones. `Config.MatchOpenJPEG` returns the
   RGB as before.
 - **A file that names no colorspace is read as sYCC where its components are a luma and two
   subsampled color differences** (defect 190): exactly three, the first at every pixel and the
@@ -604,6 +606,33 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A palette file is read at a reduced size and with fewer layers** (defect 195). Asked for less
+  than the file holds (`ReduceResolution` of 1 or more, or `QualityLayers` under the file's
+  number), a decode of a valid file can give an index past the palette's last entry: the low band
+  of the wavelet overshoots. That was refused ("component 0 holds the palette index 4, and the
+  palette box (pclr) has 4 entries"): 11 of 18 such decodes of three reversible files with 2, 4
+  and 200 entries. Such an index takes the last entry now, which is what OpenJPEG 2.5.4 does, and
+  all 18 are OpenJPEG's picture. In a whole decode an index past the last entry is the file's
+  own, and is still an error by default; `Config.Tolerant` takes the last entry and lists the
+  component in the `Report`, and `Config.MatchOpenJPEG` takes it. A palette whose indices were
+  coded with the 9/7 wavelet is such a file wherever an index rounds past the end. Two decoders
+  can be one count apart in a 9/7 sample, so there an index can also come out one apart and be
+  another color: of two files built so, one is OpenJPEG's picture under both options and the
+  other differs from it in 1 of its 1,073 pixels. A decode area follows the rule of the decode it
+  is part of.
+- **What a 9/7 file of 15 or 16 bits is held to, and why** (defect 196). The inventory held one
+  16-bit file to within two counts of OpenJPEG's decode and gave OpenJPEG's 32-bit floats as the
+  cause. The cause is a constant: OpenJPEG 2.5.4 scales the highpass samples of the inverse 9/7 by
+  1.625732422 where 2/K is 1.625786, 33 parts in a million low, and how many counts that is
+  depends on the image. On a hundred 16-bit files this library and OpenJPEG differ by up to 5, and
+  on an image built for the constant's worst case by up to 15; on both, this library is within one
+  count of OpenJPH's decode and of the source, and OpenJPEG's decode of its own file is as far from
+  the source as from this library. Files of 15 and 16 bits are now held to within one count of
+  OpenJPH's decode (HT), which this decoder fails with OpenJPEG's constant planted in it, and of
+  their source (Part 1, every pass kept, no color transform). Within one count of OpenJPEG is
+  claimed to 12 bits and five decomposition levels, where the image built for the worst case is
+  within one count; at 13 bits it is two.
+  Nothing in the decoder changed.
 - **Decoding or indexing a small file no longer takes minutes** (defect 163). What a decode sets
   up for a tile, and the packets it and the packet index look for there, follow what the tile
   holds. A file of 30 KB took `DecodeFloat` 25 s.
@@ -1376,8 +1405,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   counts the passes of the first k layers and no others. A reversible file now
   decodes to exactly what OpenJPEG decodes, truncated or not, whole and at
   every layer count (`opj_decompress -l k`); an irreversible one to within one
-  count, the difference between OpenJPEG's 32-bit floats and this library's
-  64-bit. A lossless file was never affected: the only passes it lacks are
+  count on the ten files of 8 bits and of 12, and to three on the one of 16,
+  where OpenJPEG's own highpass constant is counts (defect 196). A lossless
+  file was never affected: the only passes it lacks are
   ones that code nothing.
 
   Two cases stayed outside one count for reasons that were not truncation,
@@ -1408,8 +1438,9 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   215. A precinct's packets are now decoded together in layer order, as far as
   they have arrived without a gap, and each block as far as their passes go.
   Feeding the packets of the first k layers reconstructs what
-  `opj_decompress -l k` does, exactly for a reversible file and within one
-  count for an irreversible one
+  `opj_decompress -l k` does, exactly for a reversible file, and for an
+  irreversible one within one count at 8 and 12 bits and three on the 16-bit
+  file
   (`TestTruncatedPassesThroughProgressiveDecoder`; mutations
   `progressive-decode-every-pass` and `progressive-every-packet-first-layer`,
   which pass every test that existed before).
@@ -1450,8 +1481,8 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   every listed file to an `ErrUnsupportedFeature` error and its entry to
   quoting it, and clips a lossy component to its declared range before
   comparing, as the reference images and OpenJPEG are clipped: p1_04's planes
-  span -874 to 4495 for twelve unsigned bits, and clipped they agree with
-  OpenJPEG's decode to within one count.
+  span -874 to 4495 for twelve unsigned bits, and clipped, 5,157 of its
+  1,048,576 samples differ from OpenJPEG's decode, each by one count.
 - **A tiled lossy image was written with step sizes its QCD marker did not
   carry.** The tiles of an irreversible image were transformed while they were
   being coded, after the main header had been written, and each was quantized
@@ -1504,10 +1535,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   three components now stay in floating point from the wavelet through the
   color transform and are rounded once: in `Decode`, in the plane decoder that
   `DecodeFloat`, `DecodeHalf` and `DecodeInt16` share, and in
-  `ProgressiveDecoder.Reconstruct`. The difference from OpenJPEG's and
-  OpenJPH's decodes is then at most one count, on under 1% of samples, with
-  no bias, and the truncated-pass tests' other known shortfall (`rgb8_i_r12`)
-  is off their list as well.
+  `ProgressiveDecoder.Reconstruct`. On the eight files of
+  `TestLossyOracleFixturesDecode`, of 8 and 16 bits, the difference from
+  their writers' decodes is then at most one count, on under 1% of samples,
+  with no bias, and the truncated-pass tests' other known shortfall
+  (`rgb8_i_r12`) is off their list as well.
 - **A reconstructed sample that was an exact half was rounded upward** (defect
   189). With a step size of one and no wavelet levels, which is what
   `opj_compress -I -n 1` writes, every nonzero sample reconstructs at an exact
@@ -1515,10 +1547,13 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   often as the even: 599 of 1200 samples differed from OpenJPEG's decode, mean
   +0.50, and a signed file of one sample came back -1 for OpenJPEG's -2. An
   exact half is now rounded to even, which is what OpenJPEG's `lrintf` does,
-  and the difference is zero. OpenJPH rounds a half away from zero, so on such
-  a file from OpenJPH about half the samples still differ from its decode by
-  one count, in both directions equally. With one or more wavelet levels an
-  exact half all but never occurs.
+  and no sample of that file differs from OpenJPEG's decode. OpenJPH rounds a
+  half away from zero, so on such a file the two references differ from each
+  other, and this library from OpenJPH, by one count wherever the quantizer
+  index is even and not zero and the sample is not clipped: 557 of the 1,200
+  samples of `testdata/lossy/ojph_gray8_40x30_n1.j2c`. The standard leaves
+  the reconstruction point to the decoder (E.1.1.2) and gives no rule for the
+  half. With one or more wavelet levels an exact half all but never occurs.
 - **A lossless encode of samples at both ends of their range could write a
   file that decodes to different samples.** A reversible QCD marker promises
   how many magnitude bit-planes each subband occupies, Mb = G + exponent - 1
@@ -1556,6 +1591,34 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   what QCD cannot signal, and is unchanged.
 
 ### Gate
+- **A reference picture kept in the tree is one build's.** Two tests ran the reference tool that
+  is installed and wanted from it the samples of the picture kept. CI's Linux builds do not write
+  them. For one pair of an ink and a black of a CMYK file, `opj_decompress` as CI builds it on
+  Linux writes a blue of 170 where the picture, from a clang build on macOS, has 171; OpenJPEG's
+  build files compile it with `-ffast-math` where the compiler is GCC and the build a release,
+  and not under clang. OpenJPH's amd64 build decodes a 16-bit 9/7 file to other samples than its
+  arm64 builds do. The tool installed is now held to one count of the picture kept, and this
+  decoder to one count of the tool installed. Where this file counts the samples that differ
+  from a reference decoder's, the count was made against a build by `scripts/build-oracles.sh`
+  on macOS, with clang; another build can round a sample the other way.
+- **Fixtures are checked out byte for byte on every platform.** One rule in `.gitattributes` keeps
+  every file under a `testdata` directory as it is stored; three lists of extensions, one in each
+  of three directories, did that before, for the kinds of file each had been given. Git for
+  Windows converts line endings in a file it takes for text, and a raster or a codestream with no
+  zero byte in it is one: OpenJPEG's picture of a palette file, 105 samples of which one is 10,
+  reached the tests on Windows as 106, in a kind of file none of the lists named. CI caught it
+  before it reached `main`.
+- **Sentences that gave a closeness as a number are held by a test, or say what they were
+  measured on.** A read of every such sentence in the README, this changelog, the inventory, the
+  doc comments and the fixed defect records found some that said more than a test held. CMYK
+  read as RGB is now compared with OpenJPEG's picture for all 65,536 pairs of an ink and black
+  (the largest difference is 1), and an 8-bit sYCC image read through `At` with the conversion
+  for all 2^24 colors (1). A file whose samples reconstruct at exact halves has to equal
+  OpenJPEG's decode in every sample, where 2% of them could differ and pass, and each
+  reference's rule for a half is predicted from the source. The share of samples a lossy decode
+  may differ on is 1%, from 2%. Quality 100 has to be exact through OpenJPH as well as OpenJPEG,
+  on tiled files and their untiled twins. The inventory's notes on lossy rows give the depth and
+  the number of files they were measured on.
 - **A mutation that the time limit ends says so**, `KILLED (time limit, 300
   s)`, since no assertion decided it. One entry had waited out the limit in
   every run, 305 s of a shard; its test counts the walks of the tile-part scan
@@ -2070,11 +2133,11 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   gate, the mutation harness, a clean tree that matches `origin/main`, a tidy
   `go.mod`, a dated changelog section with nothing left under Unreleased, and
   nothing still marked for deletion.
-- Twelve read checks of rate- and quality-limited files, which had none:
+- Fourteen read checks of rate- and quality-limited files, which had none:
   OpenJPEG writes each file and decodes it, whole and with `-l k` for each
   prefix of its layers, and this library's decode of the same thing has to
   equal OpenJPEG's for a reversible file and be within one count for an
-  irreversible one. They cover 9/7 and 5/3, one layer and three, a rate target
+  irreversible one, three for the one of 16 bits. They cover 9/7 and 5/3, one layer and three, a rate target
   and a quality target, four tiles, three components with and without a color
   transform, RLCP, signed 12-bit and 16-bit. Each has three controls, and
   failing one is a gap: OpenJPEG returns the source from a lossless file with
@@ -2129,17 +2192,18 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   counted as neither a gap nor a failure, so `STRICT=1` passed without
   measuring them. It is a gap now.
 - **Irreversible coding in tiles, which had no check in either direction.**
-  Sixty-three checks. Written: 39 decodes, by OpenJPEG and for HT by OpenJPH as
+  Eighty checks. Written: 42 decodes, by OpenJPEG and for HT by OpenJPH as
   well, of this library's tiled 9/7 codestreams (8- and 16-bit gray and 8-bit
   RGB; tiles of 32, 20 and 13 on 64 samples; 1 to 5 resolutions; Quality 100,
   75 and 40), each inside the reconstruction error the file's own QCD implies
   and with a mean error no more than a quarter above the same image written
-  untiled; four at Quality 100 that have to be exact; and two with 4:2:0 and
-  4:2:2 components in tiles. Read: sixteen irreversible codestreams OpenJPEG
+  untiled; eighteen at Quality 100 that have to be exact, by each decoder
+  that reads the file, tiled and untiled; and two with 4:2:0 and 4:2:2
+  components in tiles. Read: sixteen irreversible codestreams OpenJPEG
   and OpenJPH write during the run, twelve of them tiled, at origins odd from
   the first decomposition level and odd only at the fourth, with and without
   the color transform, 8- and 16-bit, each decoded to within one count of its
-  writer's own decode, on at most 2% of samples and with no bias. Each
+  writer's own decode, on at most 1% of samples and with no bias. Each
   direction has a control, and failing one is a gap: each reference
   round-trips its own tiled reversible codestream exactly, and a reference's
   decode of its own irreversible file has to be within three counts of the

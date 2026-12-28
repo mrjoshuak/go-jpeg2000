@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**184 defects: 7 open, 152 fixed, 24 refused, 1 held. 177 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**185 defects: 6 open, 154 fixed, 24 refused, 1 held. 179 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -23,7 +23,6 @@ security defect found from now on is listed without its details until the releas
 | ---------------------- | ---------- | ------------------------------------------------------------------------------------------------ | ----------- | ----------- |
 | [115](defects/115.txt) | wrong-data | Float files written by v1.4.0 and v1.4.1 without HighThroughput decode to garbage                | 2026-12-27  | unscheduled |
 | [193](defects/193.txt) | wrong-data | With MatchOpenJPEG, subsampled chroma under a label other than sYCC is not what OpenJPEG returns | 2026-12-28  | v1.6.0      |
-| [195](defects/195.txt) | refusal    | A palette file is refused where a decoded index is past the palette's last entry                 | 2026-12-28  | v1.6.0      |
 | [37](defects/037.txt)  | other      | The parser misreads PLM segments, which nothing in the library uses                              | 2026-12-19  | unscheduled |
 | [108](defects/108.txt) | other      | A lossy file could be smaller within the same Quality                                            | 2026-12-26  | unscheduled |
 | [187](defects/187.txt) | other      | A lossy file that decodes exactly is larger than the lossless file of the same image             | 2026-12-27  | unscheduled |
@@ -164,6 +163,7 @@ without the fix.
 | [162](defects/162.txt) | refusal    | A legal channel definition box is refused as malformed, and a faulty one is called unsupported      | [3ef3100] | `TestChannelDefinitionsAreFaultsOrUnsupported`                                                                                                                                                                                                                    |
 | [172](defects/172.txt) | refusal    | A valid codestream whose POC spans resolutions with no packets is refused as revisiting them        | [10078e2] | `TestAProgressionOverEverythingIsReadWhereATileHasLittle`                                                                                                                                                                                                         |
 | [177](defects/177.txt) | refusal    | A tile size over 2^31 - 1 is refused, though the standard allows it and the image is small          | [b6c6db2] | `TestATileLargerThanAnIntOf32BitsDecodes`, `TestAnImagePastTheLimitIsUnsupported`                                                                                                                                                                                 |
+| [195](defects/195.txt) | refusal    | A palette file is refused where a decoded index is past the palette's last entry                    | [0d98d7f] | `TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture`, `TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict`, `TestAnAreaOfAPaletteFileIsThatPartOfTheWhole`                                                                                              |
 | [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution was within one count, not exact                  | [b153e13] | `TestOneResolutionColorIsExactAtQuality100`, `TestNoSampleIsFurtherThanQualityAllows`                                                                                                                                                                             |
 | [24](defects/024.txt)  | other      | The PLT writer dropped packet lengths past its 256th segment, with no error                         | [0f7911b] | `TestGeneratePLTRefusesWhatItCannotWrite`                                                                                                                                                                                                                         |
 | [28](defects/028.txt)  | other      | EncodeFloat wrote Lossless = true into the caller's Options                                         | [aa8b126] | `TestAuditEncodeFloatLeavesOptionsAlone`                                                                                                                                                                                                                          |
@@ -188,6 +188,7 @@ without the fix.
 | [154](defects/154.txt) | other      | EncodeFloat and EncodeHalf write an NLT segment that Rsiz does not declare                          | [111e8e4] | `TestAFileWithNLTDeclaresItInRsiz`, `TestTheProfileOfAFileIsTakenForItsReEncode`                                                                                                                                                                                  |
 | [184](defects/184.txt) | other      | A tile-part of a tile the image does not have is passed over with no error                          | [1040503] | `TestATilePartOfATileTheImageDoesNotHaveIsRefused`                                                                                                                                                                                                                |
 | [192](defects/192.txt) | other      | A PLT marker segment that ends inside a packet length is read by every decode with no error         | [aa25bdb] | `TestAMalformedPLTIsRefusedByEveryReader`, `TestATolerantReaderReadsPastAMalformedPLT`, `TestEachMalformedPLTIsListed`                                                                                                                                            |
+| [196](defects/196.txt) | other      | A 16-bit 9-7 decode was claimed within 2 of OpenJPEG's, from one file and for the wrong cause       | [a395c43] | `TestDeepIrreversibleHTFileDecodesAsOpenJPH`, `TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG`, `wavelet.97.16bit.source`                                                                                                                                     |
 
 ## Fixed, by release
 
@@ -237,6 +238,7 @@ still there.
 [0643e4d]: https://github.com/mrjoshuak/go-jpeg2000/commit/0643e4d
 [086c063]: https://github.com/mrjoshuak/go-jpeg2000/commit/086c063
 [0ba43d8]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ba43d8
+[0d98d7f]: https://github.com/mrjoshuak/go-jpeg2000/commit/0d98d7f
 [0ec3992]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ec3992
 [0f7911b]: https://github.com/mrjoshuak/go-jpeg2000/commit/0f7911b
 [10078e2]: https://github.com/mrjoshuak/go-jpeg2000/commit/10078e2
@@ -313,6 +315,7 @@ still there.
 [97cfda9]: https://github.com/mrjoshuak/go-jpeg2000/commit/97cfda9
 [9fc1152]: https://github.com/mrjoshuak/go-jpeg2000/commit/9fc1152
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
+[a395c43]: https://github.com/mrjoshuak/go-jpeg2000/commit/a395c43
 [a669933]: https://github.com/mrjoshuak/go-jpeg2000/commit/a669933
 [a774b29]: https://github.com/mrjoshuak/go-jpeg2000/commit/a774b29
 [aa25bdb]: https://github.com/mrjoshuak/go-jpeg2000/commit/aa25bdb

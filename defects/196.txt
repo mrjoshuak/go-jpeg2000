@@ -1,0 +1,13 @@
+id: 196
+title: A 16-bit 9-7 decode was claimed within 2 of OpenJPEG's, from one file and for the wrong cause
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: a395c43
+fixed-in: unreleased
+tests: TestDeepIrreversibleHTFileDecodesAsOpenJPH,
+    TestTwelveBitIrreversibleFileIsWithinOneOfOpenJPEG,
+    wavelet.97.16bit.source
+note: The cause given was OpenJPEG's 32-bit floats. Its dwt.c scales highpass samples by 1.625732422
+    where 2/K is 1.625786: on 100 files of 16 bits the two decoders differ by up to 5, and on one
+    built for it by 15. Held to OpenJPH and the source at 15 and 16 bits now, to OpenJPEG at 12.
