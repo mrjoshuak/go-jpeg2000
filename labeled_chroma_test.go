@@ -637,25 +637,41 @@ func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
 	})
 }
 
-// oneGridFile is a file of opj_compress, 12x8, whose three components are on
-// one grid that is subsampled, the first with the others. opj_decompress
-// 2.5.4 reads the three as sYCC and cannot convert them: where the grid is as
-// far apart across as down (everyLabel) whatever the file names, and
-// otherwise where it names sYCC. It says so ("color_sycc_to_rgb CAN NOT
-// CONVERT") and writes one picture, of the stored samples at the components'
-// size.
+// oneGridFile is a file of opj_compress whose three components are on one
+// grid that is subsampled, the first with the others. opj_decompress 2.5.4
+// reads the three as sYCC and cannot convert them: where the grid is as far
+// apart across as down (everyLabel) whatever the file names, and otherwise
+// where it names sYCC. It says so ("color_sycc_to_rgb CAN NOT CONVERT") and
+// writes one picture, of the stored samples at the components' size.
 type oneGridFile struct {
 	name       string
+	w, h       int // of the image
+	x0, y0     int // XOsiz and YOsiz
 	dx, dy     int
 	everyLabel bool
 	levels     int // decomposition levels opj_compress was asked for, less one: -n
 }
 
 var oneGridFiles = []oneGridFile{
-	{"sycc-luma-2x1.jp2", 2, 1, false, 2},
-	{"sycc-luma-1x2.jp2", 1, 2, false, 2},
-	{"sycc-luma-4x4.jp2", 4, 4, true, 1},
-	{"sycc-luma-2x2.jp2", 2, 2, true, 2},
+	{"sycc-luma-2x1.jp2", 12, 8, 0, 0, 2, 1, false, 2},
+	{"sycc-luma-1x2.jp2", 12, 8, 0, 0, 1, 2, false, 2},
+	{"sycc-luma-4x4.jp2", 12, 8, 0, 0, 4, 4, true, 1},
+	{"sycc-luma-2x2.jp2", 12, 8, 0, 0, 2, 2, true, 2},
+
+	// With an image offset that is no multiple of the grid's spacing the
+	// first sample is not at the first pixel, and the components are
+	// smaller than those of the same image at (0, 0).
+	//
+	// Odd both ways: the first row and the first column are in front of the
+	// first sample. 5x4 samples, and at (0, 0) 6x5.
+	{"sycc-luma-2x2-off31.jp2", 11, 9, 3, 1, 2, 2, true, 2},
+	// Odd across a grid that is not as far apart across as down, which
+	// opj_decompress converts under e-sYCC: 5x9 samples, and at (0, 0) 6x9.
+	{"sycc-luma-2x1-off10.jp2", 11, 9, 1, 0, 2, 1, false, 2},
+	// Two columns and three rows in front of the first sample, where a
+	// spacing of two leaves one at most, so the way across is not the way
+	// down: 3x2 samples, and at (0, 0) 4x3.
+	{"sycc-luma-4x4-off65.jp2", 13, 9, 6, 5, 4, 4, true, 1},
 }
 
 // remade has opj_compress write the file again from the samples it was made
@@ -663,7 +679,8 @@ var oneGridFiles = []oneGridFile{
 func (f oneGridFile) remade(t *testing.T) []byte {
 	t.Helper()
 	grid := fmt.Sprintf("%dx%d", f.dx, f.dy)
-	return opjCompressRaw(t, syccRaw(12*8/(f.dx*f.dy), 3), "-F", "12,8,3,8,u@"+grid+":"+grid+":"+grid, "-n", fmt.Sprint(f.levels))
+	return opjCompressRaw(t, syccRaw(f.w*f.h/(f.dx*f.dy), 3), "-F", fmt.Sprintf("%d,%d,3,8,u@%s:%s:%s", f.w, f.h, grid, grid, grid),
+		"-n", fmt.Sprint(f.levels), "-d", fmt.Sprintf("%d,%d", f.x0, f.y0))
 }
 
 // syccRaw is the raw input of planes of which the first has n samples and
@@ -712,18 +729,37 @@ func (f oneGridFile) matched(t *testing.T, file []byte, enumCS int) [][]int32 {
 	return want
 }
 
-// atComponents returns the colors of an image at the first pixel each sample
-// of the components covers: the picture opj_decompress writes, which has the
+// samplePixels returns the size of the components and, for each sample of
+// one in turn, the pixel of the image at the sample's own place: sample
+// (i, j) of the grid is at (i*dx, j*dy), and the first pixel at (x0, y0).
+func (f oneGridFile) samplePixels() (w, h int, at []int) {
+	x1, y1 := f.x0+f.w, f.y0+f.h
+	for j := ceilDiv(f.y0, f.dy); j*f.dy < y1; j++ {
+		for i := ceilDiv(f.x0, f.dx); i*f.dx < x1; i++ {
+			at = append(at, (j*f.dy-f.y0)*f.w+i*f.dx-f.x0)
+		}
+	}
+	return ceilDiv(x1, f.dx) - ceilDiv(f.x0, f.dx), ceilDiv(y1, f.dy) - ceilDiv(f.y0, f.dy), at
+}
+
+// sampleOver returns which sample of a component is over a pixel of the
+// image: the last at or before it, across and down, and the first where the
+// pixel is in front of that.
+func (f oneGridFile) sampleOver(x, y int) (i, j int) {
+	return max(0, (f.x0+x)/f.dx-ceilDiv(f.x0, f.dx)), max(0, (f.y0+y)/f.dy-ceilDiv(f.y0, f.dy))
+}
+
+// atComponents returns the colors of an image at the place of each sample of
+// the components: the picture opj_decompress writes, which has the
 // components' size.
 func (f oneGridFile) atComponents(t *testing.T, m image.Image) (w, h int, rgb []int) {
 	t.Helper()
-	all, b := imageColors(t, m, 8), m.Bounds()
-	for y := 0; y < b.Dy(); y += f.dy {
-		for x := 0; x < b.Dx(); x += f.dx {
-			rgb = append(rgb, all[3*(y*b.Dx()+x):3*(y*b.Dx()+x)+3]...)
-		}
+	all := imageColors(t, m, 8)
+	w, h, at := f.samplePixels()
+	for _, p := range at {
+		rgb = append(rgb, all[3*p:3*p+3]...)
 	}
-	return ceilDiv(b.Dx(), f.dx), ceilDiv(b.Dy(), f.dy), rgb
+	return w, h, rgb
 }
 
 // TestMatchOpenJPEGReturnsOneSubsampledGridAsStored: three components that
@@ -746,8 +782,8 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 				if err != nil {
 					t.Fatalf("with MatchOpenJPEG: %v", err)
 				}
-				if matched.Bounds() != image.Rect(0, 0, 12, 8) {
-					t.Fatalf("with MatchOpenJPEG the image is %v, and the file's is 12x8", matched.Bounds())
+				if matched.Bounds() != image.Rect(0, 0, f.w, f.h) {
+					t.Fatalf("with MatchOpenJPEG the image is %v, and the file's is %dx%d", matched.Bounds(), f.w, f.h)
 				}
 				requireColors(t, "with MatchOpenJPEG", matched, 8, f.matched(t, file, enumCS))
 				if costed, _, err := DecodeConfigCost(bytes.NewReader(file), &Config{MatchOpenJPEG: true}); err != nil || !reflect.DeepEqual(costed, matched) {
@@ -759,11 +795,12 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 					if n, _, at := differing(got, picture); w != pw || h != ph || n != 0 {
 						t.Errorf("with MatchOpenJPEG the image has %dx%d samples of which %d are not those of OpenJPEG's picture of %dx%d (the first in pixel %d)", w, h, n, pw, ph, at/3)
 					}
-					// Each pixel has the sample over it, and not the
-					// first of those alone.
+					// Each pixel has the sample over it, and not only
+					// the pixel at the sample's own place.
 					for i, v := range imageColors(t, matched, 8) {
-						x, y := i/3%12, i/3/12
-						if over := picture[3*(y/f.dy*pw+x/f.dx)+i%3]; v != over {
+						x, y := i/3%f.w, i/3/f.w
+						sx, sy := f.sampleOver(x, y)
+						if over := picture[3*(sy*pw+sx)+i%3]; v != over {
 							t.Fatalf("with MatchOpenJPEG channel %d of pixel (%d,%d) is %d, and the sample of OpenJPEG's picture over it %d", i%3, x, y, v, over)
 						}
 					}
@@ -827,13 +864,12 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 				if enumCS == 24 && !f.openjpegCannot(enumCS) {
 					// It converts, in floats: its picture is held to what
 					// its source can give of the stored samples, which the
-					// planes have at the first pixel each covers.
-					stored, b := make([][]int32, 3), matched.Bounds()
+					// planes have at the place of each.
+					stored := make([][]int32, 3)
+					_, _, at := f.samplePixels()
 					for c, plane := range storedColors(t, file) {
-						for y := 0; y < b.Dy(); y += f.dy {
-							for x := 0; x < b.Dx(); x += f.dx {
-								stored[c] = append(stored[c], plane[y*b.Dx()+x])
-							}
+						for _, p := range at {
+							stored[c] = append(stored[c], plane[p])
 						}
 					}
 					requireABuildOfOpenJPEG(t, what, opjBandsOfTriples(24, stored, 8), picture, got)

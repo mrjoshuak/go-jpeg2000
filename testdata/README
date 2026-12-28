@@ -209,6 +209,25 @@ oracle/
       begins at, and where opj_decompress is on PATH to what it writes and
       prints under each label.
 
+  sycc-luma-2x2-off31.jp2,              three components labeled sYCC on one
+  sycc-luma-2x1-off10.jp2,              subsampled grid as those are, with an
+  sycc-luma-4x4-off65.jp2,              image offset: 11x9 at (3, 1) over
+  sycc-luma-2x2-off31.ppm,              2x2, 11x9 at (1, 0) over 2x1, and
+  sycc-luma-2x1-off10.ppm,              13x9 at (6, 5) over 4x4; and
+  sycc-luma-4x4-off65.ppm               opj_decompress's picture of each
+      raw 11 9 2 2 2 2 2 2 > o22.raw; opj_compress -i o22.raw -o oracle/sycc-luma-2x2-off31.jp2 -F 11,9,3,8,u@2x2:2x2:2x2 -n 2 -d 3,1
+      raw 11 9 2 1 2 1 2 1 > o21.raw; opj_compress -i o21.raw -o oracle/sycc-luma-2x1-off10.jp2 -F 11,9,3,8,u@2x1:2x1:2x1 -n 2 -d 1,0
+      raw 13 9 4 4 4 4 4 4 > o44.raw; opj_compress -i o44.raw -o oracle/sycc-luma-4x4-off65.jp2 -F 13,9,3,8,u@4x4:4x4:4x4 -n 1 -d 6,5
+      for n in 2x2-off31 2x1-off10 4x4-off65; do opj_decompress -i oracle/sycc-luma-$n.jp2 -o oracle/sycc-luma-$n.ppm; done
+      opj_decompress 2.5.4 prints "color_sycc_to_rgb CAN NOT CONVERT" of
+      each and writes one picture of the stored samples, 5x4, 5x9 and 3x2,
+      where the same images at (0, 0) have components of 6x5, 6x9 and 4x3.
+      The raw input has a few samples more to a plane than the component
+      (24, 49 and 7), and the last of them are not coded. The first sample
+      is not at the first pixel: the rows and columns in front of it have
+      its value in the image Decode returns. The test of the files above
+      holds these with them.
+
   sycc-luma-2x2-four.jp2,               four components labeled sYCC: all at
   sycc-luma-2x2-four.ppm,               2x2, with opj_decompress's picture;
   sycc420-four-sub.jp2                  and at 4:2:0 with the fourth at 2x2
