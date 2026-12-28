@@ -8,8 +8,8 @@
     {
       "file": "quant_search.go",
       "count": 1,
-      "old": "\ts := m.pool.Get().(*errorScratch)",
-      "new": "\ts := new(errorScratch)"
+      "old": "\ts := m.pool.Get().(*errorScratch)\n\tdefer m.pool.Put(s)\n\tplanes := m.reconstruct(s, b, func(dst, coefs []float64, _, band int) {",
+      "new": "\ts := new(errorScratch)\n\tdefer m.pool.Put(s)\n\tplanes := m.reconstruct(s, b, func(dst, coefs []float64, _, band int) {"
     }
   ],
   "existing_tests": [

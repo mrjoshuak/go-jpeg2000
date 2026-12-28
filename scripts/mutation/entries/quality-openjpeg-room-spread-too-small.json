@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-room-spread-too-small",
+  "codec": "quant",
+  "description": "The constant's effect on the quantization error is counted for less than it can be",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. The highpass part of an error is up to 3.7 times the error for each level.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "highpassSpread = 4\n",
+      "new": "highpassSpread = 3\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHighpassSpreadIsABound"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

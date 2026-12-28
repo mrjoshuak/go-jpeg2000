@@ -1,15 +1,15 @@
 {
   "id": "quality-margin-removed",
   "codec": "quant",
-  "description": "The error measured is let up to the whole budget, with nothing left for a decoder that works in 32-bit floating point",
+  "description": "The standard's decode is let up to the whole budget, with nothing left for a decoder nobody here has measured",
   "spec": "ISO/IEC 15444-1 Annex E leaves the step sizes to the encoder and has a decoder reconstruct the middle of the step (E-6 with r = 1/2). What they have to do here is what Options.Quality documents. The difference is promised for other decoders too. OpenJPEG's decode of a 16-bit file was up to 5 counts in 65535 from this library's, and a 64x64 color image whose worst error was 0.4957 counts here came back from it one count out at quality 100.",
   "symmetric": false,
   "edits": [
     {
       "file": "quant_search.go",
       "count": 1,
-      "old": "limit := errorBudget(quality, prec) - math.Ldexp(1, prec-strayBits)",
-      "new": "limit := errorBudget(quality, prec)"
+      "old": "limit := budget - math.Ldexp(1, prec-strayBits)",
+      "new": "limit := budget"
     }
   ],
   "existing_tests": [

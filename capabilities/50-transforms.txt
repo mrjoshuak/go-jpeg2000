@@ -505,8 +505,10 @@ write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Qua
 remark: Quality is the largest difference allowed between a decoded sample and the source, and the
     encoder takes the largest steps it measures to keep to it. Verified means OpenJPEG's decode is
     inside that difference. TestNoSampleIsFurtherThanQualityAllows holds it over every layout, the
-    gate through both references, and the gate the size at equal PSNR against both. OpenJPEG's -q is
-    a PSNR and OpenJPH's -qfactor a visual quality; neither is this.
+    gate through both references, and the gate the size at equal PSNR against both. OpenJPEG's
+    highpass constant is replayed on each image as it is encoded, and TestQualityHoldsForOpenJPEG
+    holds images built to break the limit through it, at 8, 12 and 16 bits. OpenJPEG's -q is a PSNR
+    and OpenJPH's -qfactor a visual quality; neither is this.
 
 id: mct.unequal-grids
 what: No color transform over components on grids that differ, where their planes are of one size

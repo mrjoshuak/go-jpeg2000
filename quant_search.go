@@ -40,11 +40,54 @@ const (
 
 // strayBits sets how much of the budget is left for a decoder whose arithmetic
 // is not this one's: 2^-strayBits of the sample range, 1/32 of a count at 8
-// bits. OpenJPEG works in 32-bit floating point, and its decode of 16-bit
-// files with hard edges at full range was up to 5 counts in 65535 from this
-// library's; OpenJPH's was 1. Without it a 64x64 color image whose worst error
-// was 0.4957 counts here came back one count out through OpenJPEG.
+// bits. It is headroom for decoders nobody here has measured, and not a bound.
+// OpenJPEG can need more, and what it needs is worked out for each image: see
+// openjpegHighpass.
 const strayBits = 13
+
+// OpenJPEG 2.5.4 scales the highpass coefficients of the inverse 9-7 by
+// 13318/8192 (two_invK, src/lib/openjp2/dwt.c line 3363, "Historic value for 2
+// / opj_invK"), where the standard's 2/K is 1.625786 (F.3.8.2), so each comes
+// out at openjpegHighpass of its size, once along each axis it is highpass on.
+// At five levels that moves a sample of the worst image by 2.4e-4 of the range,
+// twice what strayBits leaves, and by more with more levels: a sample of an
+// 8-bit image came back one count out at Quality 100 (defect 197).
+//
+// So a set of steps has to keep two errors within the budget: that of a decoder
+// that follows the standard, less strayBits, and that of OpenJPEG, less
+// openjpegRoom. The first always holds, so a file is within the budget in a
+// decoder that uses the standard's value too, and stays so if OpenJPEG corrects
+// its own.
+const openjpegHighpass = 13318.0 / 8192 / 2 * 1.230174104914001
+
+// What openjpegRoom leaves for, besides the constant.
+const (
+	// openjpegFloatBits is for 32-bit arithmetic: 2^-17 of the range, half a
+	// count at 16 bits. It is a measurement with headroom, not a bound: the
+	// most TestOpenJPEGsFloatsStayInTheirRoom finds is under a sixth of it.
+	openjpegFloatBits = 17
+
+	// colorMismatch is how far the forward and inverse color matrices, given
+	// to five digits, are from inverses of each other, as a share of the
+	// range: a bound, reached in blue.
+	colorMismatch = 1.615e-5
+
+	// highpassSpread bounds, for each level, how much larger the highpass part
+	// of an error can be in a sample than the error is in any.
+	highpassSpread = 4
+)
+
+// openjpegRoom is how much of the budget is left for what replaying OpenJPEG's
+// constant does not show: its 32-bit arithmetic, the color matrices, and the
+// constant's effect on the error of quantization, which is no more than the
+// budget in any sample.
+func openjpegRoom(budget float64, levels, prec int, color bool) float64 {
+	share := math.Ldexp(1, -openjpegFloatBits)
+	if color {
+		share += colorMismatch
+	}
+	return math.Ldexp(share, prec) + float64(budget*(highpassSpread*(1-openjpegHighpass)*float64(levels)))
+}
 
 // ictErrorGain is how far the inverse color transform can carry an error of
 // one count in each of Y, Cb and Cr into one output component: the largest sum
@@ -70,13 +113,15 @@ func (e *encoder) chooseSteps(parts []irrevPart, bandMax []float64, numRes, prec
 	if color {
 		top, room = searchTopColor, ictErrorGain
 	}
-	limit := errorBudget(quality, prec) - math.Ldexp(1, prec-strayBits)
+	budget := errorBudget(quality, prec)
+	limit := budget - math.Ldexp(1, prec-strayBits)
 	floor := idealStepSizes(numRes, quality, prec)
 	for i := range floor {
 		floor[i] = float64(floor[i] / room)
 	}
 
 	meter := newErrorMeter(parts, e.numComponents, color, numRes, prec)
+	meter.replayOpenJPEG(limit, budget-openjpegRoom(budget, numRes-1, prec, color))
 	for down := 0; ; down++ {
 		deltas := balancedStepSizes(float64(top*budgetBelow(quality, prec, down)), numRes)
 		proven := true
@@ -124,7 +169,8 @@ func fitSteps(steps []codestream.StepSize, bandMax []float64, numRes, prec int) 
 // the error in the coefficients, and neither the source samples nor the
 // reconstructed ones are needed. What that leaves out is how far the forward
 // and inverse color matrices, given to five digits, are from inverses of each
-// other: at most 0.004 counts at 8 bits, and strayBits has room for it.
+// other: at most 0.004 counts at 8 bits, and strayBits and openjpegRoom have
+// room for it.
 //
 // It works through the image in blocks and stops at the first sample over the
 // limit, so steps that are too large cost little to turn down. The block that
@@ -137,6 +183,7 @@ type errorMeter struct {
 	blocks       []errorBlock               // the ones that turned steps down last come first
 	hot          errorBlock                 // the samples around the last one found over
 	pool         sync.Pool                  // *errorScratch
+	openjpeg     float64                    // the most a sample of OpenJPEG's decode may be out
 }
 
 // errorBlock is a rectangle of samples of one part, or of the three parts of a
@@ -145,6 +192,16 @@ type errorBlock struct {
 	parts [3]int
 	n     int // how many of parts are used
 	r     dwt.Rect
+	moved *movedBlock // nil where OpenJPEG's constant moves no sample enough to matter
+}
+
+// movedBlock is how far OpenJPEG's constant moves each sample of a rectangle,
+// row by row, in each of the parts of its block. It is kept only for a block
+// where that is more than strayBits leaves, and is a float64 for each of its
+// samples, so all of them are at most one more plane for each component.
+type movedBlock struct {
+	r      dwt.Rect
+	planes [3][]float64
 }
 
 // errorScratch is what measuring a block works in.
@@ -188,7 +245,92 @@ func newErrorMeter(parts []irrevPart, comps int, color bool, numRes, prec int) *
 	return m
 }
 
-// over reports whether steps move any sample by more than limit.
+// replayOpenJPEG works out how far OpenJPEG's constant moves every sample of
+// this image, and has over hold OpenJPEG's error to openjpeg from then on. It
+// is done once: what the constant does to the image does not depend on the
+// steps, and openjpegRoom has what it does to their error.
+//
+// Where a sample moves by no more than openjpeg-limit, an error within limit is
+// within openjpeg after it, and there is nothing to keep.
+func (m *errorMeter) replayOpenJPEG(limit, openjpeg float64) {
+	m.openjpeg = openjpeg
+	if m.numRes == 1 {
+		return
+	}
+	scales := make([][]float64, len(m.parts))
+	for i, p := range m.parts {
+		scales[i] = openjpegScales(p, m.numRes)
+	}
+	inParallel(len(m.blocks), func(i int) {
+		b := &m.blocks[i]
+		s := m.pool.Get().(*errorScratch)
+		defer m.pool.Put(s)
+		planes := m.reconstruct(s, b, func(dst, coefs []float64, part, band int) {
+			scale := scales[part][band]
+			for i, v := range coefs {
+				dst[i] = float64(v * scale)
+			}
+		})
+		most := 0.0
+		for _, plane := range planes[:b.n] {
+			for _, v := range plane {
+				most = max(most, math.Abs(v))
+			}
+		}
+		if most <= openjpeg-limit {
+			return
+		}
+		b.moved = &movedBlock{r: b.r}
+		for i, plane := range planes[:b.n] {
+			b.moved.planes[i] = append([]float64(nil), plane...)
+		}
+	})
+}
+
+// openjpegScales returns what OpenJPEG's constant adds to a coefficient of each
+// subband of p, as a share of it. A row or column of one sample is not
+// transformed, and OpenJPEG does not scale it.
+func openjpegScales(p irrevPart, numRes int) []float64 {
+	scales := make([]float64, 3*(numRes-1)+1)
+	for res := 1; res < numRes; res++ {
+		n := numRes - 1 - res
+		across, down := openjpegHighpass, openjpegHighpass
+		if codestream.CeilShift(p.x1, n)-codestream.CeilShift(p.x0, n) == 1 {
+			across = 1
+		}
+		if codestream.CeilShift(p.y1, n)-codestream.CeilShift(p.y0, n) == 1 {
+			down = 1
+		}
+		for detail, scale := range [3]float64{across, down, across * down} {
+			scales[codestream.BandIndex(res, detail)] = scale - 1
+		}
+	}
+	return scales
+}
+
+// reconstruct returns the samples of b in each of its parts that the inverse
+// wavelet and color transform make of what fill puts in dst for coefs, a run of
+// the coefficients of a part and band. They are valid until s is used again.
+func (m *errorMeter) reconstruct(s *errorScratch, b *errorBlock, fill func(dst, coefs []float64, part, band int)) [3][]float64 {
+	var planes [3][]float64
+	for i := 0; i < b.n; i++ {
+		part := b.parts[i]
+		p, bands := m.parts[part], m.bands[part]
+		planes[i] = s.synth[i].Reconstruct(dwt.Rect{X0: p.x0, Y0: p.y0, X1: p.x1, Y1: p.y1}, m.numRes-1, b.r,
+			func(dst []float64, res, detail, x, y int) {
+				sb := codestream.BandIndex(res, detail)
+				row := (bands[sb].Y0+y)*(p.x1-p.x0) + bands[sb].X0 + x
+				fill(dst, p.coefs[row:row+len(dst)], part, sb)
+			})
+	}
+	if b.n == 3 {
+		mct.InverseICT(planes[0], planes[1], planes[2])
+	}
+	return planes
+}
+
+// over reports whether steps move any sample by more than limit, or any sample
+// of OpenJPEG's decode by more than replayOpenJPEG was given.
 func (m *errorMeter) over(steps []codestream.StepSize, limit float64) bool {
 	deltas := make([]float64, len(steps))
 	for res := 0; res < m.numRes; res++ {
@@ -241,27 +383,27 @@ func (m *errorMeter) toFront(i, at int) {
 }
 
 // firstOver returns the index in b, row by row, of a sample that deltas move
-// by more than limit, or -1 if there is none.
+// by more than limit, or OpenJPEG's decode of it by more than m.openjpeg, or -1
+// if there is none.
 func (m *errorMeter) firstOver(b *errorBlock, deltas []float64, limit float64) int {
 	s := m.pool.Get().(*errorScratch)
 	defer m.pool.Put(s)
-	var planes [3][]float64
-	for i := 0; i < b.n; i++ {
-		part := b.parts[i]
-		p, bands := m.parts[part], m.bands[part]
-		planes[i] = s.synth[i].Reconstruct(dwt.Rect{X0: p.x0, Y0: p.y0, X1: p.x1, Y1: p.y1}, m.numRes-1, b.r,
-			func(dst []float64, res, detail, x, y int) {
-				sb := codestream.BandIndex(res, detail)
-				row := (bands[sb].Y0+y)*(p.x1-p.x0) + bands[sb].X0 + x
-				quantizationErrors(dst, p.coefs[row:row+len(dst)], deltas[sb])
-			})
-	}
-	if b.n == 3 {
-		mct.InverseICT(planes[0], planes[1], planes[2])
-	}
-	for _, plane := range planes[:b.n] {
+	planes := m.reconstruct(s, b, func(dst, coefs []float64, _, band int) {
+		quantizationErrors(dst, coefs, deltas[band])
+	})
+	for i, plane := range planes[:b.n] {
 		for at, v := range plane {
 			if math.Abs(v) > limit {
+				return at
+			}
+		}
+		if b.moved == nil {
+			continue
+		}
+		w, stride := b.r.X1-b.r.X0, b.moved.r.X1-b.moved.r.X0
+		moved := b.moved.planes[i][(b.r.Y0-b.moved.r.Y0)*stride+b.r.X0-b.moved.r.X0:]
+		for at, v := range plane {
+			if math.Abs(v+moved[at/w*stride+at%w]) > m.openjpeg {
 				return at
 			}
 		}

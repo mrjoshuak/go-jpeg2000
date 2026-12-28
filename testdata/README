@@ -1071,6 +1071,20 @@ truncated/
   It has its own README.md and a script that rebuilds it. Two of them,
   g8_r_m42_r20_8_2 and g8_i_m58_r10, carry the code-block styles above.
 
+quality/
+  Ten images that opj_decompress 2.5.4 decoded further from the source than
+  Options.Quality allows, or as near to it as five levels at 12 bits come, when
+  written by the encoder as it was before defect 197 was fixed. The name has
+  the depth, the Quality and the number of decomposition levels. They were
+  found by a search that starts from the image OpenJPEG's highpass constant
+  moves most, and are PNGs of 16 bits a sample: the image's bits are the top
+  ones, and at 8 bits a sample is repeated in both bytes. For two of them,
+  *.before.j2k is the file that encoder wrote (commit ad0330c) and
+  *.before.opj.pgm or .ppm is what opj_decompress made of it, with one sample a
+  count from the source. d16-gray-q100-n5-room is an eleventh, found the same
+  way with the fix in place but for the room it leaves for OpenJPEG's 32-bit
+  arithmetic; TestOpenJPEGsRoomIsLeft reads it.
+
 int16/
   Signed codestreams from OpenJPEG and OpenJPH; scripts/mkint16fixtures.sh
   rebuilds them.

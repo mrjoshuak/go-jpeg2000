@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-not-replayed",
+  "codec": "quant",
+  "description": "What OpenJPEG's constant does to the image is not looked at, and strayBits is all that is left for it",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. Without the replay an 8-bit image comes back from opj_decompress one count out at Quality 100 (defect 197).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\tmeter.replayOpenJPEG(limit, budget-openjpegRoom(budget, numRes-1, prec, color))\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestQualityHoldsForOpenJPEG$"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

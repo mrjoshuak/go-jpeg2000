@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-room-left-out",
+  "codec": "quant",
+  "description": "OpenJPEG's decode is let up to the whole budget, with nothing left for what the replay does not show",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. The replay leaves out 32-bit arithmetic, how far the color matrices miss each other and the constant's effect on the quantization error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "budget-openjpegRoom(budget, numRes-1, prec, color)",
+      "new": "budget"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOpenJPEGsRoomIsLeft"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

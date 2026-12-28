@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-room-without-color",
+  "codec": "quant",
+  "description": "The room left for OpenJPEG does not count how far the color matrices miss each other",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. The matrices of G.3 are given to five digits, and miss each other by up to 1.6 parts in 100,000 of the range in blue.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\tshare += colorMismatch\n",
+      "new": "\t\tshare += 0\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOpenJPEGsRoomIsLeft"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

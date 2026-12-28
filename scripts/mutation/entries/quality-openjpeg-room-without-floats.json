@@ -1,0 +1,31 @@
+{
+  "id": "quality-openjpeg-room-without-floats",
+  "codec": "quant",
+  "description": "The room left for OpenJPEG's 32-bit arithmetic is an eighth of what it is",
+  "spec": "ISO/IEC 15444-1 F.3.8.2 scales the highpass samples of the inverse 9-7 by 1/K, and Annex E leaves the step sizes to the encoder. OpenJPEG 2.5.4 has 13318/8192 for 2/K (dwt.c line 3363), 33 parts in a million low, and Options.Quality promises its limit for OpenJPEG's decode. The most its arithmetic was found to add is 0.077 counts of 65535.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "openjpegFloatBits = 17",
+      "new": "openjpegFloatBits = 20"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestOpenJPEGsFloatsStayInTheirRoom"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
