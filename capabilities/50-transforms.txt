@@ -43,7 +43,23 @@ write-note: OpenJPEG decodes it within 237 of the source, inside the 256.0 its Q
 remark: Held to the source and not to OpenJPEG's decode, because OpenJPEG is the outlier at these
     depths and nothing else here reads its files. dwt.c multiplies the highpass samples by
     1.625732422, which its comment calls a historic value, where 2/K is 1.625786, and at 16 bits that
-    is counts. wavelet.97.16bit.spread holds the same transform to OpenJPH's decode, to one count.
+    is counts. wavelet.97.16bit.source and
+    wavelet.97.16bit.spread hold the same transform to one count, of the source and of OpenJPH.
+
+id: wavelet.97.16bit.source
+what: Irreversible 9/7 wavelet, 15- and 16-bit samples with every pass kept and no color transform
+source: T.800 F.3; opj_compress -I -mct 0
+basis: tool
+read-probe: opj photo,noise,ends,ramp,flat,photorgb,endsrgb:15,16@128x96 -I -mct 0 ; over - | -n 1 |
+    -n 3 -t 50,38 | -n 4 -d 9,9 -t 33,35 -T 9,9 ; lossy ; held source ; tol 1 ; expect cod.xform=0
+    cod.mct=0 cod.layers=1
+read: within 1 of the source
+read-note: 56 files, no sample further than 1 from the source, and OpenJPEG's decode of them is up
+    to 5 from it
+write: -
+remark: The hold on Part 1 files that a decoder with OpenJPEG's highpass scale fails. With the
+    irreversible color transform both decoders are further from the source, at 12 bits as at 16: this
+    one by up to 3 counts and 4. Those files are held by wavelet.97.16bit.
 
 id: wavelet.97.16bit.spread
 what: Irreversible 9/7 wavelet, 15- and 16-bit HT files, which both references read
@@ -61,12 +77,13 @@ remark: Held to OpenJPH's decode. OpenJPEG's distance from it, which the note gi
     1 file of these depths is held to OpenJPEG.
 
 id: wavelet.97.12bit
-what: Irreversible 9/7 wavelet, 12-bit samples (cinema and medical depths)
+what: Irreversible 9/7 wavelet, 12- and 13-bit samples (cinema and medical depths)
 source: T.800 F.3
 basis: source
-read-probe: opj gray12@128x128 -I ; lossy ; expect cod.xform=0 siz.depth=12
+read-probe: opj photo,noise,ends,ramp,flat,photorgb,endsrgb:12,13@128x96 -I ; over - | -r 4 | -r 8 |
+    -n 4 -d 9,9 -t 33,35 -T 9,9 ; lossy ; expect cod.xform=0
 read: within 1
-read-note: 190 of 16384 samples differ from the oracle's decode, none by more than 1
+read-note: 56 files, no sample further than 1 from the oracle's decode
 write-probe: go gray16 Quality=90 Precision=12 ; expect cod.xform=0 siz.depth=12
 write: verified
 write-note: OpenJPEG decodes it within 15 of the source, inside the 16.0 its Quality allows

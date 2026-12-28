@@ -71,6 +71,8 @@ testdata/oracle with its provenance, or a derivation.
 Reading grades
   exact                  every sample equals the oracle's own decode
   within N               irreversible coding: no sample further than N from it
+  within N of the source irreversible coding with every pass kept, over a set of
+                         files: no sample further than N from what was coded
   as near the source     irreversible coding, where the oracle's own decode is not
                          near enough to the truth to be held to: over a set of
                          files, no further from the source than the oracle is
@@ -257,8 +259,8 @@ def load_inventory(directory=INVENTORY):
                 continue
             if cls in ("untested", "equivalent") and not g.partition(":")[2].strip():
                 problems.append(f"{where}: {rec['id']}: {side} grade {g!r} needs its reason or the name")
-            if cls == "within" and not re.fullmatch(r"within \d+", g):
-                problems.append(f"{where}: {rec['id']}: {side} grade {g!r} should be 'within N'")
+            if cls == "within" and not re.fullmatch(r"within \d+( of the source)?", g):
+                problems.append(f"{where}: {rec['id']}: {side} grade {g!r} should be 'within N' or 'within N of the source'")
             if probe and cls in UNMEASURED:
                 problems.append(f"{where}: {rec['id']}: {side} has a probe and the grade {g!r}, which nothing measures")
             if not probe and cls in MEASURED:
@@ -1160,7 +1162,8 @@ def capprobe(tools, *args):
 #                    each depth: "opj photo,noise:15,16@96x72 -I ; over - | -r 4"
 #                    is eight files
 #   held source      over a set: hold this library to the source, no further
-#                    from it than the oracle is, and not to the oracle's decode
+#                    from it than the oracle is, and not to the oracle's decode;
+#                    with "tol N", to within N of it, for files no rate cuts
 #   lossy            the coding is not reversible end to end: the control is a
 #                    sanity bound, not equality, and 9/7 is held to one count
 #   tol N            the bound, if not the default
@@ -1968,11 +1971,14 @@ def measure_set(tools, probe, stem):
         raise Broken("a set is measured on lossy files as their encoder wrote them, by their planes")
     if probe["held"] and probe["kind"] != "opj":
         raise Broken("'held source' is for files only OpenJPEG reads")
+    bounded = probe["held"] and probe["tol"] is not None
+    if bounded and any(o in ("-r", "-q") for options in [probe["args"], *probe["over"]] for o in options):
+        raise Broken("a file whose passes a rate or a quality cuts has no bound from its source")
     specs = set_specs(probe["args"][0])
     if any(spec.startswith("photo") for spec, _ in specs):
         photograph(tools)
     tol = 1 if probe["tol"] is None else probe["tol"]
-    files = apart = oracles_apart = peak = nearer = 0
+    files = apart = oracles_apart = peak = nearer = own_peak = its_peak = 0
     beyond = []
     for spec, depth in specs:
         for options in probe["over"]:
@@ -2006,7 +2012,8 @@ def measure_set(tools, probe, stem):
             if probe["held"]:
                 own, its = errors(ours, source), errors(theirs, source)
                 nearer += own[1] < its[1]
-                if not no_further(own, its):
+                own_peak, its_peak = max(own_peak, own[0]), max(its_peak, its[0])
+                if own[0] > tol if bounded else not no_further(own, its):
                     beyond.append(f"{name}: {own[0]} from the source at most and {own[1]:.3f} on average, and the "
                                   f"oracle {its[0]} and {its[1]:.3f}")
             elif far > tol:
@@ -2015,9 +2022,13 @@ def measure_set(tools, probe, stem):
             files += 1
     if beyond:
         return "wrong", f"{len(beyond)} of {files} files, the first {beyond[0]}"
+    if bounded:
+        return f"within {tol} of the source", (f"{files} files, no sample further than {own_peak} from the source, and "
+                                               f"OpenJPEG's decode of them is up to {its_peak} from it")
     if probe["held"]:
         return "as near the source", (f"{files} files, none further from the source than OpenJPEG's decode by more than "
-                                      f"chance allows (no_further in the runner) and {nearer} nearer on average; the two decoders are up to {apart} apart")
+                                      f"chance allows (no_further in the runner) and {nearer} nearer on average; "
+                                      f"the two decoders are up to {apart} apart")
     note = f"{files} files, no sample further than {peak} from the oracle's decode"
     if probe["kind"] == "ojph":
         note += (f"; OpenJPEG's decode of them is up to {oracles_apart} from OpenJPH's and up to {apart} from this "
@@ -3688,6 +3699,8 @@ def generate(records, areas):
             "*Reading* is this library decoding a file someone else wrote.", "",
             "- **exact**: every sample equals the oracle's own decode of the same file.",
             "- **within N**: irreversible coding; no sample is further than N from the oracle's decode.",
+            "- **within N of the source**: irreversible coding with every pass kept: over a set of files, no",
+            "  sample is further than N from the image that was coded.",
             "- **as near the source**: irreversible coding at a depth where the oracle's own decode is further",
             "  from the truth than this library's: over a set of files, this library's decode is no further",
             "  from the source than the oracle's is, by mean and by largest error, beyond what chance allows",
