@@ -166,7 +166,8 @@ func truncClip(planes [][]int32, hdr *codestream.Header) {
 	}
 }
 
-// truncDecoder parses a fixture's headers.
+// truncDecoder parses a fixture's headers and runs the support check, as each
+// entry point does before it comes to decodePlanes.
 func truncDecoder(t *testing.T, data []byte) *decoder {
 	t.Helper()
 	d := newDecoder(bytes.NewReader(data))
@@ -174,6 +175,9 @@ func truncDecoder(t *testing.T, data []byte) *decoder {
 		t.Fatal(err)
 	}
 	if err := d.parseCodestream(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.checkSupported(); err != nil {
 		t.Fatal(err)
 	}
 	return d

@@ -199,6 +199,10 @@ func isoDecode(data []byte, reduce int) (planes [][]int32, w, h int, hdr *codest
 			cfg = &Config{ReduceResolution: reduce}
 		}
 		r.hdr = d.header
+		// As each entry point does before it comes to decodePlanes.
+		if r.err = d.checkSupported(); r.err != nil {
+			return
+		}
 		r.planes, r.w, r.h, r.err = d.decodePlanes(cfg)
 	}()
 	limit := isoDecodeLimitScale * 60 * time.Second
