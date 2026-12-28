@@ -185,7 +185,8 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // wholly before the cut, and nothing reports that there was one.
 //
 // One whose packets have SOP or EPH markers its coding style does not declare is
-// malformed and refused, as a decode refuses it, whatever the tolerance.
+// malformed and refused, as a decode refuses it, whatever the tolerance. Where
+// PLT places the packets, the first of each tile is looked at and no other.
 //
 // So is one with a tile-part that ends inside a packet, or short of the packets
 // its PLT lists or the next SOP segment counts, where the tile has another

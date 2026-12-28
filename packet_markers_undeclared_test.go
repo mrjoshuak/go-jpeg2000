@@ -275,3 +275,38 @@ func TestAWalkThatGoesOnPastAValueStillNamesTheMarker(t *testing.T) {
 		}
 	}
 }
+
+// TestPacketsFromAnIndexPLTPlacedAreRefusedWhereTheyHaveAMarker states a limit
+// of the packet index. Where PLT places the packets it reads the first of each
+// tile and no other, so markers that begin at a later packet are not seen, and
+// the packets it returns have them. Their bytes are where the index says. What
+// decodes them, the progressive decoder, refuses each packet that has one.
+func TestPacketsFromAnIndexPLTPlacedAreRefusedWhereTheyHaveAMarker(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 60, 45))
+	rand.New(rand.NewSource(168)).Read(img.Pix)
+	encode := func(o Options) ([]byte, []Packet) {
+		o.Lossless, o.NumResolutions, o.WritePacketLengths = true, 4, true
+		var buf bytes.Buffer
+		if err := Encode(&buf, img, &o); err != nil {
+			t.Fatal(err)
+		}
+		packets, err := ExtractPackets(buf.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes(), packets
+	}
+	plain, first := encode(Options{})
+	for _, c := range []struct {
+		with Options
+		want error
+	}{{Options{EnableSOP: true}, errUndeclaredSOP}, {Options{EnableEPH: true}, errUndeclaredEPH}} {
+		_, marked := encode(c.with)
+		// The first packet without the marker and the later ones with it, under
+		// a header that declares none.
+		pd := feedInto(t, plain, append([]Packet{first[0]}, marked[1:]...))
+		if _, err := pd.Reconstruct(); !errors.Is(err, c.want) {
+			t.Errorf("got error %v, want %v", err, c.want)
+		}
+	}
+}
