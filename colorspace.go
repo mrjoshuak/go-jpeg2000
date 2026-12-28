@@ -109,25 +109,29 @@ func (d *decoder) enumCS() (uint32, bool) {
 	return d.jp2Header.ColorSpec.EnumeratedColorspace, true
 }
 
-// checkConversion refuses, before the decode, a file whose colorspace Decode
-// cannot convert at its shape (colorSpaceRefusal), unless Config.MatchOpenJPEG
-// asks for the stored samples OpenJPEG returns for it.
-func (d *decoder) checkConversion(numComp, precision int, matchOpenJPEG bool) error {
+// checkConversion refuses, before the decode, a plan whose file names a
+// colorspace Decode cannot convert at its shape (colorSpaceRefusal), unless
+// Config.MatchOpenJPEG asks for what OpenJPEG returns for it. The channels
+// are at the plan's depth, which a palette gives and not the component of its
+// indices.
+func (d *decoder) checkConversion(p *channelPlan, matchOpenJPEG bool) error {
 	cs, ok := d.enumCS()
 	if !ok || (matchOpenJPEG && openjpegStores(cs)) {
 		return nil
 	}
-	if what, why := colorSpaceRefusal(cs, numComp, precision); what != "" {
-		return conversionRefusal(cs, what, why)
+	what, why := colorSpaceRefusal(cs, len(p.sources), p.precision)
+	if what == "" {
+		return nil
 	}
-	return nil
+	return conversionRefusal(cs, what, why, d.readAs(p, true) != d.getColorSpace())
 }
 
 // colorConversion is the conversion Decode applies to a plan's channels for
 // the colorspace they are in (readAs): none where Config.MatchOpenJPEG asks
 // for the samples OpenJPEG returns stored, OpenJPEG's for e-sYCC under the
-// same option, and otherwise the standard's. A file that names no colorspace
-// by number has none of the three, and its channels are converted only where
+// same option, and otherwise the standard's. Channels that are not read by a
+// number of the file's have none of the three: the file gives no number, or
+// their shape overrules the one it gives, and they are converted only where
 // they are read as sYCC.
 func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConversion {
 	if cp := d.codePoints(); cp != nil {
@@ -135,7 +139,7 @@ func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConve
 	}
 	cs, ok := d.enumCS()
 	switch {
-	case !ok:
+	case !ok, p.colorSpace != d.getColorSpace():
 		// No number to go by: only what the channels are read as.
 	case matchOpenJPEG && openjpegStores(cs):
 		return nil
@@ -238,7 +242,8 @@ func convertCodePoints(componentData [][]int32, precision int, kr, kb float64, f
 // openjpegStores reports whether opj_decompress 2.5.4 returns the stored
 // samples of a file with this enumerated colorspace where this package
 // converts it or refuses to: the cases of Config.MatchOpenJPEG that return
-// stored samples. CIELab is not among them: OpenJPEG as it is usually built,
+// stored samples, of channels the option does not read as sYCC by their shape
+// (readAs). CIELab is not among them: OpenJPEG as it is usually built,
 // and as the pinned oracle is, converts it through lcms2, which this package
 // does not reproduce, so it is refused with the option as without it.
 func openjpegStores(enumcs uint32) bool {
@@ -493,10 +498,17 @@ func videoRefusal(name string, numComp, precision, most int, depths string) (wha
 }
 
 // conversionRefusal is the error Decode returns for a file colorSpaceRefusal
-// refuses, saying where the stored samples can be had.
-func conversionRefusal(enumcs uint32, what, why string) error {
+// refuses, saying where the stored samples can be had: from DecodeFloat, and
+// from DecodeConfig with Config.MatchOpenJPEG where the option returns the
+// colorspace as stored (openjpegStores). It does not where it reads the
+// channels as sYCC by their shape (byShape), and the error says that instead.
+func conversionRefusal(enumcs uint32, what, why string, byShape bool) error {
 	also := ""
-	if openjpegStores(enumcs) {
+	switch {
+	case !openjpegStores(enumcs):
+	case byShape:
+		also = "; DecodeConfig with Config.MatchOpenJPEG converts them as sYCC, as OpenJPEG does"
+	default:
 		also = ", and so does DecodeConfig with Config.MatchOpenJPEG"
 	}
 	return unsupportedf("converting %s to sRGB (%s; DecodeFloat returns the stored samples%s)", what, why, also)

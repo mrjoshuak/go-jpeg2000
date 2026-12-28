@@ -1,0 +1,534 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// With Config.MatchOpenJPEG a luma and two color differences at 4:2:0 or
+// 4:2:2 are read as sYCC whatever the file calls them: defect 193.
+//
+// The option is for the samples opj_decompress 2.5.4 returns. Of three
+// channels whose second and third are subsampled by two across, and by one or
+// two down, under a first that is not, opj_decompress writes one image
+// whatever the color specification box says: the one it writes of the same
+// channels labeled sYCC. The option went by the box, and returned such a file
+// as stored under sRGB, gray, CMY and the other labels it stores: of
+// testdata/oracle/sycc420.jp2 labeled sRGB, 282 of 288 samples were more than
+// one from OpenJPEG's, by up to 246.
+//
+// The expected values are OpenJPEG's: the .ppm kept beside each codestream,
+// which the test that needs the tools holds to what opj_decompress writes for
+// the codestream under each label.
+
+// chromaLabel is what a JP2 file says of its color.
+type chromaLabel struct {
+	name string
+	colr []byte // the body of the color specification box; nil for a file with none
+	// refused is in the error of every decode to an image, with
+	// Config.MatchOpenJPEG as without it: the three colorspaces the option
+	// does not change.
+	refused string
+	// byDefault is in the error of a decode without the option at a depth,
+	// or "" where Decode returns an image at that depth.
+	byDefault func(bits int) string
+}
+
+func chromaLabels() []chromaLabel {
+	always := func(s string) func(int) string { return func(int) string { return s } }
+	never := always("")
+	count := always("channel(s) and no channel definition box")
+	enum := func(n uint32, byDefault func(int) string) chromaLabel {
+		return chromaLabel{name: fmt.Sprintf("EnumCS %d", n), colr: enumColr(n), byDefault: byDefault}
+	}
+	refused := func(n uint32, why string) chromaLabel {
+		return chromaLabel{name: fmt.Sprintf("EnumCS %d", n), colr: enumColr(n), refused: why, byDefault: always(why)}
+	}
+	at := func(what string, defined ...int) func(int) string {
+		return func(bits int) string {
+			for _, d := range defined {
+				if bits == d {
+					return ""
+				}
+			}
+			return fmt.Sprintf(what, bits)
+		}
+	}
+	return []chromaLabel{
+		{name: "no color specification box", byDefault: never},
+		enum(18, never),
+		enum(16, never),
+		enum(99, never),
+		{name: "a profile, by METH 2", colr: append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...), byDefault: never},
+		enum(17, count),
+		enum(0, count),
+		enum(15, count),
+		enum(26, count),
+		enum(1, always("YCbCr(1) (EnumCS 1)")),
+		enum(3, never),
+		enum(4, at("YCbCr(3) (EnumCS 4) of %d bits", 8, 10)),
+		enum(9, always("PhotoYCC (EnumCS 9)")),
+		enum(11, never),
+		enum(19, always("CIEJab (EnumCS 19)")),
+		enum(20, at("e-sRGB of %d bits", 10, 12, 16)),
+		enum(21, always("ROMM-RGB (EnumCS 21)")),
+		enum(22, at("YPbPr(1125/60) (EnumCS 22) of %d bits", 8, 10)),
+		enum(23, at("YPbPr(1250/50) (EnumCS 23) of %d bits", 8)),
+		enum(24, never),
+		enum(25, always("scRGB (EnumCS 25)")),
+		refused(12, "the colorspace the color specification box names (EnumCS 12) has 4"),
+		refused(13, "YCCK (EnumCS 13)"),
+		refused(14, "CIELab (EnumCS 14)"),
+	}
+}
+
+// file is the codestream in a JP2 file that says this of its color.
+func (l chromaLabel) file(t *testing.T, cs []byte) []byte {
+	t.Helper()
+	if l.colr == nil {
+		return colorFile(t, "jp2 ", cs)
+	}
+	return colorFile(t, "jp2 ", cs, l.colr)
+}
+
+// storedColors returns the first three components of a file as DecodeFloat
+// returns them, which converts nothing: a plane each, of the image's size.
+func storedColors(t *testing.T, file []byte) [][]int32 {
+	t.Helper()
+	planes, err := DecodeFloat(bytes.NewReader(file))
+	if err != nil {
+		t.Fatalf("DecodeFloat: %v", err)
+	}
+	out := make([][]int32, 3)
+	for c := range out {
+		out[c] = make([]int32, len(planes.Components[c]))
+		for i, v := range planes.Components[c] {
+			out[c][i] = int32(v)
+		}
+	}
+	return out
+}
+
+// requireColors holds the red, green and blue of an image to three planes.
+func requireColors(t *testing.T, what string, m image.Image, bits int, want [][]int32) {
+	t.Helper()
+	got := imageColors(t, m, bits)
+	if len(got) != 3*len(want[0]) {
+		t.Fatalf("%s: the image has %d pixels, and the planes %d", what, len(got)/3, len(want[0]))
+	}
+	for i, v := range got {
+		if w := int(want[i%3][i/3]); v != w {
+			t.Fatalf("%s: sample %d of pixel %d is %d, want %d", what, i%3, i/3, v, w)
+		}
+	}
+}
+
+// convertedFiles are the codestreams opj_decompress converts by their shape:
+// 4:2:0 and 4:2:2, in the order of unlabeledFiles, the unlike ones first.
+func convertedFiles() []unlabeledFile {
+	var out []unlabeledFile
+	for _, f := range unlabeledFiles {
+		if f.opj == opjImage {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel puts each
+// codestream of 4:2:0 or 4:2:2 in a JP2 file under each thing a file can say
+// of its color. With Config.MatchOpenJPEG the image is the one the option
+// returns for the codestream alone, which is within one of the image
+// opj_decompress returns for it: under sRGB, gray, bi-level, CMY, the video
+// encodings, e-sRGB, e-sYCC, a number that names nothing, a profile and no
+// box. CMYK, YCCK and CIELab are refused with the option as without it.
+//
+// Without the option nothing is read by its shape but a file that says
+// nothing: a decode follows the label, as it did. It refuses the labels it
+// refused, at the depths it refused them, and returns the others as the
+// conversion of the label applied to the stored samples, or the stored
+// samples where the label has none.
+func TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
+	for _, f := range convertedFiles() {
+		cs := f.codestream(t)
+		alone, err := DecodeConfig(bytes.NewReader(cs), &Config{MatchOpenJPEG: true})
+		if err != nil {
+			t.Fatalf("%s: %v", f.name, err)
+		}
+		if f.ppm != "" {
+			w, h, _, maxv, rgb := readOracleRaster(t, filepath.Join("testdata", "oracle", f.ppm))
+			f.requireOpenJPEGsColors(t, f.name+" alone, with MatchOpenJPEG", alone, w, h, maxv, rgb)
+		}
+		unlabeled := decodeBytes(t, cs)
+		for _, l := range chromaLabels() {
+			t.Run(f.name+", "+l.name, func(t *testing.T) {
+				file := l.file(t, cs)
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				got, derr := Decode(bytes.NewReader(file))
+				if l.refused != "" {
+					for _, e := range []error{err, derr} {
+						if e == nil || !strings.Contains(e.Error(), l.refused) {
+							t.Errorf("the decode says %v, want a refusal that has %q", e, l.refused)
+						}
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("with MatchOpenJPEG: %v", err)
+				}
+				if !reflect.DeepEqual(matched, alone) {
+					t.Errorf("with MatchOpenJPEG the image is not the one of the codestream alone")
+				}
+				if costed, _, err := DecodeConfigCost(bytes.NewReader(file), &Config{MatchOpenJPEG: true}); err != nil || !reflect.DeepEqual(costed, matched) {
+					t.Errorf("DecodeConfigCost with MatchOpenJPEG does not return the image DecodeConfig returns (%v)", err)
+				}
+
+				switch want := l.byDefault(f.bits); {
+				case want != "":
+					if derr == nil || !strings.Contains(derr.Error(), want) {
+						t.Fatalf("Decode says %v, want a refusal that has %q", derr, want)
+					}
+					// A refusal to convert says where else the samples are
+					// to be had, and of these the option does not return
+					// them as stored.
+					if said := derr.Error(); strings.Contains(said, "so does DecodeConfig") ||
+						strings.Contains(said, "converting ") != strings.Contains(said, "Config.MatchOpenJPEG converts them as sYCC") {
+						t.Errorf("Decode says of what the option returns: %v", derr)
+					}
+					return
+				case derr != nil:
+					t.Fatalf("Decode: %v", derr)
+				}
+				md, err := DecodeMetadata(bytes.NewReader(file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if md.ColorSpace == ColorSpaceSYCC || md.ColorSpace == ColorSpaceUnspecified {
+					if !reflect.DeepEqual(got, unlabeled) {
+						t.Errorf("Decode does not return the image of the codestream alone")
+					}
+					return
+				}
+				want := storedColors(t, file)
+				if conv := getColorConversion(md.ColorSpace); conv != nil {
+					conv(want, f.bits)
+				}
+				requireColors(t, "Decode", got, f.bits, want)
+			})
+		}
+	}
+}
+
+// TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes: every
+// area at every resolution of a 4:2:0 or 4:2:2 file labeled sRGB, or CMY, is
+// with Config.MatchOpenJPEG the conversion from sYCC of the planes DecodeFloat
+// returns for the same request. What the channels are read as is asked once,
+// of the whole file, and not again for a part of it.
+func TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes(t *testing.T) {
+	for _, f := range convertedFiles() {
+		cs := f.codestream(t)
+		for _, enumCS := range []uint32{16, 11} {
+			file := colorFile(t, "jp2 ", cs, enumColr(enumCS))
+			for reduce := 0; reduce <= f.levels; reduce++ {
+				for _, area := range append([]image.Rectangle{{}}, syccAreas...) {
+					cfg := &Config{MatchOpenJPEG: true, ReduceResolution: reduce}
+					if !area.Empty() {
+						a := area
+						cfg.DecodeArea = &a
+					}
+					name := fmt.Sprintf("%s, EnumCS %d, reduce %d, area %v", f.name, enumCS, reduce, area)
+					planes, perr := DecodeFloatConfig(bytes.NewReader(file), cfg)
+					got, err := DecodeConfig(bytes.NewReader(file), cfg)
+					if perr != nil || err != nil { // an area between the samples of the resolution
+						if perr == nil || err == nil || perr.Error() != strings.TrimPrefix(err.Error(), "decoding tiles: ") {
+							t.Errorf("%s: DecodeConfig says %v and DecodeFloat %v", name, err, perr)
+						}
+						continue
+					}
+					want := make([][]int32, 3)
+					for c := range want {
+						want[c] = make([]int32, len(planes.Components[c]))
+						for i, v := range planes.Components[c] {
+							want[c][i] = int32(v)
+						}
+					}
+					convertSYCCToRGB(want, f.bits)
+					if got.Bounds() != image.Rect(0, 0, planes.Width, planes.Height) {
+						t.Fatalf("%s: the image is %v, and the planes %dx%d", name, got.Bounds(), planes.Width, planes.Height)
+					}
+					requireColors(t, name, got, f.bits, want)
+				}
+			}
+		}
+	}
+}
+
+// unconvertedShapes are components opj_decompress converts nothing of by
+// their shape: the chroma on a grid it has no conversion for, nothing
+// subsampled, the two color differences on two grids, a luma subsampled with
+// them, and a fourth component.
+var unconvertedShapes = []string{
+	"sycc440.jp2", "sycc411.jp2", "sycc410.jp2", "sycc-2x4.jp2", "sycc.jp2", "sycc-apart.jp2", "sycc-luma-2x2.jp2", "sycc420-four.jp2",
+}
+
+// storedLabels are labels under which Config.MatchOpenJPEG returns the
+// samples as they are stored: sRGB, a number that names nothing, a profile,
+// gray over three channels, CMY, YCbCr(2), and YCbCr(1), which Decode
+// refuses.
+func storedLabels() []chromaLabel {
+	var out []chromaLabel
+	for _, l := range chromaLabels() {
+		switch l.name {
+		case "EnumCS 16", "EnumCS 99", "a profile, by METH 2", "EnumCS 17", "EnumCS 11", "EnumCS 3", "EnumCS 1":
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing: of the shapes
+// opj_decompress does not convert by, a labeled file comes back with
+// Config.MatchOpenJPEG as it did, the stored samples under each label the
+// option stores. For 4:4:0, 4:1:1, 4:1:0, 2x4 and color differences on two
+// grids opj_decompress returns the components apart and no image; of three of
+// one size, at every sample or not, it returns the stored samples; and four
+// components it does not take for sYCC. Where Decode refuses to convert the
+// label, its error goes on saying that the option returns the stored samples.
+func TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing(t *testing.T) {
+	for _, name := range unconvertedShapes {
+		cs := codestreamOf(t, readOracle(t, name))
+		for _, l := range storedLabels() {
+			t.Run(name+", "+l.name, func(t *testing.T) {
+				file := l.file(t, cs)
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				if err != nil {
+					t.Fatalf("with MatchOpenJPEG: %v", err)
+				}
+				requireColors(t, "with MatchOpenJPEG", matched, 8, storedColors(t, file))
+				if l.name != "EnumCS 1" {
+					return
+				}
+				_, err = Decode(bytes.NewReader(file))
+				if err == nil || !strings.Contains(err.Error(), "DecodeFloat returns the stored samples, and so does DecodeConfig with Config.MatchOpenJPEG") {
+					t.Errorf("Decode says %v", err)
+				}
+			})
+		}
+	}
+}
+
+// channelConstruct is sycc420.jp2, or the same planes with a fourth
+// component, with its channels made other than its components as they are
+// stored.
+type channelConstruct struct {
+	name string
+	file []byte
+	// like is a file whose image with Config.MatchOpenJPEG this one's is, or
+	// nil where the option changes nothing and the image is Decode's.
+	like []byte
+}
+
+// identityPalette is a palette of three columns that each hold the index,
+// and a component mapping that sends each component through one: the
+// channels are the stored samples, by another road.
+func identityPalette() func([]jp2Child) []jp2Child {
+	return edits(
+		withBox("pclr", pclrBody(256, []byte{7, 7, 7}, func(e, _ int) uint64 { return uint64(e) })),
+		withBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{1, 1, 1}, [3]int{2, 1, 2})))
+}
+
+func channelConstructs(t *testing.T) []channelConstruct {
+	t.Helper()
+	sub, four := readOracle(t, "sycc420.jp2"), readOracle(t, "sycc420-four.jp2")
+	row := func(channel, typ, assoc uint16) [3]uint16 { return [3]uint16{channel, typ, assoc} }
+	srgb := replacedBox("colr", enumColr(16))
+	swap := replacedBox("cdef", cdefBody(row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)))
+	opacity := replacedBox("cdef", cdefBody(row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)))
+	return []channelConstruct{
+		{"labeled sRGB, each channel through a palette", editJP2(t, sub, edits(srgb, identityPalette())), sub},
+		{"no color specification box, each channel through a palette", editJP2(t, sub, edits(withoutBox("colr"), identityPalette())), sub},
+		{"labeled sRGB, Cb and Cr in the other order", editJP2(t, sub, edits(srgb, swap)), editJP2(t, sub, swap)},
+		{"labeled sRGB, the luma the second color", editJP2(t, sub, edits(srgb, replacedBox("cdef", cdefBody(row(0, 0, 2), row(1, 0, 1), row(2, 0, 3))))), nil},
+		{"labeled sRGB, a fourth channel a straight opacity", editJP2(t, four, edits(srgb, opacity)), nil},
+		{"labeled sRGB, a fourth channel nothing describes", editJP2(t, four, srgb), nil},
+	}
+}
+
+// TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents: what
+// Config.MatchOpenJPEG goes by is the three channels of the image, in the
+// order the channel definition box gives and whether or not a palette is
+// between the components and them, as opj_decompress goes by the components
+// it has once it has applied those boxes. Through a palette that changes no
+// value, the image is that of the file with none. With Cb and Cr in the other
+// order it is that of the file labeled sYCC with the same box. Where the box
+// makes the luma the second color the first channel is subsampled, and where
+// there is a fourth channel there are not three: the option changes nothing.
+// Without the option the palette's values and the stored samples come back
+// under the label, as they did.
+func TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents(t *testing.T) {
+	for _, c := range channelConstructs(t) {
+		t.Run(c.name, func(t *testing.T) {
+			got := decodeBytes(t, c.file)
+			matched, err := DecodeConfig(bytes.NewReader(c.file), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatalf("with MatchOpenJPEG: %v", err)
+			}
+			if c.like == nil {
+				if !reflect.DeepEqual(matched, got) {
+					t.Error("with MatchOpenJPEG the image is not the one Decode returns")
+				}
+				return
+			}
+			like, err := DecodeConfig(bytes.NewReader(c.like), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(matched, like) {
+				t.Error("with MatchOpenJPEG the image is not the one of the same channels labeled sYCC")
+			}
+			if reflect.DeepEqual(got, matched) {
+				t.Error("Decode returns the image the option returns, of a file whose label it believes")
+			}
+			if _, ok := got.(*image.RGBA); !ok {
+				t.Errorf("Decode returns a %T", got)
+			}
+		})
+	}
+}
+
+// TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel runs opj_decompress
+// on every file of the three tests above, and holds what they take from it.
+// Under each label over 4:2:0 or 4:2:2 it writes the files it writes for the
+// codestream alone, CMYK and YCCK among them, and another image only under
+// CIELab; Decode with Config.MatchOpenJPEG is within one of it. Of the shapes
+// it converts nothing of it writes, under a label the option stores, what it
+// writes for the codestream alone. A palette that changes no value changes
+// nothing of its image, and with Cb and Cr in the other order its image is
+// that of the same file labeled sYCC. A restricted profile it applies after
+// converting, which is another image, and the option's is that of the
+// codestream: that part needs the conformance files, for a profile.
+func TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel(t *testing.T) {
+	tool := openJPEG(t)
+	same := func(a, b map[string][]byte) bool {
+		if len(a) != len(b) || len(a) == 0 {
+			return false
+		}
+		for name, data := range a {
+			if !bytes.Equal(data, b[name]) {
+				return false
+			}
+		}
+		return true
+	}
+	colors := func(t *testing.T, ppm []byte) (w, h, maxv int, rgb []int) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "out.ppm")
+		if err := os.WriteFile(path, ppm, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w, h, _, maxv, rgb = readOracleRaster(t, path)
+		return w, h, maxv, rgb
+	}
+	for _, f := range convertedFiles() {
+		cs := f.codestream(t)
+		_, alone := opjOutput(t, tool, cs)
+		if alone["out.ppm"] == nil || len(alone) != 1 {
+			t.Fatalf("%s: opj_decompress wrote %d files for the codestream", f.name, len(alone))
+		}
+		for _, l := range chromaLabels() {
+			t.Run(f.name+", "+l.name, func(t *testing.T) {
+				file := l.file(t, cs)
+				text, files := opjOutput(t, tool, file)
+				if l.name == "EnumCS 14" {
+					if files["out.ppm"] == nil || same(files, alone) {
+						t.Errorf("opj_decompress does not write another image under CIELab\n%s", text)
+					}
+					return
+				}
+				if !same(files, alone) {
+					t.Fatalf("opj_decompress does not write the codestream's image under this label\n%s", text)
+				}
+				if l.refused != "" {
+					return
+				}
+				matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+				if err != nil {
+					t.Fatalf("with MatchOpenJPEG: %v", err)
+				}
+				w, h, maxv, rgb := colors(t, files["out.ppm"])
+				f.requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+			})
+		}
+	}
+
+	for _, name := range unconvertedShapes {
+		cs := codestreamOf(t, readOracle(t, name))
+		_, alone := opjOutput(t, tool, cs)
+		for _, l := range storedLabels() {
+			t.Run(name+", "+l.name, func(t *testing.T) {
+				text, files := opjOutput(t, tool, l.file(t, cs))
+				if !same(files, alone) {
+					t.Errorf("opj_decompress does not write the codestream's files under this label\n%s", text)
+				}
+			})
+		}
+	}
+
+	sub := readOracle(t, "sycc420.jp2")
+	for _, c := range channelConstructs(t) {
+		t.Run(c.name, func(t *testing.T) {
+			text, files := opjOutput(t, tool, c.file)
+			if c.like == nil {
+				if files["out.ppm"] != nil {
+					t.Errorf("opj_decompress writes an image\n%s", text)
+				}
+				return
+			}
+			_, like := opjOutput(t, tool, c.like)
+			if !same(files, like) {
+				t.Fatalf("opj_decompress does not write the image of the same channels labeled sYCC\n%s", text)
+			}
+			matched, err := DecodeConfig(bytes.NewReader(c.file), &Config{MatchOpenJPEG: true})
+			if err != nil {
+				t.Fatalf("with MatchOpenJPEG: %v", err)
+			}
+			w, h, maxv, rgb := colors(t, files["out.ppm"])
+			unlabeledFiles[len(unlabeledFiles)-1].requireOpenJPEGsColors(t, "with MatchOpenJPEG", matched, w, h, maxv, rgb)
+		})
+	}
+
+	t.Run("a restricted profile", func(t *testing.T) {
+		root, err := isoConformanceRoot()
+		if err != nil {
+			t.Skip(err)
+		}
+		// file5.jp2 gives its color by a restricted ICC profile of three
+		// channels in its first color specification box.
+		data, err := os.ReadFile(filepath.Join(root, "input", "conformance", "file5.jp2"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		md, err := DecodeMetadata(bytes.NewReader(data))
+		if err != nil || len(md.ICCProfile) == 0 {
+			t.Fatalf("file5.jp2 gives no profile (%v)", err)
+		}
+		cs := codestreamOf(t, sub)
+		file := colorFile(t, "jp2 ", cs, append([]byte{2, 0, 0}, md.ICCProfile...))
+		_, alone := opjOutput(t, tool, cs)
+		text, files := opjOutput(t, tool, file)
+		if files["out.ppm"] == nil || same(files, alone) {
+			t.Errorf("opj_decompress does not write another image under a profile\n%s", text)
+		}
+		matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+		want, werr := DecodeConfig(bytes.NewReader(cs), &Config{MatchOpenJPEG: true})
+		if err != nil || werr != nil || !reflect.DeepEqual(matched, want) {
+			t.Errorf("with MatchOpenJPEG the image is not the one of the codestream alone (%v, %v)", err, werr)
+		}
+	})
+}

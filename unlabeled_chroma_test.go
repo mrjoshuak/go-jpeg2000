@@ -334,7 +334,11 @@ func gridSample(grid [][2]int, c, x, y int) uint8 {
 // green and blue; signed components are refused, by name. A label is
 // believed over the shape: under sRGB, under a profile and under a number
 // that names nothing, the same three planes come back as they are stored.
-// Config.MatchOpenJPEG changes none of these.
+//
+// Config.MatchOpenJPEG changes none of the first four and not the refusal.
+// The palette and the three labels it does not go by, since OpenJPEG goes by
+// the shape of the channels whatever else the file says (defect 193): with it
+// each of those four is the conversion from sYCC of what Decode returns.
 func TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore(t *testing.T) {
 	sub, four := readOracle(t, "sycc420.jp2"), readOracle(t, "sycc420-four.jp2")
 	g420 := [][2]int{{1, 1}, {2, 2}, {2, 2}, {1, 1}}
@@ -352,14 +356,17 @@ func TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore(t *testing.T) {
 		file []byte
 		grid [][2]int
 		seen func(c int, v uint8) uint8 // what a stored sample of channel c comes back as
+		// byShape is a file Config.MatchOpenJPEG reads by the shape of its
+		// channels, where Decode does not.
+		byShape bool
 	}{
-		{"a fourth component", codestreamOf(t, four), g420, plain},
-		{"Cb and Cr on two grids", codestreamOf(t, readOracle(t, "sycc-apart.jp2")), [][2]int{{1, 1}, {2, 2}, {2, 1}}, plain},
-		{"the luma subsampled with the chroma", codestreamOf(t, readOracle(t, "sycc-luma-2x2.jp2")), [][2]int{{2, 2}, {2, 2}, {2, 2}}, plain},
-		{"no color specification box and a palette", palette, g420[:3], through},
-		{"labeled sRGB", relabel(enumColr(16)), g420[:3], plain},
-		{"labeled by a profile", relabel(append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...)), g420[:3], plain},
-		{"labeled with a number that names nothing", relabel(enumColr(99)), g420[:3], plain},
+		{"a fourth component", codestreamOf(t, four), g420, plain, false},
+		{"Cb and Cr on two grids", codestreamOf(t, readOracle(t, "sycc-apart.jp2")), [][2]int{{1, 1}, {2, 2}, {2, 1}}, plain, false},
+		{"the luma subsampled with the chroma", codestreamOf(t, readOracle(t, "sycc-luma-2x2.jp2")), [][2]int{{2, 2}, {2, 2}, {2, 2}}, plain, false},
+		{"no color specification box and a palette", palette, g420[:3], through, true},
+		{"labeled sRGB", relabel(enumColr(16)), g420[:3], plain, true},
+		{"labeled by a profile", relabel(append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...)), g420[:3], plain, true},
+		{"labeled with a number that names nothing", relabel(enumColr(99)), g420[:3], plain, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := decodeBytes(t, c.file)
@@ -379,9 +386,21 @@ func TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore(t *testing.T) {
 				}
 			}
 			matched, err := DecodeConfig(bytes.NewReader(c.file), &Config{MatchOpenJPEG: true})
-			if err != nil || !reflect.DeepEqual(matched, got) {
-				t.Errorf("with MatchOpenJPEG the image is not the one Decode returns (%v)", err)
+			if err != nil {
+				t.Fatalf("with MatchOpenJPEG: %v", err)
 			}
+			if !c.byShape {
+				if !reflect.DeepEqual(matched, got) {
+					t.Error("with MatchOpenJPEG the image is not the one Decode returns")
+				}
+				return
+			}
+			want := make([][]int32, 3)
+			for i, v := range imageColors(t, got, 8) {
+				want[i%3] = append(want[i%3], int32(v))
+			}
+			convertSYCCToRGB(want, 8)
+			requireColors(t, "with MatchOpenJPEG", matched, 8, want)
 		})
 	}
 

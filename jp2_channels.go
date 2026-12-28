@@ -57,8 +57,8 @@ type channelPlan struct {
 	// returned as they are, in an image.CMYK.
 	cmyk bool
 	// colorSpace is the colorspace the channels are in, which the decode
-	// converts them from: the one the file names, and sYCC where it names
-	// none over a luma and two color differences (readAs).
+	// converts them from: the one the file names, or sYCC where readAs goes
+	// by the shape of a luma and two color differences.
 	colorSpace ColorSpace
 	// ycc is channels of sYCC that an image.YCbCr holds, or with a straight
 	// opacity an image.NYCbCrA: they are returned as they are, not converted
@@ -74,7 +74,9 @@ type channelPlan struct {
 // components, and refuses what cannot be returned as an image.Image. It
 // reads headers only, so Decode asks before the cut is looked at, and
 // image.DecodeConfig asks the same. matchOpenJPEG is Config.MatchOpenJPEG,
-// under which a colorspace OpenJPEG returns as stored is not refused.
+// under which a colorspace OpenJPEG returns as stored is not refused, and
+// channels OpenJPEG converts by their shape are read as it reads them
+// (readAs).
 func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, error) {
 	// YCCK (EnumCS 13) is not among the colorspaces T.800 defines for a JP2
 	// file (Table I.10), and OpenJPEG converts none: there is nothing to hold
@@ -100,7 +102,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	for _, ch := range order {
 		p.sources = append(p.sources, sources[ch])
 	}
-	p.colorSpace = d.readAs(p)
+	p.colorSpace = d.readAs(p, matchOpenJPEG)
 	if err := p.checkDepths(d); err != nil {
 		return nil, err
 	}
@@ -115,9 +117,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if err := d.checkBilevelDepth(p.precision, matchOpenJPEG); err != nil {
 		return nil, err
 	}
-	// The colorspace converts the channels, at their depth, which a palette
-	// gives and not the component of its indices.
-	if err := d.checkConversion(len(p.sources), p.precision, matchOpenJPEG); err != nil {
+	if err := d.checkConversion(p, matchOpenJPEG); err != nil {
 		return nil, err
 	}
 	p.ycc = d.plansYCC(p, matchOpenJPEG)
@@ -125,13 +125,15 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 }
 
 // readAs returns the colorspace a plan's channels are in: the one the file
-// names, and sYCC where it names none and they are a luma and two color
-// differences by their shape (defect 190). It is the one place that reads a
-// file with no label as anything, and planChannels keeps its answer in the
-// plan, where every decode to an image.Image and image.DecodeConfig find it:
-// the conversion to RGB (colorConversion) and the planes returned as they are
-// (plansYCC) both follow from it, with Config.MatchOpenJPEG as without.
-// Metadata.ColorSpace does not: it says what the file names, which is nothing.
+// names, and sYCC where they are a luma and two color differences by their
+// shape and either the file names none (defect 190) or Config.MatchOpenJPEG
+// asks for what OpenJPEG returns, which goes by the shape whatever the file
+// names (defect 193). It is the one place that reads channels as anything but
+// what the file calls them, and planChannels keeps its answer in the plan,
+// where every decode to an image.Image and image.DecodeConfig find it: the
+// conversion to RGB (colorConversion) and the planes returned as they are
+// (plansYCC) both follow from it. Metadata.ColorSpace does not: it says what
+// the file names.
 //
 // A file names none where it is a codestream alone, and where its JP2 header
 // box has no color specification box of a method its format defines (T.800
@@ -140,23 +142,32 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // third that are subsampled alike under a first that is not are not: that is
 // how a luma and its color differences are stored, as in 4:2:0, and not how
 // red, green and blue are. Read as RGB, such a codestream came back in colors
-// the picture never had, where OpenJPEG 2.5.4 returns the picture:
-// opj_decompress takes three components for sYCC where the first is as wide
-// as it is high and the second is subsampled across (opj_decompress.c), and
-// converts 4:2:0 and 4:2:2. This takes the shapes plansYCC takes of a labeled
-// file, less the one where nothing is subsampled, whichever way the chroma
-// is: three channels and no more, each a component as it is. A file that
-// names a colorspace is believed over the shape of its components, where
-// opj_decompress goes by the shape whatever the label is.
-func (d *decoder) readAs(p *channelPlan) ColorSpace {
+// the picture never had, where OpenJPEG 2.5.4 returns the picture. This takes
+// the shapes plansYCC takes of a labeled file, less the one where nothing is
+// subsampled, whichever way the chroma is: three channels and no more, each a
+// component as it is.
+//
+// A file that names a colorspace is believed over the shape of its components.
+// opj_decompress is not of that mind. Of three channels whose second and third
+// are subsampled by two across, and by one or two down, under a first that is
+// not, it writes the image it writes of the same channels labeled sYCC,
+// whatever the color specification box says and whether or not a palette is
+// between the components and the channels. So the samples the option returned
+// as stored were not OpenJPEG's: of testdata/oracle/sycc420.jp2 labeled sRGB,
+// 282 of 288 were more than one away, by up to 246. With the option those two
+// shapes, 4:2:2 and 4:2:0, are sYCC whatever the file says. Of any other shape
+// opj_decompress converts nothing by it, and the option reads the file as it
+// is read without it.
+func (d *decoder) readAs(p *channelPlan, matchOpenJPEG bool) ColorSpace {
 	cs := d.getColorSpace()
-	if cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {
+	if len(p.sources) != 3 || !d.lumaAndChroma(p) {
 		return cs
 	}
-	if dx, dy := subsampling(d.header, p.sources[1].comp); dx == 1 && dy == 1 {
-		return cs
-	}
-	if !d.lumaAndChroma(p) {
+	dx, dy := subsampling(d.header, p.sources[1].comp)
+	switch {
+	case matchOpenJPEG && dx == 2 && dy <= 2:
+		return ColorSpaceSYCC
+	case cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1:
 		return cs
 	}
 	return ColorSpaceSYCC

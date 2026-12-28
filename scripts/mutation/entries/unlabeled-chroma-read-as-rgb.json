@@ -22,10 +22,6 @@
     {
       "pkg": "./",
       "run": "TestACodestreamOfLumaAndChromaIsReadAsSYCC"
-    },
-    {
-      "pkg": "./",
-      "run": "TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape"
     }
   ],
   "expect": {

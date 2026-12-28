@@ -246,8 +246,9 @@ const (
 	// ISO/IEC 15444-2 Table M.25 bases on ITU-R BT.709-4 and gives BT.601-5's
 	// matrix. Decode refuses to convert it, since the text does not settle
 	// which luma it has; DecodeFloat returns its stored samples, and so does
-	// DecodeConfig with Config.MatchOpenJPEG. Until it had this constant a
-	// file with 1 was reported as ColorSpaceSYCC.
+	// DecodeConfig with Config.MatchOpenJPEG where it does not read the
+	// channels by their shape. Until it had this constant a file with 1 was
+	// reported as ColorSpaceSYCC.
 	ColorSpaceYCbCr1 // 18
 )
 
@@ -349,6 +350,25 @@ type Config struct {
 	// And by its palette: an index past the last entry takes the last, in a whole
 	// decode too, where Decode refuses the file.
 	//
+	// And before either, by the shape of the channels, whatever the file says
+	// of their color. Three channels of which the first has a sample at every
+	// pixel and the second and third are subsampled by two across, and by one
+	// or two down, are 4:2:2 or 4:2:0: a luma and two color differences to
+	// opj_decompress, which converts them as it converts a file labeled sYCC.
+	// So does the option, to within one count of opj_decompress's: under each
+	// label of the list, under sRGB (16) and gray (17), under a number that
+	// names nothing, under a profile, and with no box; with the channels in
+	// the order a channel definition box gives them, and through a palette.
+	// Without the option a decode believes the label. A restricted ICC
+	// profile (METH 2) opj_decompress goes on to apply to the RGB, which this
+	// package does not: the image is the one the same channels give with no
+	// profile.
+	//
+	// Channels subsampled in any other way are not read by their shape under
+	// a label: opj_decompress returns the three components of 4:4:0, 4:1:1 or
+	// 4:1:0 apart, which is no image to match, and the option goes by the
+	// label there.
+	//
 	// A file that names no colorspace, and with the option that is also one
 	// whose boxes are all ignored, is read by the shape of its components as
 	// Decode reads one (see Decode). Where they are a luma and two subsampled
@@ -358,9 +378,12 @@ type Config struct {
 	// any other apart, which is no image.
 	//
 	// It does not change CIELab (14), which is refused with it as without
-	// it: OpenJPEG as it is usually built converts CIELab through a color
-	// management library, which this package does not reproduce. Nor does it
-	// change CMYK (12) or YCCK (13), or any colorspace not listed.
+	// it, whatever the shape of its channels: OpenJPEG as it is usually built
+	// converts CIELab through a color management library, which this package
+	// does not reproduce. Nor does it change CMYK (12) or YCCK (13): three
+	// channels under either are refused, where opj_decompress converts 4:2:2
+	// and 4:2:0 under them as under any label. A colorspace that is not
+	// listed it changes only by that shape.
 	//
 	// It changes only the colors of Decode, DecodeConfig and
 	// DecodeConfigCost; the other decodes convert no color and apply no palette. The standard
@@ -789,7 +812,8 @@ func DefaultOptions() *Options {
 // and not how red, green and blue are, and OpenJPEG reads such a codestream so.
 // Anything else is returned as stored. Metadata.ColorSpace is
 // ColorSpaceUnspecified for all of them. A file that names a colorspace is
-// believed, whatever the shape of its components.
+// believed, whatever the shape of its components; Config.MatchOpenJPEG goes
+// by the shape at 4:2:2 and 4:2:0, as OpenJPEG does.
 //
 // A file of brand jph or jpx may give its color by code points of ITU-T H.273
 // (METH 5 of the color specification box). Decode converts when the matrix is

@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "jp2_channels.go",
+      "file": "colorspace.go",
       "count": 1,
-      "old": "d.checkConversion(len(p.sources), p.precision, matchOpenJPEG)",
-      "new": "d.checkConversion(len(p.sources), d.header.ComponentInfo[0].Precision(), matchOpenJPEG)"
+      "old": "colorSpaceRefusal(cs, len(p.sources), p.precision)",
+      "new": "colorSpaceRefusal(cs, len(p.sources), d.header.ComponentInfo[0].Precision())"
     }
   ],
   "existing_tests": [

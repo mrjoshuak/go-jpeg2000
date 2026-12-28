@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif !d.lumaAndChroma(p) {\n\t\treturn cs\n\t}\n\treturn ColorSpaceSYCC",
-      "new": "\treturn ColorSpaceSYCC"
+      "old": "\tif len(p.sources) != 3 || !d.lumaAndChroma(p) {",
+      "new": "\tif len(p.sources) != 3 {"
     }
   ],
   "existing_tests": [

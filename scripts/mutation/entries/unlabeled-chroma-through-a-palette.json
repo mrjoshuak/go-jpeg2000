@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {",
-      "new": "\tif cs != ColorSpaceUnspecified || len(p.sources) != 3 {"
+      "old": "\tcase cs != ColorSpaceUnspecified || p.palette != nil || dx == 1 && dy == 1:",
+      "new": "\tcase cs != ColorSpaceUnspecified || dx == 1 && dy == 1:"
     }
   ],
   "existing_tests": [
