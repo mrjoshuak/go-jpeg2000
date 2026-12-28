@@ -2177,8 +2177,10 @@ PYEOF
 	# and its cut toward zero, so that a lossless file is its picture with no
 	# sample differing at 8, 12 and 16 bits, where the standard's conversion
 	# was a count away at 8 and as many as 8 at 16. The pictures are those of
-	# a build that rounds each product, which is what the source says; one
-	# that fuses a product is a count away in the pixels chosen for it.
+	# a build that computes what the source says; one that fuses a product,
+	# or adds in another order, is a count away in the pixels chosen for it,
+	# and where it is installed is held to a replay of what it computes with
+	# no sample differing.
 	# Three channels that are all subsampled, on one grid, are returned as
 	# stored, which is the one picture OpenJPEG writes of them, and a lossy
 	# file is the conversion of this package's own components.
@@ -2192,11 +2194,24 @@ PYEOF
 	# A decode area with the option is opj_decompress -d's picture of that
 	# area, which makes the area the image: at an odd column or row its own
 	# first column or row has a Cb and Cr of 0, and it is not that part of
-	# the picture of the whole file.
+	# the picture of the whole file. Without the option the same area is.
 	if named_tests TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt; then
-		pass "an area as OpenJPEG pairs it: with MatchOpenJPEG a decode area of 4:2:0 or 4:2:2 is opj_decompress -d's picture of it with no sample differing, paired from the area's own corner, and one of 4:4:4 is that part of the whole picture"
+		pass "an area as OpenJPEG pairs it: with MatchOpenJPEG a decode area of 4:2:0 or 4:2:2 is opj_decompress -d's picture of it with no sample differing, at full size and reduced, paired from the area's own corner; without the option the same area is that part of the whole image"
 	else
 		fail "an area as OpenJPEG pairs it: $(printf '%s\n' "$out" | grep -E '^\s+labeled_chroma_test' | head -1 | cut -c1-160)"
+	fi
+	# At a reduced resolution OpenJPEG's loops ask the corner at full size
+	# and go through samples of the reduced grid, and the option pairs as
+	# they do: its image of an image with an offset is opj_decompress -r's
+	# picture. Where they read past the color differences they decoded
+	# there is no picture, and the decode is refused by name; where there is
+	# no color difference sample to decode OpenJPEG fails, and the option
+	# returns the conversion of what a decode without it has.
+	if named_tests TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo TestMatchOpenJPEGOfAReducedImageIsOpenJPEGsPictureOfIt \
+		TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma; then
+		pass "a reduction as OpenJPEG pairs it: with MatchOpenJPEG a reduced decode of an image with an offset is opj_decompress -r 1's picture with no sample differing, the pairing is that of a port of its loops over 34,829 images, and a decode it reads past its chroma for is refused by name"
+	else
+		fail "a reduction as OpenJPEG pairs it: $(printf '%s\n' "$out" | grep -E '^\s+(labeled_chroma|openjpeg_arith)_test' | head -1 | cut -c1-160)"
 	fi
 	if named_tests TestMatchOpenJPEGReturnsOneSubsampledGridAsStored TestMatchOpenJPEGAndAFourthChannelOnAnotherGrid; then
 		pass "one subsampled grid: with MatchOpenJPEG channels that are all subsampled alike are returned as stored at the image's size, which is OpenJPEG's one picture of them, and a fourth channel on another grid sends the option back to the label"
