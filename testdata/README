@@ -1059,12 +1059,12 @@ lossy/
       `-I -n 6 -t 40,40` on a 60x44 image: its own decode is up to 10 counts from
       the source. No fixture here uses such a grid, and regen.sh's control
       rejects one.
-    - On a file like opj_gray8_40x30_n1 the two tools disagree with each other:
-      OpenJPEG rounds an exact half to even, OpenJPH away from zero. This library
-      follows OpenJPEG, so against an OpenJPH codestream with no wavelet levels
-      and a unit step about half the samples differ by one count, with no bias:
-      557 of the 1,200 of ojph_gray8_40x30_n1, and none against OpenJPEG's
-      decode of it.
+    - On a file like opj_gray8_40x30_n1 the two tools can disagree with each
+      other. OpenJPEG rounds an exact half to even, and so does this library. In
+      OpenJPH 0.33.0 the code an arm64 build runs rounds it away from zero, and
+      the SSE2 and AVX2 code rounds it to even. ojph_gray8_40x30_n1.pgm is an
+      arm64 build's: 557 of its 1,200 samples are one count from this library's
+      decode, with no bias, and none of OpenJPEG's decode of the file is.
 
 truncated/
   Rate- and quality-limited codestreams from OpenJPEG with its decode of each.

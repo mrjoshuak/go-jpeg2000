@@ -326,11 +326,13 @@ func TestLossyOracleFixturesOtherEntryPoints(t *testing.T) {
 // zero at a magnitude of |q| + 1/2. The standard leaves r to the decoder
 // (E.1.1.2), and neither there nor in G.1.2 gives a rule for making that half an
 // integer. OpenJPEG 2.5.4 makes it the even neighbor, and so does this library.
-// OpenJPH 0.33.0 makes it the one further from zero. Where |q| is odd the two
+// OpenJPH 0.33.0 has two rules: the code an arm64 build runs rounds a half away
+// from zero (ojph_round), and its SSE2 and AVX2 code rounds it to even. The
+// picture kept is an arm64 build's. Where |q| is odd the two
 // are the same integer; where it is even and not zero they are one apart,
 // unless both clip to the same end of the range: 562 samples here have such an
 // index, five of them clip to 0, and the other 557 differ. So there is no
-// tolerance to hold this library to OpenJPH within, and each decode is
+// tolerance to hold this library to that build within, and each decode is
 // predicted from the source instead.
 func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 	const stem = "ojph_gray8_40x30_n1"
@@ -360,7 +362,7 @@ func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 	}{
 		{"this library", imageSamples(img, 1, 255), even},
 		{"OpenJPEG", raster(stem + ".opj.pgm"), even},
-		{"OpenJPH", raster(stem + ".pgm"), away},
+		{"OpenJPH on arm64", raster(stem + ".pgm"), away},
 	} {
 		want := make([]int, len(source))
 		for i, v := range source {
@@ -381,7 +383,7 @@ func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 			t.Errorf("%s: %d of %d samples are not the half its rule rounds, the largest off by %d", c.decoder, n, len(want), worst)
 		}
 	}
-	if n, _, _ := oracleDifference(predicted["this library"], predicted["OpenJPH"]); n != 557 {
+	if n, _, _ := oracleDifference(predicted["this library"], predicted["OpenJPH on arm64"]); n != 557 {
 		t.Errorf("the two rules part at %d samples of this file, and the comment says 557", n)
 	}
 
@@ -421,6 +423,34 @@ func TestExactHalvesAreRoundedByEachDecodersRule(t *testing.T) {
 			if n, worst, _ := oracleDifference(ours, here); n > 0 {
 				t.Errorf("%s: %d of %d samples are not the ones the opj_decompress here returns, the largest off by %d", f.codestream, n, len(here), worst)
 			}
+		}
+	})
+
+	// The ojph_expand here rounds every half by one of the two rules, whichever
+	// its processor has the code for.
+	t.Run("ojph_expand", func(t *testing.T) {
+		expand, err := exec.LookPath("ojph_expand")
+		if err != nil {
+			t.Skip("ojph_expand is not on PATH")
+		}
+		out := filepath.Join(t.TempDir(), "out.pgm")
+		if text, err := exec.Command(expand, "-i", filepath.Join("testdata", "lossy", stem+".j2c"), "-o", out).CombinedOutput(); err != nil {
+			t.Fatalf("ojph_expand: %v\n%s", err, text)
+		}
+		_, _, _, _, here := readOracleRaster(t, out)
+		if len(here) != len(source) {
+			t.Fatalf("ojph_expand wrote %d samples of %d", len(here), len(source))
+		}
+		fromEven, _, _ := oracleDifference(here, predicted["this library"])
+		fromAway, _, _ := oracleDifference(here, predicted["OpenJPH on arm64"])
+		switch {
+		case fromEven == 0:
+			t.Log("the ojph_expand here rounds a half to even, as this library does")
+		case fromAway == 0:
+			t.Log("the ojph_expand here rounds a half away from zero")
+		default:
+			t.Errorf("the ojph_expand here rounds by neither rule: %d of %d samples are not a half rounded to even, and %d not one rounded away from zero",
+				fromEven, len(here), fromAway)
 		}
 	})
 }

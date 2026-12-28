@@ -458,9 +458,10 @@ func (tc *TileComponent) Samples64() []int64 {
 // up and leaves every negative one where it is: measured against OpenJPEG's
 // own decode of such a file, 599 of 1200 samples differed and the mean signed
 // difference was +0.50. OpenJPEG rounds with lrintf, which is this rule, and
-// the difference is then zero. OpenJPH rounds a half away from zero instead, so
-// the two references differ from each other on such a file; neither has a
-// signed bias, and with this rule neither does this decoder.
+// the difference is then zero. OpenJPH 0.33.0 rounds a half away from zero in
+// the code an arm64 build runs, and to even in its SSE2 and AVX2 code, so the
+// two references can differ from each other on such a file; neither rule has a
+// signed bias, and with this one neither does this decoder.
 //
 // With one or more wavelet levels the synthesis filters are irrational and an
 // exact half all but never occurs; the three rules then give the same answer.
