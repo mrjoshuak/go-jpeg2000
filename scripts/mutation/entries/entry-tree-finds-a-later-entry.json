@@ -1,0 +1,41 @@
+{
+  "id": "entry-tree-finds-a-later-entry",
+  "codec": "T2",
+  "description": "Where there are many POC entries, the last that names a resolution of a component is found and not the first",
+  "spec": "ISO/IEC 15444-1 A.6.6 and B.12.2: the progressions are followed in the order they are listed.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressions.go",
+      "count": 1,
+      "old": "if e := t.left.find(",
+      "new": "if e := t.right.find("
+    },
+    {
+      "file": "progressions.go",
+      "count": 1,
+      "old": "return t.right.find(",
+      "new": "return t.left.find("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCWalkOrder"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPOCReplacesTheCODProgression"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestThePacketsDescribedAreCountedAsLayersOfSays"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

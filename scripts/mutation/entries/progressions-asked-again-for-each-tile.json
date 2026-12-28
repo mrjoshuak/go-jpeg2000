@@ -1,0 +1,31 @@
+{
+  "id": "progressions-asked-again-for-each-tile",
+  "codec": "T2",
+  "description": "What the progressions of the main header send is worked out again for each tile",
+  "spec": "A measurement, not a clause. Tiles without progressions of their own have those of the main header (ISO/IEC 15444-1 A.6.6), and their answers do not differ.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_walk.go",
+      "count": 1,
+      "old": "if !of.counted {",
+      "new": "if true {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsAreWalkedInTheOrderOfAnyProgressions"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatProgressionsSendIsWorkedOutOnce"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

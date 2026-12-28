@@ -23,7 +23,7 @@
     },
     {
       "pkg": "./",
-      "run": "TestPOCProgressionsAreBounded"
+      "run": "TestPOCProgressionsThatAddNothingCostNothing"
     }
   ],
   "added_tests": [

@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "packets.go",
+      "file": "packet_walk.go",
       "count": 1,
-      "old": "uint64(walk.grid.count(r, c.comp))",
-      "new": "uint64(min(walk.grid.count(r, c.comp), 1))"
+      "old": "s = addSat(s, mulSat(uint64(p.count), ",
+      "new": "s = addSat(s, mulSat(uint64(min(p.count, 1)), "
     }
   ],
   "existing_tests": [

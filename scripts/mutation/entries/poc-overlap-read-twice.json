@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "t2_packets.go",
+      "file": "progressions.go",
       "count": 1,
-      "old": "if layer < done[k] {",
-      "new": "if layer < 0 {"
+      "old": "layerRun{int32(e), int32(reached), ",
+      "new": "layerRun{int32(e), 0, "
     }
   ],
   "existing_tests": [

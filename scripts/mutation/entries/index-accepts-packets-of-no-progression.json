@@ -1,0 +1,35 @@
+{
+  "id": "index-accepts-packets-of-no-progression",
+  "codec": "index",
+  "description": "The packet index leaves out, with no error, the packets of a tile that its POC does not name",
+  "spec": "ISO/IEC 15444-1 A.6.6: \"In the case where a POC marker segment is used, the progression of every packet in the codestream (or for that tile of the codestream) shall be defined in one or more POC marker segments.\" A decode refuses such a file, and one verdict is for every reader.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "if err := idx.walk.checkSent(int(t), w.after); err != nil {",
+      "new": "if err := idx.walk.checkSent(int(t), w.after); err != nil && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexCountsWhatAProgressionOrderChangeReaches"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheIndexRefusesThePOCADecodeDoes"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATileCutToItsProgressionsDecodes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

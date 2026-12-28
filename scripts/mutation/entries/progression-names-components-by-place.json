@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "t2_packets.go",
-      "count": 1,
-      "old": "\tif pi != nil && pi.comps != nil {\n\t\tstart, _",
-      "new": "\tif false && pi != nil && pi.comps != nil {\n\t\tstart, _"
+      "file": "packet_walk.go",
+      "count": 2,
+      "old": "w.by.from(w.comps[p.comp], ",
+      "new": "w.by.from(int(p.comp), "
     }
   ],
   "existing_tests": [

@@ -9,7 +9,7 @@
       "file": "progressive.go",
       "count": 1,
       "old": "\t\t\t\tif precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n",
-      "new": "\t\t\t\tif n := layersOf(h, numRes, int(h.NumComponents), res, c); n >= 0 && precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n"
+      "new": "\t\t\t\tif n := newProgressions(h).sent(c, res); n >= 0 && precinctCount(h, x0, y0, x1, y1, c, res) > 0 {\n"
     }
   ],
   "existing_tests": [

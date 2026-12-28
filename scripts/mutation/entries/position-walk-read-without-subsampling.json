@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "t2_packets.go",
+      "file": "packet_walk.go",
       "count": 1,
-      "old": "\t\t\treturn int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)",
-      "new": "\t\t\treturn 1, 1"
+      "old": "append(pi.dx, dx), append(pi.dy, dy)",
+      "new": "append(pi.dx, 1), append(pi.dy, 1)"
     }
   ],
   "existing_tests": [

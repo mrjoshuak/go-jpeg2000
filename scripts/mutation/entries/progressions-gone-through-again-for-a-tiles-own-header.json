@@ -6,7 +6,7 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "packets.go",
+      "file": "progressions.go",
       "count": 1,
       "old": "\treturn len(p) == len(q) && (len(p) == 0 || &p[0] == &q[0])\n",
       "new": "\treturn a == b && len(p) == len(q)\n"

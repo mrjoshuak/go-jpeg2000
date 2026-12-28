@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "t2_packets.go",
+      "file": "packet_walk.go",
       "count": 1,
-      "old": "\t\tif pos == nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step.",
-      "new": "\t\tif numPrec != nil {\n\t\t\t// No positional information: the caller has one precinct per\n\t\t\t// resolution, where the position loop has a single step."
+      "old": "if order == codestream.RPCL || order == codestream.PCRL ||",
+      "new": "if order == codestream.PCRL ||"
     }
   ],
   "existing_tests": [

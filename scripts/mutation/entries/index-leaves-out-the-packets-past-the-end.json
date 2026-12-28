@@ -8,8 +8,8 @@
     {
       "file": "packets.go",
       "count": 1,
-      "old": "\t\tif n := idx.packetsOf(walk, header, numRes, numComp) - walk.done; n > 0 {",
-      "new": "\t\tif n := idx.packetsOf(walk, header, numRes, numComp) - walk.done; n > 0 && false {"
+      "old": "idx.packetsOf(walk, header) - walk.done; n > 0 {",
+      "new": "idx.packetsOf(walk, header) - walk.done; n > 0 && false {"
     }
   ],
   "existing_tests": [

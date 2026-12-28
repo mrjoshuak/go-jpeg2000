@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "packets.go",
+      "file": "progressions.go",
       "count": 1,
-      "old": "\t\t\tn := min(int(poc.LayerEnd), numLayers)\n\t\t\tfor c := find",
-      "new": "\t\t\tn := numLayers\n\t\t\tfor c := find"
+      "old": "\treturn min(n, p.layers)\n",
+      "new": "\treturn p.layers\n"
     }
   ],
   "existing_tests": [

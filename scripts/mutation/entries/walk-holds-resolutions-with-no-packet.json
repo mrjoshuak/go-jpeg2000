@@ -1,0 +1,31 @@
+{
+  "id": "walk-holds-resolutions-with-no-packet",
+  "codec": "decoder",
+  "description": "The walk of a tile holds the resolutions that have no sample in it",
+  "spec": "ISO/IEC 15444-1 B.5 and Equation B-14: which resolutions of which components have a sample in a tile. A walk is bounded by the data of the tile because each of its steps is a packet.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_walk.go",
+      "count": 1,
+      "old": "if wide <= 0 || high <= 0 {\n\t\t\t\tbreak",
+      "new": "if wide < 0 || high < 0 {\n\t\t\t\tbreak"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheWalkOfATilesComponentsIsTheWalkOfThemAll"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

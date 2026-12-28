@@ -9,7 +9,7 @@
       "file": "progressive.go",
       "count": 1,
       "old": "\td.complete = len(d.receivedPkts) == d.described.Len()\n",
-      "new": "\tcount, numRes, numComp := 0, d.header.CodingStyle.NumResolutions(), int(d.header.NumComponents)\n\tfor tile := 0; tile < gridTiles(d.header); tile++ {\n\t\th := d.headerOf(uint16(tile))\n\t\tx0, y0, x1, y1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))\n\t\tfor i := 0; i < numRes*numComp; i++ {\n\t\t\tcount += int(precinctCount(h, x0, y0, x1, y1, i/numRes, i%numRes)) * layersOf(h, numRes, numComp, i%numRes, i/numRes)\n\t\t}\n\t}\n\td.complete = len(d.receivedPkts) == count\n"
+      "new": "\tcount, numRes, numComp := 0, d.header.CodingStyle.NumResolutions(), int(d.header.NumComponents)\n\tfor tile := 0; tile < gridTiles(d.header); tile++ {\n\t\th := d.headerOf(uint16(tile))\n\t\tx0, y0, x1, y1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))\n\t\tfor i := 0; i < numRes*numComp; i++ {\n\t\t\tcount += int(precinctCount(h, x0, y0, x1, y1, i/numRes, i%numRes)) * newProgressions(h).sent(i/numRes, i%numRes)\n\t\t}\n\t}\n\td.complete = len(d.receivedPkts) == count\n"
     }
   ],
   "existing_tests": [

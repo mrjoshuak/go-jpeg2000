@@ -9,7 +9,7 @@
       "file": "packets.go",
       "count": 1,
       "old": "4*len(h.ProgressionOrderChanges) < numRes*numComp",
-      "new": "len(h.ProgressionOrderChanges) > 0"
+      "new": "numRes*numComp > 0"
     }
   ],
   "existing_tests": [

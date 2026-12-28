@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "t2_packets.go",
+      "file": "packet_walk.go",
       "count": 1,
-      "old": "layers[tc.Index*numRes+r]",
-      "new": "layers[(c+0*tc.Index)*numRes+r]"
+      "old": "w.by.sent(w.comps[p.comp], ",
+      "new": "w.by.sent(int(p.comp), "
     }
   ],
   "existing_tests": [

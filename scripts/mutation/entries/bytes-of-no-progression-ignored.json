@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\tif reached == all {\n",
-      "new": "\tif true {\n"
+      "old": "if err := walk.checkSent(tileIdx, len(left)); err != nil {",
+      "new": "if err := walk.checkSent(tileIdx, len(left)); err != nil && false {"
     }
   ],
   "existing_tests": [
