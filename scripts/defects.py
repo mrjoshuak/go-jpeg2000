@@ -49,7 +49,8 @@ starts with white space continues the value above it.
 --check fails if a record is malformed, an id is not its file's number (so
 no two share one), a test or an inventory row it names does not exist, a
 record is fixed and no mutation entry (scripts/mutation/entries) names one of
-its tests, a fixed-by is not a commit behind HEAD (as after a rebase),
+its tests as one that fails under it (one named as surviving shows nothing),
+a fixed-by is not a commit behind HEAD (as after a rebase),
 DEFECTS.md is not what the records generate, or the README does not link to
 it. It reads the tags too. A release's are vX.Y.Z and its candidates'
 vX.Y.Z-rc.N; any other, a beta's for one, sets nothing and asks for
@@ -112,7 +113,7 @@ def known():
 
 
 def mutated(root=REPO):
-    """The test functions that the mutation entries under root name, a subtest by the function it is in.
+    """The test functions that the mutation entries under root name as failing, a subtest by the function it is in.
     What is wrong with an entry's file is for scripts/mutation/run.py --check to say."""
     harness = os.path.join(HERE, "mutation")
     if harness not in sys.path:
@@ -120,8 +121,8 @@ def mutated(root=REPO):
     sys.dont_write_bytecode = True
     import run
     return {name.split("/")[0] for entry in run.load_entries(os.path.join(root, ENTRIES))[0]
-            for phase in ("existing_tests", "added_tests") for test in entry.get(phase, [])
-            for name in run.named_tests(test["run"])}
+            for phase in ("existing", "added") if entry.get("expect", {}).get(phase) == "killed"
+            for test in entry.get(phase + "_tests", []) for name in run.named_tests(test["run"])}
 
 
 class Record(dict):
@@ -172,7 +173,7 @@ def load(root=REPO):
 
 def check_records(records, tests, rows, mutants):
     """Problems with the records themselves. tests and rows are the names that exist, and mutants the
-    tests that a mutation entry names."""
+    tests that fail under a mutation entry."""
     problems = []
     for rec in records:
         def bad(text):
@@ -230,8 +231,8 @@ def check_records(records, tests, rows, mutants):
             if not rec.names():
                 bad(f"is {status} and names no test: nothing is {status} without one")
         if status == "fixed" and rec.names() and not mutants.intersection(rec.names()):
-            bad(f"is fixed, and no entry in {ENTRIES}/ names one of its tests ({', '.join(rec.names())}): add one that "
-                "undoes the fix and names the test that then fails")
+            bad(f"is fixed, and no entry in {ENTRIES}/ has one of its tests fail "
+                f"({', '.join(rec.names())}): add one that undoes the fix and names the test that then fails")
         for name in rec.names():
             if re.fullmatch(r"(Test|Fuzz)\w*", name):
                 if name not in tests:
@@ -510,8 +511,10 @@ def self_test(say=print):
     def second_file(copy):
         shutil.copy(os.path.join(copy, DIR, "001.txt"), os.path.join(copy, DIR, "005.txt"))
 
+    planted = f"{ENTRIES}/planted.json"
+
     def no_entry(copy):
-        os.remove(os.path.join(copy, ENTRIES, "planted.json"))
+        os.remove(os.path.join(copy, planted))
 
     def tag(*args):
         """A fault that is a tag: git tag NAME [COMMIT], made in the copy."""
@@ -544,8 +547,9 @@ def self_test(say=print):
         landed = git(root, "rev-parse", "HEAD")
         sh(root, "tag", "v9.1.0-beta.1")
         write(root, "README.md", f"The defects are in [{DOCUMENT}]({DOCUMENT}).\n")
-        # Record 1 is fixed, and this entry is what lets it pass: it names a subtest of the test.
-        write(root, f"{ENTRIES}/planted.json", '{"id": "planted", "added_tests": [{"pkg": "./", "run": "TestPlanted/a"}]}')
+        # Record 1 is fixed, and this entry is what lets it pass: a subtest of its test fails under it.
+        write(root, planted, '{"id": "planted", "added_tests": [{"pkg": "./", "run": "TestPlanted/a"}], '
+                             '"expect": {"added": "killed", "existing": "survived"}}')
         write(root, f"{DIR}/001.txt", self_record(1, status="fixed", tests="TestPlanted",
                                                   **{"fixed-by": first[:9], "fixed-in": "v9.0.0"}))
         write(root, f"{DIR}/002.txt", self_record(2, status="open", target="unscheduled"))
@@ -572,7 +576,9 @@ def self_test(say=print):
             ("a second file for one defect", second_file, "id 1 is not its file's number"),
             ("a record fixed with no test named", edit(f"{DIR}/001.txt", "tests: TestPlanted\n", ""), "names no test"),
             ("a fixed record none of whose tests a mutation entry names", no_entry,
-             f"001.txt: is fixed, and no entry in {ENTRIES}/ names one of its tests (TestPlanted)"),
+             f"001.txt: is fixed, and no entry in {ENTRIES}/ has one of its tests fail (TestPlanted)"),
+            ("a fixed record whose test is named only as one that survives", edit(planted, "added_tests", "existing_tests"),
+             f"001.txt: is fixed, and no entry in {ENTRIES}/ has one of its tests fail (TestPlanted)"),
             ("an open record with a fixed-by", edit(f"{DIR}/002.txt", "target: unscheduled", "fixed-by: abcdef0"),
              "is open and has a fixed-by"),
             ("a status the register does not have", edit(f"{DIR}/001.txt", "status: fixed", "status: done"),
@@ -696,7 +702,7 @@ def main(argv):
     count = tally(records)
     print(f"defects: {len(records)} records, {count['open']} open, {count['fixed']} fixed, {count['refused']} refused "
           f"and {count['held']} held; every test and inventory row they name exists, "
-          "a mutation entry names a test of each fixed one, "
+          "a test of each fixed one fails under a mutation entry, "
           + ("the history could not be asked, " if gaps else
              "every fix is a commit behind HEAD and in the release its record says, ")
           + f"and {DOCUMENT} is what they generate"
