@@ -265,11 +265,17 @@ jobs:
       # No oracle is built here and no conformance codestream fetched: no test
       # the manifest names uses either. One that did would skip itself, and the
       # harness makes a named test that skips an error, so an entry that needs
-      # them says so by failing here; the steps to add are the gate's.
+      # them says so by failing here; the steps to add are the gate's. A named
+      # test of which only subtests skip does not show: its entry can then say
+      # that the existing tests miss a mutant which, with the oracle, they
+      # would catch.
       #
       # The harness starts itself under scripts/fused too, and the last line of
-      # this step is what this shard reached and how long it took.
+      # this step is what this shard reached and how long it took. Its output
+      # is not buffered, so each entry's lines carry the time it finished and a
+      # slow mutant can be named from the log.
       - name: Run the mutation harness
         env:
           FUSED_REPORT: "1"
+          PYTHONUNBUFFERED: "1"
         run: python3 scripts/mutation/run.py --shard ${{ matrix.shard }}/4
