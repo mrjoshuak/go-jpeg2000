@@ -15,12 +15,26 @@
 //
 // planes.raw holds component 0 at full resolution followed by components 1 and
 // 2 subsampled by (dx, dy), and after them, if the file is long enough, a
-// fourth component at full resolution, which is compared with the decoded
-// alpha. The exit status is non-zero when anything differs, and the counts are
-// printed either way so a partial failure is legible.
+// fourth component at full resolution. The exit status is non-zero when
+// anything differs, and the counts are printed either way so a partial failure
+// is legible.
 //
 // With a rectangle, only that part of the image is decoded
 // (Config.DecodeArea) and it is compared with the same part of the planes.
+//
+// The components are read with DecodeFloatConfig, which returns each as the
+// codestream stores it, on the reference grid, and converts nothing. They
+// were read out of the colors of the image DecodeConfig returns, and a color
+// is no component: three components subsampled like a luma and two color
+// differences, in a codestream that says nothing of its color, come back as
+// an image.YCbCr (defect 190), whose colors are the conversion of the three.
+// 4075, 4086 and 4080 of 4096 samples then differed from planes the decoder
+// had placed exactly.
+//
+// The image is still decoded, and held to the same components through the
+// samples it holds and not through its colors (stored). An image whose samples
+// this program does not know is reported by its type, and nothing is read
+// from it.
 package main
 
 import (
@@ -81,14 +95,23 @@ func main() {
 		cfg = &jp2.Config{DecodeArea: &asked}
 	}
 
-	img, err := jp2.DecodeConfig(bytes.NewReader(data), cfg)
+	planes, err := jp2.DecodeFloatConfig(bytes.NewReader(data), cfg)
 	if err != nil {
 		fmt.Println("decode:", err)
 		os.Exit(1)
 	}
+	if planes.Width != area.Dx() || planes.Height != area.Dy() {
+		fmt.Printf("decoded %dx%d for a rectangle of %dx%d\n", planes.Width, planes.Height, area.Dx(), area.Dy())
+		os.Exit(1)
+	}
+	img, err := jp2.DecodeConfig(bytes.NewReader(data), cfg)
+	if err != nil {
+		fmt.Println("decode to an image:", err)
+		os.Exit(1)
+	}
 	b := img.Bounds()
 	if b.Dx() != area.Dx() || b.Dy() != area.Dy() {
-		fmt.Printf("decoded %dx%d for a rectangle of %dx%d\n", b.Dx(), b.Dy(), area.Dx(), area.Dy())
+		fmt.Printf("decoded an image of %dx%d for a rectangle of %dx%d\n", b.Dx(), b.Dy(), area.Dx(), area.Dy())
 		os.Exit(1)
 	}
 
@@ -111,33 +134,79 @@ func main() {
 		os.Exit(1)
 	}
 
-	// A fourth plane is opaque in every fixture, so the alpha it decodes to
-	// leaves the other three channels as they were stored.
 	fourth := need
 	hasFourth := len(raw) >= need+w*h
+	comps := 3
+	if hasFourth {
+		comps = 4
+	}
+	if len(planes.Components) < comps {
+		fmt.Printf("decoded %d components, and the planes file has %d\n", len(planes.Components), comps)
+		os.Exit(1)
+	}
 
 	diff := [4]int{}
+	inImage := 0 // samples the image does not hold as the components have them
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		for x := area.Min.X; x < area.Max.X; x++ {
-			r, g, bl, a := img.At(b.Min.X+x-area.Min.X, b.Min.Y+y-area.Min.Y).RGBA()
-			got := [3]int{int(byte(r >> 8)), int(byte(g >> 8)), int(byte(bl >> 8))}
-			for p := 0; p < 3; p++ {
-				if got[p] != int(raw[off[p]+(y/sy[p])*pw[p]+x/sx[p]]) {
+			px, py := x-area.Min.X, y-area.Min.Y
+			held, n, ok := stored(img, b.Min.X+px, b.Min.Y+py)
+			if !ok || n < comps {
+				fmt.Printf("the image is a %T, of which this program knows %d samples a pixel, and the planes file has %d\n", img, n, comps)
+				os.Exit(1)
+			}
+			for p := 0; p < comps; p++ {
+				want := fourth + y*w + x
+				if p < 3 {
+					want = off[p] + (y/sy[p])*pw[p] + x/sx[p]
+				}
+				got := planes.Components[p][py*planes.Width+px]
+				if got != float32(raw[want]) {
 					diff[p]++
 				}
-			}
-			if hasFourth && byte(a>>8) != raw[fourth+y*w+x] {
-				diff[3]++
+				if float32(held[p]) != got {
+					inImage++
+				}
 			}
 		}
 	}
 
+	if inImage != 0 {
+		fmt.Printf("the image, a %T, does not hold %d of %d samples as DecodeFloatConfig returns them\n",
+			img, inImage, comps*area.Dx()*area.Dy())
+	}
 	if hasFourth {
 		fmt.Printf("%d %d %d %d of %d\n", diff[0], diff[1], diff[2], diff[3], area.Dx()*area.Dy())
 	} else {
 		fmt.Printf("%d %d %d of %d\n", diff[0], diff[1], diff[2], area.Dx()*area.Dy())
 	}
-	if diff[0]+diff[1]+diff[2]+diff[3] != 0 {
+	if diff[0]+diff[1]+diff[2]+diff[3]+inImage != 0 {
 		os.Exit(1)
 	}
+}
+
+// stored returns the samples an image holds at a pixel as the codestream
+// stores them, and how many: the planes of an image.YCbCr or image.NYCbCrA,
+// each on its own grid, and the bytes of an image.RGBA or image.NRGBA, which
+// for a codestream that says nothing of its color are its first components
+// (an image.RGBA of three has 255 for a fourth). It reads no color: At of an
+// image.YCbCr is the conversion of its three samples, and of an image.NRGBA
+// the first three multiplied by the fourth. ok is false for an image of any
+// other type.
+func stored(img image.Image, x, y int) (s [4]int, n int, ok bool) {
+	switch m := img.(type) {
+	case *image.YCbCr:
+		c := m.COffset(x, y)
+		return [4]int{int(m.Y[m.YOffset(x, y)]), int(m.Cb[c]), int(m.Cr[c])}, 3, true
+	case *image.NYCbCrA:
+		c := m.COffset(x, y)
+		return [4]int{int(m.Y[m.YOffset(x, y)]), int(m.Cb[c]), int(m.Cr[c]), int(m.A[m.AOffset(x, y)])}, 4, true
+	case *image.RGBA:
+		p := m.Pix[m.PixOffset(x, y):]
+		return [4]int{int(p[0]), int(p[1]), int(p[2]), int(p[3])}, 4, true
+	case *image.NRGBA:
+		p := m.Pix[m.PixOffset(x, y):]
+		return [4]int{int(p[0]), int(p[1]), int(p[2]), int(p[3])}, 4, true
+	}
+	return s, 0, false
 }

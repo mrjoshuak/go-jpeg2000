@@ -1800,9 +1800,9 @@ GOEOF
 	#   round     the file decoded and encoded again by this library
 	#             (scripts/reencode), read by opj_decompress, is the source
 	#
-	# A file of three components decodes to an image with an alpha channel,
-	# so the file written from it has four; the first three are held to the
-	# source.
+	# A file of three components on one grid decodes to an image with an
+	# alpha channel, so the file written from it has four; the first three are
+	# held to the source.
 	if ! have opj_compress || ! have opj_decompress; then
 		gap "decode then re-encode: opj_compress and opj_decompress are not installed"
 	elif ! go build -o "$WORK/reencode" ./scripts/reencode >/dev/null 2>&1 ||
@@ -2190,6 +2190,15 @@ PYEOF
 	# against that reported 4075 of 4096 samples wrong for a component that was
 	# in fact bit-exact. A control below establishes that the fixture is sound
 	# before anything is concluded from it.
+	#
+	# scripts/subsampcmp reads the components with DecodeFloatConfig, which
+	# returns them as stored, and holds the image DecodeConfig returns to the
+	# same samples by the planes or bytes it holds. It does not read a color:
+	# three components subsampled like a luma and two color differences come
+	# back as an image.YCbCr where the codestream names no colorspace (defect
+	# 190), and the colors of one are a conversion. Read through them, 23 rows
+	# failed on planes that were exact: the two here, and after them every
+	# row that reads three such components.
 	if ! python3 - "$WORK/yuv420.raw" "$WORK/yuv422.raw" <<'SUBEOF'; then
 import sys
 w = h = 64

@@ -76,6 +76,15 @@ func everyAnswer(data []byte) []string {
 			return head + sum(m.Pix)
 		case *image.RGBA64:
 			return head + sum(m.Pix)
+		case *image.YCbCr:
+			// The planes it holds, each on its own grid, and not its colors:
+			// those are the conversion of the three, which gives one color to
+			// samples that differ wherever it clamps. A codestream of a luma
+			// and two color differences that names no colorspace is read as
+			// one of these (defect 190).
+			return head + fmt.Sprintf("%v:", m.SubsampleRatio) + sum(m.Y) + sum(m.Cb) + sum(m.Cr)
+		case *image.NYCbCrA:
+			return head + fmt.Sprintf("%v:", m.SubsampleRatio) + sum(m.Y) + sum(m.Cb) + sum(m.Cr) + sum(m.A)
 		}
 		var b bytes.Buffer
 		r := img.Bounds()

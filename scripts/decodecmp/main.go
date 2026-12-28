@@ -21,6 +21,11 @@
 // decoded is compared with the whole of it: the reference has to be the same
 // size as well as hold the same samples. This program does not work out where
 // a rectangle falls at a lower resolution, since that is what is under test.
+//
+// The samples are read through the colors of the image DecodeConfig returns,
+// so the image has to be of a type whose colors are the samples it holds
+// (colorsAreSamples). Any other is refused by its type: the components of an
+// image.YCbCr are read by scripts/subsampcmp.
 package main
 
 import (
@@ -182,6 +187,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if !colorsAreSamples(img) {
+		fmt.Printf("the image is a %T, whose colors are not the samples it holds, and this program compares samples\n", img)
+		os.Exit(1)
+	}
 	diff := 0
 	for y := 0; y < b.Dy(); y++ {
 		for x := 0; x < b.Dx(); x++ {
@@ -212,4 +221,20 @@ func main() {
 		}
 	}
 	fmt.Println(diff)
+}
+
+// colorsAreSamples reports whether the first three values At returns of an
+// image are the samples it holds: the one of a gray image, and the first three
+// of an image.RGBA or image.RGBA64, which is what a codestream of three
+// components on one grid that says nothing of its color decodes to. It is
+// false of an image.YCbCr, whose colors are the conversion of a luma and two
+// color differences (three components subsampled as those are decode to one,
+// defect 190), of an image.CMYK, and of an image.NRGBA, whose colors are its
+// samples multiplied by the fourth.
+func colorsAreSamples(img image.Image) bool {
+	switch img.(type) {
+	case *image.Gray, *image.Gray16, *image.RGBA, *image.RGBA64:
+		return true
+	}
+	return false
 }

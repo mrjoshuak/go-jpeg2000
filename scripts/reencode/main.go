@@ -10,8 +10,9 @@
 // result and holds it to the samples the first file was made from, at every
 // depth from 1 to 16 bits.
 //
-// A file of three components decodes to an image with an alpha channel, so
-// what is written from it has four, the last at the depth's maximum.
+// A file of three components on one grid decodes to an image with an alpha
+// channel, so what is written from it has four, the last at the depth's
+// maximum.
 package main
 
 import (

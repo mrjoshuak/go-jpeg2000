@@ -12,10 +12,15 @@
 //
 // Prints the MSE and the decoded dimensions. A decode that returns fewer
 // samples than the reference is an error, not a low-quality result.
+//
+// The codestream has one component of 8 bits, as the reference has, and the
+// image is read as the image.Gray that decodes to. An image of any other type
+// is refused by its type, and nothing is read through its colors.
 package main
 
 import (
 	"fmt"
+	"image"
 	"os"
 	"strconv"
 
@@ -79,7 +84,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	b := img.Bounds()
+	gray, ok := img.(*image.Gray)
+	if !ok {
+		fmt.Printf("the image is a %T, and the reference is one component of 8 bits, which decodes to an *image.Gray\n", img)
+		os.Exit(1)
+	}
+	b := gray.Bounds()
 	if b.Dx()*b.Dy() != len(want) {
 		// A truncated or partly-decoded image is a failure here: the whole
 		// point of a quality layer is that fewer layers cost quality, not area.
@@ -91,8 +101,7 @@ func main() {
 	var sum float64
 	for y := 0; y < b.Dy(); y++ {
 		for x := 0; x < b.Dx(); x++ {
-			r, _, _, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
-			d := float64(int(byte(r>>8)) - int(want[y*b.Dx()+x]))
+			d := float64(int(gray.GrayAt(b.Min.X+x, b.Min.Y+y).Y) - int(want[y*b.Dx()+x]))
 			sum += d * d
 		}
 	}
