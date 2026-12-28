@@ -1,0 +1,31 @@
+{
+  "id": "placeholder-pass-ends-the-reading-of-its-header",
+  "codec": "T2",
+  "description": "The packet header is left at an HT placeholder pass, and a valid file that has SOP segments or a PLT is said to be cut short",
+  "spec": "ISO/IEC 15444-15 B.1 and B.3, NOTE 4: a first contribution may be of placeholder passes only. ISO/IEC 15444-1 A.7.3 and A.8.1: PLT and SOP say where the packet ends, which is known of its header only when all of it is read (defect 198).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "t2_packets.go",
+      "count": 1,
+      "old": "\tif r.overrun || isPacketValue(err) {\n\t\th.done = true\n",
+      "new": "\tif r.overrun || err != nil {\n\t\th.done = true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHTRefinementPassesBehindSOPAreStillRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPlaceholderPassWithBlocksAfterItKeepsItsRefusal"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

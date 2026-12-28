@@ -300,8 +300,10 @@ func TestAPart1BlockOfPassesAndNoBytesIsZeros(t *testing.T) {
 // 0 for the first of its code-blocks, and without that block's bytes. The file
 // has one code-block a band, so a packet of the LL band is of one and the others
 // of three, and each is given in the header alone: 1, it is in the packet; a 0
-// for each zero bit-plane and a 1; 0, one pass; Lblock, and the length.
-func blankFirstBlock(t *testing.T, packet []byte, blocks int) []byte {
+// for each zero bit-plane and a 1; 0, one pass; Lblock, and the length. The first
+// block is given so many zero bit-planes fewer. It returns that block's bytes too,
+// and its Lblock.
+func blankFirstBlock(t *testing.T, packet []byte, blocks, fewer int) (blank, block []byte, lblock int) {
 	t.Helper()
 	r, w := &pktReader{data: packet}, &pktWriter{}
 	if r.readBit() != 1 {
@@ -314,7 +316,14 @@ func blankFirstBlock(t *testing.T, packet []byte, blocks int) []byte {
 			t.Fatalf("block %d is not in the packet", i)
 		}
 		w.writeBit(1)
+		zero := 0
 		for r.readBit() == 0 {
+			zero++
+		}
+		if i == 0 {
+			zero -= fewer
+		}
+		for ; zero > 0; zero-- {
 			w.writeBit(0)
 		}
 		w.writeBit(1)
@@ -329,6 +338,7 @@ func blankFirstBlock(t *testing.T, packet []byte, blocks int) []byte {
 		w.writeBit(0)
 		lengths[i] = int(r.readBits(uint(width)))
 		if i == 0 {
+			lblock = width
 			w.writeBits(0, uint(width))
 		} else {
 			w.writeBits(uint32(lengths[i]), uint(width))
@@ -346,7 +356,7 @@ func blankFirstBlock(t *testing.T, packet []byte, blocks int) []byte {
 	if w.lastFF {
 		w.buf = append(w.buf, 0)
 	}
-	return joined(w.buf, body[lengths[0]:])
+	return joined(w.buf, body[lengths[0]:]), body[:lengths[0]], lblock
 }
 
 // TestAnHTBlockOfNoBytesIsNotBlankedInAPicture: with other blocks beside it, a
@@ -374,7 +384,7 @@ func TestAnHTBlockOfNoBytesIsNotBlankedInAPicture(t *testing.T) {
 		res, blocks int
 	}{{"LL", 0, 1}, {"HL", 1, 3}} {
 		held := packets
-		held[c.res] = blankFirstBlock(t, held[c.res], c.blocks)
+		held[c.res], _, _ = blankFirstBlock(t, held[c.res], c.blocks, 0)
 		bad := main.file(joined(held[:]...))
 		files[c.band] = bad
 		for reader, err := range headerReaders(bad) {
@@ -405,6 +415,98 @@ func TestAnHTBlockOfNoBytesIsNotBlankedInAPicture(t *testing.T) {
 			requireToolRefuses(t, "ojph_expand", "The cleanup segment of an HT codeblock cannot contain less than 2 bytes", band, bad)
 		}
 	})
+}
+
+// TestAPlaceholderPassWithBlocksAfterItKeepsItsRefusal: the packet header is read
+// to its end past a placeholder pass, since where the packet then ends, against
+// the next SOP segment or the PLT, says whether it is what it says or is damaged.
+// Left at the pass, the packet seems to end before it does, and a file that is
+// valid was said to be cut short.
+//
+// The file is ht-placement-rev.j2c in two layers. The packet of resolution 1 in
+// layer 0 has three code-blocks, and the first is given one zero bit-plane fewer
+// and a placeholder pass; the other two are as they were. In layer 1:
+//
+//	1               the packet is not empty
+//	1 1100 0 length the first block again: three passes, no increment of Lblock,
+//	                and its bytes, two placeholder passes and the cleanup pass
+//	0 0             neither of the others
+//
+// The packets of layer 1 of the other resolutions are empty.
+func TestAPlaceholderPassWithBlocksAfterItKeepsItsRefusal(t *testing.T) {
+	cs := oracleFile(t, "ht-placement-rev.j2c")
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packets [][]byte
+	for res := uint8(0); res < 3; res++ {
+		p, err := idx.GetPacket(PacketAddress{Resolution: res})
+		if err != nil || len(p) == 0 {
+			t.Fatalf("no packet of resolution %d: %v", res, err)
+		}
+		packets = append(packets, p, []byte{0})
+	}
+	blank, block, lblock := blankFirstBlock(t, packets[2], 3, 1)
+	w := &pktWriter{}
+	w.writeBits(3, 2)
+	w.writeBits(0b1100, 4)
+	w.writeBit(0)
+	w.writeBits(uint32(len(block)), uint(lblock+1)) // a bit for floor(log2(3))
+	w.writeBits(0, 2)
+	w.flush()
+	if w.lastFF {
+		w.buf = append(w.buf, 0)
+	}
+	packets[2], packets[3] = blank, joined(w.buf, block)
+
+	head := append([]byte(nil), cs[:bytes.Index(cs, []byte{0xFF, 0x90, 0, 10})]...)
+	cod := bytes.Index(head, []byte{0xFF, 0x52})
+	head[cod+7] = 2 // layers
+	plain := oneBlock{head: head}.file(joined(packets...))
+
+	lengths := []byte{0} // Zplt, and seven bits of a length to a byte (A.7.3)
+	for _, p := range packets {
+		if len(p) >= 1<<14 {
+			t.Fatalf("a packet of %d bytes", len(p))
+		}
+		if len(p) >= 1<<7 {
+			lengths = append(lengths, 0x80|byte(len(p)>>7))
+		}
+		lengths = append(lengths, byte(len(p)&0x7F))
+	}
+	plt := inTilePartHeader(t, plain, 0, append([]byte{0xFF, 0x58, 0, byte(2 + len(lengths))}, lengths...))
+
+	sopHead := append([]byte(nil), head...)
+	sopHead[cod+4] |= 2 // Scod: SOP segments may be used
+	var data []byte
+	for k, p := range packets {
+		data = append(append(data, 0xFF, 0x91, 0, 4, 0, byte(k)), p...)
+	}
+	sop := oneBlock{head: sopHead}.file(data)
+
+	for _, c := range []struct {
+		what string
+		cs   []byte
+		plt  bool
+	}{{"neither", plain, false}, {"SOP", sop, false}, {"PLT", plt, true}} {
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			SetDefaultTolerance(tol)
+			errs := headerReaders(c.cs)
+			SetDefaultTolerance(0)
+			for reader, err := range errs {
+				if c.plt && (reader == "BuildPacketIndex" || reader == "ExtractPackets") {
+					if err != nil { // they read no header
+						t.Errorf("%s, tolerance %v: %s: %v", c.what, tol, reader, err)
+					}
+					continue
+				}
+				if !errors.Is(err, ErrUnsupportedFeature) || errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "placeholder passes") {
+					t.Errorf("%s, tolerance %v: %s: %v; want placeholder passes refused as not supported", c.what, tol, reader, err)
+				}
+			}
+		}
+	}
 }
 
 // TestAnHTBlockRefusedForItsLengthCostsItsPacket: with SOP segments the packets
