@@ -442,6 +442,22 @@ func refusalCases() []refusalCase {
 			sp[0]--
 			return inTilePartHeader(t, cs, 0, cocFor(0, 0, sp...))
 		}, "a coding style that differs between tiles (COD or COC in a tile-part header: tile 0 has 1 decomposition levels against 2 in the main header) is not supported", true, false},
+		// Another wavelet moves no packet, so the packet readers take these two
+		// files, and no main header shows them: NewProgressiveDecoderFromCodestream
+		// has to refuse them itself.
+		{"COD in a tile-part header with another wavelet", func(t *testing.T) []byte {
+			cs := grayLossless(t)
+			pos, n := mainSegment(t, cs, codestream.COD)
+			cod := append([]byte(nil), cs[pos:pos+n]...)
+			cod[4+9] ^= 1 // SPcod: the transformation
+			return inTilePartHeader(t, cs, 0, cod)
+		}, "a coding style that differs between tiles (COD or COC in a tile-part header: tile 0 has wavelet transform 0 against 1 in the main header) is not supported", false, false},
+		{"COC in a tile-part header with another wavelet for one of several components", func(t *testing.T) []byte {
+			cs := rgbaLossless(t)
+			sp := codSPcod(t, cs)
+			sp[4] ^= 1
+			return inTilePartHeader(t, cs, 0, cocFor(2, 0, sp...))
+		}, "a coding style that differs between components (COC: component 2 has wavelet transform 0 against 1 on component 0), in tile 0, is not supported", false, false},
 	}
 }
 
