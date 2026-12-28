@@ -335,13 +335,16 @@ type Config struct {
 	//     bit, are returned as stored, not refused.
 	//
 	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
-	// as OpenJPEG ignores it, where Decode uses it. The next box is used, or
-	// with none the samples are returned as stored.
+	// as OpenJPEG ignores it, where Decode uses it. The next box is used, and
+	// with none the file names no colorspace.
 	//
-	// A file that names no colorspace and that Decode reads as sYCC, by the
-	// shape of its components, is converted to RGB in the same way as one
-	// labeled sYCC. opj_decompress converts such a file at 4:2:0 and 4:2:2,
-	// and returns the three components of any other apart, which is no image.
+	// A file that names no colorspace, and with the option that is also one
+	// whose boxes are all ignored, is read by the shape of its components as
+	// Decode reads one (see Decode). Where they are a luma and two subsampled
+	// color differences they are converted to RGB in the same way as a file
+	// labeled sYCC, and otherwise returned as stored. opj_decompress converts
+	// such a file at 4:2:0 and 4:2:2, and returns the three components of
+	// any other apart, which is no image.
 	//
 	// It does not change CIELab (14), which is refused with it as without
 	// it: OpenJPEG as it is usually built converts CIELab through a color

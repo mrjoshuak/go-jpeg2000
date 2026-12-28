@@ -477,10 +477,13 @@ read-note: 3993 of 12288 samples differ from the oracle's decode, none by more t
 write: -
 defect: 190
 evidence: TestACodestreamOfLumaAndChromaIsReadAsSYCC TestEveryReaderGivesAnSYCCFileOneVerdict
+    TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape
 remark: With the option Decode returns an image.RGBA of the RGB that IEC 61966-2-1 Amendment 1 Annex
     F gives, as it does for a file labeled sYCC (jp2.colr.sycc.openjpeg), in every shape it reads as
     sYCC. Within one count where OpenJPEG truncates. In the shapes opj_decompress does not convert
-    it returns no image to match, and the option returns the conversion all the same.
+    it returns no image to match, and the option returns the conversion all the same. A JPH or JPX
+    file whose color is given by a box the option does not read (METH 3 or 5) names none with it,
+    and is read by the same shape, as opj_decompress reads it.
 
 id: decode.force-rgb
 what: Convert the decoded image to RGB whatever its colorspace

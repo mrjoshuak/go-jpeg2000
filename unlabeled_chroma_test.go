@@ -410,6 +410,62 @@ func TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore(t *testing.T) {
 	})
 }
 
+// ignoredColorFiles are files of a brand that may give its color by any ICC
+// profile or by the code points of ITU-T H.273 (METH 3 and 5, T.814 Table D.1
+// and T.801 Table M.22), around a codestream: boxes Decode reads and
+// Config.MatchOpenJPEG does not, as OpenJPEG does not.
+func ignoredColorFiles(t *testing.T, cs []byte) map[string][]byte {
+	t.Helper()
+	files := map[string][]byte{}
+	for _, brand := range []string{"jph ", "jpx "} {
+		files[brand+"METH 3"] = colorFile(t, brand, cs, append([]byte{3, 0, 1}, "a profile of any class; nothing here reads it"...))
+		files[brand+"METH 5"] = colorFile(t, brand, cs, parameterizedColr(1, 1, 1, true))
+	}
+	return files
+}
+
+// TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape: a JPH or JPX
+// file that gives its color by a profile of METH 3 or by code points names
+// one, and Decode believes it over the shape of the components: the image is
+// of red, green and blue, converted by the code points or as stored, and no
+// image.YCbCr. Config.MatchOpenJPEG does not read such a box, so with the
+// option the file names no colorspace, and over a luma and two subsampled
+// color differences it is the image of the codestream alone: sYCC converted,
+// which is not the stored samples.
+func TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape(t *testing.T) {
+	cs := readOracle(t, "sycc420-tiles-ht.j2c")
+	alone, err := DecodeConfig(bytes.NewReader(cs), &Config{MatchOpenJPEG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := decodeBytes(t, colorFile(t, "jp2 ", cs, enumColr(16)))
+	if _, ok := alone.(*image.RGBA); !ok || reflect.DeepEqual(alone, stored) {
+		t.Fatalf("with MatchOpenJPEG the codestream alone is a %T, the stored samples: %v", alone, reflect.DeepEqual(alone, stored))
+	}
+	for name, file := range ignoredColorFiles(t, cs) {
+		t.Run(name, func(t *testing.T) {
+			md, err := DecodeMetadata(bytes.NewReader(file))
+			if err != nil || md.ColorSpace != ColorSpaceUnknown {
+				t.Fatalf("DecodeMetadata: ColorSpace %d, %v", md.ColorSpace, err)
+			}
+			got := decodeBytes(t, file)
+			if _, ok := got.(*image.RGBA); !ok || reflect.DeepEqual(got, alone) {
+				t.Errorf("Decode returns a %T, the image of the codestream alone: %v", got, reflect.DeepEqual(got, alone))
+			}
+			if converts := md.CodePoints != nil; reflect.DeepEqual(got, stored) == converts {
+				t.Errorf("Decode returns the stored samples: %v, and the file has code points: %v", !converts, converts)
+			}
+			if cfg, _, err := image.DecodeConfig(bytes.NewReader(file)); err != nil || cfg.ColorModel != got.ColorModel() {
+				t.Errorf("image.DecodeConfig's model is not that of the %T Decode returns (%v)", got, err)
+			}
+			matched, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
+			if err != nil || !reflect.DeepEqual(matched, alone) {
+				t.Errorf("with MatchOpenJPEG the image is not that of the codestream alone (%v)", err)
+			}
+		})
+	}
+}
+
 // opjOutput runs opj_decompress on a codestream, asking for a .ppm, and
 // returns what it printed and the files it wrote: out.ppm, or out_0.pgm,
 // out_1.pgm and out_2.pgm where it returns the components apart.
@@ -539,6 +595,21 @@ func TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere(t *testing.T) {
 		_, files := opjOutput(t, tool, file)
 		if !bytes.Equal(files["out.ppm"], readOracle(t, "nolabel-420.ppm")) {
 			t.Error("opj_decompress does not return 4:2:0 planes labeled sRGB as it returns them with no label")
+		}
+	})
+	// A box of METH 3 or 5 in a JPH or JPX file is one opj_decompress says it
+	// ignores, and the image it returns is the codestream's.
+	t.Run("a color specification box OpenJPEG ignores", func(t *testing.T) {
+		cs := readOracle(t, "sycc420-tiles-ht.j2c")
+		_, alone := opjOutput(t, tool, cs)
+		if alone["out.ppm"] == nil {
+			t.Fatal("opj_decompress returns no image for the codestream")
+		}
+		for name, file := range ignoredColorFiles(t, cs) {
+			text, files := opjOutput(t, tool, file)
+			if !strings.Contains(text, "we will ignore the entire Colour Specification box") || !bytes.Equal(files["out.ppm"], alone["out.ppm"]) {
+				t.Errorf("%s: opj_decompress does not ignore the box and return the codestream's image\n%s", name, text)
+			}
 		}
 	})
 }

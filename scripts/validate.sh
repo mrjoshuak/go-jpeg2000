@@ -2139,7 +2139,8 @@ PYEOF
 	# them, and came back as red, green and blue. Nothing else with no label
 	# changes, and a label is believed over the shape.
 	if named_tests TestACodestreamOfLumaAndChromaIsReadAsSYCC TestAnAreaOrAReductionOfAnUnlabeledCodestreamIsItsPlanes \
-		TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore TestEveryReaderGivesAnSYCCFileOneVerdict; then
+		TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore TestEveryReaderGivesAnSYCCFileOneVerdict \
+		TestMatchOpenJPEGReadsAFileWhoseColorBoxItIgnoresByItsShape; then
 		pass "unlabeled chroma: a codestream of a luma and two subsampled color differences is within 1 of OpenJPEG's image from every reader, and no other file with no label changes"
 	else
 		fail "unlabeled chroma: $(printf '%s\n' "$out" | grep -E '^\s+(unlabeled_chroma|ycbcr_decode)_test' | head -1 | cut -c1-160)"
