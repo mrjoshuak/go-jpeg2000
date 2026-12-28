@@ -1733,7 +1733,9 @@ func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
 // DecodeFloatConfig returns the planes, each component at its own depth and
 // the twin's the Part 1 file's, DecodeMetadata the two depths, and
 // BuildPacketIndex and ExtractPackets the packets. The progressive decoder
-// refuses each for its subsampling, as it does at one depth.
+// refuses each for its subsampling, as it does at one depth, and
+// DecodeInt16Config and DecodeHalfConfig for its first component, which is
+// unsigned, in the same words with the option as without it.
 //
 // Where opj_decompress is on PATH it writes three files of each codestream
 // and no picture.
@@ -1813,6 +1815,14 @@ func TestMatchOpenJPEGRefusesLumaAndChromaOfUnlikeDepthsAsDecodeDoes(t *testing.
 					}
 					if _, err := NewProgressiveDecoderFromCodestream(cs); !errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(fmt.Sprint(err), "subsampled components in the progressive decoder") {
 						t.Errorf("%s: NewProgressiveDecoderFromCodestream says %v", name, err)
+					}
+					for _, option := range []bool{true, false} {
+						cfg := &Config{MatchOpenJPEG: option}
+						_, signed := DecodeInt16Config(bytes.NewReader(file), cfg)
+						_, half := DecodeHalfConfig(bytes.NewReader(file), cfg)
+						if fmt.Sprint(signed) != "component 0 is unsigned: not signed integer data" || fmt.Sprint(half) != "component 0 is unsigned: not half float data" {
+							t.Errorf("%s, MatchOpenJPEG %v: DecodeInt16Config says %v and DecodeHalfConfig %v", name, option, signed, half)
+						}
 					}
 				}
 				cfg := &Config{MatchOpenJPEG: true}
