@@ -74,7 +74,7 @@ remark: The stored samples are exact. Nothing in the file says the alpha is stra
     returns an image.RGBA64 holding them, which Go reads as premultiplied (defect 18).
 
 id: encode.ycbcr
-what: Encode an image.YCbCr, with or without chroma subsampling
+what: Encode an image.YCbCr into a raw codestream, with or without chroma subsampling
 source: jpeg2000.go Encode
 basis: library
 read: -
@@ -82,8 +82,36 @@ write-probe: go ycbcr420 Lossless=true ; expect siz.ncomp=3 siz.sub=1x1,1x1,1x1
 write: verified
 write-note: OpenJPEG decodes it exactly
 defect: 148
-remark: Converted to full-resolution 8-bit RGB before coding: the chroma is upsampled and the result is
-    stored as three RGB components, so no decode returns the Y, Cb and Cr. To keep 4:2:0, set Options.ComponentSubsampling.
+evidence: TestAnImageYCbCrIsStoredAsRGBWhereItsPlanesAreNotAskedFor
+    TestNoDecodeReturnsTheYCbCrAnImageHeld
+remark: Converted to full-resolution 8-bit RGB before coding: the chroma is upsampled and the result
+    is stored as three RGB components, so no decode returns the Y, Cb and Cr. A raw codestream has
+    no box to say its components are anything else, and three without one are read as red, green
+    and blue. The same is stored in a JP2 file under ColorSpaceSRGB, or at a Precision other than
+    8. A JP2 file otherwise holds the planes: encode.ycbcr.planes.
+
+id: encode.ycbcr.planes
+what: Encode an image.YCbCr or image.NYCbCrA into a JP2 file as its Y, Cb and Cr, labeled sYCC
+source: jpeg2000.go Encode; encoder.go storesPlanes, planeGrid; image_samples.go ycbcrGrid
+basis: library
+read: -
+write-probe: go ycbcr420@64x48 Lossless=true Format=FormatJP2 ; out converted ; expect siz.ncomp=3
+    siz.sub=1x1,2x2,2x2 colr.enumcs=18 cod.mct=0
+write: verified
+write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 18
+defect: 148
+evidence: TestAnImageYCbCrComesBackFromALosslessFile TestAnImageNYCbCrAComesBackFromALosslessFile
+    TestTheChromaGridIsTheImagesWhereTheFileHoldsIt TestOpenJPEGReadsThePlanesOfAnImageYCbCr
+    TestOpenJPHReadsThePlanesOfAnImageYCbCr TestQualityBoundsTheYCbCrOfAnImageYCbCr
+remark: With no ColorSpace chosen, or ColorSpaceSYCC, the file holds the image's Y, Cb and Cr at 8
+    bits with no color transform, each chroma sample once on the grid of the image's SubsampleRatio
+    through XRsiz and YRsiz, and an image.NYCbCrA's alpha as a fourth component declared a straight
+    opacity. Where the file's grid would not have each sample at the pixels Go reads it for, as in a
+    SubImage from an odd corner, the chroma is stored for every pixel. Lossless then returns the
+    color At gave for every pixel, and Quality bounds the difference in Y, Cb and Cr. Until defect
+    148 the file held the RGB of each pixel under the sRGB label: of a 512x384 photograph 26,668 of
+    196,608 pixels came back with another Y, Cb or Cr. Under any other label than these two and
+    ColorSpaceSRGB an image.YCbCr is refused.
 
 id: encode.paletted
 what: Encode an image.Paletted
@@ -172,8 +200,9 @@ write-note: OpenJPEG decodes it exactly; OpenJPH decodes it exactly
 defect: 127
 evidence: TestEncodeStoresEveryImageTypeExactly
 remark: Read through At, and stored in 8 or 16 bits, as gray, RGB or RGBA, whichever holds every
-    pixel exactly; Lossless refuses an image none of them holds. An image.NYCbCrA is stored as the
-    RGB of its colors and its straight alpha.
+    pixel exactly; Lossless refuses an image none of them holds. An image.NYCbCrA is stored in a JP2
+    file as its planes (encode.ycbcr.planes), and in a raw codestream as the RGB of its colors and
+    its straight alpha.
 
 id: encode.int16
 what: Encode signed integer samples of 1 to 16 bits (EncodeInt16)

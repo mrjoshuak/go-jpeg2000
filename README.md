@@ -531,11 +531,11 @@ the format.
 | Quantization, wavelets and component transforms                        | 29                             | 2       |            | 1                  | 28                   |               | 11          |
 | Region of interest                                                     | 1                              | 2       |            |                    |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |
-| The JP2 file format                                                    | 27                             | 7       |            | 10                 | 10                   |               | 28          |
+| The JP2 file format                                                    | 29                             | 7       |            | 10                 | 10                   |               | 28          |
 | Profiles                                                               | 6                              |         |            | 2                  | 5                    |               | 3           |
 | Other parts of the standard                                            |                                | 11      |            | 1                  |                      |               | 12          |
 | Decoder controls                                                       | 30                             | 4       |            | 6                  |                      |               |             |
-| Encoder controls and input                                             |                                |         |            |                    | 17                   |               | 3           |
+| Encoder controls and input                                             |                                |         |            |                    | 18                   |               | 3           |
 | This package's decode entry points                                     | 16                             | 6       |            | 1                  |                      |               |             |
 <!-- /capabilities:status -->
 

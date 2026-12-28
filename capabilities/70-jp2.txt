@@ -86,14 +86,14 @@ write: verified
 write-note: OpenJPEG decodes it exactly
 
 id: jp2.colr.sycc
-what: Color specification: enumerated sYCC (18), converted to RGB on decode
+what: Color specification: enumerated sYCC (18), returned as an image.YCbCr of its samples
 source: T.800 I.5.3.3 Table I.10; opj_decompress color.c color_sycc_to_rgb
 basis: source
 covers: ColorSpaceSYCC, OPJ_CLRSPC_SYCC
 read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out converted ; tol 1 ;
     expect colr.enumcs=18
 read: within 1
-read-note: 3444 of 10492 samples differ from the oracle's decode, none by more than 1
+read-note: 3506 of 10492 samples differ from the oracle's decode, none by more than 1
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceSYCC ; out converted ;
     expect colr.enumcs=18 cod.mct=0
 write: verified
@@ -101,14 +101,55 @@ write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS
 defect: 17
 evidence: TestColorSpaceOptionWritesTheStandardsEnumeration
     TestSYCCIsWrittenAndReadAsOpenJPEGWritesIt TestSYCCIsConvertedAsIECAmendment1Defines
-    TestSYCCDecodeMatchesOpenJPEG
-remark: Reading: converted by IEC 61966-2-1 Amendment 1 Annex F, which T.800 Table I.10 names: BT.601's
-    matrix (F.12), inverted by F.3 at 8 bits and by F.12's own inverse above. OpenJPEG applies the
-    same matrix with three-place coefficients and truncates, hence within 1. Until defect 17 it was
-    BT.709's matrix, and 6922 of 10492 samples differed, by up to 51. Writing: the box holds 18 and
-    the samples are stored as given. Until defect 46 was fixed it held 1, which is YCbCr(1) of T.801
-    and no colorspace of a JP2 file, and OpenJPEG returned the samples unconverted. A file that
-    holds 1 is still read as ColorSpaceSYCC.
+    TestSYCCDecodeMatchesOpenJPEG TestDecodeReturnsAnSYCCFileAsItsPlanes
+    TestEveryReaderGivesAnSYCCFileOneVerdict
+remark: Reading: a file of three 8-bit unsigned components, the luma at 1x1 and the two chroma on
+    one grid, is returned as an image.YCbCr that holds its samples, and with a fourth that the
+    channel definition box calls a straight opacity as an image.NYCbCrA (jp2.colr.sycc.planes). The
+    probe compares the RGB Go's color.YCbCrToRGB makes of each pixel with OpenJPEG's, which
+    truncates where Go rounds, hence within 1. Any other sYCC file, deeper, signed, through a
+    palette or with a premultiplied alpha, is converted to RGB by IEC 61966-2-1 Amendment 1 Annex F,
+    which T.800 Table I.10 names: BT.601's matrix (F.12), inverted by F.3 at 8 bits and by F.12's
+    own inverse above. OpenJPEG applies the same matrix with three-place coefficients and truncates,
+    hence within 1. Until defect 17 it was BT.709's matrix, and 6922 of 10492 samples differed, by
+    up to 51. Writing: the box holds 18 and the samples are stored as given. Until defect 46 was
+    fixed it held 1, which is YCbCr(1) of T.801 and no colorspace of a JP2 file, and OpenJPEG
+    returned the samples unconverted. A file that holds 1 is still read as ColorSpaceSYCC.
+
+id: jp2.colr.sycc.planes
+what: An sYCC file of subsampled chroma returned as an image.YCbCr at the file's ratio
+source: T.800 A.5.1 XRsiz, YRsiz; I.5.3.3 Table I.10; package image YCbCrSubsampleRatio
+basis: library
+read-probe: opj c420@64x48 -mct 0 ; derive jp2 enumcs=18 ; decode api=image ; out converted ; tol 1
+    ; expect colr.enumcs=18 siz.sub=1x1,2x2,2x2
+read: within 1
+read-note: 4060 of 12288 samples differ from the oracle's decode, none by more than 1
+write: -
+defect: 148
+evidence: TestDecodeReturnsAnSYCCFileAsItsPlanes TestOpenJPEGReturnsThePlanesOfAnSYCCFile
+    TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes TestEveryReaderGivesAnSYCCFileOneVerdict
+remark: The image holds the file's samples, each once: at 4:2:0, 4:2:2, 4:4:0, 4:1:1 or 4:1:0 where
+    the chroma is subsampled by 2x2, 2x1, 1x2, 4x1 or 4x2 and the corner of the decoded planes is on
+    a chroma sample, and otherwise at 4:4:4 with the chroma sample over each pixel: an image offset
+    of (1, 1), a reduced resolution or an area that begins between two samples, and factors
+    image.YCbCr has no ratio for, such as 2x4. The tests hold every sample to opj_decompress -c at
+    every resolution; the probe compares the RGB of each pixel with OpenJPEG's. Until defect 148
+    Decode converted these files to an image.RGBA, and image.DecodeConfig reports the model Decode
+    returns.
+
+id: jp2.colr.sycc.openjpeg
+what: Enumerated sYCC (18) converted to RGB as OpenJPEG converts it, with Config.MatchOpenJPEG
+source: jpeg2000.go Config.MatchOpenJPEG; opj_decompress color.c color_sycc_to_rgb
+basis: source
+read-probe: opj rgb8 -mct 0 ; derive jp2 enumcs=18 ; decode api=image openjpeg=1 ; out converted ;
+    tol 1 ; expect colr.enumcs=18
+read: within 1
+read-note: 3444 of 10492 samples differ from the oracle's decode, none by more than 1
+write: -
+evidence: TestEveryReaderGivesAnSYCCFileOneVerdict TestSYCCIsConvertedAsIECAmendment1Defines
+remark: With the option Decode returns an image.RGBA of the RGB that IEC 61966-2-1 Amendment 1 Annex
+    F gives, which is what it returned for every sYCC file until defect 148, and what a caller who
+    wants OpenJPEG's raster asks for. Within one count where OpenJPEG truncates.
 
 id: jp2.colr.eycc
 what: Color specification: enumerated e-sYCC (24)
@@ -249,7 +290,7 @@ read: untested: OpenJPEG returns the stored samples of all three
 write-probe: go rgba8 Lossless=true Format=FormatJP2 *ColorSpace=ColorSpaceYCbCr3 ; via none ;
     expect colr.enumcs=4
 write: offered, unverified
-write-note: 9979 bytes written; no oracle here reads it
+write-note: 9910 bytes written; no oracle here reads it
 defect: 98
 evidence: TestVideoRangeIsConvertedAsTheITURTextsDefine TestVideoRangeFilesDecodeAndRefuse
 remark: Reading: the ITU-R forward equations inverted, Y 16 to 235 and C 16 to 240 at 8 bits,

@@ -1427,7 +1427,24 @@ def own_samples(plane, w, h, facts, c, area=None, reduce=0):
     return out, cw, ch
 
 
-def expected_image(ref, facts):
+def planes_of_sycc(facts, opts, straight):
+    """Whether Decode returns the file as the image.YCbCr or image.NYCbCrA of its samples.
+
+    An sYCC file of three 8-bit unsigned components, the luma at 1x1 and the
+    two chroma on one grid, with or without a fourth that the channel
+    definition box calls a straight opacity, and no palette. With
+    Config.MatchOpenJPEG it is RGB, as from OpenJPEG."""
+    comps = facts.get("_comps") or []
+    if facts.get("colr.enumcs") != 18 or opts.get("openjpeg") == "1" or "pclr.entries" in facts:
+        return False
+    if len(comps) != 3 and not (len(comps) == 4 and straight):
+        return False
+    if any(depth != 8 or signed for depth, signed, _, _ in comps):
+        return False
+    return comps[0][2:] == (1, 1) and comps[1][2:] == comps[2][2:]
+
+
+def expected_image(ref, facts, opts):
     """What Decode should return for these components, as a Go type and its stored channels.
 
     image.Image has no signed sample and no depth but 8 and 16, so a decision
@@ -1460,6 +1477,12 @@ def expected_image(ref, facts):
         if facts.get("colr.enumcs") == 12:
             return "*image.CMYK", planes, w, h
         straight = any(row.split(":")[1] == "1" for row in str(facts.get("cdef", "")).split(",") if row)
+        # An sYCC file is RGB from OpenJPEG (color_sycc_to_rgb) and an
+        # image.YCbCr of its samples from Decode, read back through its color
+        # model as the CMYK is. The stored samples are the file's, which
+        # TestOpenJPEGReturnsThePlanesOfAnSYCCFile holds.
+        if planes_of_sycc(facts, opts, straight):
+            return ("*image.NYCbCrA" if straight else "*image.YCbCr"), planes, w, h
         if straight:
             return ("*image.NRGBA64" if deep else "*image.NRGBA"), planes, w, h
         return ("*image.RGBA64" if deep else "*image.RGBA"), planes, w, h
@@ -1472,7 +1495,7 @@ def compare(res, ours, ref, facts, opts, tol):
     gw, gh = res["width"], res["height"]
     geometry = facts.get("_comps") or []
     if api == "image":
-        want_type, want, w, h = expected_image(ref, facts)
+        want_type, want, w, h = expected_image(ref, facts, opts)
         if want_type is None:
             return "wrong", f"Decode returned {res.get('type')} for {len(ref)} components"
         if res.get("type") != want_type:
