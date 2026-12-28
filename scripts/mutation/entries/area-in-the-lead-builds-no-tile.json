@@ -1,0 +1,37 @@
+{
+  "id": "area-in-the-lead-builds-no-tile",
+  "codec": "decoder",
+  "description": "An area before a component's first sample does not reach the tile that has it",
+  "spec": "ISO/IEC 15444-1 Equation B-2: a component's first sample is at ceil(XOsiz / XRsiz), whose place on the reference grid is past the image's corner where XOsiz is no multiple of XRsiz. That the first sample covers what is before it is this package's choice; the standard says nothing of it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "(c0 == first || int64(c0)*int64(sub) < s.hi)",
+      "new": "(int64(c0)*int64(sub) < s.hi)"
+    },
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "takes(c0, c1, sub, first int)",
+      "new": "takes(c0, c1, sub, _ int)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeAreaMatchesTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaBeforeTheFirstSampleIsThatPartOfTheFullDecode"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

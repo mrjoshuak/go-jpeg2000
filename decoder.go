@@ -784,7 +784,8 @@ func (d *decoder) newTileDecoder(h *codestream.Header, reduce int) *tcd.TileDeco
 		td.SetReach(func(tc *tcd.TileComponent) bool {
 			dx, dy := subsampling(d.header, tc.Index)
 			x, y := d.areaSpans(reduce)
-			return x.takes(tc.X0, tc.X1, dx) && y.takes(tc.Y0, tc.Y1, dy)
+			return x.takes(tc.X0, tc.X1, dx, firstSample(d.header.ImageXOffset, dx, reduce)) &&
+				y.takes(tc.Y0, tc.Y1, dy, firstSample(d.header.ImageYOffset, dy, reduce))
 		})
 	}
 	return td
@@ -999,7 +1000,8 @@ func (d *decoder) decodeTile(
 		// For an unsubsampled component both factors are 1 and this is the
 		// plain copy it has always been.
 		dx, dy := subsampling(d.header, c)
-		at := placement{dx: dx, dy: dy, xOff: imgXOff, yOff: imgYOff, width: imgWidth, height: imgHeight}
+		at := placement{dx: dx, dy: dy, xOff: imgXOff, yOff: imgYOff, width: imgWidth, height: imgHeight,
+			leadX: lead(h.ImageXOffset, dx, reduce, tc.X0), leadY: lead(h.ImageYOffset, dy, reduce, tc.Y0)}
 		if wide != nil {
 			placeSamples(wide.planes[c], tc.Data64, tc, at)
 			continue
@@ -1021,11 +1023,38 @@ func subsampling(h *codestream.Header, c int) (dx, dy int) {
 	return max(int(h.ComponentInfo[c].SubsamplingX), 1), max(int(h.ComponentInfo[c].SubsamplingY), 1)
 }
 
+// firstSample returns the first coordinate of a component on one axis, reduce
+// levels down, for an image at offset whose component is subsampled by sub.
+//
+// Where the offset is no multiple of sub, that sample is not at the image's
+// corner but up to sub-1 columns or rows inside it (ISO/IEC 15444-1 Equation
+// B-2), and none of the component's covers what is before it. The first is the
+// nearest, and is written there too. T.800 says nothing of those places, and
+// opj_decompress -upsample 2.5.4 leaves them at 0; they used to be left at the
+// middle of the component's range here.
+func firstSample(offset uint32, sub, reduce int) int {
+	return codestream.CeilShift(ceilDivInt(int(offset), sub), reduce)
+}
+
+// lead returns how many columns or rows of the image are before the first
+// sample of a component, for the tile-component beginning at c0 where that is
+// the sample, and 0 for every other.
+func lead(offset uint32, sub, reduce, c0 int) int {
+	first := firstSample(offset, sub, reduce)
+	if c0 != first {
+		return 0
+	}
+	return first*sub - codestream.CeilShift(int(offset), reduce)
+}
+
 // placement is where a tile-component's samples go in an output plane of
 // width by height: each covers dx by dy samples of it, and the plane's corner
-// is at (xOff, yOff) of the grid that covers.
+// is at (xOff, yOff) of the grid that covers. The first column of the
+// tile-component covers leadX more in front of it, and the first row leadY
+// (firstSample).
 type placement struct {
 	dx, dy, xOff, yOff, width, height int
+	leadX, leadY                      int
 }
 
 // placeSamples copies the samples of a tile-component into an output plane,
@@ -1039,7 +1068,11 @@ func placeSamples[T int32 | int64 | float64](dst, src []T, tc *tcd.TileComponent
 	lo, hi := max(tc.X0-at.xOff, 0), min(tc.X1-at.xOff, at.width)
 	for y := tc.Y0; y < tc.Y1; y++ {
 		row := src[(y-tc.Y0)*tw:][:tw]
-		for ry := 0; ry < at.dy; ry++ {
+		ry := 0
+		if y == tc.Y0 {
+			ry = -at.leadY
+		}
+		for ; ry < at.dy; ry++ {
 			dstY := y*at.dy + ry - at.yOff
 			if dstY < 0 || dstY >= at.height {
 				continue
@@ -1052,7 +1085,11 @@ func placeSamples[T int32 | int64 | float64](dst, src []T, tc *tcd.TileComponent
 				continue
 			}
 			for i, v := range row {
-				for rx := 0; rx < at.dx; rx++ {
+				rx := 0
+				if i == 0 {
+					rx = -at.leadX
+				}
+				for ; rx < at.dx; rx++ {
 					if dstX := (tc.X0+i)*at.dx + rx - at.xOff; dstX >= 0 && dstX < at.width {
 						line[dstX] = v
 					}
@@ -2506,9 +2543,10 @@ func (d *decoder) areaSpans(reduce int) (x, y span) {
 // written inside the span. Each covers sub samples of the reference grid from
 // its own coordinate times sub (see decodeTile), so the last can reach past
 // the end of its tile, into columns that are another's: it is the samples
-// that are asked about and not the tile.
-func (s span) takes(c0, c1, sub int) bool {
-	return c0 < c1 && int64(c0)*int64(sub) < s.hi && int64(c1)*int64(sub) > s.lo
+// that are asked about and not the tile. first is the component's first sample,
+// which is written on what is before it too (firstSample).
+func (s span) takes(c0, c1, sub, first int) bool {
+	return c0 < c1 && (c0 == first || int64(c0)*int64(sub) < s.hi) && int64(c1)*int64(sub) > s.lo
 }
 
 // reachedSamples returns how many samples a decode of the area in d.region
@@ -2523,13 +2561,13 @@ func (s span) takes(c0, c1, sub int) bool {
 func (d *decoder) reachedSamples(reduce int) uint64 {
 	h := d.header
 	x, y := d.areaSpans(reduce)
-	along := func(s span, tiles, sub int, bounds func(k int) (int, int)) uint64 {
+	along := func(s span, offset uint32, tiles, sub int, bounds func(k int) (int, int)) uint64 {
 		n := uint64(0)
 		for k := 0; k < tiles; k++ {
 			t0, t1 := bounds(k)
 			c0 := codestream.CeilShift(ceilDivInt(t0, sub), reduce)
 			c1 := codestream.CeilShift(ceilDivInt(t1, sub), reduce)
-			if s.takes(c0, c1, sub) {
+			if s.takes(c0, c1, sub, firstSample(offset, sub, reduce)) {
 				n += uint64(c1 - c0)
 			}
 		}
@@ -2540,13 +2578,13 @@ func (d *decoder) reachedSamples(reduce int) uint64 {
 	for c := range h.ComponentInfo {
 		dx, dy := subsampling(h, c)
 		if _, ok := columns[dx]; !ok {
-			columns[dx] = along(x, int(h.NumTilesX), dx, func(k int) (int, int) {
+			columns[dx] = along(x, h.ImageXOffset, int(h.NumTilesX), dx, func(k int) (int, int) {
 				x0, _, x1, _ := h.TileBounds(k, 0)
 				return x0, x1
 			})
 		}
 		if _, ok := rows[dy]; !ok {
-			rows[dy] = along(y, int(h.NumTilesY), dy, func(k int) (int, int) {
+			rows[dy] = along(y, h.ImageYOffset, int(h.NumTilesY), dy, func(k int) (int, int) {
 				_, y0, _, y1 := h.TileBounds(0, k)
 				return y0, y1
 			})

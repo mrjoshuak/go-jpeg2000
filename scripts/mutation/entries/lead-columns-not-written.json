@@ -1,0 +1,31 @@
+{
+  "id": "lead-columns-not-written",
+  "codec": "decoder",
+  "description": "The columns before a subsampled component's first sample are left at the middle of the range",
+  "spec": "ISO/IEC 15444-1 Equation B-2: a component's first sample is at ceil(XOsiz / XRsiz), whose place on the reference grid is past the image's corner where XOsiz is no multiple of XRsiz. That the first sample covers what is before it is this package's choice; the standard says nothing of it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "rx = -at.leadX",
+      "new": "rx = 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnAreaInTilesIsThatPartOfTheFullDecode"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestASubsampledComponentReachesTheImagesCorner"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

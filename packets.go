@@ -1525,13 +1525,17 @@ func (a regionArea) precincts(h *codestream.Header, tile, comp, res int) precinc
 	cx0, cy0, cx1, cy1 := ceilDivInt(tx0, dx), ceilDivInt(ty0, dy), ceilDivInt(tx1, dx), ceilDivInt(ty1, dy)
 	ppx, ppy := precinctExps(h.CodingStyle, res)
 
-	// along works one axis: the area's ends, the component's and its
-	// subsampling, and the precinct exponent.
-	along := func(a0, a1, c0, c1, d, pp int) (first, end, count int) {
+	// along works one axis: the image's offset, the area's ends, the
+	// component's and its subsampling, and the precinct exponent.
+	along := func(offset uint32, a0, a1, c0, c1, d, pp int) (first, end, count int) {
 		down := numRes - 1 - top
 		// The first and last columns of the image as reduced, and the samples
 		// of the component that cover them.
 		lo, hi := ceilShift(a0, down)/d, (ceilShift(a1, down)-1)/d+1
+		// The component's first covers what is before it too.
+		if first := firstSample(offset, d, down); ceilShift(c0, down) == first {
+			hi = max(hi, first+1)
+		}
 		for r := top; ; r-- {
 			r0, r1 := ceilShift(c0, numRes-1-r), ceilShift(c1, numRes-1-r)
 			lo, hi = max(lo, r0), min(hi, r1)
@@ -1553,8 +1557,8 @@ func (a regionArea) precincts(h *codestream.Header, tile, comp, res int) precinc
 			lo, hi = ceilShift(lo, 1), ceilShift(hi, 1)
 		}
 	}
-	p0, p1, wide := along(a.x0, a.x1, cx0, cx1, dx, ppx)
-	q0, q1, high := along(a.y0, a.y1, cy0, cy1, dy, ppy)
+	p0, p1, wide := along(h.ImageXOffset, a.x0, a.x1, cx0, cx1, dx, ppx)
+	q0, q1, high := along(h.ImageYOffset, a.y0, a.y1, cy0, cy1, dy, ppy)
 	if wide == 0 || high == 0 {
 		return precinctRect{}
 	}

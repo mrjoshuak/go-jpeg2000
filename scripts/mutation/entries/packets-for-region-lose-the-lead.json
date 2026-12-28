@@ -1,0 +1,31 @@
+{
+  "id": "packets-for-region-lose-the-lead",
+  "codec": "decoder",
+  "description": "PacketsForRegion returns no packet of a component for an area before its first sample",
+  "spec": "ISO/IEC 15444-1 Equation B-2: a component's first sample is at ceil(XOsiz / XRsiz), whose place on the reference grid is past the image's corner where XOsiz is no multiple of XRsiz. That the first sample covers what is before it is this package's choice; the standard says nothing of it.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "hi = max(hi, first+1)",
+      "new": "hi = max(hi, first)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionIsASubset"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPacketsForRegionAreWhatADecodeOfTheAreaNeeds"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

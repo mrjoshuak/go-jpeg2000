@@ -268,9 +268,18 @@ func TestTheTilesAnAreaReachesAreTheOnesBuiltAndCounted(t *testing.T) {
 			}
 			for c, tc := range td.Tile().Components {
 				dx, dy := int(sub[c][0]), int(sub[c][1])
+				// The component's first column and row are written on
+				// what of the image is before them too.
+				x0, y0 := tc.X0*dx, tc.Y0*dy
+				if tc.X0 == codestream.CeilShift(ceilDivInt(int(s.xosiz), dx), reduce) {
+					x0 = ox
+				}
+				if tc.Y0 == codestream.CeilShift(ceilDivInt(int(s.yosiz), dy), reduce) {
+					y0 = oy
+				}
 				inside := false
-				for y := tc.Y0 * dy; y < tc.Y1*dy; y++ {
-					for x := tc.X0 * dx; x < tc.X1*dx; x++ {
+				for y := y0; y < tc.Y1*dy && tc.X0 < tc.X1; y++ {
+					for x := x0; x < tc.X1*dx && tc.Y0 < tc.Y1; x++ {
 						inside = inside || image.Pt(x-ox, y-oy).In(*d.region)
 					}
 				}

@@ -589,6 +589,26 @@ oracle/
       subsampled is the third because opj_decompress takes a file whose second
       is for sYCC and converts it. Read by area_tiles_test.go.
 
+  lead-tiles.j2k                        30x20 at (7, 3), subsampled 3x2, 2x5
+                                        and 1x1, 5/3 in 9x7 tiles from (4, 2)
+                                        and 4x4 precincts
+  lead-empty.j2k                        the same in 7x4 tiles from (1, 1), with
+                                        no wavelet
+  lead-rct.j2k                          25x25 at (3, 4), every component 2x3,
+  lead-ict.j2k                          with each component transform
+      python3 -c "
+      def s(c,x,y): return (x*(37+c*22)+y*(91-c*30)+x*y*(c+3)+c*40+11)%256
+      open('a.raw','wb').write(bytes(s(c,x,y) for c,x0,x1,y0,y1 in ((0,3,13,2,12),(1,4,19,1,5),(2,7,37,3,23)) for y in range(y0,y1) for x in range(x0,x1)))
+      open('rgb.ppm','wb').write(b'P6\n13 9\n255\n'+bytes(s(c,x,y) for y in range(2,11) for x in range(2,15) for c in range(3)))"
+      opj_compress -i a.raw -o oracle/lead-tiles.j2k -F 30,20,3,8,u@3x2:2x5:1x1 -d 7,3 -T 4,2 -t 9,7 -n 3 -mct 0 -b 4,4 -c "[4,4]"
+      opj_compress -i a.raw -o oracle/lead-empty.j2k -F 30,20,3,8,u@3x2:2x5:1x1 -d 7,3 -T 1,1 -t 7,4 -n 1 -mct 0 -b 4,4
+      opj_compress -i rgb.ppm -o oracle/lead-rct.j2k -s 2,3 -d 3,4 -T 2,1 -t 11,13 -n 3 -b 4,4
+      opj_compress -i rgb.ppm -o oracle/lead-ict.j2k -s 2,3 -d 3,4 -T 2,1 -t 11,13 -n 3 -b 4,4 -I
+      No offset is a multiple of the subsampling over it, so each component
+      begins inside the image. In lead-empty.j2k the first tile has none of
+      the first two. opj_decompress returns the source of the first three.
+      Read by area_lead_test.go and, lead-tiles.j2k, packets_region_test.go.
+
   components300.j2k                     9x7 in 300 components
       python3 -c "import sys; sys.stdout.buffer.write(bytes((x*7 + y*13 + c*5) % 256 for c in range(300) for y in range(7) for x in range(9)))" > many.raw
       opj_compress -i many.raw -o oracle/components300.j2k -F 9,7,300,8,u -n 2 -mct 0

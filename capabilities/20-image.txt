@@ -102,9 +102,16 @@ read-probe: ojph c420 -reversible true -image_offset {8,6} ; expect siz.x0=8 siz
 read: exact
 read-note: 3987 samples
 write: not offered
-remark: An even offset. With an odd one the offset cuts into a subsampled sample's footprint, and
-    ojph_compress then takes fewer samples than the raw file holds, so its own round trip fails and
-    there is no fixture.
+defect: 180
+evidence: TestASubsampledComponentReachesTheImagesCorner
+    TestAnAreaBeforeTheFirstSampleIsThatPartOfTheFullDecode
+    TestOpenJPEGUpsamplesTheSameInside
+remark: The probe has an even offset. With an odd one the offset cuts into a subsampled sample's
+    footprint, and ojph_compress then takes fewer samples than the raw file holds, so its own round
+    trip fails; the tests have OpenJPEG's files. There the columns and rows before a component's
+    first sample are given that sample, in a decode of the image and of an area. No standard says
+    what they are: until defect 180 they were the middle of the range, and opj_decompress -upsample
+    leaves them at 0.
 
 id: tiles
 what: Tiles, with origins that are odd at a deeper resolution

@@ -104,6 +104,7 @@ var regionFixtures = []string{
 	"region-offset-97.j2k",        // 9/7, 48x40 at (13,7), 8x8 precincts, four resolutions
 	"region-offset-64.j2k",        // 5/3, 48x40 at (64,64), 16x16 precincts, three resolutions
 	"region-offset-420-tiles.j2k", // 5/3, 60x60 at (14,6), 4:2:0, tiles of 44x50, 8x8 precincts
+	"lead-tiles.j2k",              // 5/3, 30x20 at (7,3), subsampled 3x2, 2x5 and 1x1, tiles of 9x7, 4x4 precincts
 	"tpl-plt-sop-tiles.j2k",       // 5/3, two tiles, a tile-part to a layer
 	"c420-tiles30-RPCL-plt.j2k",   // 4:2:0 in 30x30 tiles
 	"edge-top-RPCL.j2c",           // OpenJPH's: 4:2:0, ending at 2^31-1, the last coordinate there is
