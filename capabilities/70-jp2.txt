@@ -202,9 +202,12 @@ write-probe: go cmyk Lossless=true Format=FormatJP2 ; out converted ; expect col
 write: verified
 write-note: OpenJPEG converts it exactly as it converts its own file with EnumCS 12
 defect: 131
+evidence: TestCMYKColorsAreWithinOneOfOpenJPEGs
 remark: Reading: OpenJPEG returns three components, RGB, from color_cmyk_to_rgb. Decode returns an
     image.CMYK holding the four samples as stored, and the RGB of its color model is graded against
-    OpenJPEG's, which truncates where the standard library rounds. CMYK of other than 8 bits, or
+    OpenJPEG's, which truncates where the standard library rounds. One count is a bound and not a
+    sample: a red, a green or a blue depends on its own ink and the black alone, and the test compares
+    all 65,536 pairs with OpenJPEG's picture of them. CMYK of other than 8 bits, or
     with a fifth channel, is refused by name: image.CMYK holds neither. Until defect 47 was fixed
     the file came back as an image.RGBA whose alpha was the K channel. Writing: an image.CMYK is
     labeled CMYK without being asked, and ColorSpaceCMYK on any other image is refused: an alpha is

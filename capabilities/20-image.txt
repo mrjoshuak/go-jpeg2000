@@ -155,7 +155,7 @@ write-note: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quali
 remark: The fixture's tiles start on an odd coefficient at the fourth of five levels, which is where
     a wavelet run from the wrong origin shows. It was wrong in both directions until the wavelet
     took each tile's own origin (defects 8 and 9, fixed); tiles whose origin stays even at every
-    level, which is all the gate had, were within one count all along.
+    level, which is all the gate had, were placed right all along.
 
 id: tiles.irreversible.ht
 what: Tiles with the irreversible wavelet in an HT codestream

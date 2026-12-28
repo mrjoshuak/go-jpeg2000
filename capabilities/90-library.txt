@@ -230,6 +230,9 @@ read-probe: opj gray8 -I -n 3 -r 20,10,5 ; decode api=progressive ; lossy ; expe
 read: within 1
 read-note: 2 of 2623 samples differ from the oracle's decode, none by more than 1
 write: -
+evidence: TestTruncatedPassesThroughProgressiveDecoder
+remark: The test holds the ten irreversible files of 8 bits, or of 12 and signed, to one count of
+    OpenJPEG's decode at every layer, and the one of 16 bits to three.
 
 id: api.progressive.precincts
 what: Progressive reconstruction where the precinct is smaller than the code-block

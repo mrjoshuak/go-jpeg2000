@@ -70,7 +70,8 @@ testdata/oracle with its provenance, or a derivation.
 
 Reading grades
   exact                  every sample equals the oracle's own decode
-  within N               irreversible coding: no sample further than N from it
+  within N               irreversible coding: no sample further than N from it, in
+                         the one file or the set of files the note is of
   within N of the source irreversible coding with every pass kept, over a set of
                          files: no sample further than N from what was coded
   as near the source     irreversible coding, where the oracle's own decode is not
@@ -1633,8 +1634,14 @@ def compare(res, ours, ref, facts, opts, tol):
     if beyond:
         return "wrong", f"{differ} of {total} samples differ from the oracle's decode, the largest by {peak}"
     if tol:
-        return "within", f"{differ} of {total} samples differ from the oracle's decode, none by more than {peak}" \
-            if differ else f"all {total} samples equal the oracle's decode"
+        what = "samples"
+        if facts.get("cod.xform") == 0:
+            # How far two decoders of the 9/7 are apart grows with the range of
+            # the samples, so the note says the depth, and that it is one file.
+            depths = sorted({("signed " if comp[1] else "") + f"{comp[0]}-bit" for comp in geometry})
+            what = f"{' and '.join(depths)} samples of one file"
+        return "within", f"{differ} of {total} {what} differ from the oracle's decode, none by more than {peak}" \
+            if differ else f"all {total} {what} equal the oracle's decode"
     return "exact", f"{total} samples"
 
 
@@ -2330,6 +2337,7 @@ def measure_write(tools, probe, stem):
             raise Broken("the lossy file has no scalar-expounded QCD to derive a bound from")
         budget = quality_budget(facts, options)
         limit = f"the {budget:.1f} its Quality allows" if budget <= bound else f"the {bound:.1f} its QCD implies"
+        limit += " and half a count of rounding"
         bound = min(bound, budget)
     if probe["tol"] is not None:
         bound = probe["tol"]
@@ -3700,7 +3708,9 @@ def generate(records, areas):
     out += ["## How to read a row", "",
             "*Reading* is this library decoding a file someone else wrote.", "",
             "- **exact**: every sample equals the oracle's own decode of the same file.",
-            "- **within N**: irreversible coding; no sample is further than N from the oracle's decode.",
+            "- **within N**: irreversible coding; no sample is further than N from the oracle's decode, in the",
+            "  one file, or the set of files, the row's note is of and at the depth it gives. It is not a bound",
+            "  over every file unless the row's remark says what holds one.",
             "- **within N of the source**: irreversible coding with every pass kept: over a set of files, no",
             "  sample is further than N from the image that was coded.",
             "- **as near the source**: irreversible coding at a depth where the oracle's own decode is further",
