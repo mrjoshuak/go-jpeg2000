@@ -104,13 +104,14 @@ func checkUnimplementedOptions(o *Options) error {
 	return nil
 }
 
-// checkTileSize holds the tile size to what this package reads. XTsiz and
-// YTsiz go to 2^32-1 (ISO/IEC 15444-1 Table A.9); Decode stops at 2^31-1.
+// checkTileSize holds the tile size to the largest image this package reads,
+// 2^31-1 each way, which no tile need pass. XTsiz and YTsiz go to 2^32-1
+// (ISO/IEC 15444-1 Table A.9), and Decode reads them all.
 func checkTileSize(size image.Point) error {
 	for _, v := range []int{size.X, size.Y} {
 		if v < 0 || int64(v) > codestream.MaxDimension {
 			return fmt.Errorf("jpeg2000: Options.TileSize is %dx%d, want 1 to %d each way, or 0 for the image's own size "+
-				"(the largest this package reads)", size.X, size.Y, codestream.MaxDimension)
+				"(the largest image this package reads)", size.X, size.Y, codestream.MaxDimension)
 		}
 	}
 	return nil
