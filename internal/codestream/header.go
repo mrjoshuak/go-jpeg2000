@@ -833,11 +833,13 @@ func (h *Header) eachQuantization(f func(q QuantizationDefault, what string, lev
 	return f(h.Quantization, "QCD", most)
 }
 
-// supported refuses a scalar derived quantization with an exponent below 0.
+// supported refuses a scalar derived quantization with a derived exponent below
+// 0, or one that leaves a subband fewer than no bit-planes (Equation E-2).
 //
 // The header is a valid one. Equation E-5 gives the exponent of a subband as a
 // difference, and ISO/IEC 15444-1 states no least value for it: the five bits of
 // Table A.30 are those of the exponent that is signalled, which is that of LL.
+// Nor does it for what E-2 makes of it. So it is one verdict for both.
 // Nothing here has been held to a reference for it, and there is none to hold it
 // to: opj_decompress takes such an exponent as 0, and ojph_expand does not read
 // the derived style.
@@ -845,11 +847,17 @@ func (q QuantizationDefault) supported(what string, levels int) error {
 	if q.Style() != QuantizationScalarDerived {
 		return nil
 	}
-	// The exponents fall with the resolution, so the last is the least.
+	// The exponents fall with the resolution, so the last is the least. Three
+	// bytes stand for 97 subbands, and every component and tile may have them.
 	if e := q.exponent(3 * levels); e < 0 {
 		return &UnsupportedError{fmt.Sprintf("scalar derived quantization with an exponent below 0 "+
 			"(%s: %d for LL gives %d after %d decomposition levels, ISO/IEC 15444-1 Equation E-5)",
 			what, q.StepSizes[0].Exponent, e, levels)}
+	}
+	if mb := q.bitPlanes(3 * levels); mb < 0 {
+		return &UnsupportedError{fmt.Sprintf("scalar derived quantization with a subband of %d magnitude bit-planes "+
+			"(%s: %d for LL and %d guard bits, after %d decomposition levels, ISO/IEC 15444-1 Equations E-2 and E-5)",
+			mb, what, q.StepSizes[0].Exponent, q.GuardBits(), levels)}
 	}
 	return nil
 }
@@ -880,14 +888,9 @@ func (q QuantizationDefault) validate(what string, levels int) error {
 		return fmt.Errorf("%s: %d step sizes for the %d subbands of %d decomposition levels (ISO/IEC 15444-1 A.6.4)",
 			what, len(q.StepSizes), bands, levels)
 	}
-	first := 0
-	if q.Style() == QuantizationScalarDerived {
-		// The exponents fall with the resolution, so the last is the least.
-		// Three bytes stand for 97 subbands, and every component and tile may
-		// have them.
-		first = bands - 1
-	}
-	for i := first; i < bands; i++ {
+	// A derived style states the exponent of LL, and that one is held to E-2 here.
+	// The others are derived: see supported.
+	for i := 0; i < need; i++ {
 		if mb := q.bitPlanes(i); mb < 0 {
 			return fmt.Errorf("%s: %d guard bits and an exponent of %d give subband %d %d magnitude bit-planes (ISO/IEC 15444-1 Equation E-2)",
 				what, q.GuardBits(), q.exponent(i), i, mb)

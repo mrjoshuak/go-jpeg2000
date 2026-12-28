@@ -610,6 +610,9 @@ func TestTheQuantFixturesAreWhatTheirCommandsMake(t *testing.T) {
 func TestADerivedExponentBelowZeroIsRefusedByName(t *testing.T) {
 	const base = "quant-derived-97.j2k"
 	low := []byte{7<<5 | codestream.QuantizationScalarDerived, 0, 0} // 7 guard bits, and 0 for LL
+	// 1 guard bit, so that Equation E-2 gives the last subbands fewer than no
+	// bit-planes: the same verdict.
+	few := []byte{1<<5 | codestream.QuantizationScalarDerived, 0, 0}
 	const want = "scalar derived quantization with an exponent below 0 ("
 	testExtCases(t, []extCase{
 		{"QCD", base, func(t *testing.T, cs []byte) []byte {
@@ -619,6 +622,8 @@ func TestADerivedExponentBelowZeroIsRefusedByName(t *testing.T) {
 		{"QCC", base, addMain(codestream.QCC, append([]byte{0}, low...)...), want + "QCC component 0: 0 for LL", false, true},
 		{"tile QCD", base, addTile(codestream.QCD, low...), want + "QCD: 0 for LL", true, false},
 		{"tile QCC", base, addTile(codestream.QCC, append([]byte{0}, low...)...), want + "QCC component 0: 0 for LL", true, false},
+		{"QCC, M_b below 0", base, addMain(codestream.QCC, append([]byte{0}, few...)...), want + "QCC component 0: 0 for LL", false, true},
+		{"tile QCD, M_b below 0", base, addTile(codestream.QCD, few...), want + "QCD: 0 for LL", true, false},
 	})
 }
 

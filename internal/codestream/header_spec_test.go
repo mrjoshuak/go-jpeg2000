@@ -658,9 +658,9 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD style 6", func(h *Header) { h.Quantization.QuantizationStyle = 6 },
 			"QCD: quantization style 6 is not defined (max 2)"},
 		// A derived exponent is e_0 less a resolution above the first
-		// (Equation E-5): 6 levels, 0 at the last. Below 0 it is refused, and
-		// where there are then no bit-planes to have (Equation E-2) it is
-		// the header that is wrong.
+		// (Equation E-5): 6 levels, 0 at the last. Below 0 it is refused by
+		// name, whatever Equation E-2 then makes of it. The exponent of LL is
+		// stated, and is held to E-2 as any other that is.
 		{"QCD derived down to an exponent of 0", func(h *Header) {
 			h.CodingStyle.NumDecompositions = 6
 			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 7 << 5, StepSizes: []StepSize{{Exponent: 5}}}
@@ -673,7 +673,16 @@ func TestValidate_FieldRanges(t *testing.T) {
 		{"QCD derived below 0, and M_b with it", func(h *Header) {
 			h.CodingStyle.NumDecompositions = 6
 			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 1 << 5, StepSizes: []StepSize{{Exponent: 4}}}
-		}, "QCD: 1 guard bits and an exponent of -1 give subband 18 -1 magnitude bit-planes"},
+		}, "scalar derived quantization with an exponent below 0 (QCD: 4 for LL gives -1 after 6 decomposition levels, " +
+			"ISO/IEC 15444-1 Equation E-5) is not supported"},
+		{"QCD derived to 0, and M_b below it", func(h *Header) {
+			h.CodingStyle.NumDecompositions = 6
+			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 0, StepSizes: []StepSize{{Exponent: 5}}}
+		}, "scalar derived quantization with a subband of -1 magnitude bit-planes (QCD: 5 for LL and 0 guard bits, " +
+			"after 6 decomposition levels, ISO/IEC 15444-1 Equations E-2 and E-5) is not supported"},
+		{"QCD derived, and M_b of LL below 0", func(h *Header) {
+			h.Quantization = QuantizationDefault{QuantizationStyle: 1, NumGuardBits: 0, StepSizes: []StepSize{{Exponent: 0}}}
+		}, "QCD: 0 guard bits and an exponent of 0 give subband 0 -1 magnitude bit-planes"},
 		{"QCC for the last component", func(h *Header) {
 			h.ComponentQuantization[2] = QuantizationComponent{ComponentIndex: 2, QuantizationStyle: 2, StepSizes: steps(2)}
 		}, ""},
