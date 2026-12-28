@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-on-cmyk-inks",
+  "codec": "encode",
+  "description": "The color transform is applied to the first three inks of an image.CMYK",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". Table I.10, the note under EnumCS 18: the transforms of Annex G are not recommended with sYCC data. CMYK is no RGB colorspace. Measured on the inks of six photographs: 16 to 26% larger with the transform lossless, and 30 to 47% at Quality 75.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif e.options.DisableColorTransform || e.cmyk {",
+      "new": "\tif e.options.DisableColorTransform {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesAnImageCMYKAsItsInks"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformIsLeftOffInks"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

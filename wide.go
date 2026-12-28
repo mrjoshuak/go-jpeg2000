@@ -115,7 +115,7 @@ func (e *encoder) preprocessWide() error {
 // (ITU-T T.800 I.5.3.6), and of sYCC Table I.10 notes that the transform is
 // not recommended. Applied to luma and chroma it mixes them again: defect
 // 133. The inks of an image.CMYK are no RGB colorspace either, and cyan,
-// magenta and yellow with the black taken out of them took 14 to 21% more
+// magenta and yellow with the black taken out of them took 16 to 26% more
 // bytes with it, lossless, on the photographs measured.
 //
 // The label is the caller's word for the caller's samples. Where Encode made

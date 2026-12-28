@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-on-labeled-luma-and-chroma",
+  "codec": "encode",
+  "description": "The color transform is applied to three components the caller labels as a luma and two color differences",
+  "spec": "ITU-T T.800 (06/2019) I.5.3.6, fifth paragraph: \"If a multiple component transform is specified within the codestream, the image must be in an RGB colourspace\". Table I.10, the note under EnumCS 18: the transforms of Annex G are not recommended with sYCC data. Measured on a photograph of 512x384 as sYCC: 148450 bytes with the transform and 128143 without, lossless; 78378 and 49076 at Quality 75 (defect 133).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {",
+      "new": "\tif false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorSpaceOptionWritesTheStandardsEnumeration"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformIsLeftOffLumaAndChroma"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

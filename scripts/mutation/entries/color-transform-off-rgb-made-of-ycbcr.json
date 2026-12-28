@@ -1,0 +1,31 @@
+{
+  "id": "color-transform-off-rgb-made-of-ycbcr",
+  "codec": "encode",
+  "description": "A label of luma and chroma leaves the color transform off the RGB Encode itself made of an image.YCbCr",
+  "spec": "ISO/IEC 15444-1 G.2 and G.3: the transform is for red, green and blue, and those samples are that whatever the label, since Encode made them with color.YCbCrToRGB. Measured on six photographs held as image.YCbCr at 4:4:4 and 4:2:0 under ColorSpaceSYCC: 2 to 72% larger without the transform, lossless.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif lumaChromaLabel(e.options.ColorSpace) && !e.madeRGB {",
+      "new": "\tif lumaChromaLabel(e.options.ColorSpace) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeStoresEveryImageTypeExactly"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheColorTransformStaysOnRGBEncodeMade"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

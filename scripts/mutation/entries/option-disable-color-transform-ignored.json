@@ -1,0 +1,31 @@
+{
+  "id": "option-disable-color-transform-ignored",
+  "codec": "encode",
+  "description": "Options.DisableColorTransform is accepted and the color transform applied all the same",
+  "spec": "ISO/IEC 15444-1 Table A.17: the multiple component transformation field of SGcod is 0 where none is used, and A.6.1 leaves the choice to the encoder. The option is documented to leave the transform out in every Encode function and with every Profile.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "wide.go",
+      "count": 1,
+      "old": "\tif e.options.DisableColorTransform || e.cmyk {",
+      "new": "\tif e.cmyk {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEncodeWritesTheLastValidValueOfEachOption"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDisableColorTransformInEveryEncoder"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

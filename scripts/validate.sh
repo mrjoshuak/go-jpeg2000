@@ -2067,6 +2067,25 @@ PYEOF
 		fail "quality under 8 bits: $(printf '%s\n' "$out" | grep -E '^\s+quality_depth_test' | head -1 | cut -c1-160)"
 	fi
 
+	# The color transform is for red, green and blue (defect 133): it is left
+	# out under a label of luma and chroma, for the inks of an image.CMYK and
+	# by Options.DisableColorTransform, and a reference decoder returns the
+	# samples of those files.
+	if named_tests TestTheColorTransformIsLeftOffLumaAndChroma TestALumaChromaLabelMakesTheFileSmaller \
+		TestDisableColorTransformInEveryEncoder TestDisableColorTransformGoesWithEveryProfile \
+		TestTheColorTransformStaysOnRGBEncodeMade; then
+		pass "color transform: left out under a label of luma and chroma and by Options.DisableColorTransform, in every Encode function and with every profile"
+	else
+		fail "color transform: $(printf '%s\n' "$out" | grep -E '^\s+color_transform_test' | head -1 | cut -c1-160)"
+	fi
+	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then
+		gap "color transform: OpenJPEG is not installed"
+	elif named_tests TestOpenJPEGReadsFilesWithoutTheColorTransform TestTheColorTransformIsLeftOffInks; then
+		pass "color transform: OpenJPEG returns the samples of files written without it, the inks of an image.CMYK among them"
+	else
+		fail "color transform: $(printf '%s\n' "$out" | grep -E '^\s+color_transform_test' | head -1 | cut -c1-160)"
+	fi
+
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.
 	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1; then
