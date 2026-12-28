@@ -1333,13 +1333,18 @@ func packetsMissingError(tile, part int) error {
 // EOC marker where the codestream ends with one, and its length where it
 // does not. A tile-part with a Psot of 0 holds all the data until the EOC
 // marker (A.4.2), and one whose Psot runs past the end holds what there is.
-// Neither holds the marker. Its two bytes used to be handed to the packet
-// reader with the rest, and 0xFF begins a packet that is not empty: for a
-// header with nothing after SOD that was the first precinct of the lowest
-// resolution named and built, 24 MiB of code-blocks in the index of the
-// largest image. No byte pair inside a packet can be 0xFFD9, since a byte
-// after 0xFF is below 0x90 in a packet header and in a code-block's bytes
-// alike, so the last two bytes are the marker whenever they read as it.
+// Neither holds the marker.
+//
+// tilePartScan.next finds the marker in the data of a tile-part, and this says
+// where it is for what does not look: an SOP segment the codestream ends inside,
+// which next steps over whole, and the walk of a tile-part header that has no
+// SOD. Without it the first is a file cut short, or its marker is read as part
+// of a packet, and so is the second, where the header is malformed.
+//
+// No byte pair inside a packet can be 0xFFD9, since a byte after 0xFF is below
+// 0x90 in a packet header and in a code-block's bytes alike. The number of an
+// SOP segment can be, and a codestream cut just after that one is taken for one
+// that ends with the marker: the two are the same bytes.
 func lastTilePartEnd(cs []byte) int {
 	if n := len(cs); n >= 2 && cs[n-2] == 0xFF && cs[n-1] == 0xD9 {
 		return n - 2

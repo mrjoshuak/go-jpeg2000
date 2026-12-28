@@ -2,10 +2,16 @@ package jpeg2000
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +38,12 @@ import (
 // with no code-block is one bit, and after a byte of 0xFF the reader steps
 // over the byte that follows (B.10.1), so a reader that takes 0xFFD9 for
 // data lists it as the higher resolution's packet.
+//
+// The walk of the tile-parts looks for the marker in the data too, and either
+// finds it in those two headers. Two places it does not look are left to
+// lastTilePartEnd: an SOP segment the codestream ends inside, which the search
+// steps over whole and the marker with it, and a tile-part header without SOD.
+// Those are run through every reader.
 //
 // The control is that nothing a codestream holds is lost by it. A file
 // OpenJPEG wrote is given a Psot of 0, with its EOC and without, and each
@@ -93,6 +105,14 @@ func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
 		}
 	})
 
+	for _, ht := range []bool{false, true} {
+		for _, tiles := range []int{1, 2} {
+			name := fmt.Sprintf(", HT %v, tiles %d", ht, tiles)
+			t.Run("an SOP segment it ends inside"+name, func(t *testing.T) { eocInsideAnSOPSegment(t, ht, tiles) })
+			t.Run("a header without SOD"+name, func(t *testing.T) { eocInsideATilePartHeader(t, ht, tiles) })
+		}
+	}
+
 	t.Run("a file given a Psot of 0", func(t *testing.T) {
 		whole, err := os.ReadFile(filepath.Join("testdata", "oracle", "layers-prec16.j2k"))
 		if err != nil {
@@ -139,4 +159,194 @@ func TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker(t *testing.T) {
 			}
 		}
 	})
+}
+
+// sopFileToEOC returns a file of tiles 24x24 tiles with an SOP segment in front of
+// each packet, one tile-part a tile and a Psot of 0 in the last, and where that
+// tile-part begins.
+func sopFileToEOC(t *testing.T, ht bool, tiles int) (cs []byte, last int) {
+	t.Helper()
+	o := DefaultOptions()
+	o.Format, o.Lossless, o.NumResolutions = FormatJ2K, true, 3
+	o.EnableSOP, o.HighThroughput = true, ht
+	o.TileSize = image.Pt(24, 24)
+	var buf bytes.Buffer
+	if err := Encode(&buf, tpImage(24*tiles, 24), o); err != nil {
+		t.Fatal(err)
+	}
+	cs = buf.Bytes()
+	parts, _ := walkCodestream(t, cs)
+	if len(parts) != tiles {
+		t.Fatalf("%d tile-parts, want %d", len(parts), tiles)
+	}
+	last = parts[tiles-1].start
+	binary.BigEndian.PutUint32(cs[last+6:], 0)
+	return cs, last
+}
+
+// everyResult is what each reader of tile-parts returns for a codestream, under
+// one tolerance.
+func everyResult(cs []byte, tol Tolerance) map[string]interface{} {
+	SetDefaultTolerance(tol)
+	defer SetDefaultTolerance(Strict)
+	type result struct {
+		held interface{}
+		err  string
+		went []string // the report
+	}
+	out := map[string]interface{}{}
+	put := func(reader string, held interface{}, rep *Report, err error) {
+		r := result{held: held, err: fmt.Sprint(err)}
+		if rep != nil {
+			for _, e := range rep.Tolerated {
+				r.went = append(r.went, e.Error())
+			}
+		}
+		out[reader] = r
+	}
+	area := image.Rect(5, 5, 17, 17)
+	for name, cfg := range map[string]Config{"": {}, ", an area": {DecodeArea: &area}, ", reduced": {ReduceResolution: 1}} {
+		rep := &Report{}
+		cfg.Report = rep
+		img, err := DecodeConfig(bytes.NewReader(cs), &cfg)
+		put("Decode"+name, img, rep, err)
+		var planes [][]float32
+		f, err := DecodeFloatConfig(bytes.NewReader(cs), &cfg)
+		if err == nil {
+			planes = f.Components
+		}
+		put("DecodeFloat"+name, planes, rep, err)
+	}
+	md, err := DecodeMetadata(bytes.NewReader(cs))
+	put("DecodeMetadata", md, nil, err)
+
+	held := map[PacketAddress]PacketRange{}
+	idx, err := BuildPacketIndex(cs)
+	if err == nil {
+		for _, a := range idx.AllAddresses() {
+			held[a], _ = idx.Range(a)
+		}
+	}
+	put("BuildPacketIndex", held, nil, err)
+	packets, err := ExtractPackets(cs)
+	put("ExtractPackets", packets, nil, err)
+
+	var planes [][]float32
+	pd, err := NewProgressiveDecoderFromCodestream(cs)
+	for _, p := range packets {
+		if err == nil && len(p.Data) > 0 {
+			err = pd.FeedPacket(p)
+		}
+	}
+	if err == nil {
+		var f *FloatImage
+		if f, err = pd.Reconstruct(); err == nil {
+			planes = f.Components
+		}
+	}
+	put("ProgressiveDecoder", planes, nil, err)
+	return out
+}
+
+// eocInsideAnSOPSegment truncates a file inside its last SOP segment and closes
+// it with an EOC marker, as B.11 allows. The search for the marker steps over the
+// six bytes of a segment (A.8.1), and with four or five of them there it stepped
+// over the marker too: a file that is complete was cut short, and an HT one was
+// refused for refinement passes it does not have. Nothing of the packet is there
+// however many of the bytes are, so each reader returns what it does where the
+// segment begins.
+//
+// The samples are those of opj_decompress 2.5.4 for the file that ends where the
+// segment begins, Part 1 and HT, and of ojph_expand 0.33.0 -resilient true for the
+// HT files that end four and five bytes into it. opj_decompress refuses
+// both, "Failed to decode tile 1/1" for one tile, with exit status 1.
+func eocInsideAnSOPSegment(t *testing.T, ht bool, tiles int) {
+	reference := map[int]string{
+		1: "c218f3685c92d3cddfbe2c5914bfcad2aa7c35b6cad5b9042e5e83c811d4865d",
+		2: "c11ef701abfc1d17f2fc23bc1a6feee5c0fc5a3c991f6978022793bc6ab5ccce",
+	}[tiles]
+	cs, last := sopFileToEOC(t, ht, tiles)
+	segment := bytes.LastIndex(cs, []byte{0xFF, 0x91, 0, 4})
+	if segment < last {
+		t.Fatal("no SOP segment in the last tile-part")
+	}
+	want := map[Tolerance]map[string]interface{}{}
+	for n := 0; n < 6; n++ {
+		b := joined(cs[:segment+n], eocMarker)
+		img, err := Decode(bytes.NewReader(b))
+		if err != nil {
+			t.Errorf("%d bytes of the segment: Decode: %v", n, err)
+		} else if sum := fmt.Sprintf("%x", sha256.Sum256(img.(*image.Gray).Pix)); sum != reference {
+			t.Errorf("%d bytes of the segment: not the samples the reference decoders return", n)
+		}
+		for reader, err := range everyReader(b) {
+			if err != nil {
+				t.Errorf("%d bytes of the segment: %s: %v", n, reader, err)
+			}
+		}
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			got := everyResult(b, tol)
+			if n == 0 {
+				want[tol] = got
+				continue
+			}
+			for reader, r := range got {
+				if !reflect.DeepEqual(r, want[tol][reader]) {
+					t.Errorf("%d bytes of the segment, tolerance %d: %s does not return what it does with none", n, tol, reader)
+				}
+			}
+		}
+	}
+}
+
+// eocInsideATilePartHeader ends a codestream with an EOC marker where a marker
+// segment of its last tile-part header, or SOD, should be. The marker says that
+// the codestream is complete (A.4.4), so the header is malformed and nothing was
+// cut off: with the marker taken for bytes of the header the file was one cut
+// short, a progressive decoder waited for the rest of it, and a tolerant index
+// was returned. opj_decompress 2.5.4 ("Failed to decode tile") and ojph_expand
+// 0.33.0 ("File terminated early before start of data is found") refuse the files
+// that end after SOT, with exit status 1 and 255.
+//
+// The control is the same bytes without the marker, which are a cut file.
+func eocInsideATilePartHeader(t *testing.T, ht bool, tiles int) {
+	cs, last := sopFileToEOC(t, ht, tiles)
+	for name, header := range map[string][]byte{
+		"after SOT":           nil,
+		"in a COM segment":    {0xFF, 0x64, 0, 8, 0, 1},
+		"after a COM segment": {0xFF, 0x64, 0, 6, 0, 1, 0, 0},
+	} {
+		cut := joined(cs[:last+12], header)
+		ends := joined(cut, eocMarker)
+		malformed := func(reader string, err error) {
+			if err == nil || !strings.Contains(err.Error(), "malformed") || errors.Is(err, ErrTruncated) {
+				t.Errorf("%s: %s: %v; want one that says malformed, and not cut short", name, reader, err)
+			}
+		}
+		for reader, err := range everyReader(ends) {
+			malformed(reader, err)
+		}
+		for reader, err := range everyReader(cut) {
+			// A progressive decoder is given a prefix, and the rest later.
+			if want := reader != "ProgressiveDecoder"; errors.Is(err, ErrTruncated) != want || !want && err != nil {
+				t.Errorf("%s, without EOC: %s: %v", name, reader, err)
+			}
+		}
+
+		rep := &Report{}
+		if _, err := DecodeConfig(bytes.NewReader(ends), &Config{Tolerance: Tolerant, Report: rep}); err != nil {
+			t.Errorf("%s: tolerant: %v", name, err)
+		}
+		if len(rep.Tolerated) != 2 { // the header, and the tile that is not there
+			t.Errorf("%s: tolerant: the report is %v, want 2 entries", name, rep.Tolerated)
+		} else {
+			malformed("the report", rep.Tolerated[0])
+		}
+		func() {
+			SetDefaultTolerance(Tolerant)
+			defer SetDefaultTolerance(Strict)
+			_, err := BuildPacketIndex(ends)
+			malformed("tolerant index", err)
+		}()
+	}
 }
