@@ -1,0 +1,43 @@
+{
+  "id": "quality-budget-under-half-a-count",
+  "codec": "quantization",
+  "description": "The error budget goes on down past half a count under eight bits, as it did until this branch",
+  "spec": "ISO/IEC 15444-1 Annex E leaves the step sizes to the encoder. What they have to do here is what Options.Quality documents. An error under half a count is gone when the decoder rounds to an integer sample, so a smaller budget adds bytes and changes no sample: a 1-bit 512x384 photograph at quality 75 was 11,458 bytes and exact, where its lossless file is 1,328 (defect 132). Every test of the error passes, since it is only smaller than it has to be.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant.go",
+      "count": 1,
+      "old": "\tn := 100 - min(quality, finestQuality(precision)) - down\n",
+      "new": "\t_ = finestQuality\n\tn := 100 - quality - down\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorBudgetScaling"
+    },
+    {
+      "pkg": "./",
+      "run": "TestNoSampleIsFurtherThanQualityAllows"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestErrorBudgetStopsAtHalfACount"
+    },
+    {
+      "pkg": "./",
+      "run": "TestUnder8BitsNoBytesBuyLessThanHalfACount"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -884,7 +884,7 @@ if len(a) != len(b):
     print("raster length %d vs %d" % (len(a), len(b)))
     sys.exit(2)
 err = max(abs(x - y) for x, y in zip(a, b))
-budget = 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - int(sys.argv[4])) / 10.0)
+budget = max(0.5, 0.5 * 2.0 ** (prec - 8) * 2.0 ** ((100 - int(sys.argv[4])) / 10.0))
 print("%d %.3f %.3f" % (err, bound, budget))
 sys.exit(0 if err <= min(bound, budget) + 0.5 else 1)
 PYEOF
@@ -2053,6 +2053,18 @@ PYEOF
 		pass "option limits: a value past a field's range, and a field that is not implemented, is an error that names it, with nothing written"
 	else
 		fail "option limits: $(printf '%s\n' "$out" | grep -E '^\s+encode_[a-z]+_test' | head -1 | cut -c1-160)"
+	fi
+
+	# Quality under 8 bits: the difference it allows stops at half a count, and
+	# a reference decoder returns no sample further out than that.
+	if ! command -v opj_compress >/dev/null 2>&1 || ! command -v opj_decompress >/dev/null 2>&1 ||
+		! command -v ojph_expand >/dev/null 2>&1; then
+		gap "quality under 8 bits: OpenJPEG or OpenJPH is not installed"
+	elif named_tests TestOpenJPEGFindsNoSampleUnder8BitsFurtherThanQualityAllows \
+		TestOpenJPHFindsNoSampleUnder8BitsFurtherThanQualityAllows; then
+		pass "quality under 8 bits: OpenJPEG and OpenJPH return lossy files of 1 to 7 bits within what Quality allows, and exactly where that is half a count"
+	else
+		fail "quality under 8 bits: $(printf '%s\n' "$out" | grep -E '^\s+quality_depth_test' | head -1 | cut -c1-160)"
 	fi
 
 	# A decode area over a grid of tiles with offsets: only the tiles it
