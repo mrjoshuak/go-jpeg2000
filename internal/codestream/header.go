@@ -354,18 +354,26 @@ func (h *Header) HasNLT(component int) bool {
 
 // NLTPrecision returns the sample precision declared by the NLT marker for
 // the given component, and whether the component has one that does anything; see
-// HasNLT. The point transform is defined over samples of this width, which is
-// not necessarily the same as the component precision in SIZ.
+// HasNLT. The point transform is defined over samples of this width, and Validate
+// holds it to the component's own. A segment for the component stands in front of
+// one for all of them, whichever comes first (ISO/IEC 15444-2 A.3.10).
 func (h *Header) NLTPrecision(component int) (int, bool) {
 	if component < len(h.ComponentInfo) && !h.ComponentInfo[component].IsSigned() {
 		return 0, false
 	}
+	bits, ok := 0, false
 	for _, nlt := range h.NLTMarkers {
-		if nlt.Covers(component) {
+		if !nlt.Covers(component) {
+			continue
+		}
+		if nlt.ComponentIndex != NLTAllComponents {
 			return int(nlt.BitDepth&0x7F) + 1, true
 		}
+		if !ok {
+			bits, ok = int(nlt.BitDepth&0x7F)+1, true
+		}
 	}
-	return 0, false
+	return bits, ok
 }
 
 // TilePartHeader represents a tile-part header.
@@ -570,7 +578,10 @@ func (h *Header) validateAcrossSegments() error {
 	if err := h.validateHTOnly(); err != nil {
 		return err
 	}
-	return h.validateComponentTransform()
+	if err := h.validateComponentTransform(); err != nil {
+		return err
+	}
+	return h.validateNLTDepth()
 }
 
 // validateHTOnly refuses a codestream whose CAP says that every code-block is an
@@ -615,6 +626,48 @@ func (h *Header) validateComponentTransform() error {
 			return fmt.Errorf("COD: a component transform over components on different grids, which ISO/IEC 15444-1 G.2 and G.3 "+
 				"do not allow (component %d is subsampled %dx%d, component 0 %dx%d)",
 				c+1, b.SubsamplingX, b.SubsamplingY, a.SubsamplingX, a.SubsamplingY)
+		}
+	}
+	return nil
+}
+
+// validateNLTDepth refuses an NLT marker segment of type 3 whose BDnlt is not the
+// Ssiz of a component it is for. The transform keeps the depth and the sign of
+// its samples, so the two "shall be equal" (ISO/IEC 15444-2 K.2.3). With a
+// multiple component transform it is the depth of a CBD segment instead, and that
+// file is not asked: see validateAcrossSegments.
+//
+// A segment for every component is not for one that has a segment of its own.
+func (h *Header) validateNLTDepth() error {
+	if len(h.NLTMarkers) == 0 {
+		return nil
+	}
+	// The segment of each component, found in one pass over the segments: a file
+	// may have 16,384 of both.
+	all := -1
+	own := map[int]int{}
+	for i, n := range h.NLTMarkers {
+		if n.ComponentIndex == NLTAllComponents {
+			if all < 0 {
+				all = i
+			}
+			continue
+		}
+		if _, ok := own[int(n.ComponentIndex)]; !ok {
+			own[int(n.ComponentIndex)] = i
+		}
+	}
+	for c, info := range h.ComponentInfo {
+		i, ok := own[c]
+		if !ok {
+			i = all
+		}
+		if i < 0 {
+			continue
+		}
+		if n := h.NLTMarkers[i]; n.TransformType == NLTTypeBinaryComplement && n.BitDepth != info.BitDepth {
+			return fmt.Errorf("NLT type 3 over a depth or sign other than the component's, which ISO/IEC 15444-2 K.2.3 "+
+				"does not allow (component %d: BDnlt 0x%02x, Ssiz 0x%02x)", c, n.BitDepth, info.BitDepth)
 		}
 	}
 	return nil

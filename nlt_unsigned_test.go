@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"strings"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -128,8 +129,8 @@ func TestNLTOverEachSignAndDepth(t *testing.T) {
 					t.Errorf("%s: decoded; it returns no such samples", name)
 				}
 				for _, other := range []byte{ssiz ^ 0x80, ssiz ^ 1} {
-					if _, err := e.decode(with(other), nil); !errors.Is(err, ErrUnsupportedFeature) {
-						t.Errorf("%s, BDnlt %02x: %v, want ErrUnsupportedFeature", name, other, err)
+					if _, err := e.decode(with(other), nil); err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), "K.2.3") {
+						t.Errorf("%s, BDnlt %02x: %v, want it refused as malformed by K.2.3", name, other, err)
 					}
 				}
 			}

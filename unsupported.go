@@ -262,11 +262,9 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 // file, and for types 1, 2 and the reserved values, which OpenJPH refuses,
 // the file decoded as if nothing had changed. None of them returned an error.
 //
-// Type 3 is the same transform at any width, and the width it runs at here is
-// the one BDnlt declares. OpenJPH requires BDnlt to equal the component's
-// Ssiz and refuses the file otherwise. This decoder ran the transform at
-// BDnlt's width over samples of Ssiz's, and each entry point did something
-// different with the result, so that is refused too.
+// Type 3 is the same transform at any width. The width is BDnlt's, which has to
+// be the component's own: a file where it is not is malformed, and the header
+// parser refuses it before this is asked (codestream.Header.Validate).
 func checkNLT(h *codestream.Header) error {
 	for _, n := range h.NLTMarkers {
 		switch n.TransformType {
@@ -279,13 +277,6 @@ func checkNLT(h *codestream.Header) error {
 			return unsupportedf("NLT type 2, a lookup-table non-linearity (only type 3, the sign-magnitude transform, is decoded)")
 		default:
 			return unsupportedf("NLT type %d, a reserved value (only type 3, the sign-magnitude transform, is decoded)", n.TransformType)
-		}
-		for c, info := range h.ComponentInfo {
-			if !n.Covers(c) || n.BitDepth == info.BitDepth {
-				continue
-			}
-			return unsupportedf("NLT type 3 over a depth or sign other than the component's (component %d: BDnlt 0x%02x, Ssiz 0x%02x)",
-				c, n.BitDepth, info.BitDepth)
 		}
 	}
 	return nil

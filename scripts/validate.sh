@@ -5003,7 +5003,7 @@ PYEOF
 			! go run ./scripts/floatpfm cmp "$WORK/src.pfm" "$nf.ours.pfm" >/dev/null 2>&1; then
 			fail "NLT types: the unedited file, type 3, does not decode to the source"
 		else
-			# nlt_refused <label> <byte of the segment> <value> <the oracle: refuses|differs> <text the error must contain>
+			# nlt_refused <label> <byte of the segment> <value> <the oracle: refuses|differs> <text the error must contain> [<text after it>]
 			nlt_refused() {
 				label=$1
 				e="$WORK/nlt-edit.j2c"
@@ -5033,7 +5033,7 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 				fi
 				out=$(go run ./scripts/floatpfm dec "$e" "$e.ours.pfm" 2>&1)
 				case "$out" in
-				*"$5"*"is not supported"*) pass "$label: refused by name (OpenJPH $oracle)" ;;
+				*"$5"*"${6:-is not supported}"*) pass "$label: refused by name (OpenJPH $oracle)" ;;
 				*) fail "$label: expected a refusal naming \"$5\", got: $(echo "${out:-a decode with no error}" | head -1 | cut -c1-120)" ;;
 				esac
 			}
@@ -5041,7 +5041,7 @@ open(sys.argv[2], "wb").write(d)' "$nf" "$e" "$2" "$3" 2>/dev/null; then
 			nlt_refused "NLT type 1 (gamma)" 7 1 refuses "NLT type 1,"
 			nlt_refused "NLT type 2 (lookup table)" 7 2 refuses "NLT type 2,"
 			nlt_refused "NLT type 4 (reserved)" 7 4 refuses "NLT type 4,"
-			nlt_refused "NLT type 3 with a BDnlt that is not Ssiz" 6 0x1f refuses "NLT type 3 over a depth or sign other than the component's"
+			nlt_refused "NLT type 3 with a BDnlt that is not Ssiz" 6 0x1f refuses "NLT type 3 over a depth or sign other than the component's" "K.2.3 does not allow"
 		fi
 	fi
 

@@ -1,0 +1,31 @@
+{
+  "id": "nlt-segment-for-all-over-a-components-own",
+  "codec": "NLT",
+  "description": "The BDnlt of a segment for every component is asked of a component that has a segment of its own",
+  "spec": "ISO/IEC 15444-2 A.3.10 puts a component's own segment in front of the one for all. Held to the second as well, a file whose second segment has another depth is refused, and ojph_expand 0.33.0 decodes it to the samples of the file with one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\ti, ok := own[c]\n\t\tif !ok {\n\t\t\ti = all\n\t\t}\n",
+      "new": "\t\ti := all\n\t\tif i < 0 {\n\t\t\ti = own[c]\n\t\t}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnNLTDepthOtherThanTheComponentsIsMalformed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

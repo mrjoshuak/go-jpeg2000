@@ -643,12 +643,16 @@ basis: tool
 read-probe: ojph float1 -reversible true ; derive nlt bd=0x1f ; expect main.NLT=1 ; names NLT type 3
     over a depth or sign
 read: refused by name
-read-note: jpeg2000: NLT type 3 over a depth or sign other than the component's (component 0: BDnlt
-    0x1f, Ssiz 0x9f) is not supported
+read-note: parsing codestream: invalid header: NLT type 3 over a depth or sign other than the
+    component's, which ISO/IEC 15444-2 K.2.3 does not allow (component 0: BDnlt 0x1f, Ssiz 0x9f)
 write: not offered
-evidence: TestNLTTypesOtherThanThreeAreRefused
-remark: OpenJPH refuses the same file. This library ran the transform at BDnlt's width over samples
-    of Ssiz's (defect 61). Its encoder writes BDnlt from the component's own depth and sign.
+evidence: TestAnNLTDepthOtherThanTheComponentsIsMalformed
+remark: The text does not allow it, so the file is refused as malformed, by every reader and under
+    either tolerance; with a multiple component transform, whose own depths BDnlt would be, that is
+    what is refused. OpenJPH refuses the same file. A segment for every component is not asked of
+    one that has a segment of its own, which stands in front of it: both libraries decode such a
+    file to the samples of the one segment. This library ran the transform at BDnlt's width over
+    samples of Ssiz's (defect 61). Its encoder writes BDnlt from the component's own depth and sign.
 
 id: marker.mct-mcc-mco
 what: MCT, MCC, MCO and CBD: an array-based multiple component transform (Part 2)

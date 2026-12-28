@@ -817,7 +817,9 @@ func TestCAP_HandAssembled(t *testing.T) {
 
 func TestNLT_HandAssembled(t *testing.T) {
 	// ISO/IEC 15444-2 A.3.10: Lnlt = 6, a 16-bit Cnlt, BDnlt, Tnlt.
-	h := specReadHeader(t, specStream(hexSIZ3, hexCOD, hexQCD,
+	// SIZ gives each component the depth and sign its segment has (K.2.3).
+	siz := strings.TrimSuffix(hexSIZ3, "07 01 01"+"07 01 01") + "0f 01 01" + "9f 01 01"
+	h := specReadHeader(t, specStream(siz, hexCOD, hexQCD,
 		"ff76 0006 0001 0f 03",  // component 1, 16 bits unsigned, type 3
 		"ff76 0006 0002 9f 03")) // component 2, 32 bits signed, type 3
 	want := []NLTMarker{

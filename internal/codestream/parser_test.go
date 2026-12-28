@@ -3474,8 +3474,16 @@ func TestParser_ReadCAP_TooShort(t *testing.T) {
 
 // --- NLT marker tests ---
 
+// signed32 makes a component of createBaseCodestream's one of 32 bits, signed,
+// which an NLT segment of type 3 with BDnlt 0x9F has to be over.
+func signed32(buf *bytes.Buffer, component int) {
+	const firstSsiz = 2 + 40 // behind SOC and what SIZ has in front of the components
+	buf.Bytes()[firstSsiz+3*component] = 0x9F
+}
+
 func TestParser_ReadNLT(t *testing.T) {
 	buf := createBaseCodestream(1)
+	signed32(buf, 0)
 	addCOD(buf, false)
 	addQCD(buf, QuantizationScalarDerived)
 
@@ -3518,6 +3526,7 @@ func TestParser_ReadNLT_Multiple(t *testing.T) {
 
 	// Add NLT for components 0, 1, 2
 	for i := 0; i < 3; i++ {
+		signed32(buf, i)
 		binary.Write(buf, binary.BigEndian, uint16(NLT))
 		binary.Write(buf, binary.BigEndian, uint16(6)) // Lnlt
 		binary.Write(buf, binary.BigEndian, uint16(i)) // Cnlt: 16-bit component index
@@ -3569,6 +3578,7 @@ func TestParser_ReadNLT_TooShort(t *testing.T) {
 // segment, which has to be found where the first one's length says it is.
 func TestParser_ReadNLT_ParametersAreReadPast(t *testing.T) {
 	buf := createBaseCodestream(2)
+	signed32(buf, 1)
 	addCOD(buf, false)
 	addQCD(buf, QuantizationScalarDerived)
 

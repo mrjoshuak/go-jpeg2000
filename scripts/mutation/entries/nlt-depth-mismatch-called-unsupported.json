@@ -1,0 +1,31 @@
+{
+  "id": "nlt-depth-mismatch-called-unsupported",
+  "codec": "NLT",
+  "description": "A type 3 NLT segment whose BDnlt is not the component's Ssiz is refused as a feature this decoder lacks, as it was",
+  "spec": "ISO/IEC 15444-2 K.2.3 requires BDnlt to equal Ssiz where no multiple component transform is run, so the file is malformed and no decoder reads it. ErrUnsupportedFeature says that the file is not at fault. ojph_expand 0.33.0 refuses it (Mismatch between Ssiz and BDnlt).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\t\treturn fmt.Errorf(\"NLT type 3 over a depth or sign other than the component's, which ISO/IEC 15444-2 K.2.3 \"+\n\t\t\t\t\"does not allow (component %d: BDnlt 0x%02x, Ssiz 0x%02x)\", c, n.BitDepth, info.BitDepth)\n",
+      "new": "\t\t\treturn &UnsupportedError{fmt.Sprintf(\"NLT type 3 over a depth or sign other than the component's, which ISO/IEC 15444-2 K.2.3 \"+\n\t\t\t\t\"does not allow (component %d: BDnlt 0x%02x, Ssiz 0x%02x)\", c, n.BitDepth, info.BitDepth)}\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTTypesOtherThanThreeAreRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnNLTDepthOtherThanTheComponentsIsMalformed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

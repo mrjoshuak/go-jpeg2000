@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"path/filepath"
@@ -103,9 +104,8 @@ func nltEntryPoints() []entryPoint {
 	)
 }
 
-// TestNLTTypesOtherThanThreeAreRefused holds the decoder to the Tnlt and the
-// BDnlt of an NLT marker segment (ISO/IEC 15444-2 A.3.10), which it stored and
-// did not read. It applied type 3, the sign-magnitude transform, to a
+// TestNLTTypesOtherThanThreeAreRefused holds the decoder to the Tnlt of an NLT
+// marker segment (ISO/IEC 15444-2 A.3.10), which it stored and did not read. It applied type 3, the sign-magnitude transform, to a
 // component with an NLT segment of any type.
 //
 // The files are OpenJPH's: ojph_compress 0.33.0 writes one NLT segment for a
@@ -117,12 +117,10 @@ func nltEntryPoints() []entryPoint {
 //     samples that all differ from the unedited file's.
 //   - Tnlt 1, 2, 4 and 255 it refuses ("Unsupported nonlinearity type", or
 //     for 2 and 4 "invalid number of points field").
-//   - A BDnlt that is not the component's Ssiz it refuses ("Mismatch between
-//     Ssiz ... and BDnlt").
 //   - Cnlt 0 in place of 0xFFFF on a one-component image changes nothing.
 //
 // Before the check this decoder returned the unedited file's samples for all
-// of the first three, with a nil error, from every entry point that took the
+// of the first two, with a nil error, from every entry point that took the
 // file at all.
 func TestNLTTypesOtherThanThreeAreRefused(t *testing.T) {
 	w, h, src := readOracleFloats(t)
@@ -192,13 +190,6 @@ func TestNLTTypesOtherThanThreeAreRefused(t *testing.T) {
 				refused(t, with(f.cs, f.pos+nltTnlt, tnlt), fmt.Sprintf("NLT type %d,", tnlt))
 			})
 		}
-		// The sign bit alone, and the other file's depth with this one's sign.
-		for _, bd := range []byte{f.ssiz ^ 0x80, f.ssiz ^ 0x10} {
-			t.Run(fmt.Sprintf("%s, BDnlt %#02x", f.name, bd), func(t *testing.T) {
-				refused(t, with(f.cs, f.pos+nltBDnlt, bd),
-					fmt.Sprintf("NLT type 3 over a depth or sign other than the component's (component 0: BDnlt %#02x, Ssiz %#02x)", bd, f.ssiz))
-			})
-		}
 	}
 
 	// Naming the one component by its index is the same statement as naming
@@ -236,6 +227,130 @@ func TestNLTTypesOtherThanThreeAreRefused(t *testing.T) {
 			t.Errorf("want a parse error giving the length, got %v", err)
 		}
 	})
+}
+
+// TestAnNLTDepthOtherThanTheComponentsIsMalformed gives an NLT segment of type 3
+// a BDnlt that is not the component's Ssiz, which ISO/IEC 15444-2 K.2.3 does not
+// allow, and requires every reader to refuse the file as malformed, those that
+// read the main header alone and a tolerant decode among them. ojph_expand 0.33.0
+// refuses each ("Mismatch between Ssiz ... and BDnlt").
+//
+// A segment for one component stands in front of one for all of them (A.3.10), so
+// the depth of the second is not asked of that component. ojph_expand decodes
+// those files, with the segments in either order, to the samples of the unedited
+// one.
+func TestAnNLTDepthOtherThanTheComponentsIsMalformed(t *testing.T) {
+	area := image.Rect(0, 0, 8, 8)
+	readers := append(append(nltEntryPoints(), layoutEntryPoints...),
+		entryPoint{"DecodeMetadata", func(cs []byte) error {
+			_, err := DecodeMetadata(bytes.NewReader(cs))
+			return err
+		}},
+		entryPoint{"image.DecodeConfig", func(cs []byte) error {
+			_, _, err := image.DecodeConfig(bytes.NewReader(cs))
+			return err
+		}},
+		entryPoint{"image.Decode", func(cs []byte) error {
+			_, _, err := image.Decode(bytes.NewReader(cs))
+			return err
+		}},
+		entryPoint{"DecodeFloatConfig of a region", func(cs []byte) error {
+			_, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{DecodeArea: &area})
+			return err
+		}},
+		entryPoint{"NewProgressiveDecoderFromCodestream", func(cs []byte) error {
+			_, err := NewProgressiveDecoderFromCodestream(cs)
+			return err
+		}},
+	)
+	everyReader := func(t *testing.T, cs []byte, check func(name string, err error)) {
+		t.Helper()
+		defer SetDefaultTolerance(Strict)
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			SetDefaultTolerance(tol)
+			for _, e := range readers {
+				check(fmt.Sprintf("%s, tolerance %d", e.name, tol), e.run(cs))
+			}
+			rep := &Report{}
+			_, err := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: tol, Report: rep})
+			check(fmt.Sprintf("DecodeFloatConfig with a report, tolerance %d", tol), err)
+			if len(rep.Tolerated) != 0 {
+				t.Errorf("tolerance %d: the report lists %v", tol, rep.Tolerated)
+			}
+		}
+	}
+
+	for _, f := range []struct {
+		name  string
+		ssiz  byte
+		other []byte
+	}{
+		// The sign alone, a depth one less, and the depth of the other file.
+		{"float24x16.j2c", 0x9f, []byte{0x1f, 0x9e, 0x8f}},
+		{"float24x16-depth16.j2c", 0x8f, []byte{0x0f, 0x8e, 0x9f}},
+	} {
+		cs, pos := nltFixture(t, f.name, f.ssiz)
+		seg := func(cnlt uint16, bdnlt byte) []byte {
+			return segment(codestream.NLT, byte(cnlt>>8), byte(cnlt), bdnlt, 3)
+		}
+		for _, bd := range f.other {
+			for _, c := range []struct {
+				name string
+				segs [][]byte
+			}{
+				{"for all", [][]byte{seg(codestream.NLTAllComponents, bd)}},
+				{"for the component", [][]byte{seg(0, bd)}},
+				{"for the component, and a right one for all", [][]byte{seg(codestream.NLTAllComponents, f.ssiz), seg(0, bd)}},
+			} {
+				t.Run(fmt.Sprintf("%s, BDnlt %#02x %s", f.name, bd, c.name), func(t *testing.T) {
+					want := fmt.Sprintf("NLT type 3 over a depth or sign other than the component's, which ISO/IEC 15444-2 K.2.3 "+
+						"does not allow (component 0: BDnlt %#02x, Ssiz %#02x)", bd, f.ssiz)
+					everyReader(t, splice(cs, pos, 8, bytes.Join(c.segs, nil)), func(name string, err error) {
+						if err == nil || errors.Is(err, ErrUnsupportedFeature) || errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), want) {
+							t.Errorf("%s: %v\nwant an error of no kind that says %s", name, err, want)
+						}
+					})
+				})
+			}
+
+			// With a multiple component transform BDnlt is held to the CBD
+			// segment, not to Ssiz, and the transform is what is refused.
+			t.Run(fmt.Sprintf("%s, BDnlt %#02x with a CBD segment", f.name, bd), func(t *testing.T) {
+				mct := addMain(codestream.CBD, 0, 1, bd)(t, with(cs, pos+nltBDnlt, bd))
+				everyReader(t, mct, func(name string, err error) {
+					checkRefusal(t, name, err, "a multiple component transform")
+				})
+			})
+		}
+
+		want, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, segs := range map[string][][]byte{
+			"after": {seg(codestream.NLTAllComponents, f.other[2]), seg(0, f.ssiz)},
+			"first": {seg(0, f.ssiz), seg(codestream.NLTAllComponents, f.other[2])},
+		} {
+			t.Run(f.name+", the component's own segment "+name, func(t *testing.T) {
+				both := splice(cs, pos, 8, bytes.Join(segs, nil))
+				got, err := DecodeFloat(bytes.NewReader(both))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n, first := sameFloatBits(want.Components[0], got.Components[0]); n != 0 {
+					t.Errorf("%d samples differ from the unedited file's, first at %d", n, first)
+				}
+				// DecodeHalf and DecodeInt16 each take one kind of image.
+				unedited := map[string]string{}
+				everyReader(t, cs, func(name string, err error) { unedited[name] = fmt.Sprint(err) })
+				everyReader(t, both, func(name string, err error) {
+					if fmt.Sprint(err) != unedited[name] {
+						t.Errorf("%s: %v, and of the unedited file %s", name, err, unedited[name])
+					}
+				})
+			})
+		}
+	}
 }
 
 // TestAnNLTSegmentInATilePartHeaderIsRefused holds defect 164. ISO/IEC 15444-2

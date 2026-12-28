@@ -694,12 +694,36 @@ func TestValidate_FieldRanges(t *testing.T) {
 		}, "QCC component 1: quantization style 6 is not defined (max 2)"},
 
 		// NLT, ISO/IEC 15444-2 A.3.10: Cnlt names a component or is 65535 for
-		// all of them; BDnlt is coded like Ssiz.
+		// all of them; BDnlt is coded like Ssiz, and of type 3 is the Ssiz of
+		// each component the segment is for (K.2.3). The components are 0x07,
+		// 0x8b and 0x0f.
 		{"NLT for the last component", func(h *Header) {
-			h.NLTMarkers = []NLTMarker{{ComponentIndex: 2, BitDepth: 0x9f, TransformType: 3}}
+			h.NLTMarkers = []NLTMarker{{ComponentIndex: 2, BitDepth: 0x0f, TransformType: 3}}
 		}, ""},
 		{"NLT for all components", func(h *Header) {
+			for c := range h.ComponentInfo {
+				h.ComponentInfo[c].BitDepth = 0x9f
+			}
 			h.NLTMarkers = []NLTMarker{{ComponentIndex: 65535, BitDepth: 0x9f, TransformType: 3}}
+		}, ""},
+		{"NLT of a depth one more", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{ComponentIndex: 1, BitDepth: 0x8c, TransformType: 3}}
+		}, "K.2.3 does not allow (component 1: BDnlt 0x8c, Ssiz 0x8b)"},
+		{"NLT of the other sign", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{ComponentIndex: 1, BitDepth: 0x0b, TransformType: 3}}
+		}, "K.2.3 does not allow (component 1: BDnlt 0x0b, Ssiz 0x8b)"},
+		{"NLT for all components, of unlike depths", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{ComponentIndex: 65535, BitDepth: 0x07, TransformType: 3}}
+		}, "K.2.3 does not allow (component 1: BDnlt 0x07, Ssiz 0x8b)"},
+		{"NLT for all components, and its own for each unlike it", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{65535, 0x07, 3}, {1, 0x8b, 3}, {2, 0x0f, 3}}
+		}, ""},
+		{"NLT for all components, and none for one unlike it", func(h *Header) {
+			h.NLTMarkers = []NLTMarker{{65535, 0x07, 3}, {1, 0x8b, 3}, {2, 0x9f, 0}}
+		}, ""},
+		{"NLT of another depth under a multiple component transform", func(h *Header) {
+			h.Profile = 0x8100
+			h.NLTMarkers = []NLTMarker{{ComponentIndex: 1, BitDepth: 0x9f, TransformType: 3}}
 		}, ""},
 		{"NLT past the last component", func(h *Header) {
 			h.NLTMarkers = []NLTMarker{{ComponentIndex: 2, BitDepth: 0x9f}, {ComponentIndex: 3, BitDepth: 0x9f}}
