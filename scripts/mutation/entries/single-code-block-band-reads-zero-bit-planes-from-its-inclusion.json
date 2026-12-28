@@ -8,8 +8,8 @@
     {
       "file": "t2_packets.go",
       "count": 1,
-      "old": "\t\t\tv, ok = bg.imsb.decode(r, h.levels, nx, ny, th)",
-      "new": "\t\t\tv, ok = bg.incl.decode(r, h.levels, nx, ny, th)"
+      "old": "\t\t\treturn bg.imsb.decode(r, h.levels, nx, ny, threshold)",
+      "new": "\t\t\treturn bg.incl.decode(r, h.levels, nx, ny, threshold)"
     }
   ],
   "existing_tests": [

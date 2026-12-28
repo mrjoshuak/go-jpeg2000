@@ -1,0 +1,31 @@
+{
+  "id": "zero-bit-planes-limit-leaves-out-the-region-shift",
+  "codec": "T2",
+  "description": "The most zero bit-planes a code-block can have leaves out the shift of a region of interest",
+  "spec": "ISO/IEC 15444-1 H.1: with an RGN marker segment a block has M_b and the shift, up to 255, in bit-planes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packet_values.go",
+      "count": 1,
+      "old": "\t\tmost = max(most, maxBandPlanes+int(r.roiShift))\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestLblockHasNoLimit"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestZeroBitPlanesPastAnyBandAreRefused"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

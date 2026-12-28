@@ -148,19 +148,18 @@ func gridReadPacketBody(r *pktReader, bands []*gridBand, layer int, keep bool) e
 				if !cb.included {
 					// Zero bit-planes, coded in its own tag tree with a rising
 					// threshold until the value is fully determined.
-					v := 0
-					for th := 1; ; th++ {
-						var ok bool
-						v, ok = bg.imsb.decode(r, cbx, cby, th)
-						if ok || r.overrun {
-							break
-						}
-						if th > 74 {
-							break
-						}
-					}
+					v, err := r.readZeroPlanes(func(threshold int) (int, bool) {
+						return bg.imsb.decode(r, cbx, cby, threshold)
+					})
 					cb.zeroPlanes = v
 					cb.included = true
+					if err != nil {
+						gridCut = order
+						if refusal == nil {
+							refusal = err
+						}
+						return refusal
+					}
 				}
 
 				passes := readNumPasses(r)

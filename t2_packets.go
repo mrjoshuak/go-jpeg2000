@@ -61,6 +61,8 @@ type pktReader struct {
 	useSOP bool
 	useEPH bool
 	ht     bool
+	// roiShift is the largest RGN shift of any component (A.6.3).
+	roiShift uint8
 }
 
 // ephState is whether the packet headers of a tile that declares EPH markers
@@ -79,7 +81,11 @@ const (
 // newPktReader reads the packets of a tile coded as h describes.
 func newPktReader(data []byte, h *codestream.Header) *pktReader {
 	useSOP, useEPH := packetMarkers(h.CodingStyle.CodingStyle)
-	return &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.CodingStyle.UsesHT()}
+	r := &pktReader{data: data, useSOP: useSOP, useEPH: useEPH, ht: h.CodingStyle.UsesHT()}
+	for _, s := range h.ROIShift {
+		r.roiShift = max(r.roiShift, s)
+	}
+	return r
 }
 
 // packetMarkers reports whether an Scod byte declares SOP marker segments
@@ -2055,19 +2061,18 @@ func (h *headerRead) row(at int32, level, nx, ny, y int, low int32) int {
 		// The packet that first includes the code-block says how many of
 		// its bit-planes are zero, in a tag tree of its own read with a
 		// rising threshold until the value is known.
-		v := 0
-		for th := 1; ; th++ {
-			var ok bool
-			v, ok = bg.imsb.decode(r, h.levels, nx, ny, th)
-			if ok || r.overrun {
-				break
-			}
-			if th > 74 {
-				break
-			}
-		}
+		v, err := r.readZeroPlanes(func(threshold int) (int, bool) {
+			return bg.imsb.decode(r, h.levels, nx, ny, threshold)
+		})
 		state := bg.include(nx, ny)
 		bg.states[state].zeroPlanes = v
+		if err != nil {
+			if h.err == nil {
+				h.err = err
+			}
+			h.done = true
+			return none
+		}
 		h.part(state)
 		return none
 	}

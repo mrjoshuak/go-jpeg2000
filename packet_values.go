@@ -6,12 +6,13 @@ import (
 	"math"
 )
 
-// The values a packet header gives for a code-block (ISO/IEC 15444-1 B.10.6 and
+// The values a packet header gives for a code-block (ISO/IEC 15444-1 B.10.5 to
 // B.10.7) are read here and nowhere else, each with its range. A header is the
 // file's to write, and none of these codes ends at the end of its range: a value
 // past it was cut to the word it was kept in, at each place that used it, and
 // what followed was read from the wrong bit.
 //
+//	zero bit-planes    0 to 37, or 74 here  B.10.5, Equation E-2; see maxZeroPlanes
 //	coding passes      1 to 164             Table B.4; the code gives no other
 //	Lblock             3 and up, no limit   B.10.7.1
 //	length             0 to 2^32 - 1        Psot, Table A.5
@@ -27,6 +28,17 @@ const (
 	maxLength             = math.MaxUint32
 	maxHTCleanupLength    = 65534
 	maxHTRefinementLength = 2046
+)
+
+// maxZeroPlanes is the most bit-planes of a code-block that can be all zero. The
+// standard has M_b, which is at most 37 (Equation E-2: seven guard bits, an
+// exponent of 31, less one), and the RGN shift with it where there is one
+// (H.1), which is at most 255. The first was allowed twice over before a value
+// was refused at all, and blocks between are read as they were, a Part 1 block
+// as zeros and an HT one refused by checkHTPlacement.
+const (
+	maxBandPlanes = 37
+	maxZeroPlanes = 2 * maxBandPlanes
 )
 
 // packetValueError is the error for a packet header with a value no codestream
@@ -121,4 +133,23 @@ func (r *pktReader) readContribution(lblock int64, seen, passes int) (int64, err
 		passes -= n
 	}
 	return sum, nil
+}
+
+// readZeroPlanes reads how many of a code-block's bit-planes are zero, in the tag
+// tree decode asks: with a rising threshold until the value is known (B.10.5).
+func (r *pktReader) readZeroPlanes(decode func(threshold int) (int, bool)) (int, error) {
+	most := maxZeroPlanes
+	for th := 1; ; th++ {
+		v, known := decode(th)
+		if known || r.overrun {
+			return v, nil
+		}
+		if th <= most {
+			continue
+		}
+		most = max(most, maxBandPlanes+int(r.roiShift))
+		if th > most {
+			return 0, packetValueErrorf("a code-block more than %d zero bit-planes, and no band has as many", most)
+		}
+	}
 }

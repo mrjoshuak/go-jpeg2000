@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"strings"
 	"testing"
 )
@@ -238,5 +239,81 @@ func TestTheLongestLengthAPacketCanGive(t *testing.T) {
 		for _, length := range []uint64{most + 1, 1<<32 + n, 1<<40 + n, 1<<63 + n} {
 			b.requireRefused(t, coderName(ht), "more than", b.packet(b.zero, 64, length))
 		}
+	}
+}
+
+// TestZeroBitPlanesPastAnyBandAreRefused: more than 74 were read as 75, with
+// what followed from the wrong bit, and 63 of 64 samples came back wrong with no
+// error (defect 175). M_b is at most 37 (Equation E-2) and P no more (B.10.5).
+func TestZeroBitPlanesPastAnyBandAreRefused(t *testing.T) {
+	for _, ht := range []bool{false, true} {
+		b := readOneBlock(t, ht)
+		n := uint64(len(b.data))
+		for _, zero := range []int{maxZeroPlanes + 1, maxZeroPlanes + 2, 200} {
+			b.requireRefused(t, coderName(ht), "zero bit-planes", b.packet(zero, 12, n))
+		}
+		if _, err := BuildPacketIndex(b.file(b.packet(maxZeroPlanes, 12, n))); err != nil {
+			t.Errorf("%s, %d zero bit-planes: %v", coderName(ht), maxZeroPlanes, err)
+		}
+		// With an RGN shift of 100 there are as many bit-planes more (H.1).
+		rgn := []byte{0xFF, 0x5E, 0, 5, 0, 0, 100}
+		packet := b.packet(maxBandPlanes+100, 12, n)
+		packets, err := ExtractPackets(b.file(packet, rgn...))
+		if err != nil || len(packets) != 1 || !bytes.Equal(packets[0].Data, packet) {
+			t.Errorf("%s, a shift of 100 and %d zero bit-planes: not the packet: %v", coderName(ht), maxBandPlanes+100, err)
+		}
+		if _, err := BuildPacketIndex(b.file(b.packet(maxBandPlanes+101, 12, n), rgn...)); !isPacketValue(err) {
+			t.Errorf("%s, a shift of 100 and %d zero bit-planes: %v; want it refused", coderName(ht), maxBandPlanes+101, err)
+		}
+	}
+}
+
+// TestAPacketRefusedForAValueCostsWhatDependsOnIt: with SOP segments the next
+// packet is found, and a tolerant decode goes on there.
+func TestAPacketRefusedForAValueCostsWhatDependsOnIt(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 32, 32))
+	for i := range img.Pix {
+		img.SetGray(i%32, i/32, color.Gray{Y: uint8(i*37 + i*i/5)})
+	}
+	var buf bytes.Buffer
+	if err := Encode(&buf, img, &Options{Format: FormatJ2K, Lossless: true, NumResolutions: 3, EnableSOP: true}); err != nil {
+		t.Fatal(err)
+	}
+	cs := buf.Bytes()
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, ok := idx.Range(PacketAddress{Resolution: 1})
+	if !ok || at.Length < 30 {
+		t.Fatalf("resolution 1 is at %+v", at)
+	}
+	bad := append([]byte(nil), cs...)
+	copy(bad[int(at.Offset)+6:], append([]byte{0xC0}, make([]byte, 20)...)) // over 74 zeros
+	if _, err := DecodeFloat(bytes.NewReader(bad)); !isPacketValue(err) {
+		t.Errorf("DecodeFloat: %v; want the value refused", err)
+	}
+	if _, err := BuildPacketIndex(bad); !isPacketValue(err) {
+		t.Errorf("BuildPacketIndex: %v; want the value refused", err)
+	}
+	var report Report
+	got, err := DecodeFloatConfig(bytes.NewReader(bad), &Config{Tolerance: Tolerant, Report: &report})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Tolerated) != 1 || !isPacketValue(report.Tolerated[0]) {
+		t.Errorf("the report holds %v; want the one value", report.Tolerated)
+	}
+	// The same file with that packet empty is the image without it.
+	empty := append([]byte(nil), cs[:int(at.Offset)+6]...)
+	empty = append(append(empty, 0), cs[int(at.Offset+at.Length):]...)
+	sot := bytes.Index(empty, []byte{0xFF, 0x90, 0, 10})
+	binary.BigEndian.PutUint32(empty[sot+6:], binary.BigEndian.Uint32(empty[sot+6:])-uint32(len(cs)-len(empty)))
+	want, err := DecodeFloat(bytes.NewReader(empty))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameImage(got, want) {
+		t.Error("the tolerant image is not that of the file without the packet")
 	}
 }
