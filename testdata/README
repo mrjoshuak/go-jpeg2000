@@ -405,8 +405,11 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       DecodeConfig with Config.MatchOpenJPEG and Config.DecodeArea to each
       with no sample differing, and the same area without the option to
       that part of the whole image; where the tools are on PATH it writes
-      each again and compares every area of syccAreas at every resolution
-      of the seven Part 1 codestreams.
+      each again and asks the ten areas of syccAreas at each resolution of
+      the seven Part 1 codestreams, alone and labeled sRGB: of those 300
+      requests the option's image is opj_decompress -d's picture in 244,
+      opj_decompress fails for want of a chroma sample in 32 and reads
+      past its chroma in 4, and 20 hold no sample.
 
   nolabel-420-behind.j2k,               three more codestreams of
   nolabel-420-past.j2k,                 opj_compress with no file around

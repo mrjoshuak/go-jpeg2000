@@ -947,10 +947,12 @@ func areaAt(off image.Point, area image.Rectangle, reduce int) image.Rectangle {
 // of the picture of the whole file, for the option as for opj_decompress.
 //
 // Where the tools are on PATH, opj_decompress writes the eight again, and
-// its picture of each area of syccAreas of each file it converts by shape,
-// at each resolution, the codestream alone and labeled sRGB, is the option's
-// image of that request. Of an area that holds no sample of the color
-// differences it fails, where the option returns an image
+// is asked for the ten areas of syccAreas of each of the seven Part 1
+// codestreams it converts by shape, at each resolution, the codestream alone
+// and labeled sRGB: 300 requests, and in the 244 of them it writes a picture
+// of within its samples, that picture is the option's image of the request.
+// Of an area that holds no sample of the color differences, 32 of them, it
+// fails, where the option returns an image
 // (TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma); where its loops
 // read past the color differences it has, it writes a picture and the option
 // refuses (TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor);
@@ -1109,6 +1111,11 @@ func TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt(t *testing.T) {
 					}
 				}
 			}
+		}
+		// The counts the comments and testdata/README give.
+		if requests != 300 || equal != 244 || none != 32 || past != 4 || empty != 20 {
+			t.Errorf("%d requests: %d pictures held to, %d with no chroma sample, %d read past, %d with no sample; want 300, 244, 32, 4 and 20",
+				requests, equal, none, past, empty)
 		}
 		t.Logf("%d requests of codestreams of Part 1: opj_decompress -d writes a picture the option's image is held to for %d, "+
 			"fails for want of a chroma sample in %d, reads past its chroma in %d, and with this package decodes nothing of an area "+

@@ -517,8 +517,11 @@ remark: opj_decompress writes one image of three channels whose second and third
     pixel, or with the middle of the range where the resolution has none. Of HT code-blocks
     opj_decompress -d 2.5.4 returns the middle of the range for each tile the area holds a part
     of, and the option's image is of the samples the file has. No probe measures an area: the
-    runner has OpenJPEG's image of a whole codestream only, and the tests hold 244 areas of seven
-    Part 1 codestreams to opj_decompress -d. Of three
+    runner has OpenJPEG's image of a whole codestream only. Where the tools are installed the
+    tests ask ten areas at each resolution of seven Part 1 codestreams, alone and labeled sRGB,
+    300 requests: the option's image is opj_decompress -d's picture with no sample differing in
+    244, which is every one it writes a picture of but 4 it reads past its chroma for; it fails
+    for want of a chroma sample in 32, and 20 hold no sample at all. Of three
     channels on one subsampled grid see jp2.colr.sycc.openjpeg. Of any other shape opj_decompress
     converts nothing by it, and the option goes by the label. Without the option the label is
     believed (decode.unlabeled.sycc).
