@@ -79,8 +79,8 @@ func TestACutInsideAnSOPSegmentIsACutWhereItBegins(t *testing.T) {
 			}
 			in := segment >= 0 && n < segment+6
 			// Outside a segment, one cut in five; under the race detector
-			// one in twenty-five, and one segment in nine.
-			if !in && n%5 != 0 || underRaceDetector && (segments%9 != 1 || !in && n%25 != 0) {
+			// one in twenty-five, and one segment in twenty-seven.
+			if !in && n%5 != 0 || underRaceDetector && (segments%27 != 1 || !in && n%25 != 0) {
 				continue
 			}
 			var report Report

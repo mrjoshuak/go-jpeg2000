@@ -97,8 +97,8 @@ func TestDamageInAFileWithSOPIsRefusedOrLeftOut(t *testing.T) {
 		{"Part 1 in LRCP", readOracle(t, "layers-prec16-sop-eph.j2k"), 1, [][2]int{{69, 10}}},
 		{"HT", withSOPSegments(t, readOracle(t, "ht-placement-rev.j2c")), 1, [][2]int{{0, 52}, {0, 55}, {0, 62}, {0, 64}, {2, 264}, {2, 658}, {2, 676}}},
 		{"HT in 340 packets", withSOPSegments(t, readOracle(t, "smallest-precincts.j2c")), 11, [][2]int{{115, 11}, {12, 19}}},
-		{"HT of v1.5.12", stripLengthMarkers(t, readFixture(t, "releases", "v1.5.12-sop-plt-ht.j2c")), 2, [][2]int{{1, 82}, {2, 59}, {3, 67}, {10, 50}, {13, 46}}},
-		{"Part 1 in two tiles and tile-parts", stripLengthMarkers(t, readOracle(t, "tpl-plt-sop-tiles.j2k")), 3, nil},
+		{"HT of v1.5.12", stripLengthMarkers(t, readFixture(t, "releases", "v1.5.12-sop-plt-ht.j2c")), 2, [][2]int{{1, 82}, {2, 59}, {3, 67}, {10, 18}, {10, 50}, {13, 24}, {13, 46}}},
+		{"Part 1 in two tiles and tile-parts", stripLengthMarkers(t, readOracle(t, "tpl-plt-sop-tiles.j2k")), 3, [][2]int{{55, 12}}},
 		{"Part 1 in RPCL and tile-parts", readOracle(t, "layers-tpr-RPCL.j2k"), 5, nil},
 		{"Part 1 in PCRL", withSOPSegments(t, readOracle(t, "layers-c420-PCRL.j2k")), 7, nil},
 		{"Part 1 in CPRL", withSOPSegments(t, readOracle(t, "layers-c420-CPRL.j2k")), 7, nil},
@@ -260,10 +260,12 @@ func (s *sopDamage) lastOfTile(k int) bool {
 // twenty times slower. They are in the first packet, the second and three or
 // four more spread over the file, and the last of each tile-part in its first
 // half: the first byte of the segment, both of its number, and the nine after
-// it, where the header is. With those named in the table, they reach every
-// statement of the module that the whole sweep does, which is how they were
-// chosen: the coverage profiles of the two were compared (go test
-// -coverpkg=./... -coverprofile), and changes added until nothing was missing.
+// it, where the header is. Each of those bytes is changed in one of the three
+// ways, another at the next byte, and those named in the table in all three.
+// Together they reach every statement of the module that the whole sweep does,
+// which is how they were chosen: the coverage profiles of the two were compared
+// (go test -coverpkg=./... -coverprofile), and changes added until nothing was
+// missing.
 func (s *sopDamage) underRace(k, i int) bool {
 	spread := max(2, len(s.addrs)/4)
 	return (k == 0 || k%spread == 1 || k < len(s.addrs)/2 && s.lastOfPart(k)) &&
@@ -279,7 +281,10 @@ func (s *sopDamage) sweep(t *testing.T, every int, also [][2]int) {
 			if at++; !underRaceDetector && at%every != 0 || underRaceDetector && !s.underRace(k, i) && !slices.Contains(also, [2]int{k, i}) {
 				continue
 			}
-			for _, x := range []byte{0x80, 0x01, 0xFF} {
+			for j, x := range []byte{0x80, 0x01, 0xFF} {
+				if underRaceDetector && (k+2*i)%3 != j && !slices.Contains(also, [2]int{k, i}) {
+					continue
+				}
 				changes++
 				bad := append([]byte(nil), s.cs...)
 				bad[r.Offset+i] ^= x

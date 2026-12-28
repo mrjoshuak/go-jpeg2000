@@ -823,6 +823,12 @@ func editedInputs(t *testing.T) map[string][]byte {
 // component indexes, progression ranges, segment lengths — and whatever they
 // make of a damaged one, it has to be an error or an image, promptly, and not
 // a panic.
+//
+// Under the race detector it is every fifth byte of each codestream, in both
+// headers. Each result is read on one goroutine, in which the detector has
+// nothing to find; what that build still holds is that pooled buffers
+// overwritten at their return make none of them a panic. Every byte is damaged
+// without it.
 func TestEditedCodestreamsNeverPanic(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Minute)
 	for name, cs := range editedInputs(t) {
@@ -835,6 +841,9 @@ func TestEditedCodestreamsNeverPanic(t *testing.T) {
 		end := sot + bytes.Index(cs[sot:], []byte{0xFF, 0x93})
 		end = min(end+24, len(cs))
 		for i := max(sot-64, 2); i < end; i++ {
+			if underRaceDetector && i%5 != 0 {
+				continue
+			}
 			// Every byte inverted; the tile-part header's also changed by
 			// one bit, which turns a marker into its neighbor and a length
 			// into one more or less.

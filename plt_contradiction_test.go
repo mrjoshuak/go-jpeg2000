@@ -230,7 +230,7 @@ func TestATolerantDecodeGoesByTheHeadersWherePLTIsWrong(t *testing.T) {
 // byte of its data. PLT may still give the whole length of the packet the cut is
 // in, and the packets after it, or be corrected to what is left of it.
 //
-// Under the race detector it is every 23rd byte. Each cut is decoded on one
+// Under the race detector it is every 69th byte. Each cut is decoded on one
 // goroutine, in which the detector has nothing to find; what that build still
 // holds is that pooled buffers overwritten at their return change no sample. The
 // cut is made at every byte without it.
@@ -273,7 +273,7 @@ func cutAtEveryByte(t *testing.T, cs []byte) {
 			at += part.lens[k]
 			k++
 		}
-		if underRaceDetector && (n-part.start)%23 != 1 {
+		if underRaceDetector && (n-part.start)%69 != 1 {
 			continue
 		}
 		cut := append(append([]byte(nil), cs[:n]...), 0xFF, 0xD9)

@@ -62,6 +62,11 @@ func partData(cs []byte, p wireTilePart) int {
 // packets that are not there, and only PLT or SOP says so. Without them it is
 // not told from a file written that way, here or by opj_decompress 2.5.4, and
 // those cuts are counted and not judged.
+//
+// Under the race detector it is every 51st length of each tile-part. Each cut is
+// read on one goroutine, in which the detector has nothing to find; what that
+// build still holds is that pooled buffers overwritten at their return change no
+// answer. Every length is cut to without it.
 func TestATilePartThatLostItsEndIsRefused(t *testing.T) {
 	noPLT := func(cs []byte) []byte { return withoutPLT(t, cs, func(int) bool { return true }) }
 	one, two := readOracle(t, "tpl-plt.j2k"), readOracle(t, "tpl-plt-sop-tiles.j2k")
@@ -99,7 +104,7 @@ func TestATilePartThatLostItsEndIsRefused(t *testing.T) {
 					ends[r.Offset+r.Length] = true
 				}
 				for keep := 0; keep < p.start+p.length-data; keep++ {
-					if underRaceDetector && keep%17 != 0 {
+					if underRaceDetector && keep%51 != 0 {
 						continue
 					}
 					if ends[data+keep] && !f.says {
