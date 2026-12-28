@@ -971,7 +971,7 @@ func TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay(t *testing.T) 
 // TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand holds the bound a build is
 // held to (opjBandOf) from the other side: it is not narrower than the
 // evaluations it was worked out for. For the 32 pixels of each arithFile and
-// 96 of noise at each depth from 8 bits to 16, every sample that a way of
+// 96 of noise at each depth from 8 bits to 16, and at 24 and 30, every sample that a way of
 // evaluating the expression gives is in the band: sycc_to_rgb as written and
 // with either product of its green fused, and color_esycc_to_rgb with its
 // terms added in every order, each product rounded or fused into the sum
@@ -979,7 +979,7 @@ func TestABuildOfOpenJPEGMayCutTheGreenOf131PairsAt8BitsEitherWay(t *testing.T) 
 // give another sample than the source as written.
 func TestEveryOrderOfOpenJPEGsSumsIsWithinItsBand(t *testing.T) {
 	apart := map[uint32]int{}
-	for bits := 8; bits <= 16; bits++ {
+	for _, bits := range []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 24, 30} {
 		planes := make([][]int32, 3)
 		for _, f := range arithFiles {
 			if f.bits != bits {

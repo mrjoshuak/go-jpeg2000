@@ -38,10 +38,12 @@ import (
 //	  green  (int)(1.0003*y - 0.344125*b - 0.7141128*r + 0.5)
 //	  blue   (int)(0.999823*y + 1.77204*b - 0.000008*r + 0.5)
 //
-// A term is a whole number below 2^24, a half, or the product of such a
+// A term is a whole number that is a float, a half, or the product of such a
 // number and a constant of the type, so its value is a fraction that
 // math/big holds exactly, and so are the sum of the terms, X, and the sum of
-// their sizes, T.
+// their sizes, T. y, b and r are each cast to a float by itself before
+// anything is computed of it, which rounds one past 2^24: the terms are of
+// what the cast gives, which is the same in every evaluation.
 //
 // The bound. An evaluation rounds a product, unless it fuses it, and rounds
 // each sum it makes of two numbers, in whatever order it adds: at most n
@@ -60,12 +62,15 @@ import (
 //
 // The cast gives the whole number toward zero of a value in [X - n*h,
 // X + n*h]: one number, unless a whole number other than 0 is within n*h of
-// X, and then that number or the one before it. That is the band, taken
-// through the sum with y and the clipping, which keep an order.
+// X, and then, n*h being below a half, that number or the one before it. That
+// is the band, taken through the sum with y and the clipping, which keep an
+// order. color_esycc_to_rgb of more than 20 bits has an n*h above a half, and
+// a band of as many numbers as are in reach.
 
 // opjBand is the samples the builds of OpenJPEG may write of one sample of a
 // conversion: lo and hi are one number, or two a count apart where the exact
-// value is within the rounding of a cut.
+// value is within the rounding of a cut, or further apart where the samples
+// are so deep that the rounding is more than a count.
 //
 // The rest is what a test says of a sample that is outside its band
 // (opjBands.said), so that a build which evaluates the expression in a way
@@ -104,7 +109,7 @@ func opjBandOf(enumCS uint32, channel int, y, cb, cr int32, bits int) opjBand {
 // sign*cut, clipped. reach is n*h, how far from the exact value the value
 // that is cut may be, in counts.
 func opjCutsOf(enumCS uint32, channel int, y, cb, cr int32, bits int) (cuts opjBand, plus, sign int, reach float64) {
-	whole := func(v int32) *big.Rat { return new(big.Rat).SetInt64(int64(v)) }
+	whole := func(v int32) *big.Rat { return new(big.Rat).SetInt64(int64(float32(v))) } // (float)v
 	times := func(k float64, v int32) *big.Rat { return new(big.Rat).Mul(new(big.Rat).SetFloat64(k), whole(v)) }
 	flip := int32(1) << (bits - 1)
 	b, r := cb-flip, cr-flip
@@ -344,7 +349,8 @@ func depthOf(maxv int) int {
 //
 // sycc_to_rgb, in doubles: 3 * 2^-46 of a count at 8 bits, which is 4.3e-14,
 // and 3 * 2^-38 at 16, 1.1e-11. color_esycc_to_rgb, in floats: 6 * 2^-16 at 8
-// bits, 0.00009, and 6 * 2^-8 at 16, 0.0234.
+// bits, 0.00009, and 6 * 2^-8 at 16, 0.0234; and past the depths of a picture
+// file 6 counts at 24 bits and 384 at 30.
 func TestTheRoundingOfOpenJPEGsConversionsReachesThisFar(t *testing.T) {
 	for _, c := range []struct {
 		enumCS uint32
@@ -352,7 +358,7 @@ func TestTheRoundingOfOpenJPEGsConversionsReachesThisFar(t *testing.T) {
 		want   float64
 	}{
 		{18, 8, math.Ldexp(3, -46)}, {18, 16, math.Ldexp(3, -38)},
-		{24, 8, math.Ldexp(6, -16)}, {24, 16, math.Ldexp(6, -8)},
+		{24, 8, math.Ldexp(6, -16)}, {24, 16, math.Ldexp(6, -8)}, {24, 24, 6}, {24, 30, 384},
 	} {
 		top, largest, corner := int32(1)<<c.bits-1, 0.0, 0.0
 		for i := 0; i < 8; i++ {

@@ -529,6 +529,22 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       the tools that opj_decompress still writes a row from the one and
       nothing from the other.
 
+  tile-no-chroma-n1.j2k,                two codestreams of opj_compress of
+  tile-no-chroma-n2.j2k                 one input, 4:2:0 of 8 bits, 2x21 at
+                                        (3, 0) in six tiles of 4x9: with no
+                                        wavelet, and with one decomposition
+      raw 2 21 8 1 1 2 2 2 2 > l.raw; for n in 1 2; do opj_compress -i l.raw -o oracle/tile-no-chroma-n$n.j2k -mct 0 -n $n -F 2,21,3,8,u@1x1:2x2:2x2 -d 3,0 -t 4,9; done
+      raw is the function under nolabel-420-tiles.j2k. The three tiles of
+      the first column have one column of luma, at 3 of the reference
+      grid, and no sample of the color differences, whose columns are the
+      even ones. opj_decompress 2.5.4 writes a picture of the first and
+      says of the second "ERROR -> opj_decompress: failed to decode
+      image!", and writes nothing. Five builds of it do: the three named
+      under arith-8.jp2, Homebrew's, and a second of gcc's.
+      TestMatchOpenJPEGReturnsItsConversionOfAFileOpenJPEGDoesNotDecode
+      holds Config.MatchOpenJPEG to one image of both, which where the
+      tools are on PATH is opj_decompress's picture of the first.
+
   nolabel-420-behind.area-1-2-6-8.r1.ppm,   opj_decompress -d -r 1's
   nolabel-420-tiles.area-2-2-9-7.r1.ppm,    pictures of an area of three of
   nolabel-422-off.area-2-2-9-7.r1.ppm       them a resolution down; the

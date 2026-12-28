@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-signed-channels-returned",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode does not refuse signed channels, and returns an image of samples no image type of the standard library holds",
+  "spec": "Config.MatchOpenJPEG says that the refusal of signed channels is not changed, and that opj_decompress writes a picture of them. The image types of package image are unsigned, so Decode refuses a signed component by name, whatever the tolerance. opj_decompress 2.5.4 writes one out.ppm of testdata/oracle/sycc.jp2 and of sycc420.jp2 with the three components declared signed (T.800 Table A.9, one bit of each Ssiz changed), labeled sYCC, sRGB and with no colr box.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\th := d.header\n\tif err := checkImageComponents(h); err != nil {\n",
+      "new": "\th := d.header\n\tif err := checkImageComponents(h); err != nil && !(cfg != nil && cfg.MatchOpenJPEG && h.ComponentInfo[0].IsSigned()) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestImageDecodesRefuseSignedComponents"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGRefusesTheChannelsDecodeRefuses"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

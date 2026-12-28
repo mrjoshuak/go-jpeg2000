@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-two-colors-and-an-opacity-returned",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG a decode does not refuse three channels that a channel definition box calls two colors and an opacity, and returns an image of them",
+  "spec": "Config.MatchOpenJPEG says that the refusal of two color channels beside an opacity is not changed, and that opj_decompress writes a picture of them. No image type of package image holds two colors. opj_decompress 2.5.4 writes one out.ppm of testdata/oracle/sycc.jp2 and of sycc420.jp2 with a channel definition box (T.800 I.5.3.6) of 0:0:1, 1:0:2 and 2:1:0, labeled sYCC, sRGB and with no colr box.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "len(d.jp2Header.ChannelDef) > 0); err != nil {\n",
+      "new": "len(d.jp2Header.ChannelDef) > 0); err != nil && !(matchOpenJPEG && colors == 2) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSYCCDecodeMatchesOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGRefusesTheChannelsDecodeRefuses"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

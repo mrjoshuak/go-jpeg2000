@@ -732,8 +732,8 @@ func (f oneGridFile) atComponents(t *testing.T, m image.Image) (w, h int, rgb []
 // e-sYCC among them, which is the one picture it writes; and under e-sYCC
 // over 2x1 or 1x2, where it converts with color_esycc_to_rgb, that
 // conversion. The image keeps the size of the image, each sample at the
-// pixels it covers, where OpenJPEG's has the size of the components: the
-// picture checked in is the image at every second, or fourth, pixel.
+// pixels it covers, where OpenJPEG's has the size of the components: every
+// pixel of the image is the one of the picture checked in that is over it.
 //
 // Without the option nothing changes: a file that names sYCC or e-sYCC is
 // converted as the standard has it, and any other is as it is stored.
@@ -758,6 +758,14 @@ func TestMatchOpenJPEGReturnsOneSubsampledGridAsStored(t *testing.T) {
 					w, h, got := f.atComponents(t, matched)
 					if n, _, at := differing(got, picture); w != pw || h != ph || n != 0 {
 						t.Errorf("with MatchOpenJPEG the image has %dx%d samples of which %d are not those of OpenJPEG's picture of %dx%d (the first in pixel %d)", w, h, n, pw, ph, at/3)
+					}
+					// Each pixel has the sample over it, and not the
+					// first of those alone.
+					for i, v := range imageColors(t, matched, 8) {
+						x, y := i/3%12, i/3/12
+						if over := picture[3*(y/f.dy*pw+x/f.dx)+i%3]; v != over {
+							t.Fatalf("with MatchOpenJPEG channel %d of pixel (%d,%d) is %d, and the sample of OpenJPEG's picture over it %d", i%3, x, y, v, over)
+						}
 					}
 				}
 
