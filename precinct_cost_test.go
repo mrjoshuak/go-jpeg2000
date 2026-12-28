@@ -357,8 +357,8 @@ func TestAnIncompleteCodestreamIsHeldToTheResolutionBudget(t *testing.T) {
 	}
 }
 
-// TestTheResolutionBudgetIsPassedAtTheSameTile gives one tile in two a second
-// resolution. The count stops at the tile that passes the budget, and with the tiles
+// TestTheResolutionBudgetIsPassedAtTheSameTile gives the first 1,024 tiles a
+// second resolution. The count stops at the tile that passes the budget, and with the tiles
 // in the order of a map it said another number of them, resolutions and packets
 // from one run to the next.
 func TestTheResolutionBudgetIsPassedAtTheSameTile(t *testing.T) {
@@ -376,7 +376,7 @@ func TestTheResolutionBudgetIsPassedAtTheSameTile(t *testing.T) {
 		d := &decoder{codestream: cs, header: main, tileParts: map[int][][2]int{}, tileHeaders: map[int]*codestream.Header{}}
 		for tile := 0; tile < 2049; tile++ {
 			d.tileParts[tile] = [][2]int{{0, 1}}
-			if tile%2 == 1 {
+			if tile < 1024 {
 				d.tileHeaders[tile] = &more
 			}
 		}
@@ -391,8 +391,8 @@ func TestTheResolutionBudgetIsPassedAtTheSameTile(t *testing.T) {
 			t.Fatalf("run %d: %v\n  the first: %s", i, err, first)
 		}
 	}
-	// 256 components with one resolution and then two, by turns, pass 2^19 at tile 1,365.
-	if want := "the 1366 tile(s) counted"; !strings.Contains(first, want) {
+	// 256 components of two resolutions in 1,024 tiles are 2^19, and the next tile passes it.
+	if want := "the 1025 tile(s) counted"; !strings.Contains(first, want) {
 		t.Errorf("%s: want %q", first, want)
 	}
 }
