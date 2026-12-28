@@ -58,6 +58,12 @@ func withSOPSegments(t *testing.T, cs []byte) []byte {
 // segment parameters shall reflect this." A default decode returns the same
 // samples and no error. ojph_expand 0.33.0 -resilient true returns the image
 // of the cut at 133 for v1.5.12-sop-plt-ht.j2c cut to 134, 135 and 138.
+//
+// Under the race detector it is one segment in twenty-seven of each file, cut at
+// each of its bytes, and one cut in twenty-five of the packet after it. Each is
+// decoded on one goroutine, in which the detector has nothing to find; what that
+// build still holds is that pooled buffers overwritten at their return change no
+// sample. Every segment is cut without it.
 func TestACutInsideAnSOPSegmentIsACutWhereItBegins(t *testing.T) {
 	files := map[string][]byte{
 		"OpenJPH's HT file with SOP put in":     withSOPSegments(t, readOracle(t, "ht-placement-rev.j2c")),
