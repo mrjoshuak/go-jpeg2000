@@ -499,6 +499,7 @@ evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo
     TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma
     TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites
+    TestMatchOpenJPEGPairsInThePlaneItIsGiven
 remark: opj_decompress writes one image of three channels whose second and third are subsampled by
     two across, and by one or two down, under a first that is not, whatever colorspace the color
     specification box names but CIELab: the image it writes of the same channels labeled sYCC. With
@@ -526,7 +527,8 @@ remark: opj_decompress writes one image of three channels whose second and third
     column of the color differences the option converts with the sample over each pixel, or with
     the middle of the range where the resolution has none; opj_decompress writes nothing of most
     such decodes and one row of a few, which the option is not held to
-    (jp2.colr.chroma.openjpeg.nochroma). Of HT code-blocks
+    (jp2.colr.chroma.openjpeg.nochroma). The option pairs in the planes of the decode and holds no
+    memory of its own. Of HT code-blocks
     opj_decompress -d 2.5.4 returns the middle of the range for each tile the area holds a part
     of, and the option pairs such an area as it pairs one of a Part 1 codestream, which is held
     on twins and not to a reference (jp2.colr.chroma.openjpeg.ht). No probe measures an area: the

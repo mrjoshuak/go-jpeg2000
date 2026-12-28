@@ -1,0 +1,31 @@
+{
+  "id": "match-openjpeg-pairs-through-scratch",
+  "codec": "decode",
+  "description": "With Config.MatchOpenJPEG the color differences are paired through a copy of each component, memory that no budget is charged for, where they are paired in the plane",
+  "spec": "The planes of a decode are charged to Config's budget before they are made (checkBudget), and Config.MatchOpenJPEG holds no memory that a decode without it does not: openjpegPairing.pair moves the component's samples to the front of the plane and writes the rows from the last to the first. TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo holds what is left in the plane to a port of OpenJPEG's loops, and TestMatchOpenJPEGPairsInThePlaneItIsGiven that pairing allocates nothing.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_channels.go",
+      "count": 1,
+      "old": "\tsrc := plane[: g.cw*g.ch : g.cw*g.ch]\n",
+      "new": "\tsrc := make([]int32, g.cw*g.ch)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMatchOpenJPEGPairsInThePlaneItIsGiven"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

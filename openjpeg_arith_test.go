@@ -1123,3 +1123,34 @@ func TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo(t *testing.T) {
 		"%d pixels that have a sample over them are converted with none, and %d images have a pixel converted with another sample than the one over it",
 		images, pasts, within, zeros, behind)
 }
+
+// TestMatchOpenJPEGPairsInThePlaneItIsGiven: pairing the color differences
+// as OpenJPEG's loops do (openjpegPairing.pair) holds no memory of its own,
+// so a decode with Config.MatchOpenJPEG has none that the planes of a decode
+// without it do not: of 4:2:0 and of 4:2:2, from a corner of each parity, at
+// full size and two resolutions down, pair makes no allocation.
+// TestMatchOpenJPEGPairsAsOpenJPEGsLoopsDo holds what it leaves in the plane.
+func TestMatchOpenJPEGPairsInThePlaneItIsGiven(t *testing.T) {
+	shapes := 0
+	for _, dy := range []int{1, 2} {
+		for corner := 0; corner < 4; corner++ {
+			for _, reduce := range []int{0, 2} {
+				r := image.Rect(8+corner&1, 8+corner>>1, 8+corner&1+125, 8+corner>>1+95)
+				maxw, maxh, cw, ch, _ := opjSizes(r, 2, dy, reduce)
+				at := image.Pt(codestream.CeilShift(r.Min.X, reduce), codestream.CeilShift(r.Min.Y, reduce))
+				g := newOpenJPEGPairing(r.Min, at, maxw, maxh, dy)
+				if g.cw != cw || g.ch != ch || cw*ch < 50 || g.pastItsSamples() {
+					t.Fatalf("4:2:%d, %v, %d down: components of %dx%d, and OpenJPEG's are %dx%d", 4-2*dy, r, reduce, g.cw, g.ch, cw, ch)
+				}
+				plane := make([]int32, maxw*maxh)
+				if n := testing.AllocsPerRun(20, func() { g.pair(plane) }); n != 0 {
+					t.Errorf("4:2:%d, %v, %d down: pairing a plane of %d samples makes %v allocations, want none", 4-2*dy, r, reduce, len(plane), n)
+				}
+				shapes++
+			}
+		}
+	}
+	if shapes != 16 {
+		t.Errorf("%d shapes paired, want 16", shapes)
+	}
+}

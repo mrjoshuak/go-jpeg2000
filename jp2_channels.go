@@ -367,14 +367,11 @@ func (g openjpegPairing) sampled() int {
 	return n
 }
 
-// rows calls row for each row of the image from the top, with the place
-// among a component's samples, in the order they are stored, that
-// opj_decompress has come to when it converts that row, and -1 for a row it
-// converts with none; lower says the row is the second of two it converts
-// from one row of samples.
-func (g openjpegPairing) rows(row func(y, at int, lower bool)) {
-	// It moves on by a sample for each two pixels, and by one more for a
-	// last pixel alone if the component has that many to a row.
+// step returns how many of a component's samples opj_decompress moves on by
+// when it has converted a row of the image, or two of 4:2:0, with them: a
+// sample for each two pixels, and one more for a last pixel alone if the
+// component has that many to a row.
+func (g openjpegPairing) step() int {
 	n := g.width
 	if g.oddX {
 		n--
@@ -383,23 +380,26 @@ func (g openjpegPairing) rows(row func(y, at int, lower bool)) {
 	if n&1 == 1 && step < g.cw {
 		step++
 	}
-	at, y := 0, 0
+	return step
+}
+
+// row returns the place among a component's samples, in the order they are
+// stored, that opj_decompress has come to when it converts row y of the
+// image, and -1 for a row it converts with none; lower says the row is the
+// second of two it converts from one row of samples.
+func (g openjpegPairing) row(y int) (at int, lower bool) {
 	if g.oddY {
-		row(0, -1, false)
-		y = 1
-	}
-	for ; y < g.height; y += g.down {
-		row(y, at, false)
-		if g.down == 2 && y+1 < g.height {
-			row(y+1, at, true)
+		if y == 0 {
+			return -1, false
 		}
-		at += step
+		y--
 	}
+	return y / g.down * g.step(), g.down == 2 && y&1 == 1
 }
 
 // pastItsSamples reports whether opj_decompress reads more samples of a
 // color difference component than the component has, by going through its
-// loops as rows does. The last row is then converted with whatever is in
+// loops as row does. The last row is then converted with whatever is in
 // memory after the component, which is no picture of the file, and
 // Config.MatchOpenJPEG refuses the decode by name (checkOpenJPEGPairing).
 //
@@ -413,40 +413,57 @@ func (g openjpegPairing) rows(row func(y, at int, lower bool)) {
 // past, since the loops may use fewer samples to a row than the component
 // has, which is why they are gone through and the corner is not asked.
 func (g openjpegPairing) pastItsSamples() bool {
-	reads, past := (g.sampled()+1)/2, false
-	g.rows(func(_, at int, _ bool) {
-		past = past || at >= 0 && at+reads > g.cw*g.ch
-	})
-	return past
+	reads := (g.sampled() + 1) / 2
+	for y := 0; y < g.height; y++ {
+		if at, _ := g.row(y); at >= 0 && at+reads > g.cw*g.ch {
+			return true
+		}
+	}
+	return false
 }
 
 // pair gives a color difference plane of the image, which has the sample
-// over each pixel, the sample opj_decompress converts each pixel with.
+// over each pixel, the sample opj_decompress converts each pixel with. It
+// does so in the plane, and holds no other memory.
+//
+// The component's samples go to the front of the plane first, in the order
+// they are stored: each to a place no later than its own, so none is
+// written on before it is moved. The rows are then written from the last to
+// the first, and each from its last pixel to its first. A row begins at or
+// past the place of every sample it uses and past those of the rows above
+// it, a row of the image being at least as long as one of the component,
+// and a pixel is written at or past the sample it is given.
 func (g openjpegPairing) pair(plane []int32) {
-	src := make([]int32, 0, g.cw*g.ch)
+	src := plane[: g.cw*g.ch : g.cw*g.ch]
 	for j := 0; j < g.ch; j++ {
 		row := plane[(g.py+j*g.down)*g.width:]
 		for i := 0; i < g.cw; i++ {
-			src = append(src, row[g.px+2*i])
+			src[j*g.cw+i] = row[g.px+2*i]
 		}
 	}
-	n := g.sampled()
-	g.rows(func(y, at int, lower bool) {
+	n, first := g.sampled(), 0
+	if g.oddX {
+		first = 1
+	}
+	for y := g.height - 1; y >= 0; y-- {
 		dst := plane[y*g.width:][:g.width]
-		clear(dst)
+		at, lower := g.row(y)
 		if at < 0 {
-			return
+			clear(dst)
+			continue
 		}
-		if g.oddX {
-			if lower {
-				dst[0] = src[at]
-			}
-			dst = dst[1:]
+		clear(dst[first+n:])
+		for i := n - 1; i >= 0; i-- {
+			dst[first+i] = src[at+i/2]
 		}
-		for i := 0; i < n; i++ {
-			dst[i] = src[at+i/2]
+		if !g.oddX {
+			continue
 		}
-	})
+		dst[0] = 0
+		if lower {
+			dst[0] = src[at]
+		}
+	}
 }
 
 // lumaAndChroma reports whether the first three channels of a plan have the

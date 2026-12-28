@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\t\t\trow(y+1, at, true)\n",
-      "new": "\t\t\trow(y+1, at, false)\n"
+      "old": "\treturn y / g.down * g.step(), g.down == 2 && y&1 == 1\n",
+      "new": "\treturn y / g.down * g.step(), false\n"
     }
   ],
   "existing_tests": [

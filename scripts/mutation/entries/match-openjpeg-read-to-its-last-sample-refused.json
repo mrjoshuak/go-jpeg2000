@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\t\tpast = past || at >= 0 && at+reads > g.cw*g.ch\n",
-      "new": "\t\tpast = past || at >= 0 && at+reads >= g.cw*g.ch\n"
+      "old": "\t\tif at, _ := g.row(y); at >= 0 && at+reads > g.cw*g.ch {\n",
+      "new": "\t\tif at, _ := g.row(y); at >= 0 && at+reads >= g.cw*g.ch {\n"
     }
   ],
   "existing_tests": [

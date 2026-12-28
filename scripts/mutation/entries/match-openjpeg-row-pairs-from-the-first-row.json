@@ -8,7 +8,7 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif g.oddY {\n\t\trow(0, -1, false)\n\t\ty = 1\n\t}\n",
+      "old": "\tif g.oddY {\n\t\tif y == 0 {\n\t\t\treturn -1, false\n\t\t}\n\t\ty--\n\t}\n",
       "new": ""
     }
   ],

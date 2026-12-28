@@ -2258,6 +2258,14 @@ PYEOF
 	else
 		fail "no sample of the color differences: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_nochroma_test' | head -1 | cut -c1-160)"
 	fi
+	# Pairing the color differences as OpenJPEG's loops do is done in the
+	# plane of the decode, which is charged: the option holds no memory of
+	# its own.
+	if named_tests TestMatchOpenJPEGPairsInThePlaneItIsGiven; then
+		pass "pairing in the plane: with MatchOpenJPEG the color differences of 16 shapes of 4:2:0 and 4:2:2 are paired with no allocation"
+	else
+		fail "pairing in the plane: $(printf '%s\n' "$out" | grep -E '^\s+openjpeg_arith_test' | head -1 | cut -c1-160)"
+	fi
 
 	# A decode area over a grid of tiles with offsets: only the tiles it
 	# reaches are built, and the samples are OpenJPEG's.
