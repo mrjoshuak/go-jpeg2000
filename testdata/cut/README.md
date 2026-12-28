@@ -40,7 +40,9 @@ layer 1, 248 bytes) and at 502 in `ht.j2c` (resolution 1, 368 bytes):
 
 The packet at 217 is resolution 1 of layer 0 (58 bytes). `opj_decompress
 -allow-partial` refuses `ht-header.j2c`, so it has no OpenJPEG reference. In
-their default modes both decoders refuse every cut.
+their default modes both decoders refuse each of these cuts. That is not so of
+every cut: for most that fall inside packet data OpenJPH returns a picture by
+default and says the file ended early.
 
 A reference is named `<cut>.opj.pgm` or `<cut>.ojph.pgm` and is the decoder's
 samples in a PGM with no comment line. The control in the script is OpenJPH

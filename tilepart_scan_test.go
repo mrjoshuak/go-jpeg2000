@@ -177,7 +177,8 @@ func TestTilePartPerResolutionHoldsForEmptyResolutions(t *testing.T) {
 //
 // A marker segment's body is arbitrary bytes. The scan for tile-parts used to
 // run through tile-part headers, and through the main header, so it took the
-// comment for the tile's next tile-part: 7300 of 7680 samples wrong, no error,
+// comment for the tile's next tile-part: 7,393 of 7,680 samples wrong with the
+// segment in a tile-part header and 7,639 with it in the main header, no error,
 // on a file OpenJPEG and OpenJPH both decode exactly.
 func TestDecodeDoesNotSearchMarkerSegmentsForSOT(t *testing.T) {
 	src := tpImage(96, 80)

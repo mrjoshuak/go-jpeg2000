@@ -128,7 +128,7 @@ func describeSegmenting(mask uint8) string {
 // implement.
 //
 // For the Part 1 coder four of the six bits are honored. Reset, vertically
-// causal context and segmentation symbols are decoded (see T1.DecodeStyled).
+// causal context and segmentation symbols are decoded (see T1.DecodePasses).
 // Predictable termination constrains only how an encoder ends a codeword
 // segment, and a decoder reads the result the same way either way (D.4.2).
 // Bypass and termination on each coding pass split a code-block's

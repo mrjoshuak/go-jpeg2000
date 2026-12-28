@@ -202,6 +202,7 @@ covers: opj_decoder_set_strict_mode(), opj_decompress -allow-partial, Strict, Er
 read: equivalent: Strict, ErrTruncated
 write: -
 evidence: TestACodestreamCutShortIsRefusedByDefault
-remark: The default, as in OpenJPEG and OpenJPH: every decode refuses a codestream cut short with an
-    error that wraps ErrTruncated, and so do BuildPacketIndex and ExtractPackets. Strict holds a
-    decode to it whatever SetDefaultTolerance says.
+remark: The default, as in OpenJPEG: every decode refuses a codestream cut short with an error that
+    wraps ErrTruncated, and so do BuildPacketIndex and ExtractPackets. Strict holds a decode to
+    it whatever SetDefaultTolerance says. OpenJPH by default returns a picture for most cuts
+    inside packet data and says the file ended early.

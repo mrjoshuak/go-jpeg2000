@@ -108,7 +108,7 @@ func requireOraclePGM(t *testing.T, what string, cs []byte, pix []byte, w, h int
 // predictable termination. Each is lossless, so each has to come back as the
 // image it was made from.
 //
-// Until T1.DecodeStyled the block decoder was never told the style. Every one
+// Until T1.DecodePasses the block decoder was never told the style. Every one
 // of these decoded with more than 1900 of its 1920 samples wrong, and no
 // error.
 func TestCodeBlockStylesDecodeExactly(t *testing.T) {
