@@ -183,12 +183,12 @@ source: T.800 A.6.3; j2k.c opj_j2k_read_rgn
 basis: source
 read-probe: conf p0_06.j2k ; expect main.RGN>=1 ; names region of interest
 read: refused for another feature
-read-note: p0_06.j2k: jpeg2000: quantization that differs between components (QCC: component 1 has 4
-    guard bits against 3 on component 0) is not supported
+read-note: p0_06.j2k: jpeg2000: a coding style that differs between components (COC: component 3 has
+    wavelet transform 1 against 0 on component 0) is not supported
 write: not offered
 defect: 13
 evidence: TestRGNMarkerIsParsed
-remark: The only file with RGN in its main header is refused for its QCC before the region of
+remark: The only file with RGN in its main header is refused for its COC before the region of
     interest is reached. opj_compress -ROI writes the marker without shifting anything; see the
     region of interest section.
 

@@ -128,13 +128,14 @@ read-probe: conf p0_03.j2k p0_13.j2k p0_15.j2k ; expect n.POC>=1 ; names POC|pro
 read: refused for another feature
 read-note: p0_03.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of interest coded
     below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes
-    below it) is not supported; p0_13.j2k: jpeg2000: quantization that differs between components
-    (QCC: component 1 has 3 guard bits against 2 on component 0) is not supported; p0_15.j2k: decoding
-    tile 0: decoding tile data: jpeg2000: a region of interest coded below its shift (RGN with a
-    max-shift of 7 on component 0, and a code-block carrying bit-planes below it) is not supported
+    below it) is not supported; p0_13.j2k: jpeg2000: a coding style that differs between components
+    (COC: component 2 has 64x64 code-blocks against 32x32 on component 0) is not supported;
+    p0_15.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of interest coded below its
+    shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes below it)
+    is not supported
 write: not offered
 remark: The files with such a POC are refused for other features they carry (a region of interest, a
-    QCC), so whether the ranges are now read as A.6.6 allows is not shown by them. Defect 11 records
+    COC), so whether the ranges are now read as A.6.6 allows is not shown by them. Defect 11 records
     them as fixed, with a unit test.
 
 id: packets.tag-trees

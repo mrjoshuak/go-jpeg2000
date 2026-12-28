@@ -524,11 +524,11 @@ the format.
 | Area                                                                   | Read exactly or within a bound | Refused | Read wrong | Untested or no API | Written and verified | Written wrong | Not offered |
 | ---------------------------------------------------------------------- | ------------------------------ | ------- | ---------- | ------------------ | -------------------- | ------------- | ----------- |
 | Codestream markers and marker segments                                 | 39                             | 10      |            | 2                  | 18                   |               | 30          |
-| Image, components and tiles                                            | 48                             | 4       |            | 5                  | 32                   |               | 22          |
+| Image, components and tiles                                            | 50                             | 2       |            | 5                  | 32                   |               | 22          |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33                             | 5       |            | 1                  | 31                   |               | 7           |
 | Block coding, Part 1 (the MQ coder)                                    | 9                              | 5       |            |                    | 1                    |               | 13          |
-| Block coding, Part 15 (HTJ2K)                                          | 9                              | 3       |            | 6                  | 8                    |               | 10          |
-| Quantization, wavelets and component transforms                        | 29                             | 2       |            | 1                  | 28                   |               | 11          |
+| Block coding, Part 15 (HTJ2K)                                          | 10                             | 2       |            | 6                  | 8                    |               | 10          |
+| Quantization, wavelets and component transforms                        | 31                             |         |            | 1                  | 28                   |               | 11          |
 | Region of interest                                                     | 1                              | 2       |            |                    |                      |               | 4           |
 | Tile-parts, packets and progression order changes                      | 9                              | 3       |            | 1                  | 4                    |               | 6           |
 | The JP2 file format                                                    | 29                             | 7       |            | 10                 | 10                   |               | 28          |

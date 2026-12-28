@@ -541,29 +541,27 @@ id: mixed.depth
 what: Components of different depths in one image, Part 1 block coder
 source: T.800 A.5.1 (Ssiz is per component); A.6.5 (they then need a QCC each)
 basis: source
-read-probe: opj gray8 -p CPRL ; derive merge gray12 -p CPRL ; expect siz.depths=8,12 main.QCC=1 ;
-    names quantization that differs between components
-read: refused by name
-read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
-    12 mantissa 0 against exponent 8 mantissa 0 on component 0) is not supported
+read-probe: opj gray8 -p CPRL ; derive merge gray12 -p CPRL ; expect siz.depths=8,12 main.QCC=1
+read: exact
+read-note: 5246 samples
 write: not offered
 defect: 13, 16
-remark: Refused as per-component quantization, which components of different depths always carry: a
-    QCC each.
+evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples
+remark: Components of different depths have a QCC each. DecodeFloat returns them; an image.Image
+    does not hold them (api.decode.mixed).
 
 id: mixed.depth.ht
 what: Components of different depths in one image, HT block coder
 source: T.800 A.5.1; ojph_compress -bit_depth 8,12,10
 basis: tool
-read-probe: ojph mix -reversible true ; expect siz.depths=8,12,10 main.QCC=2 ; names quantization
-    that differs between components
-read: refused by name
-read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
-    13 mantissa 0 against exponent 9 mantissa 0 on component 0) is not supported
+read-probe: ojph mix -reversible true ; expect siz.depths=8,12,10 main.QCC=2
+read: exact
+read-note: 7869 samples
 write: not offered
 defect: 13, 16
-remark: Refused as per-component quantization, which components of different depths always carry: a
-    QCC each.
+evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples
+remark: Components of different depths have a QCC each. DecodeFloat returns them; an image.Image
+    does not hold them (api.decode.mixed).
 
 id: mixed.sign
 what: Signed and unsigned components in one image

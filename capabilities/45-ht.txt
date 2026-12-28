@@ -231,14 +231,13 @@ source: ojph_compress -qfactor
 basis: tool
 covers: ojph_compress -qfactor
 read-probe: ojph rgb8 -reversible false -qfactor 85 -colour_trans false ; lossy ; expect cod.xform=0
-    ; names quantization that differs between components
-read: refused by name
-read-note: jpeg2000: quantization that differs between components (QCC: component 1 has step size 0: exponent
-    11 mantissa 232 against exponent 11 mantissa 329 on component 0) is not supported
+read: within 1
+read-note: all 7869 samples equal the oracle's decode
 write: not offered
 defect: 13
+evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples
 remark: With a quality factor OpenJPH quantizes each component differently and writes a QCC for
-    each, which this decoder refuses by name.
+    each.
 
 id: ht.qstep
 what: HT quantization chosen by a base step size

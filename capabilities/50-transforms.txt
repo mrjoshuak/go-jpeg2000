@@ -259,17 +259,15 @@ id: quant.derived
 what: Scalar quantization derived from one step size: QCD style 1
 source: T.800 A.6.4 Table A.28, E.1 Equation E-5; j2k.h J2K_CCP_QNTSTY_SIQNT
 basis: source
-read-probe: conf p0_03.j2k p0_15.j2k ; expect qcd.style=1 ; names derived
-read: refused for another feature
-read-note: p0_03.j2k: decoding tile 0: decoding tile data: jpeg2000: a region of interest coded
-    below its shift (RGN with a max-shift of 7 on component 0, and a code-block carrying bit-planes
-    below it) is not supported; p0_15.j2k: decoding tile 0: decoding tile data: jpeg2000: a region
-    of interest coded below its shift (RGN with a max-shift of 7 on component 0, and a code-block
-    carrying bit-planes below it) is not supported
+read-probe: opj gray8 -I -n 3 ; derive qderived steps ; lossy ; expect qcd.style=1 cod.levels=2
+read: within 1
+read-note: 1 of 2623 samples differ from the oracle's decode, none by more than 1
 write: not offered
 defect: 36
-remark: Neither tool writes this style. The two conformance files that use it are refused for a
-    region of interest first. The next row is as much of it as a rewrite can reach.
+evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples, TestDequantize_ScalarDerived
+remark: Neither tool writes this style. The file is OpenJPEG's with its QCD cut down to the step of
+    LL, which is another image, and OpenJPEG's decode of that is the reference. The two conformance
+    files that use it are refused for a region of interest.
 
 id: quant.derived.one-band
 what: The derived style on a codestream with no decomposition, where one step size is all there is
@@ -279,7 +277,7 @@ read-probe: opj gray8 -I -n 1 ; derive qderived ; lossy ; expect qcd.style=1 cod
 read: within 1
 read-note: all 2623 samples equal the oracle's decode
 write: not offered
-remark: The style without a derived value in it: a rewrite can relabel a QCD and cannot requantize.
+remark: The style without a derived value in it.
 
 id: lossless.fullrange.8
 what: Lossless 8-bit samples arranged so that a 5/3 band overruns its nominal bit-planes
@@ -434,13 +432,13 @@ id: component.quantization
 what: Components quantized differently (QCC)
 source: T.800 A.6.5; j2k.c opj_j2k_read_qcc
 basis: source
-read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -GuardBits 4 ; expect main.QCC=1 ; names
-    quantization that differs between components
-read: refused by name
-read-note: jpeg2000: quantization that differs between components (QCC: component 1 has 4 guard bits
-    against 2 on component 0) is not supported
+read-probe: opj gray8 -p CPRL ; derive merge gray8 -p CPRL -GuardBits 4 ; expect main.QCC=1
+read: exact
+read-note: 5246 samples
 write: not offered
 defect: 13
+evidence: TestComponentsQuantizedDifferentlyAreTheReferencesSamples,
+    TestEveryReaderAppliesTheQuantizationOfTheComponent
 
 id: reconstruction.midpoint
 what: Reconstruction of a truncated coefficient at the middle of its interval (r = 1/2)

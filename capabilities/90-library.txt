@@ -92,15 +92,13 @@ what: Decode components of different depths through Decode
 source: decoder.go createImage
 basis: library
 read-probe: ojph mix -reversible true ; decode api=image ; names precision|depths
-read: refused for another feature
-read-note: decoding tiles: jpeg2000: quantization that differs between components (QCC: component 1
-    has step size 0: exponent 13 mantissa 0 against exponent 9 mantissa 0 on component 0) is not
-    supported
+read: refused by name
+read-note: decoding tiles: jpeg2000: returning components of different precisions as an image.Image
+    (component 1 has 12 bits, component 0 has 8; DecodeFloat returns each as it is) is not supported
 write: -
 defect: 16
-remark: The file is refused for its per-component quantization before Decode's own refusal of mixed
-    depths is reached. No installed tool writes components of different depths with one quantization
-    for all.
+remark: The types of the standard library hold every channel at one depth. DecodeFloat returns each
+    component as it is (mixed.depth).
 
 id: api.decode.two-components
 what: Decode a file of two components, or of five or more, through Decode

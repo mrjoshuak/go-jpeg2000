@@ -2867,21 +2867,27 @@ def derive_codsty(data, args, ctx=None):
 
 
 def derive_qderived(data, args, ctx=None):
-    """An expounded QCD rewritten as a derived one (Sqcd style 1), where that says the same thing.
+    """An expounded QCD rewritten as a derived one (Sqcd style 1).
 
     With no decomposition there is one subband and so one step size, and
     "derived from the LL band's" and "given for every band" are the same
-    statement (E.1, Equation E-5). The file then carries the derived style
-    without a single derived value in it, which is as far as a rewrite can go:
-    real derived steps need an encoder that quantizes by them."""
+    statement (E.1, Equation E-5). The file is then the same image.
+
+    With the argument "steps" the file has decompositions, and the subbands
+    above LL are read with other steps than they were quantized with. That is
+    a codestream of another image, near the first one, and OpenJPEG's decode
+    of it is what this library is held to."""
     parts = Parts(data)
     cod = parts.main[parts.main_index("COD")][4:]
     i = parts.main_index("QCD")
     body = bytearray(parts.main[i][4:])
-    if cod[5] != 0 or body[0] & 0x1F != 2 or len(body) != 3:
-        raise Broken("derive qderived needs an irreversible codestream with no decomposition levels (-I -n 1)")
+    steps = args == ["steps"]
+    if body[0] & 0x1F != 2 or (cod[5] != 0) != steps:
+        raise Broken("derive qderived needs an irreversible codestream with no decomposition levels (-I -n 1), and derive qderived steps one with some")
+    if steps:
+        ctx["judge"] = "writer"
     body[0] = (body[0] & 0xE0) | 1
-    parts.main[i] = marker_segment(0xFF5C, bytes(body))
+    parts.main[i] = marker_segment(0xFF5C, bytes(body[:3]))
     return parts.build()
 
 
