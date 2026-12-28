@@ -56,9 +56,13 @@ type channelPlan struct {
 	// cmyk is a file whose colorspace is CMYK: its four channels are
 	// returned as they are, in an image.CMYK.
 	cmyk bool
-	// ycc is a file whose colorspace is sYCC and whose channels an
-	// image.YCbCr holds, or with a straight opacity an image.NYCbCrA: they
-	// are returned as they are, not converted (plansYCC).
+	// colorSpace is the colorspace the channels are in, which the decode
+	// converts them from: the one the file names, and sYCC where it names
+	// none over a luma and two color differences (readAs).
+	colorSpace ColorSpace
+	// ycc is channels of sYCC that an image.YCbCr holds, or with a straight
+	// opacity an image.NYCbCrA: they are returned as they are, not converted
+	// (plansYCC).
 	ycc bool
 	// precision is the depth of every channel, which an image of the
 	// standard library holds at one depth. Every component is unsigned:
@@ -96,6 +100,7 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	for _, ch := range order {
 		p.sources = append(p.sources, sources[ch])
 	}
+	p.colorSpace = d.readAs(p)
 	if err := p.checkDepths(d); err != nil {
 		return nil, err
 	}
@@ -119,33 +124,78 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	return p, nil
 }
 
-// plansYCC reports whether a plan's channels are returned as the planes of an
-// image.YCbCr, or of an image.NYCbCrA: the luma and the two color differences
-// the file stores, which an image of red, green and blue does not give back
-// (defect 148). It is one answer for every decode to an image.Image and for
-// image.DecodeConfig, since planChannels is where each of them asks.
+// readAs returns the colorspace a plan's channels are in: the one the file
+// names, and sYCC where it names none and they are a luma and two color
+// differences by their shape (defect 190). It is the one place that reads a
+// file with no label as anything, and planChannels keeps its answer in the
+// plan, where every decode to an image.Image and image.DecodeConfig find it:
+// the conversion to RGB (colorConversion) and the planes returned as they are
+// (plansYCC) both follow from it, with Config.MatchOpenJPEG as without.
+// Metadata.ColorSpace does not: it says what the file names, which is nothing.
 //
-// The file is one labeled sYCC, whose Y, Cb and Cr are those of the two types
-// (IEC 61966-2-1 Amendment 1 Annex F, as JFIF), with what the types hold: three
-// colors of 8 bits, each a component as it is, the luma at every sample of the
-// image and the two color differences on one grid, and a fourth channel only
-// where the file calls it a straight opacity. Any other file of that label is
-// converted to RGB as it was: deeper, with a palette, or with an opacity that
-// is premultiplied or not said to be one. So is every file under
-// Config.MatchOpenJPEG, which asks for OpenJPEG's conversion.
-func (d *decoder) plansYCC(p *channelPlan, matchOpenJPEG bool) bool {
-	if matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {
-		return false
+// A file names none where it is a codestream alone, and where its JP2 header
+// box has no color specification box of a method its format defines (T.800
+// I.5.3.3 requires one; such a file is read all the same). Three components of
+// one size are then red, green and blue, as they always were. A second and a
+// third that are subsampled alike under a first that is not are not: that is
+// how a luma and its color differences are stored, as in 4:2:0, and not how
+// red, green and blue are. Read as RGB, such a codestream came back in colors
+// the picture never had, where OpenJPEG 2.5.4 returns the picture:
+// opj_decompress takes three components for sYCC where the first is as wide
+// as it is high and the second is subsampled across (opj_decompress.c), and
+// converts 4:2:0 and 4:2:2. This takes the shapes plansYCC takes of a labeled
+// file, less the one where nothing is subsampled, whichever way the chroma
+// is: three channels and no more, each a component as it is. A file that
+// names a colorspace is believed over the shape of its components, where
+// opj_decompress goes by the shape whatever the label is.
+func (d *decoder) readAs(p *channelPlan) ColorSpace {
+	cs := d.getColorSpace()
+	if cs != ColorSpaceUnspecified || p.palette != nil || len(p.sources) != 3 {
+		return cs
 	}
-	if n := len(p.sources); n != 3 && (n != 4 || p.opacity != box.ChannelOpacity) {
-		return false
+	if dx, dy := subsampling(d.header, p.sources[1].comp); dx == 1 && dy == 1 {
+		return cs
 	}
+	if !d.lumaAndChroma(p) {
+		return cs
+	}
+	return ColorSpaceSYCC
+}
+
+// lumaAndChroma reports whether the first three channels of a plan have the
+// shape of a luma and two color differences: the first at every sample of the
+// image, and the second and third on one grid.
+func (d *decoder) lumaAndChroma(p *channelPlan) bool {
 	if dx, dy := subsampling(d.header, p.sources[0].comp); dx != 1 || dy != 1 {
 		return false
 	}
 	bx, by := subsampling(d.header, p.sources[1].comp)
 	rx, ry := subsampling(d.header, p.sources[2].comp)
 	return bx == rx && by == ry
+}
+
+// plansYCC reports whether a plan's channels are returned as the planes of an
+// image.YCbCr, or of an image.NYCbCrA: the luma and the two color differences
+// the file stores, which an image of red, green and blue does not give back
+// (defect 148). It is one answer for every decode to an image.Image and for
+// image.DecodeConfig, since planChannels is where each of them asks.
+//
+// The channels are sYCC (readAs), whose Y, Cb and Cr are those of the two types
+// (IEC 61966-2-1 Amendment 1 Annex F, as JFIF), with what the types hold: three
+// colors of 8 bits, each a component as it is, the luma at every sample of the
+// image and the two color differences on one grid, and a fourth channel only
+// where the file calls it a straight opacity. Any other channels of sYCC are
+// converted to RGB as they were: deeper, with a palette, or with an opacity
+// that is premultiplied or not said to be one. So is every file under
+// Config.MatchOpenJPEG, which asks for OpenJPEG's conversion.
+func (d *decoder) plansYCC(p *channelPlan, matchOpenJPEG bool) bool {
+	if matchOpenJPEG || p.colorSpace != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {
+		return false
+	}
+	if n := len(p.sources); n != 3 && (n != 4 || p.opacity != box.ChannelOpacity) {
+		return false
+	}
+	return d.lumaAndChroma(p)
 }
 
 // yccRatio returns the subsampling ratio of the image.YCbCr a plan of ycc is
@@ -710,7 +760,7 @@ func (d *decoder) channelImage(p *channelPlan, componentData [][]int32, width, h
 	if p.ycc {
 		return d.yccImage(p, planes, width, height), nil
 	}
-	if conv := d.colorConversion(matchOpenJPEG); conv != nil {
+	if conv := d.colorConversion(p, matchOpenJPEG); conv != nil {
 		conv(planes, precision)
 	}
 	img, err := d.createImage(planes, width, height, len(planes), precision)

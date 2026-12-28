@@ -197,6 +197,61 @@ oracle/
       with a colr box of EnumCS 18. opj_decompress 2.5.4 returns the planes
       a component at a time, and ojph_expand the .yuv file.
 
+  nolabel-420-tiles.j2k,                codestreams of opj_compress with no
+  nolabel-422-10.j2k,                   file around them, whose second and
+  nolabel-420-12.j2k,                   third components are subsampled
+  nolabel-422-off.j2k                   alike: 4:2:0 at (3, 1) in tiles of
+                                        5x3; 4:2:2 of 10 bits and 4:2:0 of
+                                        12 in the same tiles; 4:2:2 at (1, 0)
+      raw() { python3 -c "import sys; w, h, bits, g = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), [int(v) for v in sys.argv[4:]]; sys.stdout.buffer.write(b''.join(((((i*(7+4*c) + c*61) % 251 + 3) << (bits-8)) + (c if bits > 8 else 0)).to_bytes(2 if bits > 8 else 1, 'big') for c in range(len(g)//2) for i in range(w*h // (g[2*c]*g[2*c+1]))))" "$@"; }
+      raw 12 8 8 1 1 2 2 2 2 > a.raw; opj_compress -i a.raw -o oracle/nolabel-420-tiles.j2k -F 12,8,3,8,u@1x1:2x2:2x2 -n 2 -d 3,1 -T 1,1 -t 5,3
+      raw 13 7 10 1 1 2 1 2 1 > b.raw; opj_compress -i b.raw -o oracle/nolabel-422-10.j2k -F 13,7,3,10,u@1x1:2x1:2x1 -n 2 -d 2,1 -T 1,1 -t 5,3
+      raw 13 7 12 1 1 2 2 2 2 > c.raw; opj_compress -i c.raw -o oracle/nolabel-420-12.j2k -F 13,7,3,12,u@1x1:2x2:2x2 -n 2 -d 2,2 -T 1,1 -t 5,3
+      raw 13 7 8 1 1 2 1 2 1 > d.raw; opj_compress -i d.raw -o oracle/nolabel-422-off.j2k -F 13,7,3,8,u@1x1:2x1:2x1 -n 2 -d 1,0
+      The raw input is the one of sycc420.jp2 above: at 8 bits sample i of
+      plane c is (i*(7+4*c) + c*61) % 251 + 3, and at more that shifted up
+      to the depth with c added, two bytes a sample. A codestream has no
+      colorspace. Decode read each as red, green and blue; opj_decompress
+      2.5.4 takes three components for sYCC where the second is subsampled
+      across, whatever a file around them says, and converts 4:2:0 and
+      4:2:2 (defect 190). The first has its image at an odd place both
+      ways, so its first row and column are in front of the first chroma
+      sample, and the last in its first column.
+
+  nolabel-420-tiles.ppm,                opj_decompress's image of each of
+  nolabel-422-10.ppm,                   the four, and of the codestreams in
+  nolabel-420-12.ppm,                   sycc420.jp2, sycc422.jp2 and sycc.jp2
+  nolabel-422-off.ppm,                  with no file around them
+  nolabel-420.ppm, nolabel-422.ppm,
+  nolabel-444.ppm
+      for n in 420-tiles 422-10 420-12 422-off; do opj_decompress -i oracle/nolabel-$n.j2k -o oracle/nolabel-$n.ppm; done
+      opj_compress -i 420.raw -o 420.j2k -F 12,8,3,8,u@1x1:2x2:2x2 -n 3; opj_decompress -i 420.j2k -o oracle/nolabel-420.ppm
+      opj_compress -i 422.raw -o 422.j2k -F 12,8,3,8,u@1x1:2x1:2x1 -n 2; opj_decompress -i 422.j2k -o oracle/nolabel-422.ppm
+      opj_compress -i ycc.raw -o 444.j2k -F 16,12,3,8,u -mct 0 -n 2; opj_decompress -i 444.j2k -o oracle/nolabel-444.ppm
+      420.raw, 422.raw and ycc.raw are the inputs of sycc420.jp2,
+      sycc422.jp2 and sycc.jp2 above, and each .j2k opj_compress writes of
+      them is the codestream in that file, byte for byte. The first six
+      are the picture converted from sYCC, at the depth of the codestream,
+      and the same bytes opj_decompress writes for the file labeled sYCC;
+      nolabel-444.ppm is the three components of one size as they are
+      stored. Where the image offset is odd opj_decompress takes the chroma
+      of the first column, or line, for 0 (color.c), where Decode takes the
+      first sample of the row or column: 19 pixels of nolabel-420-tiles.ppm
+      and 7 of nolabel-422-off.ppm are in front of the first chroma sample
+      of their row or column, and 16 and 7 of them are other colors than
+      Decode's. The tests leave those pixels out of the comparison and
+      hold them to the planes. For the same planes at 4:4:0 it
+      writes the three components as .pgm files and prints nothing, and at
+      4:1:1, 4:1:0 and 2x4 the same after "CAN NOT CONVERT".
+      TestACodestreamOfLumaAndChromaIsReadAsSYCC holds Decode of each
+      codestream to within one of its .ppm, and of the ones opj_decompress
+      returns no image for to the samples they were made from;
+      TestOpenJPEGReadsACodestreamOfLumaAndChromaAsHere makes each
+      codestream and each .ppm again with the tools and requires the same
+      bytes, and holds the planes Decode returns to the components
+      opj_decompress returns; TestWhatIsNotLumaAndChromaWithNoLabelIsReadAsBefore
+      holds three components of one size to nolabel-444.ppm.
+
   ycbcr3.jp2                            sycc.jp2 labelled YCbCr(3) (EnumCS 4)
   photoycc.jp2                          and PhotoYCC (EnumCS 9), with
   ycbcr3.ppm, photoycc.ppm              opj_decompress's decode of each

@@ -144,7 +144,10 @@ const (
 	ColorSpaceUnknown ColorSpace = iota - 1 // -1 matches OPJ_CLRSPC_UNKNOWN
 
 	// ColorSpaceUnspecified indicates no colorspace was specified in the file.
-	// This is returned for raw J2K codestreams without a JP2 container.
+	// This is returned for raw J2K codestreams without a JP2 container, and
+	// for a file whose JP2 header box has no color specification box of a
+	// method its format defines. Decode says what it makes of the components
+	// of such a file.
 	ColorSpaceUnspecified // 0 matches OPJ_CLRSPC_UNSPECIFIED
 
 	// ColorSpaceSRGB is standard RGB (enumcs 16).
@@ -334,6 +337,11 @@ type Config struct {
 	// And by its METH: a box of method 3 or 5 in a file of brand jph or jpx is ignored,
 	// as OpenJPEG ignores it, where Decode uses it. The next box is used, or
 	// with none the samples are returned as stored.
+	//
+	// A file that names no colorspace and that Decode reads as sYCC, by the
+	// shape of its components, is converted to RGB in the same way as one
+	// labeled sYCC. opj_decompress converts such a file at 4:2:0 and 4:2:2,
+	// and returns the three components of any other apart, which is no image.
 	//
 	// It does not change CIELab (14), which is refused with it as without
 	// it: OpenJPEG as it is usually built converts CIELab through a color
@@ -740,6 +748,17 @@ func DefaultOptions() *Options {
 // file of one, three or four channels that are not as many as the colors of the
 // colorspace it is labeled with, but for one gray component labeled sRGB, which is returned as
 // gray.
+//
+// A file that names no colorspace, as a codestream with no file around it
+// names none, is read by the shape of its components. Three components of one
+// size are red, green and blue. Exactly three of which the first has a sample
+// at every pixel and the second and third are subsampled alike are a luma and
+// two color differences, and are read as a file labeled sYCC is, to the same
+// types: that is how a luma and its color differences are stored, as in 4:2:0,
+// and not how red, green and blue are, and OpenJPEG reads such a codestream so.
+// Anything else is returned as stored. Metadata.ColorSpace is
+// ColorSpaceUnspecified for all of them. A file that names a colorspace is
+// believed, whatever the shape of its components.
 //
 // A file of brand jph or jpx may give its color by code points of ITU-T H.273
 // (METH 5 of the color specification box). Decode converts when the matrix is

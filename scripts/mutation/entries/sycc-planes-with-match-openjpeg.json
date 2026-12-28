@@ -8,8 +8,8 @@
     {
       "file": "jp2_channels.go",
       "count": 1,
-      "old": "\tif matchOpenJPEG || d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {",
-      "new": "\tif d.getColorSpace() != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {"
+      "old": "\tif matchOpenJPEG || p.colorSpace != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {",
+      "new": "\tif p.colorSpace != ColorSpaceSYCC || p.palette != nil || p.precision != 8 {"
     }
   ],
   "existing_tests": [

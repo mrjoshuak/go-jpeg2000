@@ -123,24 +123,28 @@ func (d *decoder) checkConversion(numComp, precision int, matchOpenJPEG bool) er
 	return nil
 }
 
-// colorConversion is the conversion Decode applies for the file's
-// colorspace: none where Config.MatchOpenJPEG asks for the samples OpenJPEG
-// returns stored, OpenJPEG's for e-sYCC under the same option, and otherwise
-// the standard's.
-func (d *decoder) colorConversion(matchOpenJPEG bool) colorConversion {
+// colorConversion is the conversion Decode applies to a plan's channels for
+// the colorspace they are in (readAs): none where Config.MatchOpenJPEG asks
+// for the samples OpenJPEG returns stored, OpenJPEG's for e-sYCC under the
+// same option, and otherwise the standard's. A file that names no colorspace
+// by number has none of the three, and its channels are converted only where
+// they are read as sYCC.
+func (d *decoder) colorConversion(p *channelPlan, matchOpenJPEG bool) colorConversion {
 	if cp := d.codePoints(); cp != nil {
 		return codePointsConversion(cp)
 	}
 	cs, ok := d.enumCS()
 	switch {
-	case !ok, matchOpenJPEG && openjpegStores(cs):
+	case !ok:
+		// No number to go by: only what the channels are read as.
+	case matchOpenJPEG && openjpegStores(cs):
 		return nil
 	case matchOpenJPEG && cs == box.CSeSYCC:
 		return convertEYCCAsOpenJPEG
 	case cs == box.CSBilevel1:
 		return convertBilevel0
 	}
-	return getColorConversion(d.getColorSpace())
+	return getColorConversion(p.colorSpace)
 }
 
 // codePoints returns the H.273 code points that give the file's color, METH

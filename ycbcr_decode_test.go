@@ -114,37 +114,42 @@ func fileRatio(dx, dy int, corner image.Point) image.YCbCrSubsampleRatio {
 // way a pixel has the luma of its place and the chroma sample over it.
 func TestDecodeReturnsAnSYCCFileAsItsPlanes(t *testing.T) {
 	for _, f := range syccFiles {
-		t.Run(f.name, func(t *testing.T) {
-			got := decodeBytes(t, f.bytes(t))
-			m, ok := got.(*image.YCbCr)
-			if !ok {
-				t.Fatalf("Decode returns a %T", got)
+		t.Run(f.name, func(t *testing.T) { f.requirePlanes(t, f.bytes(t)) })
+	}
+}
+
+// requirePlanes holds what Decode returns for file, which has the planes of
+// f, to the samples they were made from.
+func (f syccFile) requirePlanes(t *testing.T, file []byte) {
+	t.Helper()
+	got := decodeBytes(t, file)
+	m, ok := got.(*image.YCbCr)
+	if !ok {
+		t.Fatalf("Decode returns a %T", got)
+	}
+	if m.Rect != image.Rect(0, 0, f.w, f.h) || m.SubsampleRatio != f.ratio {
+		t.Fatalf("the image is %v at %v, want %dx%d at %v", m.Rect, m.SubsampleRatio, f.w, f.h, f.ratio)
+	}
+	for y := 0; y < f.h; y++ {
+		for x := 0; x < f.w; x++ {
+			cx, cy := sampleOver(f.off.X, x, f.dx, 0), sampleOver(f.off.Y, y, f.dy, 0)
+			want := color.YCbCr{Y: f.stored(0, x, y), Cb: f.stored(1, cx, cy), Cr: f.stored(2, cx, cy)}
+			if c := m.YCbCrAt(x, y); c != want {
+				t.Fatalf("pixel (%d,%d) is %v, and the file has %v", x, y, c, want)
 			}
-			if m.Rect != image.Rect(0, 0, f.w, f.h) || m.SubsampleRatio != f.ratio {
-				t.Fatalf("the image is %v at %v, want %dx%d at %v", m.Rect, m.SubsampleRatio, f.w, f.h, f.ratio)
-			}
-			for y := 0; y < f.h; y++ {
-				for x := 0; x < f.w; x++ {
-					cx, cy := sampleOver(f.off.X, x, f.dx, 0), sampleOver(f.off.Y, y, f.dy, 0)
-					want := color.YCbCr{Y: f.stored(0, x, y), Cb: f.stored(1, cx, cy), Cr: f.stored(2, cx, cy)}
-					if c := m.YCbCrAt(x, y); c != want {
-						t.Fatalf("pixel (%d,%d) is %v, and the file has %v", x, y, c, want)
-					}
-				}
-			}
-			if f.ratio == image.YCbCrSubsampleRatio444 {
-				return
-			}
-			cw := f.chromaWidth()
-			if m.CStride != cw || len(m.Cb)%cw != 0 || len(m.Cb) != len(m.Cr) {
-				t.Fatalf("the chroma planes are %d and %d samples in rows of %d, and the file's rows are of %d", len(m.Cb), len(m.Cr), m.CStride, cw)
-			}
-			for i := range m.Cb {
-				if m.Cb[i] != f.stored(1, i%cw, i/cw) || m.Cr[i] != f.stored(2, i%cw, i/cw) {
-					t.Fatalf("chroma sample %d is %d, %d, and the file has %d, %d", i, m.Cb[i], m.Cr[i], f.stored(1, i%cw, i/cw), f.stored(2, i%cw, i/cw))
-				}
-			}
-		})
+		}
+	}
+	if f.ratio == image.YCbCrSubsampleRatio444 {
+		return
+	}
+	cw := f.chromaWidth()
+	if m.CStride != cw || len(m.Cb)%cw != 0 || len(m.Cb) != len(m.Cr) {
+		t.Fatalf("the chroma planes are %d and %d samples in rows of %d, and the file's rows are of %d", len(m.Cb), len(m.Cr), m.CStride, cw)
+	}
+	for i := range m.Cb {
+		if m.Cb[i] != f.stored(1, i%cw, i/cw) || m.Cr[i] != f.stored(2, i%cw, i/cw) {
+			t.Fatalf("chroma sample %d is %d, %d, and the file has %d, %d", i, m.Cb[i], m.Cr[i], f.stored(1, i%cw, i/cw), f.stored(2, i%cw, i/cw))
+		}
 	}
 }
 
@@ -179,52 +184,59 @@ func TestOpenJPEGReturnsThePlanesOfAnSYCCFile(t *testing.T) {
 	for _, f := range syccFiles {
 		for reduce := 0; reduce <= f.levels; reduce++ {
 			t.Run(fmt.Sprintf("%s/reduce %d", f.name, reduce), func(t *testing.T) {
-				file := f.bytes(t)
-				got, err := DecodeConfig(bytes.NewReader(file), &Config{ReduceResolution: reduce})
-				if err != nil {
-					t.Fatal(err)
-				}
-				m, ok := got.(*image.YCbCr)
-				if !ok {
-					t.Fatalf("Decode returns a %T", got)
-				}
-				corner := image.Pt(ceilShift(f.off.X, reduce), ceilShift(f.off.Y, reduce))
-				if want := fileRatio(f.dx, f.dy, corner); m.SubsampleRatio != want {
-					t.Fatalf("the image is at %v, want %v", m.SubsampleRatio, want)
-				}
-				cs := codestreamOf(t, file)
-				luma, w, h := opjComponent(t, tool, cs, 0, reduce)
-				if m.Rect != image.Rect(0, 0, w, h) {
-					t.Fatalf("the image is %v, and OpenJPEG's first component %dx%d", m.Rect, w, h)
-				}
-				for i, v := range luma {
-					if int32(m.Y[m.YOffset(i%w, i/w)]) != v {
-						t.Fatalf("luma sample %d is %d, and OpenJPEG returns %d", i, m.Y[m.YOffset(i%w, i/w)], v)
-					}
-				}
-				for c, plane := range [][]uint8{m.Cb, m.Cr} {
-					theirs, cw, ch := opjComponent(t, tool, cs, c+1, reduce)
-					if m.SubsampleRatio != image.YCbCrSubsampleRatio444 || f.dx*f.dy == 1 {
-						if m.CStride != cw || len(plane) != cw*ch {
-							t.Fatalf("chroma plane %d has %d samples in rows of %d, and OpenJPEG's component is %dx%d", c, len(plane), m.CStride, cw, ch)
-						}
-						for i, v := range theirs {
-							if int32(plane[i]) != v {
-								t.Fatalf("sample %d of chroma plane %d is %d, and OpenJPEG returns %d", i, c, plane[i], v)
-							}
-						}
-						continue
-					}
-					for y := 0; y < h; y++ {
-						for x := 0; x < w; x++ {
-							cx, cy := sampleOver(f.off.X, x, f.dx, reduce), sampleOver(f.off.Y, y, f.dy, reduce)
-							if got, want := plane[m.COffset(x, y)], theirs[cy*cw+cx]; int32(got) != want {
-								t.Fatalf("pixel (%d,%d) has %d in chroma plane %d, and OpenJPEG's sample (%d,%d) is %d", x, y, got, c, cx, cy, want)
-							}
-						}
-					}
-				}
+				f.requireOpenJPEGsPlanes(t, tool, f.bytes(t), reduce)
 			})
+		}
+	}
+}
+
+// requireOpenJPEGsPlanes holds the image.YCbCr Decode returns for file, which
+// has the planes of f, reduce resolutions down, to the components
+// opj_decompress returns from its codestream one at a time.
+func (f syccFile) requireOpenJPEGsPlanes(t *testing.T, tool string, file []byte, reduce int) {
+	t.Helper()
+	got, err := DecodeConfig(bytes.NewReader(file), &Config{ReduceResolution: reduce})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := got.(*image.YCbCr)
+	if !ok {
+		t.Fatalf("Decode returns a %T", got)
+	}
+	corner := image.Pt(ceilShift(f.off.X, reduce), ceilShift(f.off.Y, reduce))
+	if want := fileRatio(f.dx, f.dy, corner); m.SubsampleRatio != want {
+		t.Fatalf("the image is at %v, want %v", m.SubsampleRatio, want)
+	}
+	cs := codestreamOf(t, file)
+	luma, w, h := opjComponent(t, tool, cs, 0, reduce)
+	if m.Rect != image.Rect(0, 0, w, h) {
+		t.Fatalf("the image is %v, and OpenJPEG's first component %dx%d", m.Rect, w, h)
+	}
+	for i, v := range luma {
+		if int32(m.Y[m.YOffset(i%w, i/w)]) != v {
+			t.Fatalf("luma sample %d is %d, and OpenJPEG returns %d", i, m.Y[m.YOffset(i%w, i/w)], v)
+		}
+	}
+	for c, plane := range [][]uint8{m.Cb, m.Cr} {
+		theirs, cw, ch := opjComponent(t, tool, cs, c+1, reduce)
+		if m.SubsampleRatio != image.YCbCrSubsampleRatio444 || f.dx*f.dy == 1 {
+			if m.CStride != cw || len(plane) != cw*ch {
+				t.Fatalf("chroma plane %d has %d samples in rows of %d, and OpenJPEG's component is %dx%d", c, len(plane), m.CStride, cw, ch)
+			}
+			for i, v := range theirs {
+				if int32(plane[i]) != v {
+					t.Fatalf("sample %d of chroma plane %d is %d, and OpenJPEG returns %d", i, c, plane[i], v)
+				}
+			}
+			continue
+		}
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				cx, cy := sampleOver(f.off.X, x, f.dx, reduce), sampleOver(f.off.Y, y, f.dy, reduce)
+				if got, want := plane[m.COffset(x, y)], theirs[cy*cw+cx]; int32(got) != want {
+					t.Fatalf("pixel (%d,%d) has %d in chroma plane %d, and OpenJPEG's sample (%d,%d) is %d", x, y, got, c, cx, cy, want)
+				}
+			}
 		}
 	}
 }
@@ -244,9 +256,17 @@ var syccAreas = []image.Rectangle{
 // corner of what was asked for, on the grid of that resolution, is at a
 // multiple of the chroma's factors.
 func TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes(t *testing.T) {
+	requireAreasArePlanes(t, syccFiles, func(f syccFile) []byte { return f.bytes(t) })
+}
+
+// requireAreasArePlanes holds every area at every resolution of each of
+// files, as bytesOf gives it, to the planes DecodeFloat returns for the same
+// request.
+func requireAreasArePlanes(t *testing.T, files []syccFile, bytesOf func(syccFile) []byte) {
+	t.Helper()
 	ratios := map[image.YCbCrSubsampleRatio]bool{}
-	for _, f := range syccFiles {
-		file := f.bytes(t)
+	for _, f := range files {
+		file := bytesOf(f)
 		for reduce := 0; reduce <= f.levels; reduce++ {
 			for _, area := range append([]image.Rectangle{{}}, syccAreas...) {
 				cfg := &Config{ReduceResolution: reduce}
@@ -287,7 +307,7 @@ func TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes(t *testing.T) {
 			}
 		}
 	}
-	for _, f := range syccFiles {
+	for _, f := range files {
 		if !ratios[f.ratio] {
 			t.Errorf("no decode returned an image at %v", f.ratio)
 		}
@@ -299,6 +319,10 @@ func TestAnAreaOrAReductionOfAnSYCCFileIsItsPlanes(t *testing.T) {
 // the planes for three unsigned components of 8 bits, the luma at every
 // sample and the two color differences on one grid, with or without a
 // straight opacity, and for every other what was returned before.
+//
+// A file that names no colorspace is read as one labeled sYCC where it is
+// three components shaped so and the chroma is subsampled (defect 190), and
+// the constructs after "no label" each differ from that one in one thing.
 type syccConstruct struct {
 	name string
 	file []byte
@@ -313,8 +337,12 @@ func syccConstructs(t *testing.T) []syccConstruct {
 	cdef := func(file []byte, rows ...[3]uint16) []byte {
 		return editJP2(t, file, replacedBox("cdef", cdefBody(rows...)))
 	}
-	label := func(file []byte, enumCS uint32) []byte {
-		return editJP2(t, file, replacedBox("colr", enumColr(enumCS)))
+	label := func(file []byte, enumCS uint32, method ...byte) []byte {
+		colr := enumColr(enumCS)
+		if len(method) > 0 {
+			colr[0] = method[0]
+		}
+		return editJP2(t, file, replacedBox("colr", colr))
 	}
 	return []syccConstruct{
 		{"4:2:0", sub, "*image.YCbCr"},
@@ -338,7 +366,24 @@ func syccConstructs(t *testing.T) []syccConstruct {
 		{"labeled sRGB", label(sub, 16), "*image.RGBA"},
 		{"labeled YCbCr(2)", label(sub, 3), "*image.RGBA"},
 		{"labeled e-sYCC", label(sub, 24), "*image.RGBA"},
-		{"no label", codestreamOf(t, sub), "*image.RGBA"},
+
+		{"no label", codestreamOf(t, sub), "*image.YCbCr"},
+		{"no label, an HT codestream", ht, "*image.YCbCr"},
+		{"no label, an image offset between two chroma samples", readOracle(t, "nolabel-420-tiles.j2k"), "*image.YCbCr"},
+		{"no label, a grid package image has no ratio for", codestreamOf(t, readOracle(t, "sycc-2x4.jp2")), "*image.YCbCr"},
+		{"no color specification box", editJP2(t, sub, withoutBox("colr")), "*image.YCbCr"},
+		{"a color specification box of a method a JP2 file has not", label(sub, 18, 3), "*image.YCbCr"},
+		{"no color specification box, Cb and Cr in the other order", editJP2(t, cdef(sub, row(0, 0, 1), row(1, 0, 3), row(2, 0, 2)), withoutBox("colr")), "*image.YCbCr"},
+
+		{"no label, 4:4:4", codestreamOf(t, readOracle(t, "sycc.jp2")), "*image.RGBA"},
+		{"no label, 12 bits", readOracle(t, "nolabel-420-12.j2k"), "*image.RGBA64"},
+		{"no label, a fourth component", codestreamOf(t, four), "*image.RGBA"},
+		{"no label, the luma subsampled with the chroma", codestreamOf(t, readOracle(t, "sycc-luma-2x2.jp2")), "*image.RGBA"},
+		{"no label, Cb and Cr on two grids", codestreamOf(t, readOracle(t, "sycc-apart.jp2")), "*image.RGBA"},
+		{"no label, signed", codestreamOf(t, readOracle(t, "sycc-signed.jp2")), ""},
+		{"no color specification box, a straight opacity", editJP2(t, cdef(four, row(0, 0, 1), row(1, 0, 2), row(2, 0, 3), row(3, 1, 0)), withoutBox("colr")), "*image.NRGBA"},
+		{"labeled by a profile", editJP2(t, sub, replacedBox("colr", append([]byte{2, 0, 0}, "a profile, by METH 2; nothing here reads it"...))), "*image.RGBA"},
+		{"labeled with a number that names nothing", label(sub, 99), "*image.RGBA"},
 	}
 }
 
@@ -347,10 +392,12 @@ func syccConstructs(t *testing.T) []syccConstruct {
 // says the model of that image: Decode, DecodeConfig, DecodeConfigCost and
 // image.Decode return one type or refuse together, and the model reported is
 // that type's. With Config.MatchOpenJPEG no file comes back as planes, and
-// one that is not returned as planes comes back the same with it and without.
-// The decodes that return components return the stored ones as before,
-// DecodeInt16 and DecodeHalf refuse an unsigned integer file as before, and
-// the readers of the codestream alone do not see the label.
+// one of sYCC or of no label that is not returned as planes comes back the
+// same with it and without. DecodeMetadata says what the file names: sYCC, or
+// nothing of a file returned as planes that names nothing. The decodes that
+// return components return the stored ones as before, DecodeInt16 and
+// DecodeHalf refuse an unsigned integer file as before, and the readers of
+// the codestream alone do not see the label.
 func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 	seen := map[string]bool{}
 	for _, c := range syccConstructs(t) {
@@ -413,13 +460,17 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 			_, isPlanes := first.(*image.YCbCr)
 			_, withAlpha := first.(*image.NYCbCrA)
 			if !isPlanes && !withAlpha {
-				if !reflect.DeepEqual(matched, first) && meta.ColorSpace == ColorSpaceSYCC {
+				if !reflect.DeepEqual(matched, first) && (meta.ColorSpace == ColorSpaceSYCC || meta.ColorSpace == ColorSpaceUnspecified) {
 					t.Errorf("with MatchOpenJPEG the image is not the %T Decode returns", first)
 				}
 				return
 			}
-			if meta.ColorSpace != ColorSpaceSYCC {
-				t.Errorf("DecodeMetadata says ColorSpace %d of a file returned as planes", meta.ColorSpace)
+			named := ColorSpaceSYCC
+			if strings.HasPrefix(c.name, "no ") || strings.HasPrefix(c.name, "a color specification box of a method") {
+				named = ColorSpaceUnspecified
+			}
+			if meta.ColorSpace != named {
+				t.Errorf("DecodeMetadata says ColorSpace %d of a file returned as planes, want %d", meta.ColorSpace, named)
 			}
 			if _, err := DecodeInt16(bytes.NewReader(c.file)); err == nil {
 				t.Error("DecodeInt16 returns the samples of an unsigned file")
@@ -433,7 +484,7 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 			channels := make([][]int32, len(planes.Components))
 			order := []int{0, 1, 2, 3}[:len(channels)]
 			switch c.name {
-			case "Cb and Cr in the other order":
+			case "Cb and Cr in the other order", "no color specification box, Cb and Cr in the other order":
 				order = []int{0, 2, 1}
 			case "a straight opacity stored first":
 				order = []int{3, 1, 2, 0}
@@ -528,19 +579,23 @@ func TestEveryReaderGivesAnSYCCFileOneVerdict(t *testing.T) {
 // TestAnSYCCFilePastTheSampleLimitIsRefusedBeforeItsPlanes: the planes of the
 // image.YCbCr are within the three component planes of the image's size that
 // every decode is charged for before it allocates one. A header that says
-// 32768x32768 over the 341 bytes of a fixture is refused by that charge.
+// 32768x32768 over the 341 bytes of a fixture is refused by that charge, and
+// so is one over the codestream alone, which is read as sYCC by its shape.
 func TestAnSYCCFilePastTheSampleLimitIsRefusedBeforeItsPlanes(t *testing.T) {
-	file := append([]byte(nil), readOracle(t, "sycc420.jp2")...)
-	siz := bytes.Index(file, []byte{0xFF, 0x4F, 0xFF, 0x51}) + 2
-	for _, field := range []int{6, 10, 22, 26} { // Xsiz, Ysiz, XTsiz, YTsiz
-		binary.BigEndian.PutUint32(file[siz+field:], 32768)
-	}
-	_, err := Decode(bytes.NewReader(file))
-	if err == nil || !strings.Contains(err.Error(), "3 component planes of 32768x32768 are more than the 268435456 samples") {
-		t.Errorf("Decode: %v", err)
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(file))
-	if err != nil || cfg.ColorModel != color.YCbCrModel || cfg.Width != 32768 || cfg.Height != 32768 {
-		t.Errorf("image.DecodeConfig: %dx%d, model YCbCr %v, error %v", cfg.Width, cfg.Height, cfg.ColorModel == color.YCbCrModel, err)
+	labeled := readOracle(t, "sycc420.jp2")
+	for name, src := range map[string][]byte{"labeled sYCC": labeled, "no label": codestreamOf(t, labeled)} {
+		file := append([]byte(nil), src...)
+		siz := bytes.Index(file, []byte{0xFF, 0x4F, 0xFF, 0x51}) + 2
+		for _, field := range []int{6, 10, 22, 26} { // Xsiz, Ysiz, XTsiz, YTsiz
+			binary.BigEndian.PutUint32(file[siz+field:], 32768)
+		}
+		_, err := Decode(bytes.NewReader(file))
+		if err == nil || !strings.Contains(err.Error(), "3 component planes of 32768x32768 are more than the 268435456 samples") {
+			t.Errorf("%s: Decode: %v", name, err)
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(file))
+		if err != nil || cfg.ColorModel != color.YCbCrModel || cfg.Width != 32768 || cfg.Height != 32768 {
+			t.Errorf("%s: image.DecodeConfig: %dx%d, model YCbCr %v, error %v", name, cfg.Width, cfg.Height, cfg.ColorModel == color.YCbCrModel, err)
+		}
 	}
 }
