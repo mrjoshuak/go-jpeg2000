@@ -475,8 +475,10 @@ read-probe: opj c420@64x48 -mct 0 ; derive jp2 enumcs=16 ; decode api=image open
 read: within 1
 read-note: all 12288 samples equal the oracle's decode
 write: -
+defect: 193
 evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestMatchOpenJPEGReadsTheChannelsByTheirShapeNotTheComponents
+    TestMatchOpenJPEGOfAnAreaIsOpenJPEGsPictureOfIt
     TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestAnAreaOrAReductionWithMatchOpenJPEGIsTheConversionOfItsPlanes
     TestMatchOpenJPEGGoesByTheLabelWhereOpenJPEGConvertsNothing
@@ -515,6 +517,7 @@ read-probe: opj c422@64x48 -mct 0 ; derive jp2 enumcs=11 ; decode api=image open
 read: within 1
 read-note: all 12288 samples equal the oracle's decode
 write: -
+defect: 193
 evidence: TestMatchOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
     TestOpenJPEGReadsLumaAndChromaAsSYCCWhateverTheLabel
 remark: CMY is one of the colorspaces the option returns as stored where the channels are of one
