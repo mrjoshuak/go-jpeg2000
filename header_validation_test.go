@@ -557,3 +557,61 @@ func TestATileLargerThanAnIntOf32BitsDecodes(t *testing.T) {
 		}
 	}
 }
+
+// TestAnImagePastTheLimitIsUnsupported holds the other half of defect 177. Table A.9
+// allows Xsiz and Ysiz up to 2^32-1 and this library reads up to 2^31-1. The file is
+// a 48x40 image whose origin, with that of its tile, is moved out by a multiple of
+// 2^16, which moves nothing in its data: a valid file, so the refusal is
+// ErrUnsupportedFeature, with the limit, from every reader. opj_decompress 2.5.4
+// does not decode it.
+func TestAnImagePastTheLimitIsUnsupported(t *testing.T) {
+	const want = "past this library's limit of 2147483647"
+	cs := oracleFile(t, "blocks16.j2k")
+	area := image.Rect(0, 0, 8, 8)
+	inArea := &Config{DecodeArea: &area}
+	readers := append(append(nltEntryPoints(), layoutEntryPoints...),
+		entryPoint{"DecodeMetadata", func(cs []byte) error { _, err := DecodeMetadata(bytes.NewReader(cs)); return err }},
+		entryPoint{"image.DecodeConfig", func(cs []byte) error { _, _, err := image.DecodeConfig(bytes.NewReader(cs)); return err }},
+		entryPoint{"DecodeFloatConfig of a region", func(cs []byte) error { _, err := DecodeFloatConfig(bytes.NewReader(cs), inArea); return err }},
+		entryPoint{"DecodeHalfConfig of a region", func(cs []byte) error { _, err := DecodeHalfConfig(bytes.NewReader(cs), inArea); return err }},
+		entryPoint{"DecodeInt16Config of a region", func(cs []byte) error { _, err := DecodeInt16Config(bytes.NewReader(cs), inArea); return err }},
+		entryPoint{"DecodeConfig, Tolerant", func(cs []byte) error {
+			_, err := DecodeConfig(bytes.NewReader(cs), &Config{Tolerance: Tolerant})
+			return err
+		}},
+	)
+	pos, _ := mainSegment(t, cs, codestream.SIZ)
+	// moved adds by to the image's end, its origin and the tile's on one axis.
+	moved := func(cs []byte, axis int, by uint32) []byte {
+		out := append([]byte(nil), cs...)
+		for _, field := range []int{0, 2, 6} { // Xsiz, XOsiz and XTOsiz; the axes alternate
+			at := out[pos+6+4*(field+axis):]
+			binary.BigEndian.PutUint32(at, binary.BigEndian.Uint32(at)+by)
+		}
+		return out
+	}
+
+	// Under the limit the moved image is the same one.
+	requireSame(t, "moved to 2^31-2^16", planes(t, moved(moved(cs, 0, 1<<31-1<<16), 1, 1<<31-1<<16)), planes(t, cs))
+
+	for _, by := range []uint32{1 << 31, 1<<32 - 1<<16} {
+		for name, far := range map[string][]byte{"X": moved(cs, 0, by), "Y": moved(cs, 1, by), "both": moved(moved(cs, 0, by), 1, by)} {
+			for _, e := range readers {
+				checkRefusal(t, fmt.Sprintf("%s moved by %d, %s", name, by, e.name), e.run(far), want)
+			}
+			// What is malformed is still called that, whichever segment it is in.
+			bad := patched(codestream.COD, 1, 9)(t, far)
+			if _, err := Decode(bytes.NewReader(bad)); err == nil || errors.Is(err, ErrUnsupportedFeature) {
+				t.Errorf("%s moved by %d, with a progression order of 9: %v", name, by, err)
+			}
+		}
+	}
+
+	h, err := parseMainHeader(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ImageWidth, h.TileWidth = 1<<31, 1<<31
+	_, err = NewProgressiveDecoder(h)
+	checkRefusal(t, "NewProgressiveDecoder given such a header", err, want)
+}

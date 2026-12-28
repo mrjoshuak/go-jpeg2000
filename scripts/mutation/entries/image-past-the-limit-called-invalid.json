@@ -1,0 +1,37 @@
+{
+  "id": "image-past-the-limit-called-invalid",
+  "codec": "codestream",
+  "description": "An Xsiz or Ysiz over 2^31-1 is refused by an error that does not say it is unsupported",
+  "spec": "ISO/IEC 15444-1 Table A.9 allows Xsiz and Ysiz up to 2^32-1. Defect 177: a valid 48x40 image that starts at 2^31 was refused as if its header were malformed. opj_decompress 2.5.4 does not read it either.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\treturn &UnsupportedError{fmt.Sprintf(\"an image that ends at",
+      "new": "\t\treturn fmt.Errorf(\"%s\", fmt.Sprintf(\"an image that ends at"
+    },
+    {
+      "file": "internal/codestream/header.go",
+      "count": 1,
+      "old": "\t\t\th.ImageWidth, h.ImageHeight, uint32(MaxDimension))}\n",
+      "new": "\t\t\th.ImageWidth, h.ImageHeight, uint32(MaxDimension)))\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileLargerThanAnIntOf32BitsDecodes"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImagePastTheLimitIsUnsupported"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -495,7 +495,8 @@ func (h *Header) MaxPrecision() int {
 	return m
 }
 
-// Validate checks the header for consistency.
+// Validate checks the header for consistency. The error is an UnsupportedError
+// where the header is a valid one that this library has no room for.
 //
 // Every field checked here is read verbatim from the file and later used to
 // size an allocation, index a slice, or divide, so a header that does not pass
@@ -516,7 +517,15 @@ func (h *Header) Validate() error {
 	if err := h.validateAcrossSegments(); err != nil {
 		return err
 	}
-	return h.validateAuxMarkers()
+	if err := h.validateAuxMarkers(); err != nil {
+		return err
+	}
+	// Last, since the header is a valid one: Table A.9 allows both up to 2^32-1.
+	if h.ImageWidth > MaxDimension || h.ImageHeight > MaxDimension {
+		return &UnsupportedError{fmt.Sprintf("an image that ends at %dx%d on the reference grid (Xsiz and Ysiz), past this library's limit of %d,",
+			h.ImageWidth, h.ImageHeight, uint32(MaxDimension))}
+	}
+	return nil
 }
 
 // validateAcrossSegments checks what one marker segment says against another.
@@ -584,10 +593,6 @@ func (h *Header) validateComponentTransform() error {
 func (h *Header) validateSIZ() error {
 	if h.ImageWidth == 0 || h.ImageHeight == 0 {
 		return fmt.Errorf("invalid image dimensions: %dx%d", h.ImageWidth, h.ImageHeight)
-	}
-	if h.ImageWidth > MaxDimension || h.ImageHeight > MaxDimension {
-		return fmt.Errorf("SIZ: image dimensions %dx%d exceed the %d limit",
-			h.ImageWidth, h.ImageHeight, uint32(MaxDimension))
 	}
 
 	// Xsiz > XOsiz and Ysiz > YOsiz (ISO/IEC 15444-1 A.5.1). Without this the

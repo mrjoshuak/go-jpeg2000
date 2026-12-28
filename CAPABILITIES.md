@@ -18,9 +18,9 @@ either direction, or if a tool has grown an option this list does not have.
 
 ## Scoreboard
 
-**Reading: of 350 capabilities, 223 are read exactly and 30 within a stated bound of the oracle; 58 are refused by name, 4 sit behind a refusal of something else in the only file that carries them, and 0 are refused without naming a feature; 0 are read wrong; 6 are decode controls with no API here; 29 are untested.**
+**Reading: of 351 capabilities, 223 are read exactly and 30 within a stated bound of the oracle; 58 are refused by name, 4 sit behind a refusal of something else in the only file that carries them, and 0 are refused without naming a feature; 0 are read wrong; 6 are decode controls with no API here; 30 are untested.**
 
-**Writing: of 305 capabilities, 149 are verified by an oracle reading the file back; 4 are offered and unverified; 147 are not offered; 0 are options that do nothing; 0 are written wrong; 5 are untested.**
+**Writing: of 306 capabilities, 149 are verified by an oracle reading the file back; 4 are offered and unverified; 148 are not offered; 0 are options that do nothing; 0 are written wrong; 5 are untested.**
 
 Every row graded wrong carries the number of a defect in [DEFECTS.md](DEFECTS.md); several rows often share one. Beside these, 17 controls that are about the API and not the file have an equivalent here and 14 have none. A capability that applies in one direction only is counted in that direction only.
 
@@ -31,7 +31,7 @@ Clause numbers are cited from memory of the standards, whose text is not in this
 | Area                                                                   | exact | within a bound | refused by name | refused for another | refused, unnamed | wrong | crash | no API | untested | equivalent | none | rows |
 | ---------------------------------------------------------------------- | ----- | -------------- | --------------- | ------------------- | ---------------- | ----- | ----- | ------ | -------- | ---------- | ---- | ---- |
 | Codestream markers and marker segments                                 | 39    |                | 9               | 1                   |                  |       |       |        | 2        |            |      | 51   |
-| Image, components and tiles                                            | 41    | 6              | 4               |                     |                  |       |       |        | 4        |            |      | 55   |
+| Image, components and tiles                                            | 41    | 6              | 4               |                     |                  |       |       |        | 5        |            |      | 56   |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 33    |                | 5               |                     |                  |       |       |        | 1        |            |      | 39   |
 | Block coding, Part 1 (the MQ coder)                                    | 7     | 2              | 5               |                     |                  |       |       |        |          |            |      | 14   |
 | Block coding, Part 15 (HTJ2K)                                          | 6     | 3              | 3               |                     |                  |       |       |        | 6        |            |      | 18   |
@@ -44,14 +44,14 @@ Clause numbers are cited from memory of the standards, whose text is not in this
 | Decoder controls                                                       | 27    | 3              | 4               |                     |                  |       |       | 6      |          | 4          | 6    | 50   |
 | This package's decode entry points                                     | 15    | 1              | 5               | 1                   |                  |       |       |        | 1        | 5          | 1    | 29   |
 | Out of scope: the command-line tools' own file formats                 |       |                |                 |                     |                  |       |       |        |          |            | 1    | 1    |
-| **All**                                                                | 223   | 30             | 58              | 4                   |                  |       |       | 6      | 29       | 12         | 8    | 370  |
+| **All**                                                                | 223   | 30             | 58              | 4                   |                  |       |       | 6      | 30       | 12         | 8    | 371  |
 
 ### Writing, by area
 
 | Area                                                                   | verified | unverified | not offered | does nothing | wrong | untested | equivalent | none | rows |
 | ---------------------------------------------------------------------- | -------- | ---------- | ----------- | ------------ | ----- | -------- | ---------- | ---- | ---- |
 | Codestream markers and marker segments                                 | 18       |            | 30          |              |       |          |            |      | 48   |
-| Image, components and tiles                                            | 32       |            | 20          |              |       | 3        |            |      | 55   |
+| Image, components and tiles                                            | 32       |            | 21          |              |       | 3        |            |      | 56   |
 | Coding style: progression, layers, resolutions, code-blocks, precincts | 31       | 1          | 7           |              |       | 1        |            |      | 40   |
 | Block coding, Part 1 (the MQ coder)                                    | 1        |            | 13          |              |       |          |            |      | 14   |
 | Block coding, Part 15 (HTJ2K)                                          | 8        |            | 10          |              |       |          |            |      | 18   |
@@ -64,7 +64,7 @@ Clause numbers are cited from memory of the standards, whose text is not in this
 | Decoder controls                                                       |          |            |             |              |       |          | 2          | 4    | 6    |
 | Encoder controls and input                                             | 17       |            | 3           |              |       |          | 3          | 1    | 24   |
 | Out of scope: the command-line tools' own file formats                 |          |            |             |              |       |          |            | 1    | 1    |
-| **All**                                                                | 149      | 4          | 147         |              |       | 5        | 5          | 6    | 316  |
+| **All**                                                                | 149      | 4          | 148         |              |       | 5        | 5          | 6    | 317  |
 
 ## How to read a row
 
@@ -213,6 +213,7 @@ What the SIZ segment can describe (ISO/IEC 15444-1 A.5.1, B.2 to B.4): the size 
 | Tiles with the irreversible 9/7 wavelet                                                          | T.800 B.3, F.3 (the wavelet is applied in each tile's own coordinates)                    | within 1                                                                      | verified                                                          | `tiles.irreversible`                   |
 | Tiles with the irreversible wavelet in an HT codestream                                          | T.800 B.3, F.3; ojph_compress -tile_size -reversible false                                | within 1                                                                      | verified                                                          | `tiles.irreversible.ht`                |
 | More than 255 tiles (289 here), which a one-byte tile index cannot count                         | T.800 A.4.2 Isot, A.7.1 Ttlm                                                              | exact                                                                         | verified                                                          | `tiles.many`                           |
+| An image that ends past 2^31-1 on the reference grid                                             | T.800 Table A.9 (Xsiz, Ysiz up to 2^32-1)                                                 | untested: no installed tool writes one                                        | not offered                                                       | `siz.past-the-limit`                   |
 | A tile size over 2^31-1, up to 2^32-1                                                            | T.800 Table A.9 (XTsiz, YTsiz)                                                            | exact                                                                         | not offered                                                       | `tiles.size`                           |
 | Up to 65535 tiles                                                                                | T.800 A.4.2 (Isot is 16 bits) (from memory)                                               | untested: nothing here builds a fixture with that many tiles                  | untested: nothing here builds a fixture with that many tiles      | `tiles.limit`                          |
 | Tile grid offset from the reference grid origin (XTOsiz, YTOsiz)                                 | T.800 A.5.1, B.3; opj_compress -T; ojph_compress -tile_offset                             | exact                                                                         | not offered                                                       | `tiles.offset`                         |
@@ -264,6 +265,7 @@ What the SIZ segment can describe (ISO/IEC 15444-1 A.5.1, B.2 to B.4): the size 
 - `tiles.irreversible`: reading, within 1: 2 of 6144 samples differ from the oracle's decode, none by more than 1. Probe: `opj gray8@96x64 -t 48,32 -I ; lossy ; expect tiles=4 cod.xform=0 cod.levels=5`. writing, verified: OpenJPEG decodes it within 3 of the source, inside the 2.8 its Quality allows. Probe: `go gray8@96x64 Quality=75 *TileSize=48,32 ; expect tiles=4 cod.xform=0`. The fixture's tiles start on an odd coefficient at the fourth of five levels, which is where a wavelet run from the wrong origin shows. It was wrong in both directions until the wavelet took each tile's own origin (defects 8 and 9, fixed); tiles whose origin stays even at every level, which is all the gate had, were within one count all along.
 - `tiles.irreversible.ht`: reading, within 1: all 6144 samples equal the oracle's decode. Probe: `ojph gray8@96x64 -reversible false -tile_size {48,32} ; lossy ; expect tiles=4 cod.xform=0 cod.levels=5`.
 - `tiles.many`: See TestTLMListsEveryTilePartBeyond256Tiles.
+- `siz.past-the-limit`: Refused by name, with the limit, from every entry point, DecodeMetadata included. OpenJPEG 2.5.4 does not decode one either, though its image is small. See TestAnImagePastTheLimitIsUnsupported.
 - `tiles.size`: reading, exact: 2623 samples. Probe: `opj gray8 -n 3 ; derive tilesize 4294967295 ; expect tiles=1`. On a target with a 32-bit int DecodeMetadata refuses such a file by name, since Metadata.TileWidth cannot hold the size. A decode takes it there too. See TestATileLargerThanAnIntOf32BitsDecodes.
 - `tiles.offset`: writing, not offered: refused: jpeg2000: Options.TileOffset is not implemented (the tile grid starts at 0,0). Probe: `go gray8 Lossless=true TileSize=32,32 NumResolutions=3 *TileOffset=5,3`. See TestEncodeRefusesOptionsNotImplemented.
 - `components.two`: reading, exact: 5246 samples. Probe: `opj ya8 ; expect siz.ncomp=2`. No image type this package encodes has two components, short of two planes of an Int16Image or a FloatImage.

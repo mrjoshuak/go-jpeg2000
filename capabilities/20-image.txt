@@ -177,6 +177,17 @@ write: verified
 write-note: OpenJPEG decodes it exactly
 evidence: TestTLMListsEveryTilePartBeyond256Tiles
 
+id: siz.past-the-limit
+what: An image that ends past 2^31-1 on the reference grid
+source: T.800 Table A.9 (Xsiz, Ysiz up to 2^32-1)
+basis: source
+read: untested: no installed tool writes one
+write: not offered
+defect: 177
+evidence: TestAnImagePastTheLimitIsUnsupported
+remark: Refused by name, with the limit, from every entry point, DecodeMetadata included. OpenJPEG
+    2.5.4 does not decode one either, though its image is small.
+
 id: tiles.size
 what: A tile size over 2^31-1, up to 2^32-1
 source: T.800 Table A.9 (XTsiz, YTsiz)

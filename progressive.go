@@ -109,6 +109,9 @@ func NewProgressiveDecoder(header *codestream.Header, opts ...DecoderOption) (*P
 		return nil, fmt.Errorf("header is nil")
 	}
 	if err := header.Validate(); err != nil {
+		if refusal := extensionError(err); refusal != nil {
+			return nil, refusal
+		}
 		return nil, fmt.Errorf("invalid header: %w", err)
 	}
 	header, err := imageHeader(header, scopeSamples)

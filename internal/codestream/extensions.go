@@ -63,7 +63,8 @@ type Extension struct {
 }
 
 // UnsupportedError is a header that cannot be represented by Header because
-// of an extension it uses: a field holds something Part 1 has no value for.
+// of an extension it uses, where a field holds something Part 1 has no value for,
+// or whose image ends past MaxDimension.
 type UnsupportedError struct {
 	Feature string
 }
