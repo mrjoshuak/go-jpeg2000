@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
-	"sort"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
@@ -72,7 +71,6 @@ type PacketIndex struct {
 	// second by the third.
 	tiles       int
 	resolutions uint64
-	sampled     *sampledComponents
 	described   uint64
 
 	// tails are the packets the headers describe and the codestream does not
@@ -95,10 +93,9 @@ type PacketIndex struct {
 	// own, where there are so many that a list is no larger than they are.
 	own map[*codestream.Header][]int
 
-	// pos is where the precincts of the tile being read start. One is made for
-	// all the tiles, whose headers cannot change what it is made from, and is
-	// let go when they have been read.
-	pos *posInfo
+	// walk goes through the packets of the tile being read. One is made for
+	// all the tiles, and is let go when they have been read.
+	walk *packetWalk
 }
 
 // absentTail is the rest of one tile's packets from the point where the
@@ -210,6 +207,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // It refuses a tile-part whose length (Psot) is not where it ends, as a decode
 // does. A tolerant index takes it as a tolerant decode does: see Tolerant.
 //
+// One whose POC marker segments leave out packets of a tile that has more data
+// after those they name is refused, whatever the tolerance, as a decode refuses
+// it: ISO/IEC 15444-1 A.6.6 has them define the progression of every packet.
+//
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
@@ -274,6 +275,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	// folds counts the tile-part headers applied, which tileHeaderRefusal
 	// bounds: each is applied over every component.
 	folds := 0
+	openTile := -1
 	tiles := int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles))
 	_, err = walkTileParts(cs, mainHeader.Length, tiles, func(tp *tilePart) error {
 		if tp.cut && !strict {
@@ -287,6 +289,9 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		short, open := tp.short, tp.open
 		tpHeaderPos, sodPos := pos+12, tp.sod+2 // the data starts after SOD
 
+		if open {
+			openTile = int(tileIndex)
+		}
 		pltLens, err := headerPLT(cs, tpHeaderPos, tp.sod)
 		if err != nil {
 			return err
@@ -351,7 +356,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			return err
 		}
 		if idx.layers == nil {
-			idx.layers = layersDescribed(header, header.CodingStyle.NumResolutions(), int(header.NumComponents))
+			idx.layers = layersDescribed(header)
 		}
 		w.finished = tp.declared != 0 && tp.index == tp.declared-1
 		// The lengths PLT lists have to add up to where the packets are, and
@@ -360,7 +365,8 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		useSOP, _ := packetMarkers(w.header.CodingStyle.CodingStyle)
 		// The packets of a tile-part are numbered on from the one before it,
 		// which can only be done when that one held all of its own.
-		if !w.ended && tileDataEnd > sodPos && w.parts > 1 {
+		unsent := w.unsent != nil && sameProgressions(w.unsent, w.header)
+		if !w.ended && tileDataEnd > sodPos && w.parts > 1 && !unsent {
 			var lost error
 			if w.cut || w.missing {
 				lost = tilePartShortError(int(tileIndex), w.parts-2)
@@ -424,6 +430,20 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 	}
 
+	// What the tiles hold after the packets their progressions send. One byte
+	// of the EOC marker a cut left is no more of the tile.
+	for _, t := range walkOrder {
+		w := walks[t]
+		if !w.complete || w.after == 0 || int(t) == openTile && w.after == 1 && cs[len(cs)-1] == 0xFF {
+			continue
+		}
+		idx.walk.own = w.own
+		idx.walk.moveTo(w.header, int(t))
+		if err := idx.walk.checkSent(int(t), w.after); err != nil {
+			return nil, err
+		}
+	}
+
 	adrift := map[uint16]bool{}
 	for t, w := range walks {
 		idx.headers[t] = w.tailBy
@@ -438,7 +458,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			e.data, e.offset = nil, 0
 		}
 	}
-	idx.pos = nil
+	idx.walk = nil
 	idx.listOwn()
 	if err := idx.countMissing(); err != nil {
 		return nil, err
@@ -486,9 +506,16 @@ type tileWalk struct {
 	unread []unreadPacket
 	tph    codestream.TilePartHeader
 	header *codestream.Header
-	// dataBytes is how much tile data the tile's tile-parts have held so far,
-	// which bounds the work its POC progressions may ask for.
-	dataBytes int
+	// own is the tile's progressions, where it has its own (packetWalk).
+	own *ownProgressions
+	// complete says every packet the tile's progressions send has been found,
+	// and after is how many bytes of the tile come after them. unsent is the
+	// header whose progressions leave packets of a tile out that has such
+	// bytes. They are then what is wrong with it, whatever they look like
+	// (checkSent), unless a later tile-part has progressions for them.
+	complete bool
+	after    int
+	unsent   *codestream.Header
 	// counted is how many packets the tile has by the header countedBy, and
 	// tailBy the header its tail was noted by, if it has one.
 	counted           int
@@ -610,11 +637,11 @@ func (idx *PacketIndex) Len() int {
 // for a packet of a tail, which the codestream does not hold.
 func (idx *PacketIndex) each(visit func(addr PacketAddress, entry *packetEntry)) {
 	next := 0
-	walk := newAbsentWalk(idx.header)
-	absent := func(addr PacketAddress) { visit(addr, nil) }
+	walk := newPacketWalk(idx.header, newSampledComponents(idx.header))
+	absent := func(t absentTail) { walk.addresses(t, func(addr PacketAddress) { visit(addr, nil) }) }
 	tailsAt := func(i int) {
 		for ; next < len(idx.tails) && idx.tails[next].at == i; next++ {
-			walk.each(idx.tails[next], absent)
+			absent(idx.tails[next])
 		}
 	}
 	for i := range idx.entries {
@@ -627,7 +654,7 @@ func (idx *PacketIndex) each(visit func(addr PacketAddress, entry *packetEntry))
 	}
 	for tile := 0; tile < gridTiles(idx.header); tile++ {
 		if idx.lacks(tile) {
-			walk.each(absentTail{tile: uint16(tile), header: idx.header}, absent)
+			absent(absentTail{tile: uint16(tile), header: idx.header})
 		}
 	}
 }
@@ -677,7 +704,7 @@ func (idx *PacketIndex) countMissing() error {
 
 	numRes := h.CodingStyle.NumResolutions()
 	if idx.layers == nil {
-		idx.layers = layersDescribed(h, numRes, int(h.NumComponents))
+		idx.layers = layersDescribed(h)
 	}
 	columns, rows := make([]int, nx+1), make([]int, ny+1)
 	for p := range columns[:nx] {
@@ -728,10 +755,13 @@ func (idx *PacketIndex) countMissing() error {
 		precincts[at] = counts
 	}
 
-	idx.missing = packetsDescribed(h, numRes, int(h.NumComponents), func(res, comp int) int {
-		ci := h.ComponentInfo[comp]
-		return precincts[layout{ci.SubsamplingX, ci.SubsamplingY}][res]
-	})
+	missing := uint64(0)
+	for c, ci := range h.ComponentInfo {
+		for r, n := range precincts[layout{ci.SubsamplingX, ci.SubsamplingY}] {
+			missing = addSat(missing, mulSat(uint64(n), uint64(idx.layers[c*numRes+r])))
+		}
+	}
+	idx.missing = int(min(missing, uint64(math.MaxInt)))
 	return nil
 }
 
@@ -773,138 +803,26 @@ func precinctsAlong(edges, at []int, d, numRes int, exp func(res int) int) []pre
 	return sums
 }
 
-// layersOf is how many layers of a precinct of one resolution of one
-// component a tile's walk visits: every layer, or with progression order
-// changes as many as the entries that name the resolution and component
-// reach (A.6.6).
-func layersOf(h *codestream.Header, numRes, numComp, res, comp int) int {
-	numLayers := h.CodingStyle.Layers()
-	if len(h.ProgressionOrderChanges) == 0 {
-		return numLayers
-	}
-	n := 0
-	for _, poc := range h.ProgressionOrderChanges {
-		compEnd := int(poc.ComponentEnd)
-		if compEnd == 0 || compEnd > numComp {
-			compEnd = numComp
-		}
-		if res >= int(poc.ResolutionStart) && res < min(int(poc.ResolutionEnd), numRes) &&
-			comp >= int(poc.ComponentStart) && comp < compEnd {
-			n = max(n, min(int(poc.LayerEnd), numLayers))
+// layersDescribed returns how many layers a header has its progressions send of
+// each resolution of each component, at comp*numRes+res.
+func layersDescribed(h *codestream.Header) []int {
+	p := newProgressions(h)
+	of := make([]int, 0, p.numRes*len(h.ComponentInfo))
+	for c := range h.ComponentInfo {
+		for r := 0; r < p.numRes; r++ {
+			of = append(of, p.sent(c, r))
 		}
 	}
-	return n
-}
-
-// packetsDescribed is how many packets a tile's walk visits by its header:
-// for each precinct, the layers layersOf gives. It is held at the largest
-// int.
-//
-// The layers are worked out a resolution at a time, the entries taken from
-// the most layers down, each giving its count to the components of its
-// range that no entry before it reached; next skips those, so a component
-// is given its count once. Asking layersOf for each component and
-// resolution went through every entry each time: 29,124 entries of 16,384
-// components over four tiles kept the index a second.
-func packetsDescribed(h *codestream.Header, numRes, numComp int, numPrec func(res, comp int) int) int {
-	total := uint64(0)
-	eachLayers(h, numRes, numComp, func(r int, layers []int) {
-		for c, n := range layers {
-			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(n)))
-		}
-	})
-	return int(min(total, uint64(math.MaxInt)))
-}
-
-// layersDescribed returns the layers of each resolution of each component,
-// which layersOf gives one at a time, at comp*numRes+res.
-func layersDescribed(h *codestream.Header, numRes, numComp int) []int {
-	of := make([]int, numRes*numComp)
-	eachLayers(h, numRes, numComp, func(r int, layers []int) {
-		for c, n := range layers {
-			of[c*numRes+r] = n
-		}
-	})
 	return of
 }
 
-// eachLayers visits the resolutions with the layers each component has there.
-func eachLayers(h *codestream.Header, numRes, numComp int, visit func(res int, layers []int)) {
-	numLayers := h.CodingStyle.Layers()
-	pocs := h.ProgressionOrderChanges
-	byLayers := make([]int, len(pocs))
-	for i := range byLayers {
-		byLayers[i] = i
+// packetsOf is how many packets the tile idx.walk is at has. It is worked out
+// once for each list of progressions the tile has.
+func (idx *PacketIndex) packetsOf(walk *tileWalk, h *codestream.Header) int {
+	if walk.countedBy == nil || !sameProgressions(walk.countedBy, h) {
+		walk.countedBy = h
+		walk.counted, _ = idx.walk.packets()
 	}
-	sort.SliceStable(byLayers, func(a, b int) bool { return pocs[byLayers[a]].LayerEnd > pocs[byLayers[b]].LayerEnd })
-	layers := make([]int, numComp)
-	next := make([]int, numComp+1)
-	find := func(c int) int {
-		for next[c] != c {
-			next[c] = next[next[c]]
-			c = next[c]
-		}
-		return c
-	}
-	for r := 0; r < numRes; r++ {
-		for c := range layers {
-			layers[c] = 0
-			if len(pocs) == 0 {
-				layers[c] = numLayers
-			}
-		}
-		for c := range next {
-			next[c] = c
-		}
-		for _, i := range byLayers {
-			poc := pocs[i]
-			compEnd := int(poc.ComponentEnd)
-			if compEnd == 0 || compEnd > numComp {
-				compEnd = numComp
-			}
-			if r < int(poc.ResolutionStart) || r >= min(int(poc.ResolutionEnd), numRes) || int(poc.ComponentStart) >= compEnd {
-				continue
-			}
-			n := min(int(poc.LayerEnd), numLayers)
-			for c := find(int(poc.ComponentStart)); c < compEnd; c = find(c + 1) {
-				layers[c] = n
-				next[c] = c + 1
-			}
-		}
-		visit(r, layers)
-	}
-}
-
-// sameProgressions reports whether two headers of one codestream, the main one
-// or a tile's, have the same progressions: a tile's header holds the main one's
-// own list unless a tile-part header gives it another (Header.ForTile). Being
-// another header is not enough to go through 9,000 progressions again. A
-// quantization of its own costs a tile six bytes.
-func sameProgressions(a, b *codestream.Header) bool {
-	p, q := a.ProgressionOrderChanges, b.ProgressionOrderChanges
-	return len(p) == len(q) && (len(p) == 0 || &p[0] == &q[0])
-}
-
-// packetsOf is packetsDescribed for a tile that is there. It is worked out once
-// for each list of progressions the tile has, and its layers once for all the
-// tiles that have the main header's: a tile-part is 14 bytes, and 9,000
-// progressions were sorted again for each.
-func (idx *PacketIndex) packetsOf(walk *tileWalk, h *codestream.Header, numRes, numComp int) int {
-	if walk.countedBy != nil && sameProgressions(walk.countedBy, h) {
-		return walk.counted
-	}
-	walk.countedBy = h
-	if !sameProgressions(h, idx.header) {
-		walk.counted = packetsDescribed(h, numRes, numComp, walk.grid.count)
-		return walk.counted
-	}
-	total := uint64(0)
-	for _, c := range walk.grid.comps {
-		for r := c.lowest; r < numRes; r++ {
-			total = addSat(total, mulSat(uint64(walk.grid.count(r, c.comp)), uint64(idx.layers[c.comp*numRes+r])))
-		}
-	}
-	walk.counted = int(min(total, uint64(math.MaxInt)))
 	return walk.counted
 }
 
@@ -931,7 +849,7 @@ func (idx *PacketIndex) describes(addr PacketAddress) bool {
 	if own := idx.own[h]; own != nil {
 		return int(addr.Layer) < own[comp*numRes+res]
 	}
-	return int(addr.Layer) < layersOf(h, numRes, numComp, res, comp)
+	return int(addr.Layer) < newProgressions(h).sent(comp, res)
 }
 
 // listOwn makes own. A tile's header may have 9,000 progressions and more, and
@@ -947,7 +865,7 @@ func (idx *PacketIndex) listOwn() {
 		if idx.own == nil {
 			idx.own = map[*codestream.Header][]int{}
 		}
-		idx.own[h] = layersDescribed(h, numRes, numComp)
+		idx.own[h] = layersDescribed(h)
 	}
 }
 
@@ -960,18 +878,17 @@ func (idx *PacketIndex) listOwn() {
 // for, through 100 progressions, kept one FeedPacket 50 s (defect 159).
 func describedBy(main *codestream.Header, own map[int]*codestream.Header) (*PacketIndex, error) {
 	idx := &PacketIndex{header: main, headers: map[uint16]*codestream.Header{}}
-	numRes, numComp := main.CodingStyle.NumResolutions(), int(main.NumComponents)
-	idx.layers = layersDescribed(main, numRes, numComp)
+	idx.layers = layersDescribed(main)
+	walk := newPacketWalk(main, newSampledComponents(main))
 	of := 0
 	for t, h := range own {
 		if sameProgressions(h, main) || t >= gridTiles(main) {
 			continue
 		}
 		idx.headers[uint16(t)] = h
-		x0, y0, x1, y1 := h.TileBounds(t%int(h.NumTilesX), t/int(h.NumTilesX))
-		of = addInt(of, packetsDescribed(h, numRes, numComp, func(res, comp int) int {
-			return int(precinctCount(h, x0, y0, x1, y1, comp, res))
-		}))
+		walk.moveTo(h, t)
+		n, _ := walk.packets()
+		of = addInt(of, n)
 	}
 	idx.listOwn()
 	if err := idx.countMissing(); err != nil {
@@ -1045,7 +962,6 @@ func (idx *PacketIndex) indexTilePackets(
 	tx0, ty0, tx1, ty1 := header.TileBounds(tileX, tileY)
 
 	tileData := cs[dataStart:dataEnd]
-	walk.dataBytes += len(tileData)
 
 	// Walk the tile's packets. A conforming packet is self-describing — a
 	// tag-tree coded header naming the contributing code-blocks and the byte
@@ -1075,10 +991,10 @@ func (idx *PacketIndex) indexTilePackets(
 		// all the tiles opened so far, and a codestream that cannot be
 		// complete is held to the budget the decoders hold it to
 		// (resolutionRefusal). A prefix of a real file is far inside it.
-		if idx.sampled == nil {
-			idx.sampled = newSampledComponents(header)
+		if idx.walk == nil {
+			idx.walk = newPacketWalk(idx.header, newSampledComponents(idx.header))
 		}
-		resolutions, precincts := tileResolutions(header, idx.sampled.in(tx0, ty0, tx1, ty1), tx0, ty0, tx1, ty1)
+		resolutions, precincts := tileResolutions(header, idx.walk.sampled.in(tx0, ty0, tx1, ty1), tx0, ty0, tx1, ty1)
 		idx.tiles++
 		idx.resolutions = addSat(idx.resolutions, resolutions)
 		idx.described = addSat(idx.described, mulSat(precincts, uint64(numLayers)))
@@ -1121,10 +1037,9 @@ func (idx *PacketIndex) indexTilePackets(
 
 	// Generate packet addresses in progression order and record each packet's
 	// own bytes.
-	if idx.pos == nil {
-		idx.pos = headerPosInfo(header, 0, 0, 0, 0, numComp, numRes)
-	}
-	idx.pos.moveTo(tx0, ty0, tx1, ty1)
+	idx.walk.own = walk.own
+	idx.walk.moveTo(header, int(tileIndex))
+	walk.own = idx.walk.own
 
 	// The SOP segments of the data say where packets begin, as they do for a
 	// decode (sopWalk). Where one is not where the packets read so far end, one
@@ -1134,7 +1049,7 @@ func (idx *PacketIndex) indexTilePackets(
 	useSOP := reader.useSOP && len(pltLens) == 0
 	sops := sopWalk{r: reader, limit: -1, seq: walk.done}
 	if useSOP {
-		sops.total = idx.packetsOf(walk, header, numRes, numComp)
+		sops.total = idx.packetsOf(walk, header)
 	}
 	lose := func() {
 		walk.lost = placeLostError(int(tileIndex), max(sops.seq-1, 0))
@@ -1231,65 +1146,60 @@ func (idx *PacketIndex) indexTilePackets(
 		idx.addrMap[addr] = entryIdx
 	}
 
-	// Precinct is a real coordinate now: with an explicit partition a
-	// resolution holds many packets, each covering one region of the image,
-	// which is what makes a byte range spatially addressable.
-	numPrec := grid.count
-
 	// Resume where this tile's previous tile-part stopped, and stop where this
 	// one's data does: no packet straddles a tile-part boundary, so the next
 	// packet is the next tile-part's first. Where the tile's last tile-part
 	// stops, whatever the header still describes is the tile's tail: it is
 	// noted, and counted, and not walked.
 	if walk.ended {
+		walk.after += len(tileData)
 		return nil
 	}
-	seq := 0
 	exhausted := func() bool {
 		if len(pltLens) > 0 {
 			return len(idx.entries)-firstEntry >= len(pltLens)
 		}
 		return reader.overrun || reader.pos >= len(tileData)
 	}
-	err := forEachTilePacket(header, numRes, numComp, numPrec, idx.pos, pocBudget(walk.dataBytes), func(l, r, c, p int) bool {
-		if seq < walk.done {
-			seq++
-			return true
-		}
+	walk.complete = idx.walk.each(walk.done, func(l, r, c, p int) bool {
 		if exhausted() {
 			return false
 		}
-		addPacket(l, r, c, p)
-		seq++
-		walk.done = seq
+		// Precinct is a real coordinate now: with an explicit partition a
+		// resolution holds many packets, each covering one region of the
+		// image, which is what makes a byte range spatially addressable.
+		addPacket(l, r, idx.walk.comps[c], p)
+		walk.done++
 		return packetErr == nil
 	})
 	if packetErr != nil {
 		return packetErr
 	}
-	if err != nil {
-		return err
-	}
 	if len(pltLens) == 0 {
 		idx.readBytes += min(reader.pos, len(tileData))
+	}
+	left := tileData[min(max(pltPos, reader.pos), len(tileData)):]
+	walk.complete = walk.complete && !reader.overrun
+	if walk.complete && len(left) > 0 && idx.walk.checkSent(int(tileIndex), len(left)) != nil {
+		walk.unsent = header
 	}
 	// All the tile's packets have been read and there is more: with SOP, that is
 	// a last packet read for less than it is.
 	// One byte of the EOC marker a cut left is not.
-	left := tileData[min(reader.pos, len(tileData)):]
-	if useSOP && walk.seen && !reader.overrun && walk.done >= sops.total && len(left) > 0 && !bytes.Equal(left, []byte{0xFF}) {
+	if useSOP && walk.seen && walk.complete && walk.unsent == nil && len(left) > 0 && !bytes.Equal(left, []byte{0xFF}) {
 		lose()
-	}
-	if len(pltLens) > 0 {
-		left = tileData[pltPos:]
 	}
 	walk.adrift = walk.adrift || !(useSOP && walk.seen) && (reader.overrun || len(left) > 0)
 	if walk.lost != nil {
 		walk.finished = true // the tile ends where the damage is
+		walk.complete = false
+	}
+	if walk.complete {
+		walk.after += len(left)
 	}
 	if walk.finished {
 		walk.ended, walk.tailBy = true, header
-		if n := idx.packetsOf(walk, header, numRes, numComp) - walk.done; n > 0 {
+		if n := idx.packetsOf(walk, header) - walk.done; n > 0 {
 			walk.adrift = walk.adrift || !(useSOP && walk.seen)
 			idx.tails = append(idx.tails, absentTail{at: len(idx.entries), tile: tileIndex, header: header, from: walk.done, n: n})
 		}

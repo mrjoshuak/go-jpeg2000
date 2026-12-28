@@ -888,22 +888,20 @@ func TestTheIndexCountsWhatAProgressionOrderChangeReaches(t *testing.T) {
 	}
 }
 
-// TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce indexes a
+// TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce indexes a
 // header of 256 components with as many precincts at the highest resolution of
 // each as a packet's address tells apart, 65,536, with a POC marker segment, and
 // then one that declares 2^31-1 square under the smallest precincts, 2^60 of
-// them, which has no addresses and is refused for that. A walk under
-// POC looks at the precincts of the resolutions each progression names
-// before it walks them, to learn what the progression adds, and it is held
-// to a number of precincts its data could hold. The count used to be asked
-// after the precincts had been looked at, which for 2^60 is never. No reader
-// comes to the walk with so many now, so the walk itself is asked for them too.
-func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) {
+// them, which has no addresses and is refused for that. A walk under POC used
+// to look at the precincts of the resolutions each progression names before it
+// walked them, to learn what the progression adds. No reader comes to the walk
+// with 2^60 now, so the walk itself is asked for them too.
+func TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		side  uint32
 		comps int
 		want  string
-	}{{512, 256, "POC progressions"}, {1<<31 - 1, 1, "more than 65,536 precincts"}} {
+	}{{512, 256, ""}, {1<<31 - 1, 1, "more than 65,536 precincts"}} {
 		s := baseHeader(c.side, c.side)
 		s.comps, s.precincts, s.psot = c.comps, smallestPrecincts(5), 0
 		cs := s.codestream()
@@ -919,7 +917,7 @@ func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) 
 		}()
 		select {
 		case err := <-done:
-			if err == nil || !strings.Contains(err.Error(), c.want) {
+			if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 				t.Errorf("%d square in %d components: BuildPacketIndex returned %v; want %q", c.side, c.comps, err, c.want)
 			}
 		case <-time.After(10 * time.Second * allocBudgetScale):
@@ -927,19 +925,28 @@ func TestAProgressionOrderChangeOverAHugePartitionIsRefusedAtOnce(t *testing.T) 
 		}
 	}
 
-	h := &codestream.Header{ProgressionOrderChanges: []codestream.ProgressionOrderChange{{LayerEnd: 1, ResolutionEnd: 1, ComponentEnd: 1}}}
-	h.CodingStyle.NumLayers = 1
-	done := make(chan error, 1)
+	s := baseHeader(1<<31-1, 1<<31-1)
+	s.precincts = smallestPrecincts(5)
+	h, err := parseMainHeader(s.codestream())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ProgressionOrderChanges = []codestream.ProgressionOrderChange{{LayerEnd: 1, ResolutionEnd: 6}}
+	done := make(chan int, 1)
 	go func() {
-		done <- forEachTilePacket(h, 1, 1, func(int, int) int { return math.MaxInt }, &posInfo{}, 4096,
-			func(int, int, int, int) bool { return false })
+		w := newPacketWalk(h, newSampledComponents(h))
+		w.moveTo(h, 0)
+		w.packets()
+		n := 0
+		w.each(0, func(int, int, int, int) bool { n++; return n < 10 })
+		done <- n
 	}()
 	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(err.Error(), "POC progressions") {
-			t.Errorf("a walk over %d precincts returned %v; want its budget passed", math.MaxInt, err)
+	case n := <-done:
+		if n != 10 {
+			t.Errorf("a walk stopped at its tenth packet visited %d", n)
 		}
 	case <-time.After(10 * time.Second * allocBudgetScale):
-		t.Fatal("a walk with a budget of 4,096 has not returned after ten seconds: it is looking at the precincts first")
+		t.Fatal("a walk of ten packets has not returned after ten seconds: it is looking at the precincts first")
 	}
 }

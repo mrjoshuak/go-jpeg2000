@@ -230,7 +230,7 @@ func latticeWalk(order codestream.ProgressionOrder, rg packetRange, g walkTile, 
 	return out
 }
 
-// libraryWalk is what forEachPacketIn visits, up to limit packets (all of
+// libraryWalk is what forEachPacket visits of a range, up to limit packets (all of
 // them for a limit below zero), and the count of this package's own
 // precincts it was given.
 func libraryWalk(order codestream.ProgressionOrder, rg packetRange, g walkTile, limit int) ([]walked, func(r, c int) int) {
@@ -243,8 +243,14 @@ func libraryWalk(order codestream.ProgressionOrder, rg packetRange, g walkTile, 
 		return precinctsOf(precinctGridDims(up(g.tx0, g.sub[c][0]), up(g.ty0, g.sub[c][1]),
 			up(g.tx1, g.sub[c][0]), up(g.ty1, g.sub[c][1]), len(g.exps), r, g.exps[r][0], g.exps[r][1]))
 	}
+	inRange := func(r, c int) int {
+		if r < rg.resStart || r >= rg.resEnd || c < rg.compStart || c >= rg.compEnd {
+			return 0
+		}
+		return numPrec(r, c)
+	}
 	var out []walked
-	forEachPacketIn(order, rg, numPrec, pos, func(l, r, c, p int) bool {
+	forEachPacket(order, rg.layEnd, len(g.exps), len(g.sub), inRange, pos, func(l, r, c, p int) bool {
 		if limit >= 0 && len(out) == limit {
 			return false
 		}

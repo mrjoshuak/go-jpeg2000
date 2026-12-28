@@ -165,9 +165,8 @@ func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	numRes, numComp := h.CodingStyle.NumResolutions(), int(h.NumComponents)
 	for tile := 0; tile < int(h.NumTilesX)*int(h.NumTilesY); tile++ {
-		g, tx0, ty0, tx1, ty1 := headerGrid(h, uint16(tile))
+		g, _, _, _, _ := headerGrid(h, uint16(tile))
 		var mine []wireTilePart
 		for _, p := range parts {
 			if p.tile == tile {
@@ -177,7 +176,7 @@ func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
 		at := 0
 		r := newPktReader(nil, h)
 		refused := false
-		err := forEachTilePacket(h, numRes, numComp, g.count, headerPosInfo(h, tx0, ty0, tx1, ty1, numComp, numRes), 1<<30,
+		referenceWalk(h, tile,
 			func(layer, res, comp, prec int) bool {
 				for r.pos >= len(r.data) {
 					if len(mine) == 0 {
@@ -199,9 +198,6 @@ func (s *sopDamage) moved(t *testing.T, bad []byte) (first int, known bool) {
 					PacketRange{Offset: at + from, Length: r.pos - from}
 				return true
 			})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if refused {
 			return -1, false
 		}

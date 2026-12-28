@@ -56,9 +56,11 @@ func TestPacketWalkOrdersB12(t *testing.T) {
 		}},
 	}
 	one := func(res, comp int) int { return 1 }
+	pos := newPosInfo(0, 0, 8, 8, 2, 2,
+		func(int) (int, int) { return 1, 1 }, func(int) (int, int) { return 15, 15 })
 	for _, c := range cases {
 		var got []pk
-		forEachPacket(c.order, 2, 2, 2, one, nil, func(l, r, comp, p int) bool {
+		forEachPacket(c.order, 2, 2, 2, one, pos, func(l, r, comp, p int) bool {
 			got = append(got, pk{l, r, comp, p})
 			return true
 		})

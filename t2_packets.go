@@ -771,21 +771,6 @@ func (s *precinctSet) build(p int) []*bandGeometry {
 	return bands
 }
 
-// forEachPacket visits the (layer, resolution, component) triple of every
-// packet of one tile, in the order the codestream's progression order places
-// them, for the one-precinct-per-resolution geometry this library writes and
-// the maximal precinct a Scod without a precinct partition declares. Visiting
-// stops when visit returns false.
-//
-// The five orders of Table A.16 differ only in which of layer, resolution and
-// component is outermost once the position index has a single value. Reading or
-// writing a resolution-major sequence for a component-major order recovers the
-// right packets in the wrong places, which a single layer and a single
-// component hide completely.
-//
-// The triples are visited rather than returned as a slice because the layer
-// count comes from the file: a corrupt COD declaring 65535 layers would
-// otherwise buy tens of megabytes from a few hundred bytes of input.
 // posInfo carries what the positional progression orders need and the others
 // ignore: the tile's own coordinates, each component's subsampling, and the
 // precinct exponents of each resolution.
@@ -800,30 +785,6 @@ type posInfo struct {
 	dx, dy             []int // per component subsampling
 	ppx, ppy           []int // per resolution precinct exponents
 	gridW              []int // precincts across, per component and resolution
-	// comps is the numbers of the components, where the walk is of some of
-	// the codestream's and calls them 0, 1 and on: those a tile has samples
-	// of. It is nil where the walk is of them all. A progression order change
-	// names components by number.
-	comps []int
-}
-
-// named returns the components a progression order change names, from start up
-// to end, as the walk calls them. numComp is how many the walk has.
-//
-// CEpoc is one byte for fewer than 257 components, so the value that means
-// "through the last component" does not fit and is written as zero (Table A.32).
-func (pi *posInfo) named(start, end, numComp int) (int, int) {
-	if pi != nil && pi.comps != nil {
-		start, _ = slices.BinarySearch(pi.comps, start)
-		if end != 0 {
-			end, _ = slices.BinarySearch(pi.comps, end)
-			return start, end
-		}
-	}
-	if end == 0 || end > numComp {
-		end = numComp
-	}
-	return start, end
 }
 
 // newPosInfo describes one tile to the positional progression orders, from the
@@ -868,37 +829,6 @@ func newPosInfo(tx0, ty0, tx1, ty1, numComp, numRes int,
 		}
 	}
 	return pi
-}
-
-// headerPosInfo is newPosInfo for a reader, which has the subsampling in SIZ
-// and the precinct exponents in the coding style in force for the tile.
-func headerPosInfo(h *codestream.Header, tx0, ty0, tx1, ty1, numComp, numRes int) *posInfo {
-	return newPosInfo(tx0, ty0, tx1, ty1, numComp, numRes,
-		func(c int) (int, int) {
-			if c >= len(h.ComponentInfo) {
-				return 1, 1
-			}
-			return int(h.ComponentInfo[c].SubsamplingX), int(h.ComponentInfo[c].SubsamplingY)
-		},
-		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
-}
-
-// moveTo makes pi that of another tile of the same header, in the room it has.
-func (pi *posInfo) moveTo(tx0, ty0, tx1, ty1 int) {
-	pi.tx0, pi.ty0, pi.tx1, pi.ty1 = tx0, ty0, tx1, ty1
-	clear(pi.gridW)
-	numRes := len(pi.ppx)
-	for c, dx := range pi.dx {
-		dy := pi.dy[c]
-		x0, y0, x1, y1 := ceilDiv(tx0, dx), ceilDiv(ty0, dy), ceilDiv(tx1, dx), ceilDiv(ty1, dy)
-		for r := numRes - 1; r >= 0; r-- {
-			w, _ := precinctGridDims(x0, y0, x1, y1, numRes, r, pi.ppx[r], pi.ppy[r])
-			if w <= 0 {
-				break // nor has any below it a sample (B-14)
-			}
-			pi.gridW[c*numRes+r] = w
-		}
-	}
 }
 
 // pw returns how many precincts across one resolution of one component is, and
@@ -1046,12 +976,23 @@ func (q *startQueue) pop() startEvent {
 	return top
 }
 
-// eachStart visits every precinct of the resolutions and components in rg
-// that starts in the tile, in the order of the position loops of B.12.1.3 to
+// compRes is one resolution of one component.
+type compRes struct{ comp, res int }
+
+// order puts components in order and the resolutions of each in order.
+func (a compRes) order(b compRes) int {
+	if a.comp != b.comp {
+		return a.comp - b.comp
+	}
+	return a.res - b.res
+}
+
+// eachStartOf visits every precinct of the resolutions it is given, which have
+// precincts in the tile and are in order, in the order of the position loops of B.12.1.3 to
 // B.12.1.5: the rows of the reference grid from the top, the positions of a
 // row from the left, and at one position the components in order and the
 // resolutions of each in order. Visiting stops when visit returns false, and
-// eachStart then returns false.
+// eachStartOf then returns false.
 //
 // The standard writes those loops over every sample position of the tile
 // and tests each resolution of each component at each one. This used to
@@ -1068,31 +1009,6 @@ func (q *startQueue) pop() startEvent {
 // lattice walk visited, in the same order, since a point that is on no
 // grid's row or no such grid's column was one where the test of a start
 // failed for every resolution of every component.
-func (pi *posInfo) eachStart(rg packetRange, visit func(res, comp, prec int) bool) bool {
-	var of []compRes
-	for c := max(rg.compStart, 0); c < rg.compEnd && c < len(pi.dx); c++ {
-		for r := max(rg.resStart, 0); r < rg.resEnd && r < len(pi.ppx); r++ {
-			if pi.pw(r, c) > 0 {
-				of = append(of, compRes{c, r})
-			}
-		}
-	}
-	return pi.eachStartOf(of, visit)
-}
-
-// compRes is one resolution of one component.
-type compRes struct{ comp, res int }
-
-// order puts components in order and the resolutions of each in order.
-func (a compRes) order(b compRes) int {
-	if a.comp != b.comp {
-		return a.comp - b.comp
-	}
-	return a.res - b.res
-}
-
-// eachStartOf is eachStart for the resolutions it is given, which have
-// precincts in the tile and are in order.
 func (pi *posInfo) eachStartOf(of []compRes, visit func(res, comp, prec int) bool) bool {
 	var grids []startGrid
 	var pairs [][]compRes // of each grid, components in order and resolutions within
@@ -1177,325 +1093,24 @@ func ceilDiv64(a, b int64) int64 {
 	return q
 }
 
+// forEachPacket visits every packet of a tile that has one progression, in its
+// order, until visit returns false. It is for the encoder, which has no header
+// to give packetWalk: numPrec is how many precincts there are.
 func forEachPacket(order codestream.ProgressionOrder, numLayers, numRes, numComp int,
 	numPrec func(res, comp int) int, pos *posInfo, visit func(layer, res, comp, prec int) bool) {
-	forEachPacketIn(order, packetRange{numLayers, 0, numRes, 0, numComp}, numPrec, pos, visit)
-}
-
-// packetRange is the part of a tile one progression covers: layers below
-// layEnd, resolutions from resStart up to but not including resEnd, and
-// components likewise. A COD's progression covers the whole tile; a POC entry
-// covers what it names (A.6.6).
-type packetRange struct {
-	layEnd             int
-	resStart, resEnd   int
-	compStart, compEnd int
-}
-
-// forEachPacketIn visits the packets of one progression in its order.
-func forEachPacketIn(order codestream.ProgressionOrder, rg packetRange,
-	numPrec func(res, comp int) int, pos *posInfo, visit func(layer, res, comp, prec int) bool) {
-
-	// there is the resolutions that have a precinct, each with the components
-	// that do, for the orders with the layer outside the component.
-	type level struct {
-		res   int
-		comps []int
-	}
-	var there []level
-	if order != codestream.RPCL && order != codestream.PCRL && order != codestream.CPRL {
-		for r := rg.resStart; r < rg.resEnd; r++ {
-			var comps []int
-			for c := rg.compStart; c < rg.compEnd; c++ {
-				if numPrec(r, c) > 0 {
-					comps = append(comps, c)
-				}
-			}
-			if len(comps) > 0 {
-				there = append(there, level{r, comps})
-			}
-		}
-		if len(there) == 0 {
-			return
-		}
-	}
-
-	// visitAll runs the precinct dimension for one (layer, res, comp) triple.
-	// A packet exists per precinct, so this is where a multi-precinct
-	// codestream stops being one packet per resolution.
-	visitAll := func(l, r, c int) bool {
-		for p := 0; p < numPrec(r, c); p++ {
-			if !visit(l, r, c, p) {
-				return false
-			}
-		}
-		return true
-	}
-	// layers runs the layer dimension for one precinct the position loops
-	// have come to, which is innermost in all three of their orders.
-	layers := func(r, c, p int) bool {
-		if p >= numPrec(r, c) {
-			return true
-		}
-		for l := 0; l < rg.layEnd; l++ {
-			if !visit(l, r, c, p) {
-				return false
-			}
-		}
-		return true
-	}
-
-	switch order {
-	case codestream.RLCP:
-		for _, at := range there {
-			for l := 0; l < rg.layEnd; l++ {
-				for _, c := range at.comps {
-					if !visitAll(l, at.res, c) {
-						return
-					}
-				}
-			}
-		}
-	case codestream.RPCL:
-		if pos == nil {
-			// No positional information: the caller has one precinct per
-			// resolution, where the position loop has a single step.
-			for r := rg.resStart; r < rg.resEnd; r++ {
-				for c := rg.compStart; c < rg.compEnd; c++ {
-					for p := 0; p < numPrec(r, c); p++ {
-						for l := 0; l < rg.layEnd; l++ {
-							if !visit(l, r, c, p) {
-								return
-							}
-						}
-					}
-				}
-			}
-			return
-		}
-		// Position is outside component here, and it is a position in the
-		// image, as it is for PCRL and CPRL (B.12.1.3): at each one, every
-		// component with a precinct starting there contributes it. This used
-		// to walk the precinct index instead, taking precinct p of every
-		// component in turn. That is the same sequence while the components
-		// share a precinct grid and a different one as soon as they do not:
-		// with 4:2:0 chroma a resolution holds a quarter as many chroma
-		// precincts as luma ones, each covering four times the image, and
-		// opj_compress -p RPCL with a precinct partition decoded with two
-		// thirds of every component wrong.
-		for r := rg.resStart; r < rg.resEnd; r++ {
-			one := rg
-			one.resStart, one.resEnd = r, r+1
-			if !pos.eachStart(one, layers) {
-				return
-			}
-		}
-	case codestream.CPRL:
-		if pos == nil {
-			// No positional information: the caller has one precinct per
-			// resolution, where every order collapses to the same sequence.
-			for c := rg.compStart; c < rg.compEnd; c++ {
-				for r := rg.resStart; r < rg.resEnd; r++ {
-					for l := 0; l < rg.layEnd; l++ {
-						for p := 0; p < numPrec(r, c); p++ {
-							if !visit(l, r, c, p) {
-								return
-							}
-						}
-					}
-				}
-			}
-			return
-		}
-		for c := rg.compStart; c < rg.compEnd; c++ {
-			one := rg
-			one.compStart, one.compEnd = c, c+1
-			if !pos.eachStart(one, layers) {
-				return
-			}
-		}
-	case codestream.PCRL:
-		if pos == nil {
-			// No positional information: the caller has one precinct per
-			// resolution, where every order collapses to the same sequence.
-			for c := rg.compStart; c < rg.compEnd; c++ {
-				for r := rg.resStart; r < rg.resEnd; r++ {
-					for l := 0; l < rg.layEnd; l++ {
-						for p := 0; p < numPrec(r, c); p++ {
-							if !visit(l, r, c, p) {
-								return
-							}
-						}
-					}
-				}
-			}
-			return
-		}
-		pos.eachStart(rg, layers)
-	default: // LRCP
-		for l := 0; l < rg.layEnd; l++ {
-			for _, at := range there {
-				for _, c := range at.comps {
-					if !visitAll(l, at.res, c) {
-						return
-					}
-				}
+	w := packetWalk{pos: *pos}
+	for c := 0; c < numComp; c++ {
+		for r := 0; r < numRes; r++ {
+			if n := numPrec(r, c); n > 0 {
+				w.now = append(w.now, addition{comp: int32(c), res: int32(r), count: n, to: int32(numLayers)})
 			}
 		}
 	}
+	w.progression(order, w.now, visit)
 }
 
 // precKey names a precinct of a tile: its component, resolution and number.
 type precKey struct{ c, r, p int }
-
-// forEachTilePacket visits every packet of one tile in the order the
-// codestream holds them: the COD's progression order, or, where the header in
-// force for the tile carries POC entries, each entry's progression in turn.
-// Visiting stops when visit returns false.
-//
-// A POC entry names a range of resolutions and components, a layer count and
-// an order, and stands for the packets of that range in that order that no
-// earlier entry has already produced (A.6.6, B.12.2). Entries overlap freely:
-// the standard's conformance codestream p0_07 follows resolutions 0 to 2 with
-// an entry for 0 to 7, which means resolution 3. So the walk keeps, for every
-// precinct, how many of its layers have gone by, and an entry skips those.
-// The layers of a precinct always appear in order, so that count is all there
-// is to remember.
-//
-// A POC also replaces the COD's progression order outright, so a tile with one
-// is read in the POC's order even where a single entry covers the whole tile.
-// This decoder used to parse the marker and walk the COD's order regardless.
-//
-// budget bounds the precincts and packets the entries may look at without
-// producing anything. Every entry can name the whole tile, a marker segment
-// holds thousands of entries, and a tile-part header may hold one such segment
-// for each of 255 tile-parts, so without a bound a short file could ask for a
-// walk of the full tile several million times over. Packets that are visited
-// are bounded by the data they consume; these are not. Exceeding it is an
-// error.
-func forEachTilePacket(h *codestream.Header, numRes, numComp int, numPrec func(res, comp int) int,
-	pos *posInfo, budget int, visit func(layer, res, comp, prec int) bool) error {
-
-	numLayers := h.CodingStyle.Layers()
-	if len(h.ProgressionOrderChanges) == 0 {
-		forEachPacket(codestream.ProgressionOrder(h.CodingStyle.ProgressionOrder),
-			numLayers, numRes, numComp, numPrec, pos, visit)
-		return nil
-	}
-
-	done := map[precKey]int{} // layers of each precinct already visited
-	skipped := 0
-	stop := false
-	for _, poc := range h.ProgressionOrderChanges {
-		rg := packetRange{
-			layEnd:   min(int(poc.LayerEnd), numLayers),
-			resStart: int(poc.ResolutionStart),
-			resEnd:   min(int(poc.ResolutionEnd), numRes),
-		}
-		rg.compStart, rg.compEnd = pos.named(int(poc.ComponentStart), int(poc.ComponentEnd), numComp)
-		// An entry that names no resolution, or no component, adds nothing.
-		// The loop below charges the budget for each resolution of each
-		// component, so it charged such an entry nothing while it went
-		// through every component of its range: 29,124 entries of 16,384
-		// components each, over four tiles, kept the index 2.7 s.
-		if rg.resStart >= rg.resEnd || rg.compStart >= rg.compEnd {
-			// One whose components are not in the walk counts as looked at.
-			if pos != nil && pos.comps != nil {
-				if skipped++; skipped > budget {
-					break
-				}
-			}
-			continue
-		}
-
-		// What this entry adds. An entry that adds nothing is not walked, and
-		// one that adds something is walked no further than its last packet.
-		left := 0
-		for c := rg.compStart; c < rg.compEnd; c++ {
-			for r := rg.resStart; r < rg.resEnd && skipped <= budget; r++ {
-				n := numPrec(r, c)
-				// The count is the header's and may be any number, so the
-				// budget is asked before the precincts are looked at, not
-				// after: a resolution with more of them than the budget has
-				// left is as far as this goes.
-				if n >= budget-skipped {
-					skipped = budget + 1
-					break
-				}
-				skipped += n + 1
-				for p := 0; p < n; p++ {
-					left += max(rg.layEnd-done[precKey{c, r, p}], 0)
-				}
-			}
-			if skipped > budget {
-				break
-			}
-		}
-		if skipped > budget {
-			break
-		}
-		if left == 0 {
-			continue
-		}
-
-		forEachPacketIn(codestream.ProgressionOrder(poc.ProgressionOrder), rg, numPrec, pos,
-			func(layer, res, comp, prec int) bool {
-				k := precKey{comp, res, prec}
-				if layer < done[k] {
-					skipped++
-					return skipped <= budget
-				}
-				done[k] = layer + 1
-				left--
-				if !visit(layer, res, comp, prec) {
-					stop = true
-					return false
-				}
-				return left > 0
-			})
-		if stop {
-			break
-		}
-	}
-	if skipped > budget {
-		return fmt.Errorf("jpeg2000: POC progressions revisit more than %d packets "+
-			"of a tile, more than its data could hold", budget)
-	}
-	return nil
-}
-
-// pocBudget is how many precincts and already-visited packets the progressions
-// of a tile with n bytes of data may look at; see forEachTilePacket. A packet
-// is at least one byte, so a tile holds at most n of them, and this allows each
-// to be looked at eight times, which is several entries that each name the
-// whole tile. The constant covers a tile of a few empty packets.
-func pocBudget(n int) int {
-	return 8*n + 4096
-}
-
-// packetsOf is packetsDescribed for a tile that is set up, whose components are
-// some of the codestream's. The layers are worked out once for the tiles that
-// have the main header's progressions.
-func (d *decoder) packetsOf(h *codestream.Header, tile *tcd.Tile, numPrec func(res, comp int) int) int {
-	main := d.header
-	numRes := h.CodingStyle.NumResolutions()
-	own := !sameProgressions(h, main) || numRes != main.CodingStyle.NumResolutions() ||
-		h.CodingStyle.Layers() != main.CodingStyle.Layers()
-	layers := d.layers
-	if own || layers == nil {
-		layers = layersDescribed(h, numRes, len(h.ComponentInfo))
-	}
-	if !own {
-		d.layers = layers
-	}
-	total := uint64(0)
-	for c, tc := range tile.Components {
-		for r := 0; r < numRes; r++ {
-			total = addSat(total, mulSat(uint64(numPrec(r, c)), uint64(layers[tc.Index*numRes+r])))
-		}
-	}
-	return int(min(total, uint64(math.MaxInt)))
-}
 
 // decodeStandardTileData decodes conforming T2 packets for one tile and writes
 // the recovered coefficients into the tile components.
@@ -1552,28 +1167,15 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 
 	r := newPktReader(tileData[:0], h)
 
-	// One packet per precinct. Without an explicit partition there is exactly
-	// one precinct per resolution, which is the geometry this walk used to
-	// assume unconditionally — and why a codestream declaring a real partition
-	// was read against the wrong grid from its second packet onward.
-	numPrec := grid.count
-
-	pos := newPosInfo(tile.X0, tile.Y0, tile.X1, tile.Y1, len(tile.Components), numRes,
-		func(c int) (int, int) { return subsampling(h, tile.Components[c].Index) },
-		func(r int) (int, int) { return precinctExps(h.CodingStyle, r) })
-	if len(tile.Components) < len(h.ComponentInfo) {
-		pos.comps = make([]int, len(tile.Components))
-		for i, tc := range tile.Components {
-			pos.comps[i] = tc.Index
-		}
-	}
+	walk := d.packetWalk()
+	walk.moveTo(h, tileIdx)
 
 	var perr error
 	// The SOP segments the data holds keep the walk in its place: sopWalk
 	// says what is gone by.
 	sops := sopWalk{r: r, limit: -1}
 	if r.useSOP {
-		sops.total = d.packetsOf(h, tile, numPrec)
+		sops.total, _ = walk.packets()
 	}
 	parts := tilePartWalk{d: d, r: r, sops: &sops, tile: tileIdx, data: tileData}
 	// log is the packets read since the walk last knew its place, any of
@@ -1722,14 +1324,12 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	}
 	stopped := false
 	var next *packetAt // the packet it stopped at
-	if err := forEachTilePacket(h, numRes, len(tile.Components), numPrec, pos, pocBudget(len(tileData)), func(layer, res, c, prec int) bool {
+	walk.each(0, func(layer, res, c, prec int) bool {
 		if stopped = !visit(layer, res, c, prec); stopped {
 			next = &packetAt{layer, res}
 		}
 		return !stopped
-	}); err != nil {
-		return err
-	}
+	})
 	if perr != nil {
 		return perr
 	}
@@ -1738,8 +1338,8 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 	if tileIdx == d.openTile && len(left) == 1 && left[0] == 0xFF {
 		left = nil
 	}
-	if !stopped && lost == nil && len(left) > 0 {
-		if err := checkProgressions(h, tileIdx, numRes, len(tile.Components), numPrec, len(left)); err != nil {
+	if !stopped && lost == nil {
+		if err := walk.checkSent(tileIdx, len(left)); err != nil {
 			return err
 		}
 	}
@@ -1943,35 +1543,6 @@ func (d *decoder) decodeStandardTileData(h *codestream.Header, tile *tcd.Tile, t
 		}
 	}
 	return nil
-}
-
-// checkProgressions refuses a tile of h whose data goes on, for the given number
-// of bytes, after the last packet its POC entries reach, where they leave packets
-// of it unreached. Those bytes are packets of no progression: "In the case where
-// a POC marker segment is used, the progression of every packet in the codestream
-// (or for that tile of the codestream) shall be defined in one or more POC marker
-// segments" (ISO/IEC 15444-1 A.6.6). They were left out, and where an entry named
-// nothing the tile was, with no error.
-//
-// Neither half is a fault by itself. A tile whose data ends where its entries end
-// holds what they define, as one cut to fewer layers does (B.11). And bytes after
-// the last packet a tile has are ignored, with a POC and without one.
-//
-// A POC that names packets in another order than they lie in has them misread,
-// and a packet misread as longer than the rest of the tile leaves no bytes after
-// it. That is not told from a tile cut inside its last packet, which B.11 allows.
-func checkProgressions(h *codestream.Header, tile, numRes, numComp int, numPrec func(res, comp int) int, after int) error {
-	if len(h.ProgressionOrderChanges) == 0 {
-		return nil
-	}
-	whole := *h
-	whole.ProgressionOrderChanges = nil
-	reached, all := packetsDescribed(h, numRes, numComp, numPrec), packetsDescribed(&whole, numRes, numComp, numPrec)
-	if reached == all {
-		return nil
-	}
-	return fmt.Errorf("jpeg2000: tile %d: its POC marker segments define the progression of %d of its %d packets, and it holds "+
-		"%d bytes more, whose progression ISO/IEC 15444-1 A.6.6 has them define too", tile, reached, all, after)
 }
 
 // errPacketCut is the error for a packet the codestream ends inside where no

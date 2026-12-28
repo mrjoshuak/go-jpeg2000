@@ -36,10 +36,9 @@ type decoder struct {
 	opened      io.Reader
 
 	// sampled says which components each tile is set up for (componentsIn),
-	// and layers is layersDescribed of the main header (packetsOf). Each is
-	// made on first use.
+	// and walk goes through the packets of each. Each is made on first use.
 	sampled *sampledComponents
-	layers  []int
+	walk    *packetWalk
 
 	// tileParts maps a tile index to the byte ranges of its tile-parts' data,
 	// in tile-part order, built once on first use. tilePartErr holds, for a
@@ -765,6 +764,14 @@ func (d *decoder) sampledIn() *sampledComponents {
 		d.sampled = newSampledComponents(d.header)
 	}
 	return d.sampled
+}
+
+// packetWalk makes walk, the first time.
+func (d *decoder) packetWalk() *packetWalk {
+	if d.walk == nil {
+		d.walk = newPacketWalk(d.header, d.sampledIn())
+	}
+	return d.walk
 }
 
 // minBytesPerTile is the smallest number of codestream bytes a tile can

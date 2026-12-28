@@ -7,6 +7,8 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -489,13 +491,16 @@ func TestPOCFromOpenJPEG(t *testing.T) {
 	}
 }
 
-// TestPOCWalkOrder pins the order forEachTilePacket visits packets in for a
+// TestPOCWalkOrder pins the order packetWalk visits packets in for a
 // POC whose second progression overlaps its first, worked out by hand from
 // A.6.6 and B.12.2: two layers, three resolutions, two components, one
 // precinct each. The first progression is resolutions 0 and 1 in RLCP; the
 // second is everything in LRCP, of which only resolution 2 is new.
 func TestPOCWalkOrder(t *testing.T) {
-	h := &codestream.Header{}
+	h := &codestream.Header{ImageWidth: 8, ImageHeight: 8, TileWidth: 8, TileHeight: 8, NumComponents: 2,
+		ComponentInfo: []codestream.ComponentInfo{{BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1}, {BitDepth: 7, SubsamplingX: 1, SubsamplingY: 1}}}
+	h.CalculateDerivedValues()
+	h.CodingStyle.NumDecompositions = 2
 	h.CodingStyle.NumLayers = 2
 	h.CodingStyle.ProgressionOrder = uint8(CPRL) // ignored: a POC is present
 	h.ProgressionOrderChanges = []codestream.ProgressionOrderChange{
@@ -509,15 +514,13 @@ func TestPOCWalkOrder(t *testing.T) {
 		{0, 2, 0, 0}, {0, 2, 1, 0}, // layer 0 of what is left
 		{1, 2, 0, 0}, {1, 2, 1, 0}, // layer 1 of it
 	}
-	one := func(res, comp int) int { return 1 }
+	w := newPacketWalk(h, newSampledComponents(h))
+	w.moveTo(h, 0)
 	var got []pk
-	err := forEachTilePacket(h, 3, 2, one, nil, 1000, func(l, r, c, p int) bool {
+	w.each(0, func(l, r, c, p int) bool {
 		got = append(got, pk{l, r, c, p})
 		return true
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if len(got) != len(want) {
 		t.Fatalf("visited %d packets, want %d: %v", len(got), len(want), got)
 	}
@@ -529,7 +532,7 @@ func TestPOCWalkOrder(t *testing.T) {
 
 	// A visitor that stops ends the walk at once, in whichever progression.
 	n := 0
-	forEachTilePacket(h, 3, 2, one, nil, 1000, func(l, r, c, p int) bool {
+	w.each(0, func(l, r, c, p int) bool {
 		n++
 		return n < 3
 	})
@@ -538,27 +541,39 @@ func TestPOCWalkOrder(t *testing.T) {
 	}
 }
 
-// TestPOCProgressionsAreBounded gives a small codestream a POC of nine
-// thousand progressions that each name the whole tile. The first reads every
-// packet; the rest have nothing to add and each still has to be looked at.
-// That work is not bounded by the data, so it is bounded by a budget, and
-// running out of it is an error rather than a long wait.
-func TestPOCProgressionsAreBounded(t *testing.T) {
+// TestPOCProgressionsThatAddNothingCostNothing gives a small codestream a POC of
+// nine thousand progressions that each name the whole tile. The first reads
+// every packet and the rest have nothing to add, which is a file A.6.6 allows.
+// It was refused, for more looking than its data could pay for.
+func TestPOCProgressionsThatAddNothingCostNothing(t *testing.T) {
 	base := grayLossless(t)
-	var entries []byte
-	for i := 0; i < 9000; i++ {
-		entries = append(entries, pocEntry(0, 0, 1, 33, 255, LRCP)...)
+	want, err := DecodeFloat(bytes.NewReader(base))
+	if err != nil {
+		t.Fatal(err)
 	}
-	cs := inMainHeader(t, base, segment(codestream.POC, entries...))
-	_, err := DecodeFloat(bytes.NewReader(cs))
-	if err == nil || !strings.Contains(err.Error(), "POC progressions revisit more than") {
-		t.Fatalf("want the progression budget error, got %v", err)
+	h, err := parseMainHeader(base)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if errors.Is(err, ErrUnsupportedFeature) {
-		t.Errorf("a POC that asks for more work than its tile holds is malformed, not unsupported: %v", err)
+	entry := pocEntry(0, 0, 1, 33, 255, ProgressionOrder(h.CodingStyle.ProgressionOrder))
+	cs := inMainHeader(t, base, segment(codestream.POC, bytes.Repeat(entry, 9000)...))
+	got, err := DecodeFloat(bytes.NewReader(cs))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := BuildPacketIndex(cs); err == nil {
-		t.Error("BuildPacketIndex accepted it")
+	if !reflect.DeepEqual(got.Components, want.Components) {
+		t.Error("it decodes to other samples than the file without the POC")
+	}
+	with, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	without, err := BuildPacketIndex(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(with.AllAddresses(), without.AllAddresses()) {
+		t.Error("its index lists other packets than that of the file without the POC")
 	}
 }
 

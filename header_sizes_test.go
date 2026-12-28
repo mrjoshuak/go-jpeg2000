@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -290,9 +291,9 @@ func pocCodestream(comps, tiles, entries int) []byte {
 	return s.codestream()
 }
 
-// TestAProgressionEntryThatNamesNothingCostsNothing: a POC entry is
-// charged against pocBudget for each resolution of each component it
-// names, and one that names no resolution was charged nothing while the
+// TestAProgressionEntryThatNamesNothingCostsNothing: a POC entry was
+// charged against a budget for each resolution of each component it
+// named, and one that names no resolution was charged nothing while the
 // walk went through every component of its range for it, in every tile;
 // the index then asked every entry again for each component and resolution
 // to count the packets described. 29,124 such entries of 16,384
@@ -324,37 +325,75 @@ func TestAProgressionEntryThatNamesNothingCostsNothing(t *testing.T) {
 	}
 }
 
-// TestThePacketsDescribedAreCountedAsLayersOfSays: packetsDescribed counts
-// each precinct's layers by painting the entries' ranges, and layersOf asks
-// every entry for one component and resolution. They are two ways to one
-// number (A.6.6), compared here on random entries.
+// TestThePacketsDescribedAreCountedAsLayersOfSays holds what progressions finds, by
+// going through the entries and by its entryTree, to the entries taken one at
+// a time (A.6.6), on random ones.
 func TestThePacketsDescribedAreCountedAsLayersOfSays(t *testing.T) {
 	rng := uint64(1)
 	next := func(n int) int {
 		rng = rng*6364136223846793005 + 1442695040888963407
 		return int((rng >> 33) % uint64(n))
 	}
-	for trial := 0; trial < 200; trial++ {
-		numRes, numComp := 1+next(6), 1+next(9)
-		h := &codestream.Header{}
-		h.CodingStyle.NumLayers = uint16(1 + next(7))
-		for e := next(6); e > 0; e-- {
+	runs := 0
+	for trial := 0; trial < 300; trial++ {
+		numRes, numComp := 1+next(6), 1+next(40)
+		h := &codestream.Header{ComponentInfo: make([]codestream.ComponentInfo, numComp)}
+		h.CodingStyle.NumLayers = uint16(1 + next(30))
+		h.CodingStyle.NumDecompositions = uint8(numRes - 1)
+		for e := next(200); e > 0; e-- {
 			h.ProgressionOrderChanges = append(h.ProgressionOrderChanges, codestream.ProgressionOrderChange{
 				ResolutionStart: uint8(next(numRes + 1)), ResolutionEnd: uint8(next(numRes + 2)),
 				ComponentStart: uint16(next(numComp + 1)), ComponentEnd: uint16(next(numComp + 2)),
-				LayerEnd: uint16(next(9)),
+				LayerEnd: uint16(1 + next(1+next(40))),
 			})
 		}
-		numPrec := func(r, c int) int { return 1 + (r*7+c*3)%4 }
-		want := 0
+		slow, fast := newProgressions(h), newProgressions(h)
+		if len(h.ProgressionOrderChanges) > 0 {
+			fast.tree = newEntryTree(fast.pocs, 0, len(fast.pocs), numRes)
+		}
+		sent := layersDescribed(h)
 		for c := 0; c < numComp; c++ {
 			for r := 0; r < numRes; r++ {
-				want += numPrec(r, c) * layersOf(h, numRes, numComp, r, c)
+				var want []layerRun
+				reached, layers := 0, h.CodingStyle.Layers()
+				if len(h.ProgressionOrderChanges) == 0 {
+					want, reached = []layerRun{{0, 0, int32(layers)}}, layers
+				}
+				for i, poc := range h.ProgressionOrderChanges {
+					end := int(poc.ComponentEnd)
+					if end == 0 {
+						end = numComp
+					}
+					to := min(int(poc.LayerEnd), layers)
+					if r >= int(poc.ResolutionStart) && r < int(poc.ResolutionEnd) && c >= int(poc.ComponentStart) && c < end && to > reached {
+						want = append(want, layerRun{int32(i), int32(reached), int32(to)})
+						reached = to
+					}
+				}
+				for name, p := range map[string]*progressions{"one by one": slow, "by the tree": fast} {
+					var got []layerRun
+					e, to := 0, 0
+					for {
+						run, ok := p.from(c, r, e, to)
+						if !ok {
+							break
+						}
+						got = append(got, run)
+						e, to = int(run.entry)+1, int(run.to)
+					}
+					if !slices.Equal(got, want) || p.sent(c, r) != reached {
+						t.Fatalf("trial %d, component %d, resolution %d of entries %+v, %s: %v and %d layers sent, want %v and %d",
+							trial, c, r, h.ProgressionOrderChanges, name, got, p.sent(c, r), want, reached)
+					}
+				}
+				if got := sent[c*numRes+r]; got != reached {
+					t.Fatalf("trial %d, component %d, resolution %d: layersDescribed says %d, want %d", trial, c, r, got, reached)
+				}
+				runs = max(runs, len(want))
 			}
 		}
-		if got := packetsDescribed(h, numRes, numComp, numPrec); got != want {
-			t.Fatalf("trial %d: %d resolutions, %d components, %d layers, entries %+v: packetsDescribed %d, layersOf gives %d",
-				trial, numRes, numComp, h.CodingStyle.NumLayers, h.ProgressionOrderChanges, got, want)
-		}
+	}
+	if runs < 5 {
+		t.Errorf("at most %d entries added to one resolution of a component", runs)
 	}
 }

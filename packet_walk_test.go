@@ -10,50 +10,48 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
-// requireTheTilesOrder holds what w lists of tiles of a header to the walk a
-// reader makes of a tile that is there (forEachTilePacket), with no bound on
-// it. It returns how many packets it compared.
-func requireTheTilesOrder(t *testing.T, name string, w *absentWalk, h *codestream.Header, tiles, most int) int {
+// requireTheTilesOrder holds what w visits of tiles of a header to the walk it
+// took the place of. It returns how many packets it compared.
+func requireTheTilesOrder(t *testing.T, name string, w *packetWalk, h *codestream.Header, tiles, most int) int {
 	t.Helper()
+	type packet struct{ l, r, c, p int }
 	compared := 0
 	for tile := 0; tile < min(tiles, gridTiles(h)); tile++ {
-		g, x0, y0, x1, y1 := headerGrid(h, uint16(tile))
-		numComp := int(h.NumComponents)
-		if packetsDescribed(h, g.numRes, numComp, g.count) > most {
+		w.moveTo(h, tile)
+		sent, all := w.packets()
+		if all > most {
 			continue
 		}
-		var want, got []PacketAddress
-		pos := headerPosInfo(h, x0, y0, x1, y1, numComp, g.numRes)
-		if err := forEachTilePacket(h, g.numRes, numComp, g.count, pos, math.MaxInt, func(l, r, c, p int) bool {
-			want = append(want, PacketAddress{Tile: uint16(tile), Resolution: uint8(r), Layer: uint16(l), Component: uint8(c), Precinct: uint16(p)})
+		var want []packet
+		referenceWalk(h, tile, func(l, r, c, p int) bool {
+			want = append(want, packet{l, r, c, p})
 			return true
-		}); err != nil {
-			t.Fatal(err)
+		})
+		if sent != len(want) {
+			t.Fatalf("%s, tile %d: %d packets counted, want %d", name, tile, sent, len(want))
 		}
-		w.each(absentTail{tile: uint16(tile), header: h}, func(a PacketAddress) { got = append(got, a) })
-		if len(got) != len(want) {
-			t.Fatalf("%s, tile %d: %d packets, want %d", name, tile, len(got), len(want))
-		}
-		for i := range got {
-			if got[i] != want[i] {
-				t.Fatalf("%s, tile %d: packet %d is %+v, want %+v", name, tile, i, got[i], want[i])
-			}
-		}
-		if n := len(want) / 2; n > 0 {
-			i := n
-			w.each(absentTail{tile: uint16(tile), header: h, from: n}, func(a PacketAddress) {
-				if a != want[i] {
-					t.Fatalf("%s, tile %d from packet %d: packet %d is %+v, want %+v", name, tile, n, i, a, want[i])
+		// From the first, from the middle, and to one that stops it.
+		for _, c := range [][2]int{{0, len(want)}, {len(want) / 2, len(want)}, {0, len(want) / 3}, {len(want), len(want)}} {
+			from, to := c[0], c[1]
+			i := from
+			ended := w.each(from, func(l, r, c, p int) bool {
+				if i == to {
+					return false
+				}
+				if got := (packet{l, r, w.comps[c], p}); got != want[i] {
+					t.Fatalf("%s, tile %d from packet %d: packet %d is %+v, want %+v", name, tile, from, i, got, want[i])
 				}
 				i++
+				return true
 			})
-			if i != len(want) {
-				t.Fatalf("%s, tile %d from packet %d: it ends at %d of %d", name, tile, n, i, len(want))
+			if i != to || ended != (to == len(want)) {
+				t.Fatalf("%s, tile %d from packet %d: it stops at %d of %d, the last: %v", name, tile, from, i, to, ended)
 			}
 		}
 		compared += len(want)
@@ -61,11 +59,11 @@ func requireTheTilesOrder(t *testing.T, name string, w *absentWalk, h *codestrea
 	return compared
 }
 
-// TestAbsentPacketsAreInTheOrderOfTheFile holds the order in which the packets
-// that are not there are listed to that in which a reader reads them, over
-// every codestream in testdata and, where they have been fetched, the
-// conformance codestreams of ISO/IEC 15444-4.
-func TestAbsentPacketsAreInTheOrderOfTheFile(t *testing.T) {
+// TestPacketsAreWalkedInTheOrderOfTheFile holds the order in which packets are
+// read, indexed and listed to that of the walk before it, over every codestream
+// in testdata and, where they have been fetched, the conformance codestreams of
+// ISO/IEC 15444-4.
+func TestPacketsAreWalkedInTheOrderOfTheFile(t *testing.T) {
 	files, packets := 0, 0
 	conformance := os.Getenv("J2K_CONFORMANCE_DIR")
 	if conformance == "" {
@@ -90,7 +88,7 @@ func TestAbsentPacketsAreInTheOrderOfTheFile(t *testing.T) {
 				return nil
 			}
 			files++
-			w := newAbsentWalk(idx.header)
+			w := newPacketWalk(idx.header, newSampledComponents(idx.header))
 			packets += requireTheTilesOrder(t, path, w, idx.header, 100, 1<<17)
 			for _, h := range idx.headers {
 				if h != idx.header {
@@ -106,11 +104,11 @@ func TestAbsentPacketsAreInTheOrderOfTheFile(t *testing.T) {
 	}
 }
 
-// TestAbsentPacketsAreInTheOrderOfAnyProgressions is the same over made headers,
+// TestPacketsAreWalkedInTheOrderOfAnyProgressions is the same over made headers,
 // each with the main header's progressions and then a tile's own: with entries
 // that add nothing, that overlap, and that reach past what the image has, and
 // with components that have no sample in a tile.
-func TestAbsentPacketsAreInTheOrderOfAnyProgressions(t *testing.T) {
+func TestPacketsAreWalkedInTheOrderOfAnyProgressions(t *testing.T) {
 	rnd := rand.New(rand.NewSource(157))
 	packets := 0
 	seen := map[string]int{}
@@ -149,7 +147,7 @@ func TestAbsentPacketsAreInTheOrderOfAnyProgressions(t *testing.T) {
 			return out
 		}
 		h.ProgressionOrderChanges = entries()
-		w := newAbsentWalk(h)
+		w := newPacketWalk(h, newSampledComponents(h))
 		packets += requireTheTilesOrder(t, fmt.Sprintf("trial %d", trial), w, h, 40, 1<<16)
 		own := *h
 		own.ProgressionOrderChanges = append(h.ProgressionOrderChanges[:len(h.ProgressionOrderChanges):len(h.ProgressionOrderChanges)], entries()...)
@@ -161,14 +159,16 @@ func TestAbsentPacketsAreInTheOrderOfAnyProgressions(t *testing.T) {
 			continue
 		}
 		added := map[int]bool{}
-		for _, of := range w.added {
-			if of == nil {
-				seen["a resolution of a component in no tile"]++
-			}
-			for _, a := range of {
-				added[a.entry] = true
-				if a.from > 0 {
-					seen["overlapping"]++
+		for _, of := range w.known {
+			for _, at := range of {
+				if !at.all && at.runs == nil {
+					seen["a resolution of a component in no tile"]++
+				}
+				for _, a := range at.runs {
+					added[int(a.entry)] = true
+					if a.from > 0 {
+						seen["overlapping"]++
+					}
 				}
 			}
 		}
@@ -265,14 +265,17 @@ func TestProgressionsAreGoneThroughOnceForAllTiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := newAbsentWalk(idx.header)
+	w := newPacketWalk(idx.header, newSampledComponents(idx.header))
+	all := func(int, int, int, int) bool { return true }
 	w.moveTo(idx.header, 0)
-	listed := &w.added[32][0]
+	w.each(0, all)
+	listed := &w.known[0][32].runs[0]
 	h := idx.headers[1]
 	if h == nil || h == idx.header || len(h.ROIShift) == 0 {
 		t.Fatal("tile 1 has no header of its own")
 	}
-	if w.moveTo(h, 0); &w.added[32][0] != listed {
+	w.moveTo(h, 0)
+	if w.each(0, all); w.own != nil || &w.known[0][32].runs[0] != listed {
 		t.Error("a tile with a header of its own had the main header's progressions listed again")
 	}
 }
@@ -318,12 +321,16 @@ func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		w := newAbsentWalk(idx.header)
+		w := newPacketWalk(idx.header, newSampledComponents(idx.header))
 		for tile := 0; tile < 300; tile++ {
 			packets := 0
-			w.each(absentTail{tile: uint16(tile), header: idx.header}, func(PacketAddress) { packets++ })
-			if len(w.here) > packets {
-				t.Fatalf("%s: tile %d goes through %d additions for %d packets", c.name, tile, len(w.here), packets)
+			w.addresses(absentTail{tile: uint16(tile), header: idx.header}, func(PacketAddress) { packets++ })
+			additions := 0
+			for _, p := range w.parts {
+				additions += int(p.k)
+			}
+			if additions > packets {
+				t.Fatalf("%s: tile %d goes through %d additions for %d packets", c.name, tile, additions, packets)
 			}
 		}
 		for _, there := range []int{1, c.there} {
@@ -341,5 +348,123 @@ func TestListingAbsentPacketsCostsWhatItLists(t *testing.T) {
 				t.Errorf("%s, %d tiles there: %d bytes had it allocate %d MiB", c.name, there, len(cs), grew>>20)
 			}
 		}
+	}
+}
+
+// completeTiles is a complete codestream of tiles one sample across, each with
+// the packets it has, of one byte. Every component has a sample in one tile of
+// 255, and the first of them, dense many, in every tile.
+func completeTiles(t *testing.T, tiles, comps, dense int, sop bool, pocs ...[]byte) []byte {
+	t.Helper()
+	cs := manyProgressions(uint32(tiles), 0, comps, dense, 1, len(pocs), func(i int) []byte { return pocs[i] })
+	cs = cs[:len(cs)-2]
+	if sop {
+		cs[bytes.Index(cs, []byte{0xFF, 0x52})+4] |= codestream.CodingStyleSOP
+	}
+	h, err := parseMainHeader(append(cs[:len(cs):len(cs)], 0xFF, 0x90))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ProgressionOrderChanges = nil
+	w := newPacketWalk(h, newSampledComponents(h))
+	for tile := 0; tile < tiles; tile++ {
+		w.moveTo(h, tile)
+		n, _ := w.packets()
+		cs = append(cs, 0xFF, 0x90, 0, 10, byte(tile>>8), byte(tile))
+		cs = binary.BigEndian.AppendUint32(cs, uint32(14+n))
+		cs = append(append(cs, 0, 1, 0xFF, 0x93), make([]byte, n)...)
+	}
+	return append(cs, 0xFF, 0xD9)
+}
+
+// TestAProgressionOverEverythingIsReadWhereATileHasLittle: one POC entry over 256
+// components in 33 resolutions says what the COD says. A tile that has a packet
+// of few of those was refused, for looking at the rest (defect 172).
+func TestAProgressionOverEverythingIsReadWhereATileHasLittle(t *testing.T) {
+	plain := completeTiles(t, 40, 256, 1, false)
+	want, err := DecodeFloat(bytes.NewReader(plain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, pocs := range map[string][][]byte{
+		"one entry":                      {pocEntry(0, 0, 1, 33, 0, LRCP)},
+		"two that split the resolutions": {pocEntry(0, 0, 1, 16, 0, LRCP), pocEntry(16, 0, 1, 33, 0, LRCP)},
+	} {
+		cs := completeTiles(t, 40, 256, 1, false, pocs...)
+		got, err := DecodeFloat(bytes.NewReader(cs))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if !reflect.DeepEqual(got.Components, want.Components) {
+			t.Errorf("%s: other samples than with no POC", name)
+		}
+		idx, err := BuildPacketIndex(cs)
+		if err != nil {
+			t.Errorf("%s: BuildPacketIndex: %v", name, err)
+			continue
+		}
+		if idx.Len() != len(idx.entries) || idx.Len() < 8000 {
+			t.Errorf("%s: %d packets, and %d found", name, idx.Len(), len(idx.entries))
+		}
+	}
+}
+
+// TestATileCostsTheSameWithAnyProgressions holds the reading of complete files of
+// many small tiles to that of the same tiles with one progression.
+func TestATileCostsTheSameWithAnyProgressions(t *testing.T) {
+	const tiles, entries = 255 * 20, 4000
+	pocs := make([][]byte, entries)
+	for i := range pocs {
+		pocs[i] = pocEntry(0, 1, 1, 33, 2, LRCP)
+	}
+	pocs[entries-1] = pocEntry(0, 0, 1, 33, 1, LRCP)
+	cs, control := completeTiles(t, tiles, 1, 1, true, pocs...), completeTiles(t, tiles, 1, 1, true, pocs[entries-1])
+	for _, e := range []struct {
+		name string
+		run  func(cs []byte) error
+	}{
+		{"DecodeFloat", func(cs []byte) error { _, err := DecodeFloat(bytes.NewReader(cs)); return err }},
+		{"BuildPacketIndex", func(cs []byte) error { _, err := BuildPacketIndex(cs); return err }},
+	} {
+		if err := errors.Join(e.run(control), e.run(cs)); err != nil {
+			t.Fatalf("%s: %v", e.name, err)
+		}
+		took, base, ok := timesControl("many progressions, "+e.name, 512<<20, 5,
+			func() error { return e.run(control) }, func() error { return e.run(cs) })
+		if !ok {
+			t.Errorf("%s: a %d-byte codestream took %v, and with one progression %v: past five times", e.name, len(cs), took, base)
+		}
+		t.Logf("%s: %d bytes, %v against %v", e.name, len(cs), took, base)
+	}
+}
+
+// TestWhatProgressionsSendIsWorkedOutOnce counts the entries looked at as tiles
+// are walked and their packets counted: once every resolution of a component
+// has come up in some tile, no more are.
+func TestWhatProgressionsSendIsWorkedOutOnce(t *testing.T) {
+	cs := manyProgressions(2*255, 1, 8, 2, 1, 500, func(i int) []byte {
+		if i == 499 {
+			return pocEntry(0, 0, 1, 33, 0, LRCP)
+		}
+		return pocEntry(0, 7, 1, 33, 8, LRCP)
+	})
+	h, err := parseMainHeader(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newPacketWalk(h, newSampledComponents(h))
+	round := func(from int) uint64 {
+		for tile := from; tile < from+255; tile++ {
+			w.moveTo(h, tile)
+			sent, all := w.packets()
+			n := 0
+			if !w.each(0, func(int, int, int, int) bool { n++; return true }) || n != sent || n != all {
+				t.Fatalf("tile %d: %d packets walked, %d counted of %d", tile, n, sent, all)
+			}
+		}
+		return w.main.looked
+	}
+	first := round(0)
+	if again := round(255) - first; first == 0 || again > 0 {
+		t.Errorf("%d entries looked at for 255 tiles, and %d for the next 255", first, again)
 	}
 }

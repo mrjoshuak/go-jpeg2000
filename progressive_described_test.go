@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"math/rand"
 	"testing"
 
@@ -194,14 +193,11 @@ func TestWhatAHeaderDescribesIsWhatItsWalksVisit(t *testing.T) {
 			if of == nil {
 				of = h
 			}
-			g, x0, y0, x1, y1 := headerGrid(of, uint16(tile))
-			pos := headerPosInfo(of, x0, y0, x1, y1, s.comps, g.numRes)
-			if err := forEachTilePacket(of, g.numRes, s.comps, g.count, pos, math.MaxInt, func(l, r, c, p int) bool {
+			g, _, _, _, _ := headerGrid(of, uint16(tile))
+			referenceWalk(of, tile, func(l, r, c, p int) bool {
 				want[PacketAddress{Tile: uint16(tile), Resolution: uint8(r), Layer: uint16(l), Component: uint8(c), Precinct: uint16(p)}] = true
 				return true
-			}); err != nil {
-				t.Fatal(err)
-			}
+			})
 			for r := 0; r <= g.numRes; r++ {
 				for c := 0; c <= s.comps; c++ {
 					for _, p := range []int{0, g.count(min(r, g.numRes-1), min(c, s.comps-1)) - 1, g.count(min(r, g.numRes-1), min(c, s.comps-1))} {

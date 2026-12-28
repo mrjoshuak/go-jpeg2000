@@ -51,6 +51,10 @@ held internal/codestream/header.go: QuantizationComponent.ComponentIndex  # QCC:
 # Held: read by a test on purpose. The tests are not the library, so the
 # third pass reports a field only they read.
 held decoder.go: decoder.mqBlocks  # TestTruncatedFixturesAreTruncated reads it to prove each fixture reaches Part 1 code-blocks at all
+held internal/tcd/tcd.go: Tile.X0  # the tests of the tile grid (tile_spec_test.go) hold it to ISO/IEC 15444-1 B.3; the packet walk has the bounds from Header.TileBounds
+held internal/tcd/tcd.go: Tile.X1  # the tests of the tile grid (tile_spec_test.go) hold it to ISO/IEC 15444-1 B.3; the packet walk has the bounds from Header.TileBounds
+held internal/tcd/tcd.go: Tile.Y0  # the tests of the tile grid (tile_spec_test.go) hold it to ISO/IEC 15444-1 B.3; the packet walk has the bounds from Header.TileBounds
+held internal/tcd/tcd.go: Tile.Y1  # the tests of the tile grid (tile_spec_test.go) hold it to ISO/IEC 15444-1 B.3; the packet walk has the bounds from Header.TileBounds
 
 # Held: a slice that is another's memory. Storing through it is the effect,
 # and the third pass counts a store as a write.

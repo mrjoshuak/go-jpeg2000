@@ -2,7 +2,6 @@ package jpeg2000
 
 import (
 	"bytes"
-	"math"
 	"math/rand"
 	"slices"
 	"testing"
@@ -110,7 +109,8 @@ func TestWhatIsCountedOfATileIsWhatIsSetUp(t *testing.T) {
 
 // TestTheWalkOfATilesComponentsIsTheWalkOfThemAll: a tile's packets are walked
 // over the components it is set up for, and are those of a walk over all, in
-// the same order, with progression order changes and without.
+// the same order, with progression order changes and without. What is walked is
+// resolutions that have a packet, so a walk never looks at one that has none.
 func TestTheWalkOfATilesComponentsIsTheWalkOfThemAll(t *testing.T) {
 	r := rand.New(rand.NewSource(2))
 	type packet struct{ l, r, c, p int }
@@ -118,6 +118,7 @@ func TestTheWalkOfATilesComponentsIsTheWalkOfThemAll(t *testing.T) {
 	for trial := 0; trial < 300; trial++ {
 		h := setupHeader(r)
 		numRes, numComp := h.CodingStyle.NumResolutions(), len(h.ComponentInfo)
+		main := *h
 		if r.Intn(2) == 0 {
 			for i := 0; i < 1+r.Intn(4); i++ {
 				from := r.Intn(numComp)
@@ -134,43 +135,36 @@ func TestTheWalkOfATilesComponentsIsTheWalkOfThemAll(t *testing.T) {
 		tile := r.Intn(int(h.NumTilesX * h.NumTilesY))
 		x0, y0, x1, y1 := h.TileBounds(tile%int(h.NumTilesX), tile/int(h.NumTilesX))
 		comps := newSampledComponents(h).in(x0, y0, x1, y1)
-		walk := func(n int, pos *posInfo, number func(c int) int) (seen []packet) {
-			err := forEachTilePacket(h, numRes, n, func(res, c int) int {
-				return int(precinctCount(h, x0, y0, x1, y1, number(c), res))
-			}, pos, math.MaxInt32, func(l, res, c, p int) bool {
-				seen = append(seen, packet{l, res, number(c), p})
-				return true
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return seen
-		}
-		whole := headerPosInfo(h, x0, y0, x1, y1, numComp, numRes)
-		want := walk(numComp, whole, func(c int) int { return c })
-		of := newPosInfo(x0, y0, x1, y1, len(comps), numRes,
-			func(c int) (int, int) { return subsampling(h, comps[c]) },
-			func(res int) (int, int) { return precinctExps(h.CodingStyle, res) })
-		of.comps = append([]int{}, comps...)
-		got := walk(len(comps), of, func(c int) int { return comps[c] })
-		if !slices.Equal(got, want) {
-			t.Fatalf("trial %d: order %d, changes %+v, components %v of %d: %d packets, want %d, or another order",
-				trial, h.CodingStyle.ProgressionOrder, h.ProgressionOrderChanges, comps, numComp, len(got), len(want))
-		}
+		var want []packet
+		referenceWalk(h, tile, func(l, res, c, p int) bool {
+			want = append(want, packet{l, res, c, p})
+			return true
+		})
 		if len(h.ProgressionOrderChanges) > 0 && len(comps) < numComp && len(want) > 0 {
 			changed++
 		}
-
-		// The tile's packets are counted by the same components.
-		td := tcd.NewTileDecoder(h)
-		if err := td.InitTileOf(tile, comps); err != nil {
-			t.Fatal(err)
-		}
-		d := &decoder{header: h}
-		for i := 0; i < 2; i++ { // the second by the layers kept from the first
-			n := d.packetsOf(h, td.Tile(), func(res, c int) int { return int(precinctCount(h, x0, y0, x1, y1, comps[c], res)) })
-			if n != len(want) {
-				t.Fatalf("trial %d: %d packets counted, want %d", trial, n, len(want))
+		// With the changes in the main header, and then in the tile's own.
+		for _, of := range []*codestream.Header{h, &main} {
+			w := newPacketWalk(of, newSampledComponents(of))
+			for i := 0; i < 2; i++ { // the second by what was kept from the first
+				w.moveTo(h, tile)
+				var got []packet
+				w.each(0, func(l, res, c, p int) bool {
+					got = append(got, packet{l, res, comps[c], p})
+					return true
+				})
+				if !slices.Equal(got, want) {
+					t.Fatalf("trial %d: order %d, changes %+v, components %v of %d: %d packets, want %d, or another order",
+						trial, h.CodingStyle.ProgressionOrder, h.ProgressionOrderChanges, comps, numComp, len(got), len(want))
+				}
+				if n, _ := w.packets(); n != len(want) {
+					t.Fatalf("trial %d: %d packets counted, want %d", trial, n, len(want))
+				}
+				for _, p := range w.parts {
+					if p.count == 0 {
+						t.Fatalf("trial %d: resolution %d of component %d has no precinct and is walked", trial, p.res, comps[p.comp])
+					}
+				}
 			}
 		}
 	}

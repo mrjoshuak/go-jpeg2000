@@ -30,7 +30,7 @@ type seenBy int
 const (
 	inMain seenBy = iota // everything that reads the file
 	inTile               // everything but DecodeMetadata, which reads the main header
-	inData               // the decode, which reads the packets
+	inData               // what reads the packets
 )
 
 type headerCase struct {
@@ -350,11 +350,15 @@ func TestAHeaderIsHeldToAnnexA(t *testing.T) {
 			} else if metaErr != nil {
 				t.Errorf("DecodeMetadata: %v, of a main header with nothing wrong", metaErr)
 			}
-			if c.seen == inData {
-				return // the packet index and the progressive decoder do not judge it
+			if c.base == "components300.j2k" && c.seen == inData {
+				return // more components than an index of packets tells apart
 			}
 			for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
-				refused(e.name, e.run(cs))
+				err := e.run(cs)
+				if c.seen == inData && c.base == "layers-c420-RPCL.j2k" && errors.Is(err, ErrUnsupportedFeature) {
+					continue // the progressive decoder, of the subsampling
+				}
+				refused(e.name, err)
 			}
 		})
 	}
@@ -440,8 +444,15 @@ func TestATileCutToItsProgressionsDecodes(t *testing.T) {
 			if _, err := DecodeFloat(bytes.NewReader(cut)); err != nil {
 				t.Errorf("decoded whole: %v", err)
 			}
-			if _, err := DecodeFloat(bytes.NewReader(poc(t, cs))); err == nil || !strings.Contains(err.Error(), "A.6.6") {
+			if _, err := BuildPacketIndex(cut); err != nil {
+				t.Errorf("its packet index: %v", err)
+			}
+			_, err = DecodeFloat(bytes.NewReader(poc(t, cs)))
+			if err == nil || !strings.Contains(err.Error(), "A.6.6") {
 				t.Errorf("the uncut file with that POC: %v, want it refused by A.6.6", err)
+			}
+			if _, got := BuildPacketIndex(poc(t, cs)); !sameVerdict(got, err) {
+				t.Errorf("the packet index of the uncut file with that POC: %v, and a decode: %v", got, err)
 			}
 		})
 	}
@@ -471,6 +482,84 @@ func TestBytesAfterATilesLastPacketAreIgnored(t *testing.T) {
 		} else if !reflect.DeepEqual(got.Components, want.Components) {
 			t.Errorf("%s: the samples are not those of the file without the bytes", name)
 		}
+		if _, err := BuildPacketIndex(file); err != nil {
+			t.Errorf("%s: its packet index: %v", name, err)
+		}
+	}
+}
+
+// sameVerdict reports whether the packet index and a decode of a file say the
+// same of it: neither anything, or the one what the other says inside what it
+// says of where it was.
+func sameVerdict(index, decode error) bool {
+	if index == nil || decode == nil {
+		return index == nil && decode == nil
+	}
+	return strings.HasSuffix(decode.Error(), index.Error())
+}
+
+// TestTheIndexRefusesThePOCADecodeDoes: a POC that leaves packets of a tile out
+// is refused by the packet index where a decode refuses it, in the same words,
+// whether the packets are read or placed by a PLT, and in one tile-part or
+// several, of which the last may be past all that the POC names.
+func TestTheIndexRefusesThePOCADecodeDoes(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 48, 40))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * i >> 3)
+	}
+	refused, accepted := 0, 0
+	for name, o := range map[string]Options{
+		"plain":               {},
+		"SOP and EPH":         {EnableSOP: true, EnableEPH: true},
+		"PLT":                 {WritePacketLengths: true},
+		"tile-parts":          {TilePartsPerResolution: true},
+		"tile-parts and PLT":  {TilePartsPerResolution: true, WritePacketLengths: true},
+		"tile-parts and SOP":  {TilePartsPerResolution: true, EnableSOP: true},
+		"tiles in tile-parts": {TileSize: image.Pt(24, 24), TilePartsPerResolution: true},
+	} {
+		o.Format, o.Lossless, o.NumResolutions, o.NumLayers, o.ProgressionOrder = FormatJ2K, true, 3, 2, RLCP
+		var b bytes.Buffer
+		if err := Encode(&b, img, &o); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range [][]byte{
+			{0, 0, 0, 2, 33, 255, 1}, // every packet
+			{0, 0, 0, 2, 2, 255, 1},  // all but the highest resolution
+			{0, 0, 0, 2, 1, 255, 1},  // the lowest
+			{0, 1, 0, 2, 33, 255, 1}, // a component there is not
+		} {
+			cs := addMain(codestream.POC, entry...)(t, b.Bytes())
+			for _, tol := range []Tolerance{Strict, Tolerant} {
+				_, want := DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: tol})
+				index := func() {
+					_, got := BuildPacketIndex(cs)
+					if !sameVerdict(got, want) {
+						t.Errorf("%s, POC %v, tolerance %v: the packet index returned %v, and a decode %v", name, entry, tol, got, want)
+					}
+				}
+				if tol == Tolerant {
+					underTolerantDefault(index)
+				} else {
+					index()
+				}
+				if want == nil {
+					accepted++
+				} else if strings.Contains(want.Error(), "A.6.6") {
+					refused++
+				}
+				if tol != Strict {
+					continue
+				}
+				for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
+					if err := e.run(cs); (err == nil) != (want == nil) || err != nil && !strings.Contains(err.Error(), "A.6.6") {
+						t.Errorf("%s, POC %v: %s returned %v, and a decode %v", name, entry, e.name, err, want)
+					}
+				}
+			}
+		}
+	}
+	if accepted != 14 || refused != 42 {
+		t.Errorf("%d accepted and %d refused by A.6.6, want 14 and 42", accepted, refused)
 	}
 }
 
