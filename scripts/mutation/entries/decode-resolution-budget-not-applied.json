@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\tif err := d.checkResolutions(); err != nil {\n\t\treturn 0, 0, 0, err\n\t}",
-      "new": "\tif err := error(nil); err != nil {\n\t\treturn 0, 0, 0, err\n\t}"
+      "old": "\tif err := d.checkResolutions(); err != nil {\n\t\treturn 0, 0, 0, 0, err\n\t}",
+      "new": "\tif err := error(nil); err != nil {\n\t\treturn 0, 0, 0, 0, err\n\t}"
     }
   ],
   "existing_tests": [

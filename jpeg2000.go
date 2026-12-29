@@ -297,7 +297,9 @@ type Config struct {
 
 	// ReduceResolution specifies the number of resolution levels to skip.
 	// 0 means full resolution, 1 means half resolution, etc. A file has as many
-	// to skip as it has decomposition levels, one less than its resolutions,
+	// to skip as it has decomposition levels, or fewer where the image's offset
+	// leaves its lowest resolutions no sample: 31x31 samples at (1, 1) are none
+	// at all five levels down. Metadata.NumResolutions is one more than the most,
 	// and a decode that asks for more is refused with an error that gives the
 	// number. An encode with HighThroughput writes fewer resolutions than
 	// Options.NumResolutions for an image or tile too small to carry them.
@@ -1179,10 +1181,13 @@ type Metadata struct {
 	// Profile is the JPEG 2000 profile.
 	Profile Profile
 
-	// NumResolutions is the number of resolution levels, one more than the most
-	// Config.ReduceResolution can leave out. Where components have different
-	// numbers it is the least of them. It is that of the main header: a file
-	// where a tile has another number is not decoded.
+	// NumResolutions is the number of resolution levels that hold a sample of
+	// the image, one more than the most Config.ReduceResolution can leave out.
+	// It is less than the header's number, which is one more than its
+	// decomposition levels, where the image's offset leaves the lowest
+	// resolutions empty. Where components have different numbers it is the
+	// least of them. It is that of the main header: a file where a tile has
+	// another number is not decoded.
 	NumResolutions int
 
 	// NumQualityLayers is the number of quality layers.

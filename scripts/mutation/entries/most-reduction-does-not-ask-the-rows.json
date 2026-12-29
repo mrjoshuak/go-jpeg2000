@@ -1,0 +1,31 @@
+{
+  "id": "most-reduction-does-not-ask-the-rows",
+  "codec": "decoder",
+  "description": "The most resolution levels a decode can leave out is held to leave a column of the image, and not a row",
+  "spec": "ISO/IEC 15444-1 Equation B-14: a corner at x is at ceil(x / 2^n) n resolution levels down, so 31 columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. Defect 222: both directions have to keep a sample. An image of 63 columns and the one row at y = 1 keeps none one level down.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": " ||\n\t\treducedExtent(int(h.ImageYOffset), int(h.ImageHeight), levels) <= 0) {",
+      "new": ") {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMostReductionKeepsASampleInEachDirection"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

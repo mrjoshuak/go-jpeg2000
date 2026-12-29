@@ -305,7 +305,9 @@ func (d *ProgressiveDecoder) Complete() bool {
 }
 
 // Reconstruct produces the best image possible from packets received so far.
-// If no packets have been received, it returns a zero-valued FloatImage.
+// If no packets have been received, it returns a zero-valued FloatImage, of the
+// size DecodeFloatConfig returns at the most Config.ReduceResolution the file
+// allows.
 //
 // The reconstruction follows the same pipeline as the standard decoder:
 // initialize tile structures, apply inverse DWT, inverse MCT, and DC level
@@ -346,14 +348,13 @@ func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 		return nil, err
 	}
 	d = readable
-	reduce := d.bestReduction()
+	// With no packet of it, an image whose offset empties its lowest resolutions
+	// is at the lowest that has a sample. Packets are of resolutions with samples,
+	// so any of them puts it there or higher.
+	reduce := min(d.bestReduction(), mostReduction(h, fewestLevels(h)))
 
 	width := reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)
 	height := reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)
-	if width <= 0 || height <= 0 {
-		return nil, fmt.Errorf("jpeg2000: image reduces to %dx%d at reduction level %d",
-			width, height, reduce)
-	}
 	limit := d.sampleLimit
 	if limit <= 0 {
 		limit = tcd.DefaultSampleLimit

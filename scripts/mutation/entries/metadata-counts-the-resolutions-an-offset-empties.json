@@ -1,0 +1,31 @@
+{
+  "id": "metadata-counts-the-resolutions-an-offset-empties",
+  "codec": "metadata",
+  "description": "Metadata.NumResolutions is one more than the decomposition levels, whatever the image's offset leaves of the lowest resolutions",
+  "spec": "ISO/IEC 15444-1 Equation B-14: a corner at x is at ceil(x / 2^n) n resolution levels down, so 31 columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. Defect 222: DecodeMetadata said 6 resolutions of such a file, one more than the most Config.ReduceResolution can leave out by its documentation, and a decode reduced by 5 was refused. opj_decompress -r 5 refuses it too, and -r 4 gives 1x1.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tNumResolutions:   d.mostReduction() + 1,\n",
+      "new": "\t\tNumResolutions:   d.fewestLevels() + 1,\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionPastTheLevelsIsRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

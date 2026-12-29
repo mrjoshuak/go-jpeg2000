@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tNumResolutions:   d.fewestLevels() + 1,\n",
+      "old": "\t\tNumResolutions:   d.mostReduction() + 1,\n",
       "new": "\t\tNumResolutions:   int(h.CodingStyle.NumDecompositions) + 1,\n"
     }
   ],

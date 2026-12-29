@@ -1,0 +1,31 @@
+{
+  "id": "progressive-reduces-past-what-an-offset-leaves",
+  "codec": "progressive",
+  "description": "The progressive decoder with no packet of an image leaves out every level, and not the most that leave it a sample",
+  "spec": "ISO/IEC 15444-1 Equation B-14: a corner at x is at ceil(x / 2^n) n resolution levels down, so 31 columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. Defect 222: with no packet fed the progressive decoder left out every level, and refused a file whose offset empties the lowest resolution, where its documentation has a zero-valued image.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "min(d.bestReduction(), mostReduction(h, fewestLevels(h)))",
+      "new": "d.bestReduction()"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionPastTheLevelsIsRefused"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -174,7 +174,7 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 		BitsPerComponent: make([]int, h.NumComponents),
 		Signed:           make([]bool, h.NumComponents),
 		Profile:          Profile(h.Profile),
-		NumResolutions:   d.fewestLevels() + 1,
+		NumResolutions:   d.mostReduction() + 1,
 		NumQualityLayers: int(h.CodingStyle.NumLayers),
 		TileWidth:        int(h.TileWidth),
 		TileHeight:       int(h.TileHeight),
@@ -755,7 +755,7 @@ func (d *decoder) sampleLimit() int {
 }
 
 // reduction returns how many resolution levels a decode leaves out, or refuses
-// a request for more than the file has.
+// a request for more than mostReduction.
 //
 // A tile-component of N_L decomposition levels has the resolutions 0 to N_L
 // (ISO/IEC 15444-1 B.5), so N_L is the most that can be left out. Past it there
@@ -772,12 +772,40 @@ func (d *decoder) reduction(cfg *Config) (int, error) {
 	if cfg == nil || cfg.ReduceResolution <= 0 {
 		return 0, nil
 	}
-	levels := d.fewestLevels()
-	if cfg.ReduceResolution > levels {
-		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the most this file allows is %d, its number of decomposition levels",
-			cfg.ReduceResolution, levels)
+	most := d.mostReduction()
+	if cfg.ReduceResolution > most {
+		why := "its number of decomposition levels"
+		if most < d.fewestLevels() {
+			why = "past which its offset leaves the image no sample"
+		}
+		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the most this file allows is %d, %s",
+			cfg.ReduceResolution, most, why)
 	}
 	return cfg.ReduceResolution, nil
+}
+
+// mostReduction is the most resolution levels a decode of this file can leave
+// out. Metadata.NumResolutions is one more.
+func (d *decoder) mostReduction() int {
+	return mostReduction(d.header, d.fewestLevels())
+}
+
+// mostReduction is the most resolution levels that can be left out of an image
+// whose components have at least the given number of decomposition levels: no
+// more than those, and no more than leave the image a sample in each direction.
+//
+// The second is the less where an offset puts the image between the samples of
+// its lowest resolutions, which ISO/IEC 15444-1 Equation B-14 allows: 31
+// columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. An area
+// that is empty at one level is empty at every level below it. opj_decompress
+// refuses to leave out so many too. Every reader that sizes an image by a
+// reduction asks this function (defect 222).
+func mostReduction(h *codestream.Header, levels int) int {
+	for levels > 0 && (reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), levels) <= 0 ||
+		reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), levels) <= 0) {
+		levels--
+	}
+	return levels
 }
 
 // fewestLevels is the least number of decomposition levels of any component of
@@ -809,45 +837,41 @@ func fewestLevels(h *codestream.Header) int {
 	return levels
 }
 
-// planeDimensions returns the output width and height at the requested
-// resolution reduction, after checking that the header's declared image area
-// is one a decode may hold. It is the single place every decode path sizes its
-// output planes from. With a decode area the size is the area's, and so is
+// planeDimensions returns the resolution reduction asked for (reduction) and the
+// output width and height at it, after checking that the header's declared image
+// area is one a decode may hold. It is the single place every decode path sizes
+// its output planes from. With a decode area the size is the area's, and so is
 // what is held to the sample limit: see takeArea.
-func (d *decoder) planeDimensions(cfg *Config, reduce int) (width, height, numComp int, err error) {
+func (d *decoder) planeDimensions(cfg *Config) (width, height, numComp, reduce int, err error) {
 	h := d.header
+	if reduce, err = d.reduction(cfg); err != nil {
+		return 0, 0, 0, 0, err
+	}
 	if h.ImageXOffset >= h.ImageWidth || h.ImageYOffset >= h.ImageHeight {
-		return 0, 0, 0, fmt.Errorf("jpeg2000: SIZ image offset %dx%d is outside image %dx%d",
+		return 0, 0, 0, 0, fmt.Errorf("jpeg2000: SIZ image offset %dx%d is outside image %dx%d",
 			h.ImageXOffset, h.ImageYOffset, h.ImageWidth, h.ImageHeight)
 	}
 
 	numComp = int(h.NumComponents)
 	if numComp <= 0 || len(h.ComponentInfo) != numComp {
-		return 0, 0, 0, fmt.Errorf("jpeg2000: SIZ declares %d components but carries %d component records",
+		return 0, 0, 0, 0, fmt.Errorf("jpeg2000: SIZ declares %d components but carries %d component records",
 			h.NumComponents, len(h.ComponentInfo))
 	}
 
-	if reduce < 0 {
-		reduce = 0
-	}
 	width = reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), reduce)
 	height = reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), reduce)
-	if width <= 0 || height <= 0 {
-		return 0, 0, 0, fmt.Errorf("jpeg2000: image reduces to %dx%d at reduction level %d",
-			width, height, reduce)
-	}
 
 	limit := d.sampleLimit()
 	whole := cfg == nil || cfg.DecodeArea == nil
 	if whole && (height > limit/width || numComp > limit/(width*height)) {
-		return 0, 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d are more than the %d samples "+
+		return 0, 0, 0, 0, fmt.Errorf("jpeg2000: %d component planes of %dx%d are more than the %d samples "+
 			"a codestream of any length can justify; Config.ReduceResolution or Config.DecodeArea asks for fewer", numComp, width, height, limit)
 	}
 	if err := d.checkResolutions(); err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 
-	return width, height, numComp, nil
+	return width, height, numComp, reduce, nil
 }
 
 // checkResolutions refuses a codestream whose tiles have more resolutions of
@@ -1037,14 +1061,9 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 		return nil, err
 	}
 
-	reduce, err := d.reduction(cfg)
-	if err != nil {
-		return nil, err
-	}
-
 	// Calculate output dimensions at reduced resolution, refusing anything the
 	// input length cannot justify.
-	width, height, numComp, err := d.planeDimensions(cfg, reduce)
+	width, height, numComp, reduce, err := d.planeDimensions(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -2390,13 +2409,7 @@ func (d *decoder) decodePlanes(cfg *Config) (componentData [][]int32, width, hei
 	}
 	h := d.header
 
-	reduce, err := d.reduction(cfg)
-	if err != nil {
-		return nil, 0, 0, err
-	}
-
-	var numComp int
-	width, height, numComp, err = d.planeDimensions(cfg, reduce)
+	width, height, numComp, reduce, err := d.planeDimensions(cfg)
 	if err != nil {
 		return nil, 0, 0, err
 	}
