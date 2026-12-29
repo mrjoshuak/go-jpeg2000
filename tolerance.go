@@ -8,13 +8,14 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// Five kinds of deviation are tolerated today: bytes that are not there or not
+// Six kinds of deviation are tolerated today: bytes that are not there or not
 // what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
 // (ErrUnsupportedFeature), a tile-part whose header or PLT cannot be read,
 // whose length is wrong or whose tile the image does not have, a sample
-// that is no index of the file's palette, and a box behind the codestream of a
-// JPX file whose length is no box's.
+// that is no index of the file's palette, a box behind the codestream of a
+// JPX file whose length is no box's, and a JP2 header box with no image header
+// box.
 
 import (
 	"errors"
@@ -48,8 +49,10 @@ const (
 	// read are read by their headers. A sample past the last entry of a palette
 	// takes that entry. Behind the codestream of a JPX file, a header box that the
 	// file ends inside, or a box whose length is no box's, ends the file: the
-	// boxes from there on are not used, and the color may be in one. Nothing else this decoder does not implement
-	// is tolerated: that is refused with ErrUnsupportedFeature as by Strict.
+	// boxes from there on are not used, and the color may be in one. A JP2 header
+	// box with no image header box in it gives the color it has. Nothing else this
+	// decoder does not implement is tolerated: that is refused with
+	// ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
 
@@ -149,7 +152,8 @@ type Report struct {
 	//     lists none: its samples are not the file's own indices. Or a box behind
 	//     the codestream of a JPX file has a length shorter than its own header,
 	//     and it and the boxes behind it, the color among them if it is there,
-	//     are not used.
+	//     are not used. Or the JP2 header box has no image header box, and the
+	//     image is what the codestream and the boxes that are there say.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most
@@ -170,10 +174,20 @@ func tolerant(cfg *Config) bool {
 // strict decode returns err, and a tolerant one adds it to the report, if the
 // caller asked for one, and goes on.
 func (d *decoder) tolerate(err error) error {
-	if !d.tolerant {
+	if err := d.goPast(err); err != nil {
 		return err
 	}
 	d.leftOut = true
+	return nil
+}
+
+// goPast is tolerate for a deviation in the boxes about a codestream, which
+// takes none of the coded data from the decode: its samples are exact if they
+// would have been without it (approximate).
+func (d *decoder) goPast(err error) error {
+	if !d.tolerant {
+		return err
+	}
 	d.list(err)
 	return nil
 }

@@ -377,6 +377,11 @@ func (d *decoder) readJP2() error {
 			if err := d.readHeaderBox(b); err != nil {
 				return err
 			}
+			if ext == nil {
+				if err := d.checkImageHeader(nil); err != nil {
+					return err
+				}
+			}
 
 		case box.TypeContCodestream:
 			// Store codestream for later parsing
@@ -431,7 +436,7 @@ func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
 			}
 		}
 		if ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF); ended && !wanted {
-			return nil
+			return d.checkImageHeader(ext)
 		}
 		if err != nil {
 			return d.restError(b, err)
@@ -448,12 +453,11 @@ func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
 // restError is what a decode does with the error that stopped readRest, in the
 // box b if its header was read. A box whose contents ext reads and that the
 // file ends inside is cut short, and what it says of the image is not known.
-// Behind a box whose length is no length there is no telling
-// where the next one starts, and one may be the header box. The codestream is
-// whole in both, so a tolerant decode returns its image, by the boxes that were
-// read, and lists the error. It has left out none of the coded data, which is
-// why this is not tolerate. Any other error is the decode's: a box this library
-// does not hold, or a reader that failed.
+// Behind a box whose length is no length there is no telling where the next one
+// starts, and it may be the header box. The codestream is whole in both, so a
+// tolerant decode returns its image, by the boxes that were read, and lists the
+// error. Any other error is the decode's: a box this library does not hold, or a
+// reader that failed.
 func (d *decoder) restError(b *box.Box, err error) error {
 	switch {
 	case errors.Is(err, io.ErrUnexpectedEOF):
@@ -463,11 +467,20 @@ func (d *decoder) restError(b *box.Box, err error) error {
 	default:
 		return boxError(err)
 	}
-	if !d.tolerant {
-		return err
+	return d.goPast(err)
+}
+
+// checkImageHeader refuses a file whose JP2 header box has no image header box:
+// "The contents of the JP2 Header box shall start with an Image Header box"
+// (T.800 I.5.3.1). One that has it and does not start with it is read, as
+// OpenJPEG reads it. In a file that ext judges the image header box may be in
+// the codestream header box in its place (T.801 M.11.6), so such a file is asked
+// once every box of it has been read.
+func (d *decoder) checkImageHeader(ext *extendedFile) error {
+	if d.jp2Header == nil || d.jp2Header.ImageHeader != nil || ext != nil && ext.imageHeader {
+		return nil
 	}
-	d.list(err)
-	return nil
+	return d.goPast(fmt.Errorf("jpeg2000: the JP2 header box (jp2h) holds no image header box (ihdr); T.800 I.5.3.1 requires one"))
 }
 
 // readJ2K reads a raw J2K codestream.

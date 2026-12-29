@@ -28,8 +28,9 @@ import (
 // extendedFile judges the boxes of a file that does not say a JP2 or JPH
 // reader can read it. A nil one judges nothing.
 type extendedFile struct {
-	kind   string // what to call the file
-	layers int    // compositing layer header boxes so far
+	kind        string // what to call the file
+	layers      int    // compositing layer header boxes so far
+	imageHeader bool   // a codestream header box holds an image header box
 }
 
 // newExtendedFile returns the judge of a file with the given file type box:
@@ -112,6 +113,7 @@ func (f *extendedFile) checkHeaderBoxes(super *box.Box, overrides ...box.Type) e
 		case box.TypeCrossReference:
 			return unsupportedf("%s with a header stored elsewhere (cref box in a %s box)", f.kind, super.Type)
 		case box.TypeImageHeader:
+			f.imageHeader = f.imageHeader || super.Type == box.TypeCodestreamH
 			ihdr := &box.ImageHeaderBox{}
 			if err := ihdr.Parse(b.Contents); err != nil {
 				return err
