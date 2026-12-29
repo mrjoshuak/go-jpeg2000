@@ -1,0 +1,31 @@
+{
+  "id": "delimiter-in-a-tile-part-header-not-named",
+  "codec": "codestream",
+  "description": "A tile-part header with a SOC, EOC or EPH in it is refused for the length read behind the marker, which has none",
+  "spec": "ISO/IEC 15444-1 Table A.2 has none of them in a tile-part header, and none has a segment (A.4, A.8.2), so the two bytes behind one are no length.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "Uint16(cs[q:])).IsDelimiter() {",
+      "new": "Uint16(cs[q:])).IsDelimiter() && q < 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsHeldToAnnexA"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestADelimiterInATilePartHeaderIsNamed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

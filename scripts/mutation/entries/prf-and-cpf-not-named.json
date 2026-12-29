@@ -1,0 +1,31 @@
+{
+  "id": "prf-and-cpf-not-named",
+  "codec": "codestream",
+  "description": "A PRF or CPF segment that cannot be read is called UNKNOWN",
+  "spec": "ISO/IEC 15444-1 A.5.3 names marker 0xFF56 PRF, and ISO/IEC 15444-15 A.6 names 0xFF59 CPF.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/markers.go",
+      "count": 1,
+      "old": "\tcase PRF:\n\t\treturn \"PRF\"\n\tcase CPF:\n\t\treturn \"CPF\"\n",
+      "new": ""
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSegmentsThatChangeNothingArePassedOver"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream/",
+      "run": "TestMalformedSegments"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

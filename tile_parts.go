@@ -330,7 +330,14 @@ func (s *tilePartScan) header(p int) (sod int, fault *headerFault) {
 	if s.ends == nil {
 		s.ends = map[int]*headerFault{}
 	}
-	for _, q := range s.walked {
+	// A delimiter has no segment, and what was read behind it is no length. Where
+	// the walk stepped on one and came to no SOD, that is what is wrong with the
+	// header from there and from every place before it.
+	for i := len(s.walked) - 1; i >= 0; i-- {
+		q := s.walked[i]
+		if q+2 <= s.limit && codestream.Marker(binary.BigEndian.Uint16(cs[q:])).IsDelimiter() {
+			fault = &headerFault{codestream.DelimiterError(codestream.Marker(binary.BigEndian.Uint16(cs[q:])), "a tile-part header"), fault.ranOut}
+		}
 		s.ends[q] = fault
 	}
 	return 0, fault

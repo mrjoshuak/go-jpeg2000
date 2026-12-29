@@ -119,7 +119,7 @@ func (p *Parser) readHeader() (*Header, error) {
 		case SOC, SOD, EOC, EPH:
 			// Two bytes with no segment. Read as one they are misread, unlike
 			// a segment that has no place here, which is stepped over.
-			return nil, delimiterError(marker, "the main header")
+			return nil, DelimiterError(marker, "the main header")
 		case SOT:
 			// Start of tile-part header - main header is complete
 			if !p.hasCOD {
@@ -166,10 +166,10 @@ func (p *Parser) expectMarker(expected Marker) error {
 	return nil
 }
 
-// delimiterError refuses a marker that has no segment and no place in a header.
+// DelimiterError refuses a marker that has no segment and no place in a header.
 // The two bytes behind it are not a length, and a reader that takes them for one
 // steps over whatever number of bytes they spell.
-func delimiterError(marker Marker, header string) error {
+func DelimiterError(marker Marker, header string) error {
 	return fmt.Errorf("%s marker in %s, where ISO/IEC 15444-1 Table A.2 does not allow it", marker, header)
 }
 
@@ -656,7 +656,7 @@ func (p *Parser) readNLT() error {
 func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 	switch marker {
 	case SOC, SOD, EOC, EPH:
-		return delimiterError(marker, "a tile-part header")
+		return DelimiterError(marker, "a tile-part header")
 	case COD:
 		cod, err := p.readCOD()
 		tph.CodingStyle = &cod

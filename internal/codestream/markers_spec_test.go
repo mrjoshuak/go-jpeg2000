@@ -37,7 +37,7 @@ func TestMarkerCodes_TableA2(t *testing.T) {
 		{PPM, 0xFF60, "PPM"}, {PPT, 0xFF61, "PPT"},
 		{SOP, 0xFF91, "SOP"}, {EPH, 0xFF92, "EPH"},
 		{CRG, 0xFF63, "CRG"}, {COM, 0xFF64, "COM"},
-		{CAP, 0xFF50, "CAP"},
+		{CAP, 0xFF50, "CAP"}, {PRF, 0xFF56, "PRF"}, {CPF, 0xFF59, "CPF"},
 		{ADS, 0xFF73, "ADS"}, {MCT, 0xFF74, "MCT"}, {MCC, 0xFF75, "MCC"},
 		{NLT, 0xFF76, "NLT"}, {MCO, 0xFF77, "MCO"}, {CBD, 0xFF78, "CBD"},
 	}
@@ -47,6 +47,11 @@ func TestMarkerCodes_TableA2(t *testing.T) {
 		}
 		if got := Marker(c.code).String(); got != c.name {
 			t.Errorf("Marker(%#04x).String() = %q, want %q", c.code, got, c.name)
+		}
+	}
+	for _, c := range cases {
+		if got, want := c.marker.IsDelimiter(), c.marker == SOC || c.marker == SOD || c.marker == EOC || c.marker == EPH; got != want {
+			t.Errorf("%s: IsDelimiter = %v", c.name, got)
 		}
 	}
 	// 0xFF30 to 0xFF3F are reserved markers without a segment (A.1); none has
@@ -903,6 +908,10 @@ func TestMalformedSegments(t *testing.T) {
 			"failed to read NLT marker: NLT marker segment length 5 is too short for its fields"},
 		{"skipped segment with length 1", specStream(hexSIZ1, hexCOD, hexQCD, "ff78 0001"),
 			"failed to skip marker 0xFF78: CBD marker segment length 1 is too short (minimum 2)"},
+		{"PRF length", specHex(hexSOC, hexSIZ1, "ff56 0000"),
+			"failed to skip marker 0xFF56: PRF marker segment length 0 is too short (minimum 2)"},
+		{"CPF length", specHex(hexSOC, hexSIZ1, "ff59 0001"),
+			"failed to skip marker 0xFF59: CPF marker segment length 1 is too short (minimum 2)"},
 		// Field values outside their tables.
 		{"Sqcd style 6", specStream(hexSIZ1, hexCOD, "ff5c 0004 46 40"),
 			"failed to read QCD marker: QCD: quantization style 6 is not defined (max 2)"},

@@ -38,6 +38,8 @@ const (
 
 	// Part 2 extensions
 	CAP Marker = 0xFF50 // Extended capabilities
+	PRF Marker = 0xFF56 // Profile (Part 1 A.5.3)
+	CPF Marker = 0xFF59 // Corresponding profile (Part 15 A.6)
 	ADS Marker = 0xFF73 // Arbitrary decomposition style
 	NLT Marker = 0xFF76 // Non-linearity point transform
 	CBD Marker = 0xFF78 // Component bit depth
@@ -94,6 +96,10 @@ func (m Marker) String() string {
 		return "COM"
 	case CAP:
 		return "CAP"
+	case PRF:
+		return "PRF"
+	case CPF:
+		return "CPF"
 	case ADS:
 		return "ADS"
 	case NLT:
@@ -129,6 +135,13 @@ func (m Marker) String() string {
 	default:
 		return "UNKNOWN"
 	}
+}
+
+// IsDelimiter reports whether this is a marker with no segment behind it that has
+// its own place in a codestream, which is not among the segments of a header
+// (ISO/IEC 15444-1 Table A.2; EPH is in A.8.2).
+func (m Marker) IsDelimiter() bool {
+	return m == SOC || m == SOD || m == EOC || m == EPH
 }
 
 // IsReserved reports whether this is one of the sixteen markers 0xFF30 to

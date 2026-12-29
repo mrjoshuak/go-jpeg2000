@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"reflect"
@@ -61,8 +62,8 @@ var placements = []struct {
 }{
 	{codestream.SIZ, mainHeader, onlyOne, bodyOf(codestream.SIZ)},
 	{codestream.CAP, mainHeader, onlyOne, fixedBody(0x20, 0, 0, 0, 0, 0)}, // Part 3: refused where it is read
-	{0xFF56 /* PRF */, mainHeader, onlyOne, fixedBody(16, 0)},
-	{0xFF59 /* CPF */, mainHeader, onlyOne, fixedBody(0, 1)},
+	{codestream.PRF, mainHeader, onlyOne, fixedBody(16, 0)},
+	{codestream.CPF, mainHeader, onlyOne, fixedBody(0, 1)},
 	{codestream.COD, mainHeader | firstTilePart, onlyOne, bodyOf(codestream.COD)},
 	{codestream.COC, mainHeader | firstTilePart, oneForComponent, func(t *testing.T, cs []byte) []byte {
 		return append([]byte{0, bodyOf(codestream.COD)(t, cs)[0] & 1}, codSPcod(t, cs)...)
@@ -309,6 +310,53 @@ func TestPackedPacketHeadersOutOfPlaceAreRefused(t *testing.T) {
 				continue
 			}
 			refused(fmt.Sprintf("%s, every packet header in a %v in %v", base, c.marker, c.where), putIn(t, moved, c.where, segment(c.marker, c.body...)), c.want)
+		}
+	}
+}
+
+// TestADelimiterInATilePartHeaderIsNamed: a delimiter with a segment's worth of
+// bytes behind it is in headerCases. With the SOD or a segment right behind it, two
+// bytes of a marker are read for its length, which leads past the end of the file,
+// and the refusal has to say what stands there and not what that length was. A
+// tolerant decode goes on without the tile-part, and lists the same.
+func TestADelimiterInATilePartHeaderIsNamed(t *testing.T) {
+	cs := oracleFile(t, extRGB)
+	for _, m := range []codestream.Marker{codestream.SOC, codestream.EOC, codestream.EPH} {
+		want := fmt.Sprintf("the header of tile-part 0: %v marker in a tile-part header, where ISO/IEC 15444-1 Table A.2 does not allow it", m)
+		bare := []byte{byte(m >> 8), byte(m)}
+		for name, seg := range map[string][]byte{
+			"last":                bare,
+			"in front of a COM":   joined(bare, segment(codestream.COM, 0, 1, 'x')),
+			"behind a COM":        joined(segment(codestream.COM, 0, 1, 'x'), bare),
+			"in front of another": joined(bare, []byte{0xFF, 0x4F}),
+		} {
+			file := inTilePartHeader(t, cs, 0, seg)
+			for _, readers := range []map[string]error{everyReader(file), headerReaders(file)} {
+				for reader, err := range readers {
+					if err == nil || !strings.Contains(err.Error(), want) || errors.Is(err, ErrTruncated) || errors.Is(err, ErrUnsupportedFeature) {
+						t.Errorf("%v %s: %s: %v, want %q", m, name, reader, err, want)
+					}
+				}
+			}
+			rep := &Report{}
+			if _, err := DecodeConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: rep}); err != nil {
+				t.Errorf("%v %s, tolerant: %v", m, name, err)
+			} else if len(rep.Tolerated) == 0 || !strings.Contains(rep.Tolerated[0].Error(), want) {
+				t.Errorf("%v %s, tolerant: reported %v, want %q", m, name, rep.Tolerated, want)
+			}
+		}
+	}
+
+	// The answer kept for a place in a header is of what stands from there on.
+	header := joined([]byte{0xFF, 0x92, 0, 4, 0, 0}, []byte{0xFF, 0x64, 0xFF, 0xFF, 0, 1})
+	for _, order := range [][]int{{0, 6}, {6, 0}} {
+		s := tilePartScan{cs: header, limit: len(header)}
+		for _, p := range order {
+			_, fault := s.header(p)
+			want := map[int]string{0: "EPH marker in a tile-part header", 6: "the marker segment at offset 6 declares 65535 bytes"}[p]
+			if fault == nil || !fault.ranOut || !strings.Contains(fault.err.Error(), want) {
+				t.Errorf("from %d of the header, in the order %v: %+v, want %q", p, order, fault, want)
+			}
 		}
 	}
 }
