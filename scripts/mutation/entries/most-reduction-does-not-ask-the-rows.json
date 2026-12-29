@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": " ||\n\t\treducedExtent(int(h.ImageYOffset), int(h.ImageHeight), levels) <= 0) {",
+      "old": " ||\n\t\t\tfirstSample(h.ImageYOffset, dy, levels) >= firstSample(h.ImageHeight, dy, levels)) {",
       "new": ") {"
     }
   ],

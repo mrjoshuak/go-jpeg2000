@@ -53,7 +53,7 @@ func TestReductionPastTheLevelsIsRefused(t *testing.T) {
 		run  func([]byte, *Config) error
 	}
 	images := []entry{{"DecodeConfig", image1}, {"DecodeConfigCost", cost}, {"DecodeFloatConfig", float}}
-	const byLevels, byOffset = "its number of decomposition levels", "past which its offset leaves the image no sample"
+	const byLevels, byOffset = "its number of decomposition levels", "past which its offset leaves a component no sample"
 	for _, f := range []struct {
 		file    string
 		levels  int // the most that can be left out
@@ -76,7 +76,9 @@ func TestReductionPastTheLevelsIsRefused(t *testing.T) {
 		{"oracle/lowest-empty-one.j2k", 0, images, byOffset},
 		{"oracle/few-packets.j2k", 0, images, byOffset},
 		{"oracle/lowest-empty-tiles.j2k", 2, images, byOffset},
-		{"oracle/lowest-empty-sub.j2k", 2, images, byOffset},
+		{"oracle/lowest-empty-sub.j2k", 1, images, byOffset},
+		{"oracle/lowest-empty-sub-all.j2k", 1, images, byOffset},
+		{"oracle/nolabel-420-none.j2k", 0, images, byOffset},
 		{"oracle/lowest-empty-s12.j2k", 4, []entry{{"DecodeInt16Config", int16s}, {"DecodeFloatConfig", float}}, byOffset},
 		{"oracle/lowest-empty-half.j2c", 4, []entry{{"DecodeHalfConfig", half}, {"DecodeFloatConfig", float}}, byOffset},
 	} {
@@ -229,18 +231,32 @@ type offsetReduction struct {
 // decode component 0"), and ojph_expand -skip_res 5 of the two HT files writes
 // a picture of 0x0 and exits with 0.
 //
-// Of lowest-empty-sub.j2k the most is one more than OpenJPEG's: its two subsampled
-// components have no sample two levels down and its first has, and
-// opj_decompress refuses the whole image there. A decode here returns the
-// first as OpenJPEG has it in lowest-empty-tiles.j2k, whose first component is
-// the same, and the middle of the range for the others.
+// The two named lowest-empty-sub hold defect 226. In lowest-empty-sub.j2k two of three components
+// are subsampled, and have no sample two levels down where the first has
+// ("Failed to decode component 1"). In lowest-empty-sub-all.j2k all three are,
+// and none has, though the image's area there is one point of the reference
+// grid. Both came back with the middle of the range for what is not there. What a
+// component does have is on every pixel it covers, where opj_decompress writes
+// it once: 97, and 165, 134 and 20, for the second and third of the first file.
+//
+// nolabel-420-none.j2k is one more of defect 226, 4:2:0 of one level. opj_decompress
+// converts what it reads of it, so want is the samples it was coded from.
 var offsetReductions = []offsetReduction{
 	{"lowest-empty.j2k", 5, 4, [][]float32{{134}}},
 	{"lowest-empty-ht.j2c", 5, 4, [][]float32{{134}}},
 	{"lowest-empty-one.j2k", 5, 0, [][]float32{{169}}},
 	{"few-packets.j2k", 5, 0, [][]float32{{10}, {90}, {170}, {250}}},
 	{"lowest-empty-tiles.j2k", 3, 2, [][]float32{{148}, {128}, {121}}},
-	{"lowest-empty-sub.j2k", 3, 2, [][]float32{{148}, {128}, {128}}},
+	{"lowest-empty-sub.j2k", 3, 1, [][]float32{
+		{19, 54, 84, 79, 180, 159, 163, 167, 210},
+		{97, 97, 97, 97, 97, 97, 97, 97, 97},
+		{165, 165, 165, 134, 134, 134, 20, 20, 20}}},
+	{"lowest-empty-sub-all.j2k", 3, 1, [][]float32{
+		{36, 36, 36, 36, 36, 36, 36, 36, 36}, {97, 97, 97, 97, 97, 97, 97, 97, 97}, {158, 158, 158, 158, 158, 158, 158, 158, 158}}},
+	{"nolabel-420-none.j2k", 1, 0, [][]float32{
+		{3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80},
+		{64, 64, 75, 75, 64, 64, 75, 75, 64, 64, 75, 75},
+		{125, 125, 140, 140, 125, 125, 140, 140, 125, 125, 140, 140}}},
 	{"lowest-empty-s12.j2k", 5, 4, [][]float32{{64}}},
 	{"lowest-empty-half.j2c", 5, 4, [][]float32{{0x038b}}},
 }
@@ -269,9 +285,12 @@ func (f offsetReduction) check(t *testing.T) {
 	overridden = patched(codestream.COD, 5, 0)(t, overridden)
 
 	for _, tol := range []Tolerance{Strict, Tolerant} {
+		// The tolerance by the program's default, and by Config over the other.
+		SetDefaultTolerance(Strict + Tolerant - tol)
+		f.reduce(t, h, cs, tol)
 		SetDefaultTolerance(tol)
 		for _, data := range [][]byte{cs, overridden} {
-			f.reduce(t, h, data)
+			f.reduce(t, h, data, 0)
 		}
 		f.progressive(t, cs)
 		if h.NumComponents < 2 {
@@ -290,7 +309,7 @@ func (f offsetReduction) check(t *testing.T) {
 }
 
 // reduce holds what the headers say of data to what each decode does with it.
-func (f offsetReduction) reduce(t *testing.T, h *codestream.Header, data []byte) {
+func (f offsetReduction) reduce(t *testing.T, h *codestream.Header, data []byte, tol Tolerance) {
 	t.Helper()
 	m, err := DecodeMetadata(bytes.NewReader(data))
 	if err != nil {
@@ -309,7 +328,7 @@ func (f offsetReduction) reduce(t *testing.T, h *codestream.Header, data []byte)
 	whole := image.Rect(0, 0, m.Width, m.Height)
 	for _, area := range []*image.Rectangle{nil, &whole} {
 		for reduce := 0; reduce <= f.levels+1; reduce++ {
-			cfg := &Config{ReduceResolution: reduce, DecodeArea: area}
+			cfg := &Config{ReduceResolution: reduce, DecodeArea: area, Tolerance: tol}
 			runs := map[string]func() ([][]float32, error){
 				"DecodeFloatConfig": func() ([][]float32, error) {
 					g, err := DecodeFloatConfig(bytes.NewReader(data), cfg)
@@ -463,6 +482,15 @@ func storedChannels(img image.Image, n int) [][]float32 {
 		pix, step = m.Pix, 1
 	case *image.RGBA:
 		pix = m.Pix
+	case *image.YCbCr: // three components with the last two subsampled
+		out := make([][]float32, 3)
+		for y := m.Rect.Min.Y; y < m.Rect.Max.Y; y++ {
+			for x := m.Rect.Min.X; x < m.Rect.Max.X; x++ {
+				at := m.YCbCrAt(x, y)
+				out[0], out[1], out[2] = append(out[0], float32(at.Y)), append(out[1], float32(at.Cb)), append(out[2], float32(at.Cr))
+			}
+		}
+		return out
 	default:
 		panic(fmt.Sprintf("storedChannels of a %T", img))
 	}
@@ -476,13 +504,13 @@ func storedChannels(img image.Image, n int) [][]float32 {
 }
 
 // TestMostReductionKeepsASampleInEachDirection holds the bound to the rule, worked
-// out sample by sample: a coordinate x of the image is a sample n levels down where
-// it is a multiple of 2^n (ISO/IEC 15444-1 Equation B-14), and columns and rows
-// each have to keep one.
+// out sample by sample: a component has a sample n levels down at each multiple of
+// its subsampling times 2^n in the image's area (ISO/IEC 15444-1 Equations B-2
+// and B-14), and every component has to keep one in the columns and in the rows.
 func TestMostReductionKeepsASampleInEachDirection(t *testing.T) {
-	keeps := func(from, to, n int) bool {
+	keeps := func(from, to, step int) bool {
 		for x := from; x < to; x++ {
-			if x%(1<<n) == 0 {
+			if x%step == 0 {
 				return true
 			}
 		}
@@ -491,16 +519,28 @@ func TestMostReductionKeepsASampleInEachDirection(t *testing.T) {
 	for _, r := range []image.Rectangle{
 		image.Rect(0, 0, 1, 1), image.Rect(1, 1, 32, 32), image.Rect(1, 1, 33, 33), image.Rect(0, 1, 63, 2),
 		image.Rect(1, 0, 2, 64), image.Rect(3, 32, 9, 33), image.Rect(33, 33, 38, 38), image.Rect(8, 5, 9, 6),
+		image.Rect(9, 9, 16, 15), image.Rect(9, 0, 15, 40),
 	} {
-		h := &codestream.Header{ImageXOffset: uint32(r.Min.X), ImageYOffset: uint32(r.Min.Y),
-			ImageWidth: uint32(r.Max.X), ImageHeight: uint32(r.Max.Y)}
-		for levels := 0; levels <= 7; levels++ {
-			want := 0
-			for n := 1; n <= levels && keeps(r.Min.X, r.Max.X, n) && keeps(r.Min.Y, r.Max.Y, n); n++ {
-				want = n
+		for _, subs := range [][]image.Point{{{X: 1, Y: 1}}, {{X: 2, Y: 2}}, {{X: 1, Y: 1}, {X: 2, Y: 1}}, {{X: 1, Y: 3}, {X: 1, Y: 1}}, {{X: 5, Y: 2}, {X: 3, Y: 4}}} {
+			h := &codestream.Header{ImageXOffset: uint32(r.Min.X), ImageYOffset: uint32(r.Min.Y),
+				ImageWidth: uint32(r.Max.X), ImageHeight: uint32(r.Max.Y)}
+			for _, s := range subs {
+				h.ComponentInfo = append(h.ComponentInfo, codestream.ComponentInfo{SubsamplingX: uint8(s.X), SubsamplingY: uint8(s.Y)})
 			}
-			if got := mostReduction(h, levels); got != want {
-				t.Errorf("%v of %d levels: %d, want %d", r, levels, got, want)
+			for levels := 0; levels <= 7; levels++ {
+				want := 0
+				for n := 1; n <= levels; n++ {
+					all := true
+					for _, s := range subs {
+						all = all && keeps(r.Min.X, r.Max.X, s.X<<n) && keeps(r.Min.Y, r.Max.Y, s.Y<<n)
+					}
+					if all {
+						want = n
+					}
+				}
+				if got := mostReduction(h, levels); got != want {
+					t.Errorf("%v, subsampled %v, of %d levels: %d, want %d", r, subs, levels, got, want)
+				}
 			}
 		}
 	}

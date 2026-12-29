@@ -776,7 +776,7 @@ func (d *decoder) reduction(cfg *Config) (int, error) {
 	if cfg.ReduceResolution > most {
 		why := "its number of decomposition levels"
 		if most < d.fewestLevels() {
-			why = "past which its offset leaves the image no sample"
+			why = "past which its offset leaves a component no sample"
 		}
 		return 0, fmt.Errorf("jpeg2000: Config.ReduceResolution is %d, and the most this file allows is %d, %s",
 			cfg.ReduceResolution, most, why)
@@ -792,18 +792,27 @@ func (d *decoder) mostReduction() int {
 
 // mostReduction is the most resolution levels that can be left out of an image
 // whose components have at least the given number of decomposition levels: no
-// more than those, and no more than leave the image a sample in each direction.
+// more than those, and no more than leave every component a sample.
 //
 // The second is the less where an offset puts the image between the samples of
 // its lowest resolutions, which ISO/IEC 15444-1 Equation B-14 allows: 31
-// columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. An area
-// that is empty at one level is empty at every level below it. opj_decompress
-// refuses to leave out so many too. Every reader that sizes an image by a
-// reduction asks this function (defect 222).
+// columns from 1 on are ceil(32/32) - ceil(1/32) = 0 five levels down. A
+// component's own coordinates are what reduces (B-2), so one that is subsampled
+// can be left with none where another has some. An area that is empty at one
+// level is empty at every level below it. opj_decompress refuses to leave out so
+// many too. Every reader that sizes an image by a reduction asks this function
+// (defect 222); while it asked for a sample of the image and not of each
+// component, what a component did not have came back as the middle of its range
+// (defect 226).
+//
+// It is 0 as well where a component has no sample at full size.
 func mostReduction(h *codestream.Header, levels int) int {
-	for levels > 0 && (reducedExtent(int(h.ImageXOffset), int(h.ImageWidth), levels) <= 0 ||
-		reducedExtent(int(h.ImageYOffset), int(h.ImageHeight), levels) <= 0) {
-		levels--
+	for _, ci := range h.ComponentInfo {
+		dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
+		for levels > 0 && (firstSample(h.ImageXOffset, dx, levels) >= firstSample(h.ImageWidth, dx, levels) ||
+			firstSample(h.ImageYOffset, dy, levels) >= firstSample(h.ImageHeight, dy, levels)) {
+			levels--
+		}
 	}
 	return levels
 }

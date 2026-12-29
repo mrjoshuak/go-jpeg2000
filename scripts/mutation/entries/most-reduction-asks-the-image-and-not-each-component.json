@@ -1,0 +1,35 @@
+{
+  "id": "most-reduction-asks-the-image-and-not-each-component",
+  "codec": "decoder",
+  "description": "The most resolution levels a decode can leave out is held to leave a sample of the image's area on the reference grid, whatever a subsampled component has",
+  "spec": "ISO/IEC 15444-1 Equations B-2 and B-14: a component's coordinates are the reference grid's divided by its subsampling, and those reduce. Defect 226: of 6x6 at (9, 9) with each component at 2x2, two levels down is one point of the grid and no sample, and a decode returned the middle of the range. opj_decompress -r 2 refuses it (\"Failed to decode component 0\").",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tdx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)\n\t\tfor levels > 0",
+      "new": "\t\tdx, dy := min(1, int(ci.SubsamplingX)), min(1, int(ci.SubsamplingY))\n\t\tfor levels > 0"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionIsHeldToTheFewestLevels"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestReductionPastTheLevelsIsRefused"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

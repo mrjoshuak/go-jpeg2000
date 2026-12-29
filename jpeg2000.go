@@ -298,8 +298,8 @@ type Config struct {
 	// ReduceResolution specifies the number of resolution levels to skip.
 	// 0 means full resolution, 1 means half resolution, etc. A file has as many
 	// to skip as it has decomposition levels, or fewer where the image's offset
-	// leaves its lowest resolutions no sample: 31x31 samples at (1, 1) are none
-	// at all five levels down. Metadata.NumResolutions is one more than the most,
+	// leaves a component no sample in its lowest resolutions: 31x31 samples at
+	// (1, 1) are none at all five levels down. Metadata.NumResolutions is one more than the most,
 	// and a decode that asks for more is refused with an error that gives the
 	// number. An encode with HighThroughput writes fewer resolutions than
 	// Options.NumResolutions for an image or tile too small to carry them.
@@ -377,9 +377,8 @@ type Config struct {
 	//   - Refused, the error wrapping ErrUnsupportedFeature: a reduced 4:2:0
 	//     decode in which OpenJPEG reads color differences it does not have,
 	//     and channels of 31 bits it would convert, which its int cannot hold.
-	//   - An area or a resolution with no row or no column of the color
-	//     differences is converted with the sample over each pixel, or with
-	//     the middle of the range where there is none: opj_decompress writes
+	//   - An area with no row or no column of the color differences is
+	//     converted with the sample over each pixel: opj_decompress writes
 	//     nothing of it, or of some such areas of 4:2:0 one row that can go
 	//     by the order of the tiles in the codestream, and the option
 	//     returns the same image either way and is not held to that row.
@@ -1182,10 +1181,10 @@ type Metadata struct {
 	Profile Profile
 
 	// NumResolutions is the number of resolution levels that hold a sample of
-	// the image, one more than the most Config.ReduceResolution can leave out.
+	// every component, one more than the most Config.ReduceResolution can leave out.
 	// It is less than the header's number, which is one more than its
 	// decomposition levels, where the image's offset leaves the lowest
-	// resolutions empty. Where components have different numbers it is the
+	// resolutions of a component empty. Where components have different numbers it is the
 	// least of them. It is that of the main header: a file where a tile has
 	// another number is not decoded.
 	NumResolutions int

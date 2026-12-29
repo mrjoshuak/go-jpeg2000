@@ -1693,12 +1693,12 @@ func TestMatchOpenJPEGRefusesAReductionOpenJPEGReadsPastItsChromaFor(t *testing.
 // returns the pixel converted with the sample over it, which is that pixel
 // of its image of the whole file.
 //
-// A reduced resolution at which the color differences have no sample:
-// nolabel-420-none.j2k is 4:2:0, 4x3 at (0,1), and a resolution down its
-// luma is 2x1 and its color differences nothing. opj_decompress -r 1 fails
-// ("Failed to decode all used components"). A decode has the middle of the
-// range for a component with no sample there, with the option as without
-// it, and the option converts that: each pixel is its luma, in gray.
+// The other is refused, with the option as without it. A resolution down,
+// nolabel-420-none.j2k, 4:2:0 and 4x3 at (0,1), has a luma of 2x1 and no sample of
+// the color differences, and opj_decompress -r 1 fails ("Failed to decode all used
+// components"). This used to be an image: the middle of the range was made up for
+// both color differences, and the luma came back in gray (defect 226). Every
+// decode of that file is in TestMetadataGivesTheResolutionsADecodeHas.
 func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
 	file, pixel := readOracle(t, "sycc420.jp2"), image.Rect(7, 3, 8, 4)
 	whole, err := DecodeConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true})
@@ -1718,20 +1718,16 @@ func TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma(t *testing.T) {
 	}
 
 	none := readOracle(t, "nolabel-420-none.j2k")
-	cfg := &Config{MatchOpenJPEG: true, ReduceResolution: 1}
-	planes, err := DecodeFloatConfig(bytes.NewReader(none), cfg)
-	if err != nil {
-		t.Fatal(err)
+	const refusal = "ReduceResolution is 1, and the most this file allows is 0, past which its offset leaves a component no sample"
+	for _, match := range []bool{false, true} {
+		cfg := &Config{MatchOpenJPEG: match, ReduceResolution: 1}
+		if _, err := DecodeConfig(bytes.NewReader(none), cfg); err == nil || !strings.Contains(err.Error(), refusal) {
+			t.Errorf("DecodeConfig of a resolution with no chroma sample, MatchOpenJPEG %v: %v", match, err)
+		}
+		if _, err := DecodeFloatConfig(bytes.NewReader(none), cfg); err == nil || !strings.Contains(err.Error(), refusal) {
+			t.Errorf("DecodeFloatConfig of a resolution with no chroma sample, MatchOpenJPEG %v: %v", match, err)
+		}
 	}
-	if cb, cr := planes.Components[1], planes.Components[2]; planes.Width != 2 || planes.Height != 1 || cb[0] != 128 || cb[1] != 128 || cr[0] != 128 || cr[1] != 128 {
-		t.Fatalf("nolabel-420-none.j2k a resolution down: %dx%d, with color differences %v and %v", planes.Width, planes.Height, cb, cr)
-	}
-	got, err := DecodeConfig(bytes.NewReader(none), cfg)
-	if err != nil {
-		t.Fatalf("a resolution with no chroma sample: %v", err)
-	}
-	y0, y1 := int(planes.Components[0][0]), int(planes.Components[0][1])
-	requireOpenJPEGsPicture(t, "a resolution with no chroma sample", got, 2, 1, 255, []int{y0, y0, y0, y1, y1, y1})
 
 	t.Run("opj_decompress", func(t *testing.T) {
 		tool := openJPEG(t)

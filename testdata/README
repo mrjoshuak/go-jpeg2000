@@ -489,9 +489,10 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       holds the refusal, the decode at full size to nolabel-420-past.ppm,
       and an area that ends before the last row to the first two rows of
       nolabel-420-past.r1.ppm;
-      TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma holds what the
-      option returns of nolabel-420-none.j2k a resolution down, which is
-      its luma in gray. Where the tools are on PATH each writes the
+      TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma and
+      TestMetadataGivesTheResolutionsADecodeHas hold that every decode
+      refuses nolabel-420-none.j2k a resolution down, with the option and
+      without. Where the tools are on PATH each writes the
       pictures again, or requires the failure.
 
   norow-420-tiles.j2k,                  three more codestreams of
@@ -505,11 +506,10 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       raw 6 11 8 1 1 2 2 2 2 > j.raw; opj_compress -i j.raw -o oracle/norow-420-deep.j2k -F 6,11,3,8,u@1x1:2x2:2x2 -n 4 -d 0,6 -T 0,5 -t 10,8
       raw is the function under nolabel-420-tiles.j2k. They are for the
       decodes in which the luma has a sample and the color differences no
-      row or no column: a decode area between two of their samples, or a
-      resolution at which they have none. Config.MatchOpenJPEG returns of
-      each the image a decode without it has, converted with OpenJPEG's
-      arithmetic: each pixel with the sample over it, or with the middle
-      of the range where the component has none at that resolution.
+      row or no column: a decode area between two of their samples.
+      Config.MatchOpenJPEG returns of each the image a decode without it
+      has, converted with OpenJPEG's arithmetic: each pixel with the
+      sample over it.
       opj_decompress 2.5.4 writes nothing of one with no column. Of one
       with columns and no row, which is one row of luma, it writes nothing
       either, but for some areas of 4:2:0 a resolution or more down, of
@@ -1153,6 +1153,8 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
   lowest-empty-tiles.j2k                7x6 at (9, 9) in four 8x8 tiles from
   lowest-empty-sub.j2k                  (5, 3), three levels; the second with
                                         its components at 1x1, 2x2 and 2x1
+  lowest-empty-sub-all.j2k              6x6 on the same grid, all three
+                                        components at 2x2
       python3 -c "
       import struct
       def s(x,y,c): return (x*7+y*13+(x*y)%11*17+c*61+(x//5*y//7)%5*20)%256
@@ -1164,12 +1166,14 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       open('f31.pfm','wb').write(b'Pf\n31 31\n-1.0\n'+b''.join(struct.pack('<f',(v-128)/16) for v in g))
       open('three.raw','wb').write(pl(7,6,0)+pl(7,6,1)+pl(7,6,2))
       open('sub.raw','wb').write(pl(7,6,0)+pl(4,3,1)+pl(4,6,2))
+      open('all.raw','wb').write(pl(3,3,0)+pl(3,3,1)+pl(3,3,2))
       open('one.raw','wb').write(b'\xa9')"
       opj_compress -i g31.raw -o oracle/lowest-empty.j2k -F 31,31,1,8,u -d 1,1 -t 64,64 -n 6
       opj_compress -i s31.raw -o oracle/lowest-empty-s12.j2k -F 31,31,1,12,s -d 1,1 -t 64,64 -n 6
       opj_compress -i one.raw -o oracle/lowest-empty-one.j2k -F 1,1,1,8,u -d 3,3 -t 64,64 -n 6
       opj_compress -i three.raw -o oracle/lowest-empty-tiles.j2k -F 7,6,3,8,u -d 9,9 -T 5,3 -t 8,8 -n 4 -mct 0
       opj_compress -i sub.raw -o oracle/lowest-empty-sub.j2k -F 7,6,3,8,u@1x1:2x2:2x1 -d 9,9 -T 5,3 -t 8,8 -n 4 -mct 0
+      opj_compress -i all.raw -o oracle/lowest-empty-sub-all.j2k -F 6,6,3,8,u@2x2:2x2:2x2 -d 9,9 -T 5,3 -t 8,8 -n 4 -mct 0
       ojph_compress -i g31.pgm -o oracle/lowest-empty-ht.j2c -reversible true -image_offset "{1,1}" -num_decomps 5
       ojph_compress -i f31.pfm -o oracle/lowest-empty-half.j2c -reversible true -bit_depth 16 -image_offset "{1,1}" -num_decomps 5
       Read by reduce_refusal_test.go, which has the samples opj_decompress -r

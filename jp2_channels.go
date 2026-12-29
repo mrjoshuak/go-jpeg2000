@@ -296,10 +296,10 @@ type openjpegPairing struct {
 // with.
 //
 // It has none of an area one pixel wide at an odd column or of one row at
-// an odd row of 4:2:0, nor at a resolution at which a color difference
-// component has no sample. There is no pairing then, and each pixel keeps
-// what a decode without the option has there: the sample over it, or the
-// middle of the range where the component has none at that resolution.
+// an odd row of 4:2:0. There is no pairing then, and each pixel keeps what a
+// decode without the option has there, the sample over it. A resolution at
+// which a color difference component has no sample is not decoded
+// (mostReduction).
 //
 // opj_decompress 2.5.4 writes nothing of such a decode, and says "Failed to
 // decode component 1" or "failed to decode image!", but for some areas of

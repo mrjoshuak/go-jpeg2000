@@ -2,8 +2,8 @@ package jpeg2000
 
 // What Config.MatchOpenJPEG returns of a decode in which the color
 // differences of a file opj_decompress converts as 4:2:0 or 4:2:2 have no row
-// or no column: a decode area between two of their samples, or a resolution
-// at which they have none (record 193).
+// or no column: a decode area between two of their samples (record 193). A
+// resolution at which they have none in the whole image is refused (defect 226).
 //
 // The option has no pairing for such a decode and returns the image a decode
 // without it has, converted. opj_decompress 2.5.4 writes nothing of most of
@@ -130,9 +130,9 @@ func tilesInOrder(t *testing.T, cs []byte, order []int) []byte {
 // Config.MatchOpenJPEG returns an image of each, from DecodeConfig and from
 // DecodeConfigCost, of the codestream alone and in a file that calls it
 // sRGB: the image of a decode without the option, converted with OpenJPEG's
-// arithmetic, each pixel with the sample over it or with the middle of the
-// range where the component has none at that resolution. That is the
-// conversion of the planes DecodeFloatConfig returns of the same request.
+// arithmetic, each pixel with the sample over it. That is the conversion of
+// the planes DecodeFloatConfig returns of the same request, which are the
+// area's part of those it returns of the whole image at that resolution.
 // And of a fifth codestream, at its deepest resolution, 1,696 decodes, it is
 // the same image with two of the tile-parts in each other's place.
 //
@@ -152,11 +152,23 @@ func tilesInOrder(t *testing.T, cs []byte, order []int) []byte {
 // sample of an area with no color difference. Every decode is asked without
 // it, and opj_decompress is asked every one of its own with it and without.
 func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t *testing.T) {
-	// converted is the conversion of the planes of a request.
-	converted := func(file []byte, r nochromaRequest) []int {
+	// converted is the conversion of the planes of a request, which it holds to
+	// the area's part of whole, the image at each resolution.
+	converted := func(f unlabeledFile, whole []*FloatImage, file []byte, r nochromaRequest) []int {
 		planes, err := DecodeFloatConfig(bytes.NewReader(file), &Config{MatchOpenJPEG: true, ReduceResolution: r.reduce, DecodeArea: &r.area})
 		if err != nil || len(planes.Components) != 3 {
 			t.Fatalf("DecodeFloatConfig of %v, %d down: %v", r.area, r.reduce, err)
+		}
+		corner := func(p image.Point) image.Point {
+			return image.Pt(codestream.CeilShift(p.X, r.reduce), codestream.CeilShift(p.Y, r.reduce))
+		}
+		at, all := corner(f.off.Add(r.area.Min)).Sub(corner(f.off)), whole[r.reduce]
+		for c, plane := range planes.Components {
+			for i, v := range plane {
+				if want := all.Components[c][(at.Y+i/planes.Width)*all.Width+at.X+i%planes.Width]; v != want {
+					t.Fatalf("%s, area %v, %d down, component %d: sample %d is %v, and %v in the whole image", f.name, r.area, r.reduce, c, i, v, want)
+				}
+			}
 		}
 		ycc := make([][]int32, 3)
 		for c := range ycc {
@@ -166,6 +178,17 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 		}
 		convertSYCCAsOpenJPEG(ycc, 8)
 		return interleaved(ycc)
+	}
+	// wholes is the image of a file at each resolution.
+	wholes := func(f unlabeledFile, file []byte) (out []*FloatImage) {
+		for reduce := 0; reduce <= f.levels; reduce++ {
+			g, err := DecodeFloatConfig(bytes.NewReader(file), &Config{ReduceResolution: reduce})
+			if err != nil {
+				t.Fatalf("%s, %d down: %v", f.name, reduce, err)
+			}
+			out = append(out, g)
+		}
+		return out
 	}
 	// returned holds the option's image of a request, of each file, to want.
 	returned := func(what string, files map[string][]byte, r nochromaRequest, want []int) {
@@ -187,6 +210,7 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 	for _, f := range nochromaFiles {
 		cs := f.codestream(t)
 		files := map[string][]byte{"the codestream": cs, "sRGB": colorFile(t, "jp2 ", cs, enumColr(16))}
+		whole := wholes(f, cs)
 		for _, r := range nochromaRequests(f) {
 			if r.column {
 				noRow++
@@ -196,7 +220,7 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 			if asked++; underRaceDetector && asked%9 != 0 {
 				continue
 			}
-			returned(f.name, files, r, converted(cs, r))
+			returned(f.name, files, r, converted(f, whole, cs, r))
 		}
 	}
 	// The pair: one image whichever of two tile-parts comes first, and the
@@ -205,7 +229,7 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 	if again := tilesInOrder(t, ordered, []int{0, 1, 2, 3, 5, 4}); !bytes.Equal(again, swapped) || bytes.Equal(ordered, swapped) {
 		t.Fatalf("%s is not %s with the tile-parts of its last two tiles in each other's place", nochromaSwapped, nochromaOrdered.name)
 	}
-	pair, flips := 0, 0
+	pair, flips, whole := 0, 0, wholes(nochromaOrdered, ordered)
 	for _, r := range nochromaRequests(nochromaOrdered) {
 		if r.reduce < nochromaOrdered.levels {
 			continue
@@ -219,7 +243,7 @@ func TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites(t 
 		if asked++; underRaceDetector && asked%9 != 0 {
 			continue
 		}
-		returned(nochromaOrdered.name, map[string][]byte{"the codestream": ordered, "its tile-parts in another order": swapped}, r, converted(ordered, r))
+		returned(nochromaOrdered.name, map[string][]byte{"the codestream": ordered, "its tile-parts in another order": swapped}, r, converted(nochromaOrdered, whole, ordered, r))
 	}
 	// The counts the comment and testdata/README give.
 	if noColumn != 1598 || noRow != 647 || pair != 1696 || flips != len(nochromaFlips) {
