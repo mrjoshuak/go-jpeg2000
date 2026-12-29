@@ -29,7 +29,8 @@ starts with white space continues the value above it.
   embargo    "until-release", on an open security defect whose details are
              not public yet: its title is a general one, and its note and
              tests may be left out until the release that fixes it, when the
-             record gets them and loses this line. On no other record
+             record gets them and loses this line. It has no releases line
+             until then. On no other record
   found      the day it was first recorded, YYYY-MM-DD
   fixed-by   the commit that made the status true, seven hex digits or more.
              Not for an open record
@@ -44,7 +45,8 @@ starts with white space continues the value above it.
              "v1.4.0 to v1.5.12, v1.6.0-beta.1", or "none" if no tag has it
              (it came and went between tags). In ascending order, a tag or
              "TAG to TAG" at a time. May be left out, but not of one
-             security record that is not open while another has it
+             security record that is not open while another has it. Not for
+             an embargoed record: it follows with the fix
   tests      what holds it: test functions by name and rows of the capability
              inventory by id, separated by commas. Required unless open,
              where it names what shows the defect
@@ -226,7 +228,7 @@ def check_records(records, tests, rows, mutants):
     problems = []
     # All or none: from the first security record that has a releases line, every one that is
     # not open needs it. None had it when this was written, so until one does this asks for nothing.
-    measured = any(rec["releases"] for rec in records if rec["kind"] == "security")
+    measured = any(rec["releases"] for rec in records if rec["kind"] == "security" and not rec["embargo"])
     for rec in records:
         def bad(text):
             problems.append(f"{rec.rel}: {text}")
@@ -246,6 +248,9 @@ def check_records(records, tests, rows, mutants):
         if embargo and status != "open":
             bad(f"is embargoed and {status or 'has no status'}: an embargo ends with the release that fixes "
                 "it, so give the record its details and take the line out")
+        if embargo and rec["releases"]:
+            bad("is embargoed and has a releases line: which releases have the defect is a detail that follows with "
+                "the fix, so take the line out until then")
         for field in ("title", "kind", "status", "found") + (() if embargo else ("note",)):
             if not rec[field]:
                 bad(f"has no {field}")
@@ -454,13 +459,13 @@ def generate(records):
         out += [f"### {version}", ""] + fixed([r for r in is_fixed if r["fixed-in"] == version]) + [""]
     if not released:
         out += ["None.", ""]
-    measured = [r for r in records if r["kind"] == "security" and r["releases"]]
+    measured = [r for r in records if r["kind"] == "security" and r["releases"] and not r["embargo"]]
     if measured:
         out += ["## Security defects, by the releases that have them", "",
                 "The releases are measured: they are the tags whose code has the defect. `none` means that it came",
                 "and went between tags.", ""]
         out += table(["#", "What was wrong", "Releases that have it", "Fixed in"],
-                     [[number(r), seen(r), r["releases"], r["fixed-in"] if r["status"] == "fixed" else r["status"]]
+                     [[number(r), r["title"], r["releases"], r["fixed-in"] if r["status"] == "fixed" else r["status"]]
                       for r in sorted(measured, key=by_releases)]) + [""]
     out += ["## Refused or held", "",
             "**Refused**: the library returns an error that names the case, where it returned a wrong result;",
@@ -655,6 +660,7 @@ def self_test(say=print):
             return both(edit(f"{DIR}/001.txt", "kind: wrong-data", "kind: security"),
                         edit(f"{DIR}/001.txt", "fixed-in: v9.0.0\n", f"fixed-in: v9.0.0\nreleases: {value}\n"))
 
+        embargoed = edit(f"{DIR}/004.txt", "target: v9.1.0\n", "target: v9.1.0\nreleases: v1.0.0\n")
         cases = [
             ("a record names a test that does not exist", edit(f"{DIR}/001.txt", "TestPlanted", "TestGone"),
              "names TestGone, which does not exist"),
@@ -726,6 +732,7 @@ def self_test(say=print):
             ("a security record with a releases line and another without",
              both(releases("v1.0.0"), edit(f"{DIR}/003.txt", "kind: wrong-data", "kind: security")),
              "003.txt: is a security defect and refused, and has no releases"),
+            ("an embargoed record with a releases line", embargoed, "004.txt: is embargoed and has a releases line"),
             ("a README with no link", edit("README.md", f"]({DOCUMENT})", "](elsewhere.md)"), "does not link to"),
         ]
         _, problems, gaps = check(root, names)
@@ -766,6 +773,10 @@ def self_test(say=print):
             if problems or len(gaps) != due:
                 say(f"self-test: 'releases: {value}' passes with {due} gap(s): NOT SO. The check gave {problems + gaps}")
                 ok = False
+
+        if section in rewritten("embargoed", embargoed)[1]:
+            say(f"self-test: {DOCUMENT} lists no embargoed record by its releases, whatever the check says: NOT SO")
+            ok = False
 
         # The section: where it stands, who is in it and in what order. Record 12's range holds
         # a release that neither of its ends is; record 13 is no security defect.
