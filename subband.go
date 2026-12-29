@@ -212,6 +212,8 @@ func precinctCount(h *codestream.Header, tx0, ty0, tx1, ty1, comp, res int) uint
 type sampledComponents struct {
 	columns [256][]int // of each XRsiz, the YRsiz found with it, in order
 	rows    [256]bool  // the YRsiz there are
+	across  []int      // the XRsiz there are, each once, in order
+	down    []int      // the YRsiz there are, each once
 	comps   map[[2]int][]int
 	room    []int // what in returned last
 }
@@ -224,11 +226,18 @@ func newSampledComponents(h *codestream.Header) *sampledComponents {
 		dx, dy := int(ci.SubsamplingX), int(ci.SubsamplingY)
 		at := [2]int{dx, dy}
 		if s.comps[at] == nil {
+			if len(s.columns[dx]) == 0 {
+				s.across = append(s.across, dx)
+			}
+			if !s.rows[dy] {
+				s.down = append(s.down, dy)
+			}
 			s.columns[dx] = append(s.columns[dx], dy)
 			s.rows[dy] = true
 		}
 		s.comps[at] = append(s.comps[at], c)
 	}
+	slices.Sort(s.across) // the smallest is in the most tiles, and any stops at the first
 	return s
 }
 
@@ -238,18 +247,18 @@ func newSampledComponents(h *codestream.Header) *sampledComponents {
 func (s *sampledComponents) each(tx0, ty0, tx1, ty1 int, visit func(comps []int) bool) {
 	var rows [256]bool
 	some := false
-	for dy, there := range s.rows {
-		rows[dy] = there && ceilDivInt(ty0, dy) < ceilDivInt(ty1, dy)
+	for _, dy := range s.down {
+		rows[dy] = ceilDivInt(ty0, dy) < ceilDivInt(ty1, dy)
 		some = some || rows[dy]
 	}
 	if !some {
 		return
 	}
-	for dx, column := range s.columns {
-		if len(column) == 0 || ceilDivInt(tx0, dx) >= ceilDivInt(tx1, dx) {
+	for _, dx := range s.across {
+		if ceilDivInt(tx0, dx) >= ceilDivInt(tx1, dx) {
 			continue
 		}
-		for _, dy := range column {
+		for _, dy := range s.columns[dx] {
 			if rows[dy] && !visit(s.comps[[2]int{dx, dy}]) {
 				return
 			}

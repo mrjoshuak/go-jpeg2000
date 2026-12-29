@@ -140,9 +140,11 @@ func SetDefaultTolerance(t Tolerance) {
 // codestream's main header, can take it for the end of the file and return this one.
 //
 // A decode also returns it for an HT code-block whose bytes cannot be those of
-// one, and for a codestream with no tile-part of a tile that holds samples. The
-// two packet functions return it for neither: they read no code-block, and they
-// list the tile's packets as ones that are not there. For a decode, a codestream
+// one, and for a codestream with no tile-part of a tile that holds samples,
+// however many tiles it has and however short it is. A tile that no sample falls
+// in, which subsampling can leave, needs no tile-part. The two packet functions
+// return it for neither: they read no code-block, and they list the tile's
+// packets as ones that are not there. For a decode, a codestream
 // that ends with an EOC marker is also cut short where a tile has fewer
 // tile-parts than it declares and the decode needs a packet from one that is not
 // there. Where it needs none, as at a ReduceResolution whose

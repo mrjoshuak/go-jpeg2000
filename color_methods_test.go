@@ -587,7 +587,7 @@ func TestAFileDecodeRefusesIsNotConverted(t *testing.T) {
 		{"a palette past the limit", gray, tiles(200, 48, 40, 0, 0, 0), palette, "1 component planes and 3 palette channels", true},
 		// What the headers do not show.
 		{"bypass in a tile-part header", part1, tileCOD(8, 0x01), inFile, "code-block style 0x01", true},
-		{"more tiles than its bytes hold", part1, patched(codestream.SIZ, 18, 0, 0, 0, 1, 0, 0, 0, 1), inFile, "needs 221 tiles, but a", true},
+		{"more tiles than its bytes hold", part1, patched(codestream.SIZ, 18, 0, 0, 0, 1, 0, 0, 0, 1), inFile, "220 of the 221 tiles are not in the codestream", true},
 		{"more resolutions than its bytes hold", deep.Bytes(), tiles(172, 32, 32, 0), inFile, "set up for a codestream that is not complete", true},
 		{"a codestream cut short", part1, func(_ *testing.T, cs []byte) []byte { return cs[:len(cs)-40] }, inFile, "is cut short", true},
 	} {
@@ -598,7 +598,7 @@ func TestAFileDecodeRefusesIsNotConverted(t *testing.T) {
 				checkConverted(t, file, c.converted)
 				_, err := Decode(bytes.NewReader(file))
 				switch {
-				case c.want == "" || c.name == "a codestream cut short" && tol == Tolerant:
+				case c.want == "" || tol == Tolerant && (c.name == "a codestream cut short" || c.name == "more tiles than its bytes hold"):
 					if err != nil {
 						t.Errorf("Decode: %v", err)
 					}

@@ -1,0 +1,35 @@
+{
+  "id": "tile-with-no-sample-wanted-in-a-short-file",
+  "codec": "decoder",
+  "description": "a tile no sample falls in is missing where the codestream has fewer bytes than the grid has tile-parts",
+  "spec": "ISO/IEC 15444-1 A.4.2: a tile-part is of the tile its Isot names, and Equation B-12: a tile-component can hold no sample. OpenJPEG 2.5.4 and OpenJPH 0.33.0 both read sparse-tiles.j2c, which leaves 252 such tiles out.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "&& d.tileHasSamples(t) {",
+      "new": "&& (d.tileHasSamples(t) || tiles > len(d.codestream)/14) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATileWithNoSampleIsNotMissing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilesWithNoSampleNeedNoTilePart"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "missing-tiles-of-a-short-file-listed-by-a-strict-decode",
+  "codec": "decoder",
+  "description": "tiles that hold samples and have no tile-part are no error of a strict decode where the codestream has fewer bytes than the grid has tile-parts",
+  "spec": "ISO/IEC 15444-1 A.4.2: a tile-part is of the tile its Isot names, and Equation B-12: a tile-component can hold no sample. A tile with samples and no tile-part is lost.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif gone.n == 0 {\n",
+      "new": "\tif gone.n == 0 || tiles > len(d.codestream)/14 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATileWithNoSampleIsNotMissing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACutFileOfManyTilesIsCutShort"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderOfACutFileOfManyTiles"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

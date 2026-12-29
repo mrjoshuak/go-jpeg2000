@@ -1339,6 +1339,19 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       those, whose PLT has an Lplt of 3 and lists nothing. Table A.37 of ISO/IEC
       15444-1 has 4 or more.
       Read by TestAPLTThatListsNothingIsRead.
+  sparse-tiles-all.j2c                  256 tiles, four of which hold a sample
+  sparse-tiles.j2c                      the same without the other 252
+      python3 -c "import sys; sys.stdout.buffer.write(bytes((i*37+90) % 256 for i in range(256)))" > sparse.raw
+      ojph_compress -i sparse.raw -o oracle/sparse-tiles-all.j2c -dims "{16,16}" -num_comps 1 -signed false -bit_depth 8 -downsamp "{8,8}" -tile_size "{1,1}" -num_decomps 0 -reversible true
+      One component subsampled 8x8 on a grid of 16x16 in tiles of 1x1, so tiles
+      0, 8, 128 and 136 hold a sample each. OpenJPH wrote a tile-part of 14
+      bytes for each of the others. In the second file those 252 tile-parts
+      were taken out by hand, and nothing else was changed: no encoder wrote it.
+      ojph_expand returns 90, 127, 170 and 207 from both, which are bytes 0, 1,
+      16 and 17 of the source.
+      opj_decompress returns the same from the second, and fails on the first
+      ("Failed to decode tile 2/256").
+      Read by TestTilesWithNoSampleNeedNoTilePart.
   quant-unlike-97.j2c                   components quantized differently, of
   quant-unlike-53.j2c                   unlike depths and grids, with an image
                                         offset and tiles of 11x7, by OpenJPH

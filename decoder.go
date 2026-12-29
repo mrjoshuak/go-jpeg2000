@@ -764,10 +764,7 @@ const maxPackets = 1 << 22
 // sampleLimit returns this decode's sample budget: the largest number of
 // coefficient samples, summed over every component, that it may allocate.
 //
-// It does not depend on the length of the input. The tile-grid bound does (a
-// tile costs at least 14 bytes on the wire, so the number of tiles a
-// codestream can describe is bounded by its length), and the sample count is
-// not bounded that way; see maxDecodedSamples.
+// It does not depend on the length of the input; see maxDecodedSamples.
 func (d *decoder) sampleLimit() int {
 	return maxDecodedSamples
 }
@@ -991,23 +988,17 @@ func (d *decoder) packetWalk() *packetWalk {
 	return d.walk
 }
 
-// minBytesPerTile is the smallest number of codestream bytes a tile can
-// occupy: a tile is carried by at least one tile-part, and a tile-part is an
-// SOT marker segment (12 bytes) followed by an SOD marker (2 bytes).
-const minBytesPerTile = 14
-
-// numTiles returns the size of the tile grid.
+// numTiles returns the size of the tile grid, or an error where the grid cannot
+// be addressed: Isot in the SOT marker segment is 16 bits, so the product of two
+// tile counts from the file must not become a loop bound of several billion.
 //
-// Two things are checked. The grid must be addressable at all -- Isot in the
-// SOT marker is 16 bits, so the product of two file-supplied tile counts must
-// not become a loop bound of several billion. And the grid must be one this
-// input could actually carry: each tile costs a fixed amount of decoder state
-// regardless of how few samples it holds, so a header declaring five thousand
-// tiles inside a three hundred byte file is a memory amplifier even when every
-// tile is tiny.
+// A grid of more tiles than the codestream has bytes for is not refused here. Such
+// a file is one cut short, which checkMissing says, or one whose other tiles hold
+// no sample, which is whole; it was refused for its length, whichever it was
+// (defect 229). A tile costs the decoder its state only where there is data of it
+// (tileHeld), which the bytes bound, so one without costs a turn of a loop.
 func (d *decoder) numTiles() (int, error) {
-	h := d.header
-	nx, ny := uint64(h.NumTilesX), uint64(h.NumTilesY)
+	nx, ny := uint64(d.header.NumTilesX), uint64(d.header.NumTilesY)
 	if nx == 0 || ny == 0 {
 		return 0, fmt.Errorf("jpeg2000: tile grid is %dx%d, must be at least 1x1", nx, ny)
 	}
@@ -1015,17 +1006,7 @@ func (d *decoder) numTiles() (int, error) {
 		return 0, fmt.Errorf("jpeg2000: tile grid %dx%d exceeds the %d tile limit",
 			nx, ny, codestream.MaxTiles)
 	}
-	n := nx * ny
-	affordable := uint64(len(d.codestream) / minBytesPerTile)
-	if affordable < 1 {
-		affordable = 1
-	}
-	if n > affordable {
-		return 0, fmt.Errorf("jpeg2000: tile grid %dx%d needs %d tiles, but a %d-byte "+
-			"codestream can carry at most %d tile-parts",
-			nx, ny, n, len(d.codestream), affordable)
-	}
-	return int(n), nil
+	return int(nx * ny), nil
 }
 
 // newTileDecoder builds a tile decoder configured with this input's allocation
@@ -1680,7 +1661,7 @@ func (d *decoder) checkCut() error {
 // checkMissing does the same for a codestream with no tile-part of a tile of its
 // grid that holds samples. Such a tile has packets, so it is lost whatever else
 // the file says. It used to decode to the middle of the range, a flat gray, with
-// no error (defect 120).
+// no error (defect 120). A tolerant decode still leaves it there, and lists it.
 //
 // A tile that no sample of any component falls in, which subsampling can leave,
 // has nothing to lose. The conformance codestream b2_mono.j2c, of one component
@@ -2254,8 +2235,9 @@ func (d *decoder) imagePlan() (*channelPlan, error) {
 // It leaves out what is asked of the request, the samples a decode may hold: an
 // area or a reduced resolution of a file too large to decode whole is returned
 // as Decode would return it. It leaves out what needs the bytes behind the main
-// header as well: the tile-part headers, where the codestream ends, and whether it
-// is long enough for its tiles (numTiles, checkResolutions).
+// header as well: the tile-part headers, where the codestream ends, whether it has
+// its tiles (checkMissing), and whether it is long enough for what those it has
+// set up (checkResolutions).
 //
 // imagePlan is less than this, and image.DecodeConfig asks that: it gives the
 // Config of a file that uses a feature this decoder does not have.

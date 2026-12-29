@@ -1263,8 +1263,7 @@ type ColorCodePoints struct {
 	//
 	// A refusal for what lies behind the main header is not known here: for a
 	// tile-part header, for a codestream cut short, or for one with fewer bytes
-	// than its tiles, or the packets of a very large number of resolutions,
-	// take. It is of a decode without Config.MatchOpenJPEG, which converts
+	// than the packets of a very large number of resolutions take. It is of a decode without Config.MatchOpenJPEG, which converts
 	// nothing by code points. DecodeFloat, DecodeInt16 and DecodeHalf never
 	// convert.
 	Converted bool

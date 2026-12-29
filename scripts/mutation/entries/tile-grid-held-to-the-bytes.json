@@ -1,0 +1,43 @@
+{
+  "id": "tile-grid-held-to-the-bytes",
+  "codec": "decoder",
+  "description": "a grid of more tiles than the codestream has bytes for tile-parts of is refused, whatever its tiles hold",
+  "spec": "ISO/IEC 15444-1 A.4.2: a tile-part is of the tile its Isot names, and Equation B-12: a tile-component can hold no sample. OpenJPEG 2.5.4 and OpenJPH 0.33.0 both read sparse-tiles.j2c, which has 184 bytes and 256 tiles.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\treturn int(nx * ny), nil\n",
+      "new": "\tif n := uint64(len(d.codestream) / 14); nx*ny > max(n, 1) {\n\t\treturn 0, fmt.Errorf(\"jpeg2000: more tiles than %d bytes carry\", len(d.codestream))\n\t}\n\treturn int(nx * ny), nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMissingTileIsAnError"
+    },
+    {
+      "pkg": "./",
+      "run": "TestATileWithNoSampleIsNotMissing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTilesWithNoSampleNeedNoTilePart"
+    },
+    {
+      "pkg": "./",
+      "run": "TestACutFileOfManyTilesIsCutShort"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderOfACutFileOfManyTiles"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
