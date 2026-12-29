@@ -1,0 +1,35 @@
+{
+  "id": "headers-read-strictly-under-a-tolerant-default",
+  "codec": "JP2",
+  "description": "image.DecodeConfig and DecodeMetadata do not take the program's default tolerance, so that they refuse a file whose picture image.Decode returns",
+  "spec": "The contract of SetDefaultTolerance: it sets the tolerance of every reader that is given no Config. Measured: under a Tolerant default a JPX file whose JP2 header box, behind the codestream, states one byte more than it has was decoded by image.Decode and refused by image.DecodeConfig and DecodeMetadata.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\ttolerant: tolerant(nil),\n",
+      "new": "\t\ttolerant: false,\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSetDefaultTolerance"
+    },
+    {
+      "pkg": "./",
+      "run": "TestHeadersAreReadFromTheStartOfAFile"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheReadersOfHeadersFollowTheDefaultTolerance"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
