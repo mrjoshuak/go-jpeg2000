@@ -2195,7 +2195,7 @@ func imageColorModel(numComp, precision int) color.Model {
 // dimensions and the color model of the image Decode returns for it. It reads
 // the headers only. A file Decode refuses because no image.Image holds what
 // it would return is refused here with the same error; DecodeMetadata
-// reports the header of any file. What the body holds, or whether it is
+// reports the header of such a file. What the body holds, or whether it is
 // whole, is Decode's to find out.
 //
 // It used to return a Config with a nil ColorModel for every file, and one

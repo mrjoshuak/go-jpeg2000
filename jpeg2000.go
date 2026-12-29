@@ -32,8 +32,9 @@ const (
 	FormatJ2K Format = iota
 	// FormatJP2 is the standard JP2 file format with metadata boxes.
 	FormatJP2
-	// FormatJPX is the extended JP2 format (Part 2). Encode does not write it.
-	// Decode says which JPX files are read, and which part of them.
+	// FormatJPX is the extended JP2 format (Part 2). Encode does not write it,
+	// and Metadata.Format is FormatJP2 for a file of it. Decode says which JPX
+	// files are read, and which part of them.
 	FormatJPX
 )
 
@@ -68,7 +69,8 @@ const (
 	ProfileCinemaS2K Profile = 0x0005
 	// ProfileCinemaS4K is the 4K scalable Digital Cinema profile.
 	ProfileCinemaS4K Profile = 0x0006
-	// ProfileCinemaSLTE is the Long-term extension Digital Cinema profile.
+	// ProfileCinemaSLTE is the long-term storage profile (ISO/IEC 15444-1
+	// Table A.10).
 	ProfileCinemaSLTE Profile = 0x0007
 	// ProfileBroadcastSingle is single-tile broadcast profile.
 	ProfileBroadcastSingle Profile = 0x0100
@@ -146,7 +148,8 @@ const (
 	// ColorSpaceUnspecified indicates no colorspace was specified in the file.
 	// This is returned for raw J2K codestreams without a JP2 container, and
 	// for a file whose JP2 header box has no color specification box of a
-	// method its format defines. Decode says what it makes of the components
+	// method its brand may have and this library reads: a JPX file may have a
+	// vendor's (METH 4), which is not read. Decode says what it makes of the components
 	// of such a file.
 	ColorSpaceUnspecified // 0 matches OPJ_CLRSPC_UNSPECIFIED
 
@@ -1147,8 +1150,10 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 // describes; see ErrUnsupportedFeature. Of a JPX file that lists jp2 or jph as
 // compatible it describes the first codestream, which is what Decode returns.
 //
-// It has the tolerance SetDefaultTolerance sets, as Decode has, and then
-// describes the image Decode returns.
+// It has the tolerance SetDefaultTolerance sets, as Decode has, so that a file
+// with a fault in its headers is read or refused by both. What it describes is
+// the codestream's components, which of a file with a palette are not the
+// channels of the image Decode returns; see Metadata.NumComponents.
 func DecodeMetadata(r io.Reader) (*Metadata, error) {
 	d := newDecoder(r)
 	return d.readMetadata()
@@ -1156,7 +1161,9 @@ func DecodeMetadata(r io.Reader) (*Metadata, error) {
 
 // Metadata contains image metadata extracted from the JPEG 2000 file.
 type Metadata struct {
-	// Format is the detected file format.
+	// Format is FormatJ2K for a codestream alone and FormatJP2 for any file of
+	// boxes, whatever its brand: a JPX or a JPH file is FormatJP2 too, and
+	// FormatJPX is never reported.
 	Format Format
 
 	// Width is the image width in pixels.
@@ -1165,19 +1172,25 @@ type Metadata struct {
 	// Height is the image height in pixels.
 	Height int
 
-	// NumComponents is the number of color components.
+	// NumComponents is the number of the codestream's components (SIZ). A file
+	// with a palette has one, its index, where Decode returns the colors of the
+	// palette. image.DecodeConfig gives the color model of the image Decode
+	// returns.
 	NumComponents int
 
-	// BitsPerComponent is the bit depth for each component.
+	// BitsPerComponent is the bit depth of each of those components: of an
+	// index, its own and not that of the palette's colors.
 	BitsPerComponent []int
 
-	// Signed indicates whether each component uses signed values.
+	// Signed indicates whether each of those components has signed values.
 	Signed []bool
 
 	// ColorSpace is the detected color space.
 	ColorSpace ColorSpace
 
-	// Profile is the JPEG 2000 profile.
+	// Profile is the Rsiz field as the file has it. Its capability bits are in
+	// it, so every HT file has 0x4000 and none is ProfileNone, and a broadcast
+	// or IMF profile has its level in the low byte.
 	Profile Profile
 
 	// NumResolutions is the number of resolution levels that hold a sample of
@@ -1281,7 +1294,8 @@ func init() {
 // and a file Decode refuses because no image.Image holds its samples (a
 // signed channel, channels of different precisions, a count of channels
 // other than one, three or four) is refused with the same error. It reads
-// the headers only. DecodeMetadata reports the dimensions of any file.
+// the headers only. DecodeMetadata reports the dimensions of such a file, and
+// refuses those it names.
 func decodeImageConfig(r io.Reader) (image.Config, error) {
 	return newDecoder(r).imageConfig()
 }

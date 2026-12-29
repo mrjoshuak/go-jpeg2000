@@ -144,8 +144,8 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 // the file names.
 //
 // A file names none where it is a codestream alone, and where its JP2 header
-// box has no color specification box of a method its format defines (T.800
-// I.5.3.3 requires one; such a file is read all the same). Three components of
+// box has no color specification box of a method its brand may have and this
+// library reads (T.800 I.5.3.3 requires one; such a file is read all the same). Three components of
 // one size are then red, green and blue, as they always were. A second and a
 // third that are subsampled alike under a first that is not are not: that is
 // how a luma and its color differences are stored, as in 4:2:0, and not how

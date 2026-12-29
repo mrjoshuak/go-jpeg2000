@@ -10,8 +10,14 @@ type FloatImage struct {
 	Width, Height int
 	Components    [][]float32 // one slice per component (R, G, B, ...)
 
-	// BitDepth and Signed are filled in by the decoder from the codestream's
-	// Ssiz field. They are NOT inputs: EncodeFloat ignores whatever they hold.
+	// BitDepth and Signed are filled in by the decoder. Of floating-point
+	// samples (NLT type 3) DecodeFloat gives 32 and true whatever their width in
+	// the file, since 16-bit ones are widened. Of integer samples they are the
+	// depth and the sign the codestream gives its first component (Ssiz), also where
+	// components differ; Metadata has those of each. ProgressiveDecoder returns
+	// integers for either and gives the first component's.
+	//
+	// They are NOT inputs: EncodeFloat ignores whatever they hold.
 	//
 	// That is not an oversight but it was undocumented, which is worse. The
 	// float path reinterprets binary32 bit patterns as signed 32-bit samples,
