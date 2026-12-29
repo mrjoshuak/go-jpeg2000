@@ -505,3 +505,82 @@ func TestEveryLostHeaderIsListed(t *testing.T) {
 	listed("5 declared", rep.Tolerated, "tile 0: the header of tile-part 1", "tile 0: 1 tile-part(s), from tile-part 2 on",
 		"3 of the 4 tiles are not in the codestream (tile 1, 2, 3)", "it has 3 of 5 of tile 0")
 }
+
+// TestAnEOCInATilePartHeaderEndsNothing puts an EOC marker in the header of a
+// tile-part (defect 221). It was taken for the end of the codestream, and every
+// tile behind it for one that the file does not have. An EOC marker where a
+// tile-part may begin is the end still, whatever follows it, and behind a header
+// that cannot be read too.
+func TestAnEOCInATilePartHeaderEndsNothing(t *testing.T) {
+	com := []byte{0xFF, 0x64, 0, 5, 0, 1, 'x'}
+	for _, b := range lostBases(t) {
+		for tile, b := range []lostBase{b, b.interleaved()} {
+			t.Run(b.name, func(t *testing.T) {
+				for name, ins := range map[string][]byte{"last": eocMarker, "in front of a COM": joined(eocMarker, com), "behind a COM": joined(com, eocMarker)} {
+					for _, wrong := range []uint32{0, 1} { // what its Psot is short by
+						for k := 0; k < b.parts[0].count; k++ {
+							at := fmt.Sprintf("an EOC %s in tile-part %d of tile %d, Psot short by %d", name, k, tile, wrong)
+							checkLost(t, at, b, b.file(func(p tpPart, raw []byte) []byte {
+								if p.tile != tile || p.index != k {
+									return raw
+								}
+								out := putLast(p, raw, ins)
+								binary.BigEndian.PutUint32(out[6:], uint32(len(out))-wrong)
+								return out
+							}), tile, k, false)
+						}
+					}
+				}
+			})
+		}
+	}
+
+	// A second codestream behind the EOC marker of the first is no part of it. The
+	// last tile-part of the first cannot be read: it has no SOD, and its Psot leads
+	// to the marker, or to none, or over it.
+	b := lostBases(t)[0]
+	last := len(b.parts) - 1
+	whole := b.file(func(_ tpPart, raw []byte) []byte { return raw })
+	for name, psot := range map[string]func(n uint32) uint32{
+		"right":    func(n uint32) uint32 { return n },
+		"short":    func(n uint32) uint32 { return n - 1 },
+		"over EOC": func(n uint32) uint32 { return n + 2 },
+		"0":        func(uint32) uint32 { return 0 },
+	} {
+		ends := b.file(func(p tpPart, raw []byte) []byte {
+			if p.tile != b.parts[last].tile || p.index != b.parts[last].index {
+				return raw
+			}
+			out := append(append([]byte{}, raw[:12]...), com...)
+			binary.BigEndian.PutUint32(out[6:], psot(uint32(len(out))))
+			return out
+		})
+		var with, without Report
+		got, err := DecodeFloatConfig(bytes.NewReader(joined(ends, whole)), &Config{Tolerance: Tolerant, Report: &with})
+		want, wantErr := DecodeFloatConfig(bytes.NewReader(ends), &Config{Tolerance: Tolerant, Report: &without})
+		if err != nil || wantErr != nil {
+			t.Errorf("a Psot %s: %v, and %v without what follows EOC", name, err, wantErr)
+			continue
+		}
+		requireSame(t, "a Psot "+name+", with a codestream behind EOC", got, want)
+		if len(with.Tolerated) == 0 || len(with.Tolerated) != len(without.Tolerated) {
+			t.Errorf("a Psot %s: the report is %v, and %v without what follows EOC", name, with.Tolerated, without.Tolerated)
+		}
+	}
+
+	// Text in a COM segment of the lost header that reads as a tile-part of another
+	// tile is none: its Psot leads nowhere. Text that reads as an EOC marker is none.
+	b = b.interleaved()
+	text := func(body ...byte) []byte { return append([]byte{0xFF, 0x64, 0, byte(4 + len(body)), 0, 0}, body...) }
+	for name, seg := range map[string][]byte{
+		"an SOT segment and SOD": text(0xFF, 0x90, 0, 10, 0, 1, 0, 0, 0, 32, 1, 3, 0xFF, 0x93, 1, 2, 3),
+		"an EOC marker":          text(0xFF, 0xD9, 1, 2),
+	} {
+		checkLost(t, "a COM that holds "+name, b, b.file(func(p tpPart, raw []byte) []byte {
+			if p.tile == 0 && p.index == 1 {
+				return putLast(p, raw, joined(seg, []byte{0xFF, 0x4F}))
+			}
+			return raw
+		}), 0, 1, false)
+	}
+}

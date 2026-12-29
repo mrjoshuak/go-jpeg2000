@@ -62,7 +62,8 @@ type tilePart struct {
 // fewer tile-parts than it declares or does not declare them, the data is
 // looked through for the SOT markers of others. Elsewhere it is not looked at.
 //
-// An EOC marker ends the codestream (A.4.4), whatever follows it.
+// An EOC marker where a tile-part may begin ends the codestream (A.4.4), whatever
+// follows it. One in a tile-part header makes that a header that cannot be read.
 //
 // No two tile-parts overlap, and where a header cannot be read visit is given its
 // err, after which the search for the next SOT goes on. visit does not keep tp.
@@ -210,16 +211,45 @@ func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended boo
 
 // resume is where the walk goes on behind a tile-part whose header cannot be
 // read. Where its Psot leads to a marker that is where it ends, unless another
-// begins before that.
+// begins before that whose Psot does too. An EOC marker in front of there is in
+// the tile-part and ends nothing. Where the Psot is wrong as well, an EOC marker is
+// in the header if what follows it can only be in one.
 func (s *tilePartScan) resume(tp *tilePart) int {
-	end := s.led(tp.pos)
-	if !s.tolerant || end < 0 {
+	if !s.tolerant {
 		return s.next(tp.pos+2, s.limit)
 	}
-	if q := s.next(tp.pos+2, end); q >= 0 {
-		return q
+	end := s.led(tp.pos)
+	if end < 0 {
+		e := s.next(tp.pos+2, s.limit)
+		for e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {
+			e = s.next(e+2, s.limit)
+		}
+		return e
 	}
-	return end
+	for p := tp.pos + 12; ; p += 2 {
+		i := bytes.Index(s.cs[p:end], []byte{0xFF, 0x90})
+		if i < 0 {
+			return end
+		}
+		p += i
+		if to := s.led(p); to >= 0 && to <= end {
+			return p
+		}
+	}
+}
+
+// inHeader reports whether a marker is at pos that is in a tile-part header and
+// not at the start of one: SOD or that of a segment Table A.2 has there.
+func (s *tilePartScan) inHeader(pos int) bool {
+	if pos+2 > len(s.cs) {
+		return false
+	}
+	switch codestream.Marker(binary.BigEndian.Uint16(s.cs[pos:])) {
+	case codestream.SOD, codestream.COD, codestream.COC, codestream.QCD, codestream.QCC, codestream.RGN,
+		codestream.POC, codestream.PPT, codestream.PLT, codestream.COM:
+		return true
+	}
+	return false
 }
 
 // led is where the Psot of the SOT segment at pos says that its tile-part ends,

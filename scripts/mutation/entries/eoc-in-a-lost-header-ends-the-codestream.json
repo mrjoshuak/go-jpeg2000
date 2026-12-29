@@ -1,0 +1,31 @@
+{
+  "id": "eoc-in-a-lost-header-ends-the-codestream",
+  "codec": "decode",
+  "description": "A tolerant decode takes an EOC marker in a tile-part header for the end of the codestream, and loses every tile behind it",
+  "spec": "A.4.4 and Table A.2: EOC is behind the last tile-part. One in front of where the Psot of a tile-part leads is in that tile-part.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\tfor p := tp.pos + 12; ; p += 2 {\n",
+      "new": "\tif q := s.next(tp.pos+2, end); q >= 0 {\n\t\treturn q\n\t}\n\tfor p := tp.pos + 12; ; p += 2 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesTilePartsOutOfOrder|TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestAMissingTileIsAnError|TestMissingTilePartsAreAnErrorWhereTheyAreNeeded|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnEOCInATilePartHeaderEndsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "eoc-in-a-lost-header-of-a-wrong-psot-ends-the-codestream",
+  "codec": "decode",
+  "description": "The same where the Psot of the tile-part leads to no marker, and a marker of a tile-part header follows the EOC",
+  "spec": "A.4.4 and Table A.2: nothing follows the EOC marker of a codestream, and SOD and the segments of a tile-part header are in one.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tfor e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {\n",
+      "new": "\t\tfor false {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesTilePartsOutOfOrder|TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestAMissingTileIsAnError|TestMissingTilePartsAreAnErrorWhereTheyAreNeeded|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnEOCInATilePartHeaderEndsNothing"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

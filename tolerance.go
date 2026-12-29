@@ -37,8 +37,8 @@ const (
 	Strict Tolerance = iota + 1
 
 	// Tolerant decodes what can be read of such input, and lists what it went
-	// past in Config.Report. What it could not read whole is left as if it
-	// were absent, as OpenJPH's resilient mode leaves it. A tile that lost
+	// past in Config.Report. What a packet or a code-block could not give is left
+	// as if it were absent, as OpenJPH's resilient mode leaves it. A tile that lost
 	// packets, or has a damaged one, with more of it after them ends there, or
 	// goes on at the next SOP segment where the file has them, without that
 	// packet and the later packets of the precincts that lost one. An HT
@@ -48,8 +48,13 @@ const (
 	// or before zeros in front of it, and its tile is left out unless it then
 	// has all its packets and they end there too. A tile ends at a tile-part whose
 	// header cannot be read: its tile-parts in front of that one are used, and that
-	// one and those behind it are not. A tile-part of a tile the image does not have
-	// is passed over. Packets whose PLT marker segments cannot be read are read by
+	// one and those behind it are not. An EOC marker in such a header does not end
+	// the codestream. OpenJPH's resilient mode differs, as measured with the fault in
+	// the first header of a file: past an SOC, EOC or EPH marker or a segment length
+	// of 0 to 2 it reads on and keeps the tile, and for a segment it knows with a
+	// length past the end of the file it keeps no tile. This decoder ends the tile at
+	// that tile-part in both cases. A tile-part of a tile the image does not have is
+	// passed over. Packets whose PLT marker segments cannot be read are read by
 	// their headers. A sample past the last entry of a palette takes that entry.
 	// Behind the codestream of a JPX file, a header box that the
 	// file ends inside, or a box whose length is no box's, ends the file: the
@@ -166,8 +171,10 @@ type Report struct {
 	//     Damage inside a block can look like this too.
 	//   - neither: a tile-part has a header that cannot be read, and what it
 	//     held is missing; or tile-parts of a tile come behind such a header and
-	//     are not used, listed once for the tile with how many they are; or a
-	//     tile-part has a length (Psot) that is less than it has, or 0
+	//     are not used, listed once for the tile with how many they are. Where an
+	//     EOC marker is what is wrong with the header, the tile-parts of other
+	//     tiles behind it are there and are used. Or a tile-part has a length
+	//     (Psot) that is less than it has, or 0
 	//     where it is not the last, listed once for a tile. After a wrong length with no other entry for its tile, the
 	//     tile has all its packets, and they ended where its data does. Or a
 	//     tile-part is of a tile the image does not have (Isot), listed once for
