@@ -697,6 +697,29 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       index of it is rounded apart by the two decoders. Read by
       TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture and the tests beside it.
 
+  palette-thin-index.jp2                a palette of three 8-bit columns whose
+                                        index is not as deep as the two other
+                                        components, which no channel uses:
+                                        16x12, an index of 3 bits and two
+                                        components of 8
+  palette-last-index.jp2                the same behind them: 13x11 at (3,5), in
+                                        tiles of 9x7, a signed component of 8
+                                        bits at 2x2, one of 12 at 1x2, and the
+                                        index, of 1 bit
+      ojph_compress -i thin.yuv -o thin.j2c -num_decomps 2 -reversible true
+        -dims {16,12} -num_comps 3 -signed false,false,false -bit_depth 3,8,8
+        -downsamp {1,1},{1,1},{1,1}
+      ojph_compress -i last.yuv -o last.j2c -num_decomps 2 -reversible true
+        -dims {13,11} -num_comps 3 -signed true,false,false -bit_depth 8,12,1
+        -downsamp {2,2},{1,2},{1,1} -image_offset {3,5} -tile_size {9,7}
+      Written by OpenJPH 0.33.0, since opj_compress codes a raw file at one
+      depth. The sources and the boxes are thinIndex and lastIndex in
+      palette_depth_test.go, and
+      J2K_WRITE_PALETTE_FIXTURES=1 go test -run TestThePaletteDepthPicturesAreOpenJPEGs .
+      writes the files again. The test has the SHA-256 of opj_decompress's
+      picture of each, and of the other files it makes of the first by its
+      boxes. Read by TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents.
+
   TestPaletteConformanceFile reads file9.jp2 of the ISO/IEC 15444-4
   conformance data, fetched by scripts/fetch-conformance.sh, and holds it to
   the SHA-256 of the RGB samples of opj_decompress -i file9.jp2 -o file9.ppm,
