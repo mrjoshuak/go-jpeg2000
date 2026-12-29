@@ -15,8 +15,9 @@ package jpeg2000
 // whose length is wrong or whose tile the image does not have, a sample
 // that is no index of the file's palette, a box behind the codestream of a
 // JPX file whose length is no box's or that starts where the codestream has not
-// ended, with the header box not in front of it, and boxes that are not in the places and the numbers a file has them in
-// (checkPlace), or a file type or image header box that is not as its table says.
+// ended, with the header box not in front of it, and boxes that are not in the
+// places and the numbers a file has them in (checkPlace), or a file type or
+// image header box that is not as its table says.
 
 import (
 	"errors"
@@ -176,9 +177,10 @@ type Report struct {
 	//     and it and the boxes behind it, the color among them if it is there,
 	//     are not used. Or the codestream box of a JPX file ends where its
 	//     codestream does not, with no JP2 header box in front of it, and the
-	//     boxes behind it are not used. Or the JP2 header
-	//     box has no image header box, or a JPX file has none anywhere, or an image header box has another length, a
-	//     side of 0 or a number of components that is not 1 to 16,384, and the
+	//     boxes behind it are not used. Or the JP2 header box has no image
+	//     header box, or a JPX file has none anywhere, or an image header box
+	//     has another length, a side of 0 or a number of components that is not
+	//     1 to 16,384, and the
 	//     image is what the codestream and the boxes that are there say. Or the
 	//     file has more than one signature box, or has its file type box missing,
 	//     out of its place, twice or with a list that ends inside an entry, and
