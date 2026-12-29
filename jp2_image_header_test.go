@@ -23,7 +23,9 @@ import (
 // second image header box, which it ignores with a warning.
 //
 // A JPX file may have its image header box in the codestream header box, and then
-// need not have one in the JP2 header box (T.801 M.11.6).
+// need not have one in the JP2 header box (T.801 M.11.6). That one may be behind
+// the codestream, which every reader reads. So a JPX file with none cannot be told
+// from one cut in front of its codestream header box, and is ErrTruncated.
 func TestAHeaderBoxWithoutAnImageHeaderIsMalformed(t *testing.T) {
 	const fault = "the JP2 header box (jp2h) holds no image header box (ihdr); T.800 I.5.3.1"
 	var ihdr, colr, code jp2Child
@@ -101,9 +103,13 @@ func TestAHeaderBoxWithoutAnImageHeaderIsMalformed(t *testing.T) {
 		if last := f.boxes[len(f.boxes)-1]; last.typ == cut.typ {
 			data = data[:len(data)-3]
 		}
+		fault, cutShort := fault, bytes.Equal(f.boxes[0].body, jpx.body)
+		if cutShort {
+			fault = noneInHeaderBox
+		}
 		held := func(how string, err error) {
 			t.Helper()
-			if f.refused && (err == nil || !strings.Contains(err.Error(), fault) || errors.Is(err, ErrTruncated) || errors.Is(err, ErrUnsupportedFeature)) {
+			if f.refused && (err == nil || !strings.Contains(err.Error(), fault) || errors.Is(err, ErrTruncated) != cutShort || errors.Is(err, ErrUnsupportedFeature)) {
 				t.Errorf("%s, %s: %v, want one that says %q", f.name, how, err, fault)
 			}
 			if !f.refused && err != nil {

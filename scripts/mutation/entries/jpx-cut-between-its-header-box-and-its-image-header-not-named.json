@@ -1,0 +1,39 @@
+{
+  "id": "jpx-cut-between-its-header-box-and-its-image-header-not-named",
+  "codec": "JP2",
+  "description": "A JPX file whose JP2 header box has no image header box, cut in front of the codestream header box that has it, is refused with no error a caller can test for",
+  "spec": "ITU-T T.801 M.11.6: the image header box may be in a codestream header box, which may be behind the codestream.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tcase !d.ext.hidden:\n",
+      "new": "\tcase !d.ext.hidden && d.jp2Header == nil:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileHasAnImageHeaderBox"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileCutAnywhereIsCutShortOrRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

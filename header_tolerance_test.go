@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -55,8 +56,9 @@ func TestTheReadersOfHeadersFollowTheDefaultTolerance(t *testing.T) {
 	for _, c := range restCases(t, hdr, code) {
 		files = append(files, file{c, c.file(hdr, code), c.front || c.says == "" && bytes.Contains(c.rest, []byte("jp2h"))})
 	}
-	// A header box with no image header box: defect 205.
-	const noImageHeader = "holds no image header box (ihdr)"
+	// A header box with no image header box: defect 205. In a JPX file it may be in
+	// a codestream header box behind the codestream, which every reader reads, so a
+	// file with none cannot be told from one cut in front of that box.
 	var colr []jp2Child
 	for _, b := range splitJP2(t, hdr.body) {
 		if b.typ == "colr" {
@@ -76,9 +78,13 @@ func TestTheReadersOfHeadersFollowTheDefaultTolerance(t *testing.T) {
 			}
 			return jp2File(out...)
 		}
+		says, kind := noImageHeader, error(nil)
+		if strings.HasSuffix(name, "in a JPX file") {
+			says, kind = noneInHeaderBox, ErrTruncated
+		}
 		files = append(files,
-			file{restCase{name: "an empty header box " + name, says: noImageHeader, listed: true}, with(empty), false},
-			file{restCase{name: "a header box with a color alone " + name, says: noImageHeader, listed: true}, with(colorOnly), true})
+			file{restCase{name: "an empty header box " + name, says: says, kind: kind, listed: true}, with(empty), false},
+			file{restCase{name: "a header box with a color alone " + name, says: says, kind: kind, listed: true}, with(colorOnly), true})
 	}
 	// A codestream box longer than the file, which the two read to its end in a
 	// JPX file. In a JP2 file they do not come to its end.

@@ -8,18 +8,14 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "return d.goPast(notCome(d.ext.last, noHeaderBoxes))",
-      "new": "return d.goPast(errors.New(\"jpeg2000: \" + noHeaderBoxes))"
+      "old": "return d.goPast(notCome(d.ext.last, fault))",
+      "new": "return d.goPast(errors.New(\"jpeg2000: \" + fault))"
     }
   ],
   "existing_tests": [
     {
       "pkg": "./",
       "run": "TestFilesOfOneImageAreRead"
-    },
-    {
-      "pkg": "./",
-      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
     }
   ],
   "added_tests": [

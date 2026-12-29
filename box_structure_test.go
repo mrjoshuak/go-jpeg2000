@@ -292,7 +292,8 @@ func TestTheFileTypeBoxIsTheSecondAndTheOnlyOne(t *testing.T) {
 // box has no image header box (T.800 I.5.3.1) has that fault whatever else is
 // wrong with it, and a tolerant decode lists both, as it does of a JP2 file. A
 // strict one returns the one it comes to first: the image header box may be
-// behind the codestream (T.801 M.11.6), so what is wrong there comes before.
+// behind the codestream (T.801 M.11.6), so what is wrong there comes before. Where
+// nothing else is wrong the file is not told from one cut in front of that box.
 func TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox(t *testing.T) {
 	const none = "jpeg2000: " + noImageHeader
 	checkForms(t, func(b boxBase) []boxForm {
@@ -305,9 +306,9 @@ func TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox(t *testing.T) {
 		cut := func(file []byte) []byte { return file[:len(file)-3] }
 		const box, long = `behind the codestream: invalid box length: a "uuid" box of 4 bytes`, `the file ends inside its "jplh" box`
 		return []boxForm{
-			{name: "the end of the file", file: jp2File(b.jpx, bare, b.code), says: none, listed: []string{none}, reads: whole},
-			{name: "a box cut short that is stepped over", file: cut(jp2File(b.jpx, bare, b.code, uuid)), says: none, listed: []string{none}, reads: whole},
-			{name: "a codestream to the end of the file", file: statedLength(t, jp2File(b.jpx, bare, b.code), "jp2c", 0, false), says: none, listed: []string{none}, reads: whole},
+			{name: "the end of the file", file: jp2File(b.jpx, bare, b.code), says: noneInHeaderBox, kind: ErrTruncated, listed: []string{noneInHeaderBox}, reads: whole},
+			{name: "a box cut short that is stepped over", file: cut(jp2File(b.jpx, bare, b.code, uuid)), says: noneInHeaderBox, kind: ErrTruncated, listed: []string{noneInHeaderBox}, reads: whole},
+			{name: "a codestream to the end of the file", file: statedLength(t, jp2File(b.jpx, bare, b.code), "jp2c", 0, false), says: noneInHeaderBox, listed: []string{noneInHeaderBox}, reads: whole},
 			{name: "a box of LBox 4", file: append(jp2File(b.jpx, bare, b.code), short...), says: box, listed: []string{box, none}, reads: whole},
 			{name: "a box cut short that is read", file: cut(jp2File(b.jpx, bare, b.code, jp2Child{"jplh", make([]byte, 16)})), says: long, kind: ErrTruncated, listed: []string{long, none}, reads: whole},
 			{name: "a codestream box past the end of the file", file: statedLength(t, jp2File(b.jpx, bare, b.code), "jp2c", uint64(len(b.code.body)+9), false),
@@ -366,8 +367,9 @@ func TestAJPXFileHasAnImageHeaderBox(t *testing.T) {
 // TestAFileCutAnywhereIsCutShortOrRead: a file that ends before a box it must have
 // is cut short as far as a reader can tell, so a caller that waits for more of
 // the file on ErrTruncated comes to the whole of it from any byte. Every proper
-// prefix of a JP2 file, and of a JPX file whose only header box is behind its
-// codestream, is that in every strict reader, or it has all that is required and
+// prefix of a JP2 file, of a JPX file whose only header box is behind its
+// codestream, and of one whose header box is in front and whose image header box
+// is in a codestream header box behind, is that in every strict reader, or it has all that is required and
 // is read as the whole file is. The two that read the headers alone come to that
 // in a JP2 file at the end of the codestream's main header (defect 123). The image
 // package does not know a file by fewer than its first 12 bytes.
@@ -386,6 +388,8 @@ func TestAFileCutAnywhereIsCutShortOrRead(t *testing.T) {
 	inner := splitJP2(t, colorFile(t, "jp2 ", cs.Bytes(), enumColr(18))) // sYCC
 	hdr, code := inner[2], inner[3]
 	uuid := jp2Child{"uuid", make([]byte, 16)}
+	inHeader := splitJP2(t, hdr.body)
+	bare, jpch := jp2Child{"jp2h", joinJP2(inHeader[1:])}, jp2Child{"jpch", joinJP2(inHeader[:1])}
 	picture := func(f []byte) (any, error) { return Decode(bytes.NewReader(f)) }
 	if stored, err := picture(code.body); err != nil {
 		t.Fatal(err)
@@ -399,6 +403,7 @@ func TestAFileCutAnywhereIsCutShortOrRead(t *testing.T) {
 	}{
 		"a JP2 file": {[]jp2Child{ftypBox("jp2 ", "jp2 "), uuid, hdr, uuid, code, uuid}, 5},
 		"a JPX file": {[]jp2Child{ftypBox("jpx ", "jpx "), uuid, code, uuid, hdr, uuid}, 5},
+		"a JPX file with its image header box behind": {[]jp2Child{ftypBox("jpx ", "jpx "), bare, uuid, code, uuid, jpch, uuid}, 6},
 	} {
 		whole, required := jp2File(c.boxes...), len(jp2File(c.boxes[:c.required]...))
 		type reader struct {

@@ -15,6 +15,7 @@ const noImageHeader = "the JP2 header box (jp2h) holds no image header box (ihdr
 const (
 	noCodestreamBox = "no codestream box (jp2c) has come; T.800 Table I.2 requires one"
 	noHeaderBoxes   = "no image header box (ihdr) has come, in a JP2 header box (jp2h) or in a codestream header box (jpch); T.801 M.11.6 requires one"
+	noneInHeaderBox = "no image header box (ihdr) has come: the JP2 header box (jp2h) holds none, and no codestream header box (jpch) has one; T.801 M.11.6 requires one"
 )
 
 // checkPlace holds a box of type t at the top level of a file to the rules of

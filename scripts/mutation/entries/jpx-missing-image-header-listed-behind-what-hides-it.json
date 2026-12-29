@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\tcase d.jp2Header == nil && d.ext.hidden:\n",
-      "new": "\tcase d.jp2Header == nil && d.ext.hidden && false:\n"
+      "old": "\tcase d.jp2Header == nil:\n\t\treturn nil\n",
+      "new": "\tcase d.jp2Header == nil && false:\n\t\treturn nil\n"
     }
   ],
   "existing_tests": [

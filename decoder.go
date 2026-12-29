@@ -561,21 +561,29 @@ func (d *decoder) restError(b *box.Box, err error) error {
 // codestream header box has it: a file with neither has none (defect 207). A JP2
 // header box that has it and does not start with it is read, as OpenJPEG reads it.
 //
-// A file may have this fault and another, which ended the walk over its boxes: it
-// ends inside one, a length is no box's, or its codestream does not end where its
-// box does. Where a JP2 header box was read and has no image header box, this
-// fault is there whatever the other one is, and is listed beside it. Where none
-// was read, it may be behind the place where the walk ended, and what is there is
-// not known, so the other fault is the only one. What ends the walk in silence
-// (readRest) hides nothing: the file ends there, before the box (notCome).
+// Where the walk over the boxes came to the end of the file, the file ends before
+// the box, whether or not a JP2 header box was read: a codestream header box with
+// it may be behind the codestream, so the file is not told from one cut in front
+// of that (notCome). What ends the walk in silence (readRest) is such an end.
+//
+// A file may have this fault and another, which ended the walk: it ends inside a
+// box, a length is no box's, or its codestream does not end where its box does.
+// Where a JP2 header box was read and has no image header box, the decode goes
+// without one whatever the other fault is, and this is listed beside it. Where
+// none was read, it may be behind the place where the walk ended, and what is
+// there is not known, so the other fault is the only one.
 func (d *decoder) checkImageHeader() error {
 	switch {
 	case d.ext.imageHeader || d.jp2Header != nil && d.jp2Header.ImageHeader != nil:
 		return nil
-	case d.jp2Header == nil && d.ext.hidden:
-		return nil
+	case !d.ext.hidden:
+		fault := noHeaderBoxes
+		if d.jp2Header != nil {
+			fault = noneInHeaderBox
+		}
+		return d.goPast(notCome(d.ext.last, fault))
 	case d.jp2Header == nil:
-		return d.goPast(notCome(d.ext.last, noHeaderBoxes))
+		return nil
 	}
 	return d.goPast(errors.New("jpeg2000: " + noImageHeader))
 }

@@ -8,8 +8,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "return d.goPast(notCome(d.ext.last, noHeaderBoxes))",
-      "new": "return nil"
+      "old": "fault := noHeaderBoxes\n",
+      "new": "fault := noHeaderBoxes\n\t\tif d.jp2Header == nil {\n\t\t\treturn nil\n\t\t}\n"
     }
   ],
   "existing_tests": [
