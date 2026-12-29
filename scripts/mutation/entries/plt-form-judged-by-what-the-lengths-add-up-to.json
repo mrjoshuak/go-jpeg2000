@@ -9,7 +9,7 @@
       "file": "lengthmarkers.go",
       "count": 1,
       "old": "\t} else if !pltLeadsToSOPs(lens, data, first) {\n",
-      "new": "\t} else if func() bool {\n\t\tsum := 0\n\t\tfor _, n := range lens {\n\t\t\tsum += n\n\t\t}\n\t\treturn sum == len(data)\n\t}() || !pltLeadsToSOPs(lens, data, first) {\n"
+      "new": "\t} else if func() bool {\n\t\tsum := int64(0)\n\t\tfor _, n := range lens {\n\t\t\tsum += n\n\t\t}\n\t\treturn sum == int64(len(data))\n\t}() || !pltLeadsToSOPs(lens, data, first) {\n"
     }
   ],
   "existing_tests": [

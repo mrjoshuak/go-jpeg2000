@@ -1,0 +1,36 @@
+{
+  "id": "plt-sop-segment-added-in-an-int",
+  "codec": "decode",
+  "description": "The six bytes of an SOP segment are added in an int to a PLT length that leaves them out",
+  "spec": "ISO/IEC 15444-1 A.7.3: PLT lists the length of every packet of the tile-part, and this package takes one up to 2^31-1. The lengths releases v1.5.9 to v1.5.12 wrote leave out the SOP segment of A.8.1, six bytes, which are added when such a file is read. An int is 32 bits on 386 and arm, and there the sum was negative from 2^31-6 on: the error gave a negative length for the packet, and a tolerant decode of the file cut in that packet listed a contradiction that is not in it. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "lengthmarkers.go",
+      "count": 1,
+      "old": "\t\tout[i] = n + sopSegmentLen\n",
+      "new": "\t\tout[i] = int64(int(n) + sopSegmentLen)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPLTLengthAtTheEndOfItsRangeIsNamedAsItIs"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPLTOfReleases159To1512IsRead"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPLTLengthAtTheEndOfItsRangeIsNamedAsItIs",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -178,13 +178,15 @@ func checkPrecinctSizes(o *Options) error {
 // in the two orders that step through positions common to every component.
 // ISO/IEC 15444-1 B.12.1.3, for RPCL: "To use this progression, XRsiz and
 // YRsiz values must be powers of two for each component." B.12.1.4 has the
-// same for PCRL.
+// same for PCRL. A factor of 0 stands for 1. A negative one is not a power of two,
+// and the least that an int of 32 bits holds has one bit set as a power has.
 func checkPositionFactors(o *Options) error {
 	if o.ProgressionOrder != RPCL && o.ProgressionOrder != PCRL {
 		return nil
 	}
+	powerOfTwo := func(v int) bool { return v >= 0 && v&(v-1) == 0 }
 	for c, p := range o.ComponentSubsampling {
-		if p.X&(p.X-1) == 0 && p.Y&(p.Y-1) == 0 {
+		if powerOfTwo(p.X) && powerOfTwo(p.Y) {
 			continue
 		}
 		return fmt.Errorf("jpeg2000: Options.ComponentSubsampling[%d] is %dx%d, and the factors must be powers of two in %s order "+

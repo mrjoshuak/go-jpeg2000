@@ -998,7 +998,7 @@ func (idx *PacketIndex) indexTilePackets(
 	tileIndex uint16,
 	cs []byte,
 	dataStart, dataEnd int,
-	pltLens []int,
+	pltLens []int64,
 	walk *tileWalk,
 ) error {
 	numComp := int(header.NumComponents)
@@ -1149,7 +1149,7 @@ func (idx *PacketIndex) indexTilePackets(
 			// preceding packet, this needs none of them.
 			n := len(idx.entries) - firstEntry
 			if n < len(pltLens) && !reader.overrun {
-				want := pltLens[n]
+				want := int(min(pltLens[n], math.MaxInt)) // no tile-part has more
 				// Held against what is left of the tile-part, and not added
 				// to the position: see readPacketBody, which had the same sum.
 				if want >= 0 && want <= len(tileData)-pltPos {

@@ -41,7 +41,7 @@ func TestIpltRoundTrip(t *testing.T) {
 		t.Fatalf("read back %d lengths, wrote %d", len(got), len(values))
 	}
 	for i := range values {
-		if got[i] != values[i] {
+		if got[i] != int64(values[i]) {
 			t.Errorf("length %d: wrote %d, read %d", i, values[i], got[i])
 		}
 	}
@@ -75,7 +75,7 @@ func TestPLTSegmentsSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var all []int
+	var all []int64
 	pos, wantZ := 0, 0
 	for pos < len(seg) {
 		if binary.BigEndian.Uint16(seg[pos:pos+2]) != uint16(codestream.PLT) {
@@ -103,7 +103,7 @@ func TestPLTSegmentsSplit(t *testing.T) {
 		t.Fatalf("read %d lengths across %d segments, wrote %d", len(all), wantZ, n)
 	}
 	for i, v := range all {
-		if v != values[i] {
+		if v != int64(values[i]) {
 			t.Fatalf("length %d differs across the segment boundary: got %d, want %d", i, v, values[i])
 		}
 	}
@@ -203,7 +203,7 @@ func TestGeneratePLTRefusesWhatItCannotWrite(t *testing.T) {
 			t.Fatalf("segment %d is numbered %d", z, zplt)
 		}
 		for _, v := range part {
-			if v != lengths[read] {
+			if v != int64(lengths[read]) {
 				t.Fatalf("length %d reads back as %d, want %d", read, v, lengths[read])
 			}
 			read++

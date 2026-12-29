@@ -554,6 +554,29 @@ func TestPositionOrdersTakePowersOfTwoOnly(t *testing.T) {
 	}
 }
 
+// TestPositionOrdersNameTheRuleForANegativeFactor has -2^31, which an int of 32
+// bits holds as the one bit of 2^31, beside other factors below 0. They are refused
+// for what the order asks of a factor, whichever they are.
+func TestPositionOrdersNameTheRuleForANegativeFactor(t *testing.T) {
+	for _, order := range []ProgressionOrder{RPCL, PCRL} {
+		for _, v := range []int{-1, -2, -3, -1 << 30, math.MinInt32} {
+			for _, f := range []image.Point{{X: v, Y: 1}, {X: 1, Y: v}} {
+				var w bytes.Buffer
+				err := Encode(&w, transformImage(20, 20), &Options{ProgressionOrder: order,
+					ComponentSubsampling: []image.Point{{X: 1, Y: 1}, f, {X: 1, Y: 1}, {X: 1, Y: 1}}})
+				want := fmt.Sprintf("jpeg2000: Options.ComponentSubsampling[1] is %dx%d, and the factors must be powers of two in %s order "+
+					"(ISO/IEC 15444-1 B.12.1.3 and B.12.1.4)", f.X, f.Y, order)
+				if err == nil || err.Error() != want {
+					t.Errorf("%v\nwant %s", err, want)
+				}
+				if w.Len() != 0 {
+					t.Errorf("%dx%d in %s order: %d bytes written with a refusal", f.X, f.Y, order, w.Len())
+				}
+			}
+		}
+	}
+}
+
 // TestOptionsAreCheckedInEveryOrder asks for a value past its range with
 // each progression order. 257 resolutions once reached the packet walk of
 // RPCL and divided by zero there.

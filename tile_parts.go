@@ -463,7 +463,7 @@ func (tp *tilePart) isotError(tiles int) error {
 // the same for every reader. One that is tolerant has the packets without them, by
 // their headers. The decodes used to do that whatever their tolerance, and say
 // nothing, where the packet index refused the file (defect 192).
-func (tp *tilePart) plt(cs []byte) ([]int, error) {
+func (tp *tilePart) plt(cs []byte) ([]int64, error) {
 	lens, err := headerPLT(cs, tp.pos+12, tp.sod)
 	return lens, tp.pltError(err)
 }

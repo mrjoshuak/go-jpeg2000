@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -56,7 +57,9 @@ func pltParts(t *testing.T, cs []byte) []pltPart {
 				if err != nil {
 					t.Fatal(err)
 				}
-				part.lens = append(part.lens, lens...)
+				for _, n := range lens {
+					part.lens = append(part.lens, int(n))
+				}
 			}
 			q += 2 + n
 		}
@@ -337,28 +340,28 @@ func TestPLTOfReleases159To1512IsRead(t *testing.T) {
 // its first packet six bytes too long.
 func TestPLTOnTheData(t *testing.T) {
 	const first = 5
-	body := []int{10, 20, 30}
+	body := []int64{10, 20, 30}
 	var data, firstOnly []byte
 	for k, n := range body {
 		sop := []byte{0xFF, 0x91, 0x00, 0x04, 0x00, byte(first + k)}
 		data = append(data, sop...)
-		data = append(data, bytes.Repeat([]byte{byte(0x40 + k)}, n)...)
+		data = append(data, bytes.Repeat([]byte{byte(0x40 + k)}, int(n))...)
 		if k == 0 {
 			firstOnly = append(firstOnly, sop...)
 		}
-		firstOnly = append(firstOnly, bytes.Repeat([]byte{byte(0x40 + k)}, n)...)
+		firstOnly = append(firstOnly, bytes.Repeat([]byte{byte(0x40 + k)}, int(n))...)
 	}
-	standard := []int{16, 26, 36}
-	some := []int{16, 20, 30} // the lengths of firstOnly, to the standard
-	same := func(a, b []int) bool { return fmt.Sprint(a) == fmt.Sprint(b) }
+	standard := []int64{16, 26, 36}
+	some := []int64{16, 20, 30} // the lengths of firstOnly, to the standard
+	same := func(a, b []int64) bool { return fmt.Sprint(a) == fmt.Sprint(b) }
 
 	for _, c := range []struct {
 		name  string
-		lens  []int
+		lens  []int64
 		data  []byte
 		first int
 		sop   bool
-		want  []int
+		want  []int64
 	}{
 		{"to the standard", standard, data, first, true, standard},
 		{"the SOP left out", body, data, first, true, standard},
@@ -391,6 +394,103 @@ func TestPLTOnTheData(t *testing.T) {
 	} {
 		if got := pltOnTheData(c.lens, c.data, c.first, c.sop); !same(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestAPLTLengthAtTheEndOfItsRangeIsNamedAsItIs changes one length of the file of
+// release v1.5.12, whose lengths leave the SOP segments out, to the largest a
+// reader takes, 2^31-1, and to the two around 2^31-6, from which the length with
+// its segment is more than 2^31-1. Every decode has to name that sum, and one that
+// is tolerant to list what is wrong and no more: with the file cut in the packet,
+// that is the cut, which the length does not contradict.
+func TestAPLTLengthAtTheEndOfItsRangeIsNamedAsItIs(t *testing.T) {
+	cs := readFixture(t, "releases", "v1.5.12-sop-plt.j2k")
+	part := pltParts(t, cs)[0]
+	third := part.lens[0] + part.lens[1] + 2*sopSegmentLen // where packet 2 begins in the data
+	sot := firstSOT(cs)
+	src, _, _ := readOraclePGM(t, "mixed48x40.pgm")
+
+	for _, c := range []struct {
+		iplt [5]byte // T.800 Table A.36
+		held string  // the length it gives and the six bytes of the SOP segment
+		psot uint32  // the length of the tile-part if its packets were as long as listed
+	}{
+		{[5]byte{0x87, 0xFF, 0xFF, 0xFF, 0x79}, "2147483647", 2147484348},
+		{[5]byte{0x87, 0xFF, 0xFF, 0xFF, 0x7A}, "2147483648", 2147484349},
+		{[5]byte{0x87, 0xFF, 0xFF, 0xFF, 0x7F}, "2147483653", 2147484354},
+	} {
+		at := sot + 12 + bytes.Index(cs[sot+12:], []byte{0xFF, 0x58})
+		iplt := at + 5 + ipltLen(part.lens[0]) + ipltLen(part.lens[1])
+		bad := append([]byte(nil), cs[:iplt]...)
+		bad = append(append(bad, c.iplt[:]...), cs[iplt+2:]...) // for two bytes
+		binary.BigEndian.PutUint16(bad[at+2:], binary.BigEndian.Uint16(bad[at+2:])+3)
+		binary.BigEndian.PutUint32(bad[sot+6:], binary.BigEndian.Uint32(bad[sot+6:])+3)
+
+		cut := append([]byte(nil), bad[:part.start+3+third+sopSegmentLen+1]...)
+		cutByPsot := append([]byte(nil), cut...)
+		binary.BigEndian.PutUint32(cutByPsot[sot+6:], c.psot)
+
+		contradicts := "packet 2 of tile-part 0 is 239 bytes by its header and " + c.held + " by the PLT marker segments"
+		const missing = "3 of the 4 tiles are not in the codestream"
+		for _, f := range []struct {
+			name  string
+			cs    []byte
+			whole bool
+			says  []string // each fault a tolerant decode lists; one that is strict stops at the first
+		}{
+			{"whole", bad, true, []string{contradicts}},
+			{"cut in the packet", cut, false,
+				[]string{"tile-part 0 declares 940 bytes, and the codestream holds 291 of them", missing}},
+			{"cut in the packet, Psot by the lengths", cutByPsot, false,
+				[]string{fmt.Sprintf("tile-part 0 declares %d bytes, and the codestream holds 291 of them", c.psot), missing}},
+		} {
+			t.Run(c.held+", "+f.name, func(t *testing.T) {
+				for _, r := range []struct {
+					name string
+					read func(*Config) ([]float32, error)
+				}{
+					{"DecodeConfig", func(cfg *Config) ([]float32, error) {
+						img, err := DecodeConfig(bytes.NewReader(f.cs), cfg)
+						if err != nil {
+							return nil, err
+						}
+						var out []float32
+						for _, v := range img.(*image.Gray).Pix {
+							out = append(out, float32(v))
+						}
+						return out, nil
+					}},
+					{"DecodeFloatConfig", func(cfg *Config) ([]float32, error) {
+						img, err := DecodeFloatConfig(bytes.NewReader(f.cs), cfg)
+						if err != nil {
+							return nil, err
+						}
+						return img.Components[0], nil
+					}},
+				} {
+					if _, err := r.read(&Config{Tolerance: Strict}); err == nil || !strings.Contains(err.Error(), f.says[0]) {
+						t.Errorf("%s: %v, want it to say %q", r.name, err, f.says[0])
+					}
+					var report Report
+					got, err := r.read(&Config{Tolerance: Tolerant, Report: &report})
+					if err != nil {
+						t.Fatalf("%s, tolerant: %v", r.name, err)
+					}
+					listed := len(report.Tolerated) == len(f.says)
+					for i := 0; listed && i < len(f.says); i++ {
+						listed = strings.Contains(report.Tolerated[i].Error(), f.says[i])
+					}
+					if !listed {
+						t.Errorf("%s, tolerant: the report holds %q, want %q", r.name, report.Tolerated, f.says)
+					}
+					for i := 0; f.whole && i < len(src); i++ {
+						if got[i] != float32(src[i]) {
+							t.Fatalf("%s, tolerant: sample %d is %v, the source has %d", r.name, i, got[i], src[i])
+						}
+					}
+				}
+			})
 		}
 	}
 }

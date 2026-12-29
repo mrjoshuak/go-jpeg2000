@@ -1799,7 +1799,7 @@ type tilePartWalk struct {
 	read int    // how many of the tile's packets have been come to in it
 	// listed is the packet lengths of its PLT marker segments, and held the same
 	// as lengths of its data, while the packets are held to them.
-	listed, held []int
+	listed, held []int64
 	// contradicted says one packet was not as long as its PLT has it: the walk no
 	// longer has the tile's packets in their places, and holds no more of them.
 	contradicted bool
@@ -1819,7 +1819,7 @@ func (w *tilePartWalk) next() error {
 	parts := w.d.tileParts[w.tile]
 	for w.part < len(parts) {
 		if w.part > 0 {
-			size := len(w.r.data) - w.from
+			size := int64(len(w.r.data) - w.from)
 			for _, n := range w.listed {
 				if size -= n; size < 0 && w.read < len(w.listed) {
 					return tilePartShortError(w.tile, w.part-1)
@@ -1877,7 +1877,7 @@ func (w *tilePartWalk) checkPLT(start int, size int64) error {
 	if n >= len(w.held) {
 		return nil
 	}
-	want, left := int64(w.held[n]), int64(len(w.r.data)-start)
+	want, left := w.held[n], int64(len(w.r.data)-start)
 	switch {
 	case w.r.overrun: // inside the header, and how long the packet was is not known
 		if want >= left {
@@ -1926,7 +1926,7 @@ func (w *tilePartWalk) resume() bool {
 // partPLT returns the packet lengths listed in the header of a tile-part, as
 // they are and as lengths of its data (pltOnTheData). data is what there is of it,
 // and first how many of the tile's packets came before.
-func (d *decoder) partPLT(tile, part int, data []byte, first int, sop bool) (listed, onData []int) {
+func (d *decoder) partPLT(tile, part int, data []byte, first int, sop bool) (listed, onData []int64) {
 	sod := d.tileParts[tile][part][0] - 2
 	for _, r := range d.tilePartHeaders[tile] {
 		if r[1] != sod {

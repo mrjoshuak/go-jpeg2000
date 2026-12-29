@@ -1,0 +1,36 @@
+{
+  "id": "position-orders-take-the-least-int-for-a-power",
+  "codec": "encode",
+  "description": "A subsampling factor is taken for a power of two by its bits alone, without its sign",
+  "spec": "ISO/IEC 15444-1 B.12.1.3: \"To use this progression, XRsiz and YRsiz values must be powers of two for each component.\" B.12.1.4 has the same for PCRL. -2^31 is one bit of an int of 32 bits, as on 386 and arm, and there it passed for a power of two and was refused further on, for another reason than on a 64-bit host. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "encode_options.go",
+      "count": 1,
+      "old": "return v >= 0 && v&(v-1) == 0 }",
+      "new": "return v&(v-1) == 0 }"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersNameTheRuleForANegativeFactor"
+    },
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersTakePowersOfTwoOnly"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPositionOrdersNameTheRuleForANegativeFactor",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

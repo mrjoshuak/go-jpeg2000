@@ -124,8 +124,8 @@ func generatePLT(lengths []int) ([]byte, error) {
 // A segment that lists no length has an Lplt of 3, where Table A.37 gives 4 to
 // 65,535. It is read as it stands: OpenJPEG 2.5.4 writes 3 for a tile-part with no
 // packet (TestAPLTThatListsNothingIsRead).
-func parsePLT(body []byte) (zplt int, lengths []int, err error) {
-	zplt, err = eachPLTLength(body, func(n int) { lengths = append(lengths, n) })
+func parsePLT(body []byte) (zplt int, lengths []int64, err error) {
+	zplt, err = eachPLTLength(body, func(n int64) { lengths = append(lengths, n) })
 	if err != nil {
 		return 0, nil, err
 	}
@@ -134,18 +134,20 @@ func parsePLT(body []byte) (zplt int, lengths []int, err error) {
 
 // checkPLT is parsePLT without the lengths, which are eight times the size of the
 // segment.
-func checkPLT(body []byte) (zplt int, lengths []int, err error) {
-	zplt, err = eachPLTLength(body, func(int) {})
+func checkPLT(body []byte) (zplt int, lengths []int64, err error) {
+	zplt, err = eachPLTLength(body, func(int64) {})
 	return zplt, nil, err
 }
 
-// eachPLTLength calls visit with each length of a PLT marker segment body.
-func eachPLTLength(body []byte, visit func(n int)) (zplt int, err error) {
+// eachPLTLength calls visit with each length of a PLT marker segment body, which
+// is at most 2^31-1. The six bytes of an SOP segment may be added to one
+// (withSOPs), and an int of 32 bits does not hold that sum.
+func eachPLTLength(body []byte, visit func(n int64)) (zplt int, err error) {
 	if len(body) < 1 {
 		return 0, fmt.Errorf("PLT segment has no Zplt (ISO/IEC 15444-1 Table A.37)")
 	}
 	zplt = int(body[0])
-	n := 0
+	n := int64(0)
 	started := false
 	for _, b := range body[1:] {
 		// Guard the accumulator: a segment of 0x80 bytes would otherwise
@@ -154,7 +156,7 @@ func eachPLTLength(body []byte, visit func(n int)) (zplt int, err error) {
 			// Table A.36 sets no limit, so this is one of ours.
 			return 0, unsupportedf("a packet of more than %d bytes (PLT, ISO/IEC 15444-1 A.7.3)", 1<<31-1)
 		}
-		n = n<<7 | int(b&0x7F)
+		n = n<<7 | int64(b&0x7F)
 		started = true
 		if b&0x80 == 0 {
 			visit(n)
@@ -250,23 +252,23 @@ func generateTLM(tileIdx []int, lengths []uint32) ([]byte, error) {
 // pltList is the PLT segments of one tile-part header, by their Zplt. They are
 // one list of lengths, joined in the order of Zplt (A.7.3), which need not be
 // the order they are written in.
-type pltList [][]int
+type pltList [][]int64
 
 // put adds the lengths of the segment numbered zplt.
-func (l *pltList) put(zplt int, lens []int) error {
+func (l *pltList) put(zplt int, lens []int64) error {
 	for len(*l) <= zplt {
 		*l = append(*l, nil)
 	}
 	if (*l)[zplt] != nil {
 		return fmt.Errorf("a second segment with Zplt %d in one tile-part header (ISO/IEC 15444-1 A.7.3)", zplt)
 	}
-	(*l)[zplt] = append([]int{}, lens...)
+	(*l)[zplt] = append([]int64{}, lens...)
 	return nil
 }
 
 // lengths returns the one list.
-func (l pltList) lengths() []int {
-	var out []int
+func (l pltList) lengths() []int64 {
+	var out []int64
 	for _, lens := range l {
 		out = append(out, lens...)
 	}
@@ -276,13 +278,13 @@ func (l pltList) lengths() []int {
 // headerPLT returns the lengths the PLT segments of a tile-part header list. The
 // header is the marker segments of cs from from up to its SOD marker at sod, as
 // walkTileParts found them. What an error means is for tilePart.plt to say.
-func headerPLT(cs []byte, from, sod int) ([]int, error) {
+func headerPLT(cs []byte, from, sod int) ([]int64, error) {
 	return readHeaderPLT(cs, from, sod, parsePLT)
 }
 
 // readHeaderPLT is headerPLT with each segment read by parse, which is checkPLT
 // where the lengths are not wanted.
-func readHeaderPLT(cs []byte, from, sod int, parse func(body []byte) (zplt int, lengths []int, err error)) ([]int, error) {
+func readHeaderPLT(cs []byte, from, sod int, parse func(body []byte) (zplt int, lengths []int64, err error)) ([]int64, error) {
 	var list pltList
 	for p := from; p < sod; {
 		m := codestream.Marker(binary.BigEndian.Uint16(cs[p:]))
@@ -359,12 +361,12 @@ const sopSegmentLen = 6
 // comes back as bytes that are not its own. Reading it as the old form there
 // would misread a file to the standard cut at the same place, and that one
 // is kept right.
-func pltOnTheData(lens []int, data []byte, first int, sop bool) []int {
+func pltOnTheData(lens []int64, data []byte, first int, sop bool) []int64 {
 	if !sop || len(lens) == 0 {
 		return lens
 	}
 	if len(lens) == 1 {
-		if !sopAt(data, 0, first) || lens[0] < 0 || lens[0] != len(data)-sopSegmentLen {
+		if !sopAt(data, 0, first) || lens[0] < 0 || lens[0] != int64(len(data)-sopSegmentLen) {
 			return lens
 		}
 	} else if !pltLeadsToSOPs(lens, data, first) {
@@ -379,10 +381,10 @@ func pltOnTheData(lens []int, data []byte, first int, sop bool) []int {
 // says it had and not to what is left of it: a cut that took the second SOP
 // segment leaves the first packet as long as it was. Lengths that add up to
 // neither are judged by the data.
-func pltOfCutTilePart(lens []int, data []byte, first int, sop bool, size int64) []int {
+func pltOfCutTilePart(lens []int64, data []byte, first int, sop bool, size int64) []int64 {
 	sum := int64(0)
 	for _, n := range lens {
-		sum += int64(n)
+		sum += n
 	}
 	if sum == size {
 		return lens
@@ -395,8 +397,8 @@ func pltOfCutTilePart(lens []int, data []byte, first int, sop bool, size int64) 
 
 // withSOPs returns the lengths with the six bytes of an SOP segment added to
 // each.
-func withSOPs(lens []int) []int {
-	out := make([]int, len(lens))
+func withSOPs(lens []int64) []int64 {
+	out := make([]int64, len(lens))
 	for i, n := range lens {
 		out[i] = n + sopSegmentLen
 	}
@@ -407,7 +409,7 @@ func withSOPs(lens []int) []int {
 // SOP segment added, lead from the segment of the first packet to that of the
 // second, and on to that of every later packet whose segment is wholly in the
 // data, each carrying the number of its packet.
-func pltLeadsToSOPs(lens []int, data []byte, first int) bool {
+func pltLeadsToSOPs(lens []int64, data []byte, first int) bool {
 	pos, found := 0, 0
 	for k, n := range lens {
 		if pos > len(data)-sopSegmentLen {
@@ -417,10 +419,10 @@ func pltLeadsToSOPs(lens []int, data []byte, first int) bool {
 			return false
 		}
 		found++
-		if n < 0 || n > len(data)-pos-sopSegmentLen {
+		if n < 0 || n > int64(len(data)-pos-sopSegmentLen) {
 			break
 		}
-		pos += n + sopSegmentLen
+		pos += int(n) + sopSegmentLen
 	}
 	return found >= 2
 }
