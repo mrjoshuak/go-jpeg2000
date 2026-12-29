@@ -1,0 +1,11 @@
+id: 219
+title: A SOC, EOC or EPH marker in a tile-part header is refused for a segment length that is none
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: eff84f0
+fixed-in: unreleased
+tests: TestADelimiterInATilePartHeaderIsNamed
+note: The walk to SOD took the two bytes behind it for a length ("the marker segment at offset 122
+    declares 65427 bytes"), or stopped 64 KB on at a byte that is no marker. Named now, as in the
+    main header. A PRF or CPF segment too short to read is named too; it was UNKNOWN.

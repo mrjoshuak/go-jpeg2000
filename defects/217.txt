@@ -1,0 +1,11 @@
+id: 217
+title: Packet headers packed into a PPT in the main header or a PPM in a tile-part header are passed over
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: d6f4969
+fixed-in: unreleased
+tests: TestPackedPacketHeadersOutOfPlaceAreRefused
+note: Table A.2 has PPM in the main header and PPT in tile-part headers. In the other one each was
+    stepped over, and a file with its packet headers there decoded to other samples (22,906 of
+    23,040) with no error. opj_decompress refuses it. Unsupported by name now, as one in place is.

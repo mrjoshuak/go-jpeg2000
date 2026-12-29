@@ -628,6 +628,19 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **Packet headers packed into the other header are refused, not stepped over** (defect 217). A
+  PPT segment in the main header or a PPM segment in a tile-part header, where Table A.2 does
+  not have them, was passed over, and a file whose packet headers were in it decoded to other
+  samples with no error. Every reader that reads packets refuses it as unsupported now, as it
+  refuses the same segment in its own header. OpenJPEG refuses it for its place.
+- **The packet index refuses a tile whose first POC comes after packets of it** (defect 218).
+  T.800 A.6.6 has it in the tile's first tile-part header. The decodes read such a file by the
+  POC, as OpenJPEG does. `BuildPacketIndex` and `ExtractPackets` returned packets in the main
+  header's order with no error, and a progressive decode fed from them returned other samples.
+  They refuse it by name now, whatever the tolerance.
+- **A SOC, EOC or EPH marker in a tile-part header is named** (defect 219), as it is in the main
+  header. The error gave a segment length that was none. A PRF or CPF segment too short to read
+  is named too.
 - **The boxes of a file are held to their places and their tables** (defects 207 to 215), as
   T.800 Annex I and T.801 M.11 have them and as OpenJPEG refuses them. Each of these was read
   with no error, and three gave a palette file back as gray indices:

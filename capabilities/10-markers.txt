@@ -376,6 +376,8 @@ read: refused by name
 read-note: jpeg2000: PPM (packet headers packed into the main header) is not supported
 write: not offered
 defect: 13
+remark: A PPM in a tile-part header, where Table A.2 does not have it, is refused the same way
+    (defect 217).
 
 id: marker.ppt
 what: PPT: packet headers packed into tile-part headers
@@ -386,6 +388,8 @@ read: refused by name
 read-note: jpeg2000: PPT (packet headers packed into a tile-part header, tile 0) is not supported
 write: not offered
 defect: 13
+remark: A PPT in the main header, where Table A.2 does not have it, is refused the same way
+    (defect 217).
 
 id: marker.sop
 what: SOP: a marker before each packet

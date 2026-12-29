@@ -1,0 +1,11 @@
+id: 218
+title: The packet index misplaces a tile's packets where its first POC is in a later tile-part header
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 122720e
+fixed-in: unreleased
+tests: TestAPOCBehindPacketsIsIndexedByNoReader
+note: T.800 A.6.6 has it in the tile's first. The decodes read such a file by the POC, as OpenJPEG
+    does; BuildPacketIndex and ExtractPackets returned other packets with no error, and the
+    progressive decoder 7,346 of 7,680 samples wrong. They refuse it now, whatever order it gives.
