@@ -1,0 +1,39 @@
+{
+  "id": "jpx-walk-behind-the-codestream-ends-in-silence",
+  "codec": "JP2",
+  "description": "Whatever stops the reading of the boxes behind the codestream of a JPX file is taken for the end of the file, so that a color or a second image there is lost with no error",
+  "spec": "ITU-T T.801 M.11.5: 'the JPX file format allows the JP2 Header box to be located anywhere at the top-level of the file'. ISO/IEC 15444-1 I.4 and Table I.1: a box has the length it states, which is no less than its header's. Decode returned the samples of an e-sYCC file unconverted, and the indices of a palette file as gray.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\treturn d.restError(b, err)\n",
+      "new": "\t\t\treturn nil\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatStopsTheWalkBehindACodestreamIsNamed"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAColorBehindTheCodestreamIsNotLostInSilence"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
