@@ -1,0 +1,31 @@
+{
+  "id": "jp2-without-its-codestream-not-named",
+  "codec": "JP2",
+  "description": "A file that ends between two boxes in front of its codestream is refused with no error a caller can test for",
+  "spec": "ISO/IEC 15444-1 Table I.2: the contiguous codestream box is required.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\t\treturn noCodestream(last)\n",
+      "new": "\t\t\treturn errors.New(\"no codestream found\")\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2NoCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileCutInFrontOfItsCodestreamIsNamed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

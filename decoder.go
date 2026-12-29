@@ -327,7 +327,7 @@ func (d *decoder) readJP2() error {
 // readBoxes reads the boxes of a file as far as they are needed.
 func (d *decoder) readBoxes() error {
 	boxReader := box.NewReader(d.r)
-	var before box.Type
+	last := &box.Box{} // the box in front of the one that is read
 
 	for {
 		var b *box.Box
@@ -338,13 +338,13 @@ func (d *decoder) readBoxes() error {
 			b, err = boxReader.ReadBox()
 		}
 		if err == io.EOF {
-			break
+			return noCodestream(last)
 		}
 		if b != nil {
-			if err := d.checkPlace(b.Type, before); err != nil {
+			if err := d.checkPlace(b.Type, last.Type); err != nil {
 				return err
 			}
-			before = b.Type
+			last = b
 		}
 		if d.opened != nil {
 			return nil
@@ -358,6 +358,9 @@ func (d *decoder) readBoxes() error {
 			}
 			d.codestream = b.Contents
 			return nil
+		}
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return cutInFront(b, last)
 		}
 		if err != nil {
 			return boxError(err)
@@ -408,11 +411,28 @@ func (d *decoder) readBoxes() error {
 			return d.readRest(boxReader)
 		}
 	}
+}
 
-	if d.codestream == nil {
-		return fmt.Errorf("no codestream found in JP2 file")
+// cutInFront is the error for a file that ends inside a box in front of its
+// codestream: in the contents of b, or, where b is nil, in the length and type
+// of the box behind last. There is no image without the codestream, whatever the
+// tolerance.
+func cutInFront(b, last *box.Box) error {
+	if b == nil {
+		return fmt.Errorf("jpeg2000: the file ends inside the length and type of the box behind its %q box: %w", last.Type, ErrTruncated)
 	}
-	return nil
+	return fmt.Errorf("jpeg2000: the %q box is %d bytes long, and the file ends %d bytes into its contents: %w",
+		b.Type, b.Length, len(b.Contents), ErrTruncated)
+}
+
+// noCodestream is the error for a file that ends behind the box last and has no
+// codestream box. More of the file may have one, but for a box that runs to the
+// end of it: that one takes whatever comes.
+func noCodestream(last *box.Box) error {
+	if last.ToEnd {
+		return fmt.Errorf("jpeg2000: the file holds no codestream box (jp2c), and its %q box has length 0 and runs to the end of the file; T.800 Table I.2 requires one", last.Type)
+	}
+	return fmt.Errorf("jpeg2000: the file ends behind its %q box, and no codestream box (jp2c) has come: %w", last.Type, ErrTruncated)
 }
 
 // readHeaderBox reads the JP2 header box.

@@ -1,0 +1,31 @@
+{
+  "id": "jp2-cut-in-front-of-its-codestream-not-named",
+  "codec": "JP2",
+  "description": "A file that ends inside a box in front of its codestream is refused with no error a caller can test for",
+  "spec": "ISO/IEC 15444-1 I.4: a box's length is its size, and a file that ends in front of it was cut short.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "if errors.Is(err, io.ErrUnexpectedEOF) {\n\t\t\treturn cutInFront(",
+      "new": "if errors.Is(err, io.ErrNoProgress) {\n\t\t\treturn cutInFront("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecode_TruncatedFtypBox"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileCutInFrontOfItsCodestreamIsNamed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

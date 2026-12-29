@@ -96,6 +96,13 @@ func SetDefaultTolerance(t Tolerance) {
 // jplh or rreq): the codestream is whole, and what the box says of the image is
 // not known. One that ends inside any other box there is read.
 //
+// Every read of a file returns it for one that ends in front of its codestream,
+// whatever the tolerance: inside its signature box or another box, inside the
+// length and type of one, or between two with no codestream box yet. Not so where
+// the last box says that it runs to the end of the file, since no more of the file
+// would then be a codestream box. image.Decode and image.DecodeConfig do not know
+// a file of fewer than 12 bytes for one of this package's.
+//
 // A decode also returns it for an HT code-block whose bytes cannot be those of
 // one, and for a codestream with no tile-part of a tile that holds samples. The
 // two packet functions return it for neither: they read no code-block, and they

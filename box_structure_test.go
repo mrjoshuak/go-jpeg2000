@@ -489,3 +489,49 @@ func TestAnImageHeaderBoxIsHeldToItsTable(t *testing.T) {
 		return forms
 	})
 }
+
+// TestAFileCutInFrontOfItsCodestreamIsNamed holds defect 214. A file that ends
+// inside its signature box or its codestream box was ErrTruncated, and one that
+// ends anywhere between was an error of no kind, so a caller that waits for more
+// of the file on ErrTruncated stopped at byte 12. It is ErrTruncated at every
+// byte, and says where the file ends. A box whose length is no box's is not cut
+// short, and one that runs to the end of the file leaves no room for a codestream.
+func TestAFileCutInFrontOfItsCodestreamIsNamed(t *testing.T) {
+	checkForms(t, func(b boxBase) []boxForm {
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		var forms []boxForm
+		for _, ftyp := range []jp2Child{b.jp2, b.jpx} {
+			// Where each box begins, its contents begin, and the last one ends.
+			boxes := []jp2Child{ftyp, b.hdr, uuid}
+			front := jp2File(boxes...)
+			for n := 1; n < len(front)+8; n++ {
+				if n > 60 && n < len(front)-60 && n%37 != 0 {
+					continue // inside the contents of the header box
+				}
+				says := fmt.Sprintf("jpeg2000: the file ends %d bytes in", n)
+				start, last := 12, "jP  "
+				for _, c := range append(boxes[:3:3], b.code) {
+					switch in := n - start; {
+					case in == 0:
+						says = fmt.Sprintf("jpeg2000: the file ends behind its %q box, and no codestream box (jp2c) has come", last)
+					case in > 0 && in < 8:
+						says = fmt.Sprintf("jpeg2000: the file ends inside the length and type of the box behind its %q box", last)
+					case in >= 8 && in < 8+len(c.body):
+						says = fmt.Sprintf("jpeg2000: the %q box is %d bytes long, and the file ends %d bytes into its contents", c.typ, 8+len(c.body), in-8)
+					}
+					start, last = start+8+len(c.body), c.typ
+				}
+				forms = append(forms, boxForm{name: fmt.Sprintf("%s, %d bytes", ftyp.body[:3], n), file: jp2File(append(boxes[:3:3], b.code)...)[:n], says: says, kind: ErrTruncated})
+			}
+			long := append(jp2File(ftyp, b.hdr), "\x00\x00\x00\x01uuid\x00\x00"...)
+			toEnd := append(jp2File(ftyp, b.hdr), "\x00\x00\x00\x00uuid0123"...)
+			forms = append(forms,
+				boxForm{name: string(ftyp.body[:3]) + ", in an extended length", file: long, says: `the length and type of the box behind its "jp2h" box`, kind: ErrTruncated},
+				boxForm{name: string(ftyp.body[:3]) + ", a box to the end of the file", file: toEnd,
+					says: `jpeg2000: the file holds no codestream box (jp2c), and its "uuid" box has length 0`},
+				boxForm{name: string(ftyp.body[:3]) + ", a box of LBox 4", file: append(jp2File(ftyp, b.hdr), "\x00\x00\x00\x04uuid"...),
+					says: `invalid box length: a "uuid" box of 4 bytes`})
+		}
+		return forms
+	})
+}
