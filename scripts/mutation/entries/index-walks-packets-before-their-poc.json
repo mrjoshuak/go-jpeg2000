@@ -1,0 +1,31 @@
+{
+  "id": "index-walks-packets-before-their-poc",
+  "codec": "T2",
+  "description": "The packet index takes a tile's first POC from a later tile-part header, and returns the packets before it in the order of the COD",
+  "spec": "ISO/IEC 15444-1 A.6.6: 'a POC marker segment must appear in the first tile-part header of that tile.' opj_decompress 2.5.4 reads such a file by the POC, as the decode does.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "if first && w.walked && len(",
+      "new": "if first && w.walked && tiles < 0 && len("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPOCBehindPacketsIsIndexedByNoReader"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

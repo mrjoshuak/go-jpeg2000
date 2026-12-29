@@ -218,6 +218,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // after those they name is refused, whatever the tolerance, as a decode refuses
 // it: ISO/IEC 15444-1 A.6.6 has them define the progression of every packet.
 //
+// So is one with a tile whose first POC marker segment comes after packets of the
+// tile, whatever the tolerance: A.6.6 has it in the tile's first tile-part header.
+// A decode reads such a file by the POC.
+//
 // A packet the codestream holds only part of is one it does not hold: Range
 // returns false for it and GetPacket no bytes. A codestream whose tile-part lengths were corrected to what remains (ISO/IEC
 // 15444-1 B.11) is not cut short, and may end with such a packet.
@@ -334,8 +338,11 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		w.parts++
 		// What this tile-part's header declares is added to what the tile's
 		// earlier ones did: a POC in each lists the tile's progressions in
-		// order (A.6.6), and the packets already indexed were walked by the
-		// entries that came first, so adding entries never reorders them.
+		// order (A.6.6). Where the first had one, the packets already indexed
+		// were walked by the entries that came first, and adding entries never
+		// reorders them. Where it had none they were walked by the main header,
+		// and progressionLateError refuses the tile.
+		first := len(w.tph.ProgressionOrderChanges) == 0
 		if sodPos-2 > tpHeaderPos {
 			if err := codestream.ParseTilePartHeader(mainHeader, cs[tpHeaderPos:sodPos-2], &w.tph); err != nil {
 				return tilePartHeaderError(int(tileIndex), err)
@@ -351,6 +358,21 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 				}
 				w.header = th
 			}
+		}
+		if first && w.walked && len(w.tph.ProgressionOrderChanges) > 0 {
+			return progressionLateError(tp.tile, tp.index)
+		}
+		w.walked = w.walked || tileDataEnd > sodPos
+		// Packets walked in an order that is not theirs may be misread, and the
+		// POC that comes after them is then what is wrong with the tile.
+		misread := func(err error) error {
+			if len(w.tph.ProgressionOrderChanges) > 0 {
+				return err
+			}
+			if part := laterProgression(cs, mainHeader, tp, tiles); part > 0 {
+				return progressionLateError(tp.tile, part)
+			}
+			return err
 		}
 		if tp.misstated && strict {
 			return tp.psotError()
@@ -419,10 +441,10 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 			pltLens = pltOnTheData(pltLens, cs[sodPos:tileDataEnd], w.done, useSOP)
 		}
 		if err := idx.indexTilePackets(w.header, tileIndex, cs, sodPos, tileDataEnd, pltLens, w); err != nil {
-			return fmt.Errorf("indexing tile %d packets: %w", tileIndex, err)
+			return misread(fmt.Errorf("indexing tile %d packets: %w", tileIndex, err))
 		}
 		if w.lost != nil && strict {
-			return w.lost
+			return misread(w.lost)
 		}
 		if open && w.cut && strict {
 			return errPacketCut
@@ -481,6 +503,37 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	return idx, nil
 }
 
+// progressionLateError is the error for a tile whose first POC is in the header
+// of a tile-part after the first, behind packets. ISO/IEC 15444-1 A.6.6 has one in
+// the first tile-part header of a tile that has any, and each progression described
+// before its packets. A decode has every header of the tile before it reads a
+// packet, and reads such a file by the POC, as OpenJPEG does.
+func progressionLateError(tile, part int) error {
+	return fmt.Errorf("jpeg2000: malformed codestream: tile %d: its first POC is in the header of tile-part %d, after packets "+
+		"it orders, and has to be in that of tile-part 0 (ISO/IEC 15444-1 A.6.6)", tile, part)
+}
+
+// laterProgression returns which tile-part after tp is the first of its tile to
+// have a POC, or 0. It is asked once, of a codestream that is refused either way.
+func laterProgression(cs []byte, main *codestream.Header, tp *tilePart, tiles int) int {
+	part, tile := 0, tp.tile
+	_, _ = walkTileParts(cs, tp.next, tiles, func(tp *tilePart) error {
+		if tp.err != nil || tp.tile != tile {
+			return nil
+		}
+		var tph codestream.TilePartHeader
+		if err := codestream.ParseTilePartHeader(main, cs[tp.pos+12:tp.sod], &tph); err != nil {
+			return errStopWalk
+		}
+		if len(tph.ProgressionOrderChanges) == 0 {
+			return nil
+		}
+		part = tp.index
+		return errStopWalk
+	})
+	return part
+}
+
 // tileWalk is one tile's packet walk, carried from each of its tile-parts into
 // the next. The tag trees of the precincts in grid hold inclusion and
 // zero-bit-plane state that a later packet's header is coded against, so they
@@ -493,6 +546,8 @@ type tileWalk struct {
 	grid  *precinctGrid
 	done  int
 	parts int // how many of the tile's tile-parts have been seen
+	// walked says one of them had data.
+	walked bool
 	// ended says the tile's tail has been noted: nothing after it is a
 	// packet of this tile.
 	ended    bool

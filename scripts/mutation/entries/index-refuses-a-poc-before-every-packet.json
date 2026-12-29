@@ -1,0 +1,31 @@
+{
+  "id": "index-refuses-a-poc-before-every-packet",
+  "codec": "T2",
+  "description": "The packet index refuses a tile whose POC is in a later tile-part header though no packet is before it",
+  "spec": "ISO/IEC 15444-1 A.6.6 has a progression described 'before any packets of that progression are found', and here it is. opj_decompress 2.5.4 reads the file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "if first && w.walked && len(",
+      "new": "if first && w.parts > 1 && len("
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPOCBehindPacketsIsIndexedByNoReader"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

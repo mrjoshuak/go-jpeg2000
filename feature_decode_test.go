@@ -489,6 +489,99 @@ func TestPOCFromOpenJPEG(t *testing.T) {
 	}
 }
 
+// TestAPOCBehindPacketsIsIndexedByNoReader: A.6.6 has the first POC of a tile in
+// its first tile-part header. A decode has every header of a tile before it reads a
+// packet and reads a file with it in the second, as opj_decompress 2.5.4 does. The
+// packet index had walked the first tile-part in the order of the COD by then: its
+// addresses were of other packets, with no error, or it called the file cut short.
+// What reads packets refuses it, and the decodes read it to the source's samples.
+func TestAPOCBehindPacketsIsIndexedByNoReader(t *testing.T) {
+	readsPackets := map[string]bool{"BuildPacketIndex": true, "ExtractPackets": true, "ProgressiveDecoder fed every packet": true}
+	poc := readOracle(t, "poc.j2k")
+	pix, w, h := readOraclePGM(t, "mixed48x40.pgm")
+	sot := firstSOT(poc)
+	entries := append([]byte(nil), poc[sot+12+4:sot+12+4+14]...)
+	bare := splice(poc, sot+12, 18, nil)
+	if poc[sot+13] != 0x5F || bare[sot+12] != 0xFF || bare[sot+13] != 0x93 {
+		t.Fatal("poc.j2k has more or less in its first tile-part header than a POC of two entries")
+	}
+	binary.BigEndian.PutUint32(bare[sot+6:], binary.BigEndian.Uint32(bare[sot+6:])-18)
+	in := func(cs []byte, where headerPlace, entries ...byte) []byte {
+		return putIn(t, cs, where, segment(codestream.POC, entries...))
+	}
+
+	// A file with SOP segments whose COD has another order than its packets: the
+	// first tile-part is misread before the POC is come to.
+	sops := oracleFile(t, "layers-tpr-RPCL.j2k")
+	inOrder := pocEntry(0, 0, 0xFFFF, 33, 255, RPCL)
+	miscoded := withCODProgression(t, sops, LRCP)
+
+	// The tile with a first tile-part that has no packet, and the POC in its
+	// second: it is in front of every packet.
+	noPacket := append(append([]byte(nil), poc[sot:sot+12]...), 0xFF, 0x93)
+	binary.BigEndian.PutUint32(noPacket[6:], uint32(len(noPacket)))
+	behindNone := splice(poc, sot, 0, noPacket)
+	for p, i := sot, byte(0); behindNone[p+1] == 0x90; i++ {
+		behindNone[p+10], behindNone[p+11] = i, 3
+		p += int(binary.BigEndian.Uint32(behindNone[p+6:]))
+	}
+
+	for _, c := range []struct {
+		name     string
+		of, file []byte
+		refused  bool
+	}{
+		{"the POC in the second tile-part header", poc, in(bare, laterTilePart, entries...), true},
+		{"the first progression in the main header", sops, in(in(sops, mainHeader, inOrder...), laterTilePart, inOrder...), true},
+		{"packets misread before the POC", sops, in(miscoded, laterTilePart, inOrder...), true},
+		{"a progression in each header", poc, in(in(bare, firstTilePart, entries[:7]...), laterTilePart, entries[7:]...), false},
+		{"every progression in the first, and again in the second", poc, in(poc, laterTilePart, entries...), false},
+		{"no packet in front of the POC", poc, behindNone, false},
+	} {
+		if &c.of[0] == &poc[0] {
+			requireOraclePGM(t, c.name, c.file, pix, w, h)
+		} else {
+			requireSame(t, c.name, planes(t, c.file), planes(t, c.of))
+		}
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			img, err := DecodeFloatConfig(bytes.NewReader(c.file), &Config{Tolerance: tol})
+			if err != nil {
+				t.Errorf("%s, %v: %v", c.name, tol, err)
+				continue
+			}
+			requireSame(t, c.name, img, planes(t, c.of))
+			func() {
+				SetDefaultTolerance(tol)
+				defer SetDefaultTolerance(0)
+				for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
+					err := e.run(c.file)
+					if !c.refused || !readsPackets[e.name] {
+						if err != nil {
+							t.Errorf("%s, %v: %s: %v", c.name, tol, e.name, err)
+						}
+						continue
+					}
+					if err == nil || !strings.Contains(err.Error(), "its first POC is in the header of tile-part 1") || !strings.Contains(err.Error(), "A.6.6") ||
+						errors.Is(err, ErrTruncated) || errors.Is(err, ErrUnsupportedFeature) {
+						t.Errorf("%s, %v: %s: %v, want it malformed by A.6.6", c.name, tol, e.name, err)
+					}
+				}
+				if _, err := DecodeMetadata(bytes.NewReader(c.file)); err != nil {
+					t.Errorf("%s, %v: DecodeMetadata: %v", c.name, tol, err)
+				}
+				if c.refused {
+					return
+				}
+				got, err := ExtractPackets(c.file)
+				want, wantErr := ExtractPackets(c.of)
+				if err != nil || wantErr != nil || !reflect.DeepEqual(got, want) {
+					t.Errorf("%s, %v: not the packets of the file it was made from (%v, %v)", c.name, tol, err, wantErr)
+				}
+			}()
+		}
+	}
+}
+
 // TestPOCWalkOrder pins the order packetWalk visits packets in for a
 // POC whose second progression overlaps its first, worked out by hand from
 // A.6.6 and B.12.2: two layers, three resolutions, two components, one

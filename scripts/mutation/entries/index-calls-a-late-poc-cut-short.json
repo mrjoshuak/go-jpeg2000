@@ -1,0 +1,31 @@
+{
+  "id": "index-calls-a-late-poc-cut-short",
+  "codec": "T2",
+  "description": "A tile misread because its POC comes after its packets is refused as cut short",
+  "spec": "ISO/IEC 15444-1 A.6.6: 'a POC marker segment must appear in the first tile-part header of that tile.' The file is whole, and its packets are misread by the order of the COD.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "packets.go",
+      "count": 1,
+      "old": "tp, tiles); part > 0 {",
+      "new": "tp, tiles); part > 1<<20 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPOCFromOpenJPEG"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPOCBehindPacketsIsIndexedByNoReader"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
