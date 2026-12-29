@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\tfor p := tp.pos + 12; ; p += 2 {\n",
-      "new": "\tif q := s.next(tp.pos+2, end); q >= 0 {\n\t\treturn q\n\t}\n\tfor p := tp.pos + 12; ; p += 2 {\n"
+      "old": "\tif end := s.led(tp.pos); end >= 0 {\n\t\treturn end\n",
+      "new": "\tif end := s.led(tp.pos); end >= 0 {\n\t\tif q := s.next(tp.pos+2, end); q >= 0 && s.marker(q, codestream.EOC) {\n\t\t\treturn q\n\t\t}\n\t\treturn end\n"
     }
   ],
   "existing_tests": [

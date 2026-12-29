@@ -1,0 +1,31 @@
+{
+  "id": "quote-in-a-lost-tile-part-taken-for-one-of-the-file",
+  "codec": "decode",
+  "description": "Behind a tile-part header that cannot be read, a tolerant decode looks for tile-parts in front of where its Psot leads, and returns one that a comment quotes",
+  "spec": "Defect 232; ISO/IEC 15444-1 A.4.2: Psot is the length of the tile-part from its SOT marker, so nothing in front of where it leads is another. A.9.2: the data of a comment is any bytes.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\tif end := s.led(tp.pos); end >= 0 {\n\t\treturn end\n",
+      "new": "\tif end := s.led(tp.pos); end >= 0 {\n\t\tfor p := tp.pos + 12; p < end; p++ {\n\t\t\tif to := s.led(p); s.marker(p, codestream.SOT) && to >= 0 && to <= end {\n\t\t\t\treturn p\n\t\t\t}\n\t\t}\n\t\treturn end\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestATileEndsAtAHeaderThatCannotBeRead|TestEveryLostHeaderIsListed|TestAnEOCInATilePartHeaderEndsNothing|TestNoReaderGoesPastEOC|TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatALostTilePartHoldsIsNotTheFiles"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

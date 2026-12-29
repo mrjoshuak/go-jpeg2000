@@ -56,7 +56,10 @@ const (
 	// the first header of a file: past an SOC, EOC or EPH marker or a segment length
 	// of 0 to 2 it reads on and keeps the tile, and for a segment it knows with a
 	// length past the end of the file it keeps no tile. This decoder ends the tile at
-	// that tile-part in both cases. A tile-part of a tile the image does not have is
+	// that tile-part in both cases. If the length of such a tile-part is wrong too,
+	// the next is found by its SOT marker: bytes that read as a tile-part, as a
+	// comment that quotes one has them, are then taken for one, and an EOC marker
+	// behind them for the end. A tile-part of a tile the image does not have is
 	// passed over. Packets whose PLT marker segments cannot be read are read by
 	// their headers. A sample past the last entry of a palette takes that entry.
 	// Behind the codestream of a JPX file, a header box that the

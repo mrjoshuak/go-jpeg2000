@@ -223,32 +223,24 @@ func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended boo
 }
 
 // resume is where the walk goes on behind a tile-part whose header cannot be
-// read. Where its Psot leads to a marker that is where it ends, unless another
-// begins before that whose Psot does too. An EOC marker in front of there is in
-// the tile-part and ends nothing. Where the Psot is wrong as well, an EOC marker is
-// in the header if what follows it can only be in one.
+// read. Where its Psot leads to a marker that is where it ends (A.4.2), and what is
+// in front of there is not looked at: an SOT or EOC marker in it is the tile-part's,
+// as those of a codestream that a comment quotes are. Where the Psot is wrong as
+// well, the next SOT marker is where it ends, or an EOC marker unless what follows
+// that can only be in a header. A comment may hold either there, and nothing tells
+// them from the file's.
 func (s *tilePartScan) resume(tp *tilePart) int {
 	if !s.tolerant {
 		return s.next(tp.pos+2, s.limit)
 	}
-	end := s.led(tp.pos)
-	if end < 0 {
-		e := s.next(tp.pos+2, s.limit)
-		for e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {
-			e = s.next(e+2, s.limit)
-		}
-		return e
+	if end := s.led(tp.pos); end >= 0 {
+		return end
 	}
-	for p := tp.pos + 12; ; p += 2 {
-		i := bytes.Index(s.cs[p:end], []byte{0xFF, 0x90})
-		if i < 0 {
-			return end
-		}
-		p += i
-		if to := s.led(p); to >= 0 && to <= end {
-			return p
-		}
+	e := s.next(tp.pos+2, s.limit)
+	for e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {
+		e = s.next(e+2, s.limit)
 	}
+	return e
 }
 
 // inHeader reports whether a marker is at pos that is in a tile-part header and

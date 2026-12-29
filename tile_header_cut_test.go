@@ -338,3 +338,75 @@ func TestACutInTheCommentOfP104(t *testing.T) {
 		}
 	}
 }
+
+// lostQuote is a whole file whose fifth tile has a header that cannot be read, with
+// a comment in it that holds the bytes of quote. sot is where that header begins.
+func lostQuote(mainHeader []byte, parts []tpPart, quote []byte, tooLong bool) (file []byte, sot int) {
+	all := append([]tpPart{}, parts...)
+	seg := commentOf(quote)
+	if tooLong {
+		seg[2], seg[3] = 0xFF, 0xFF
+	} else {
+		seg = append(seg, 0xFF, 0x4F) // an SOC in front of SOD
+	}
+	all[4].header = append(append([]byte{}, parts[4].header...), seg...)
+	return tpJoin(mainHeader, all), len(tpJoin(mainHeader, all[:4])) - 2
+}
+
+// TestWhatALostTilePartHoldsIsNotTheFiles holds defect 232. A tile-part ends where
+// its Psot leads (A.4.2), and with a header that cannot be read too. A tolerant
+// decode looked for tile-parts in it, and returned the one that a comment quotes as
+// a tile behind, for the EOC marker of the quoted codestream ended the file. What the
+// rule costs is a tile-part of the file that a Psot too large by the whole of it
+// covers: it is left out, and listed.
+func TestWhatALostTilePartHoldsIsNotTheFiles(t *testing.T) {
+	for _, ht := range []bool{false, true} {
+		mainHeader, parts := headerCutFile(t, ht, 0, 2, false)
+		_, others := headerCutFile(t, ht, 0x5A, 2, false)
+		rest := tpJoin(mainHeader, append(append([]tpPart{}, parts[:4]...), parts[5:]...))
+		last := tpJoin(nil, others[8:])
+		for name, quote := range map[string][]byte{
+			"a tile-part and EOC":     last,
+			"a tile-part and no EOC":  append(append([]byte{}, last[:len(last)-2]...), "more"...),
+			"a codestream":            tpJoin(mainHeader, others),
+			"its last two tile-parts": tpJoin(nil, others[7:]),
+		} {
+			for _, tooLong := range []bool{true, false} {
+				name := fmt.Sprintf("HT %v, %s quoted, the comment too long %v", ht, name, tooLong)
+				file, sot := lostQuote(mainHeader, parts, quote, tooLong)
+				checkHeaderVerdict(t, name, file, sot, "tile 4: the header of tile-part 0", rest, "1 of the 9 tiles have no tile-part that can be used")
+				var rep Report
+				if _, err := DecodeFloatConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: &rep}); err != nil || len(rep.Tolerated) != 2 {
+					t.Errorf("%s: %v, and the report is %v, want the header and its tile", name, err, rep.Tolerated)
+				}
+			}
+		}
+
+		name := fmt.Sprintf("HT %v, a Psot that covers the next tile-part", ht)
+		file, sot := lostQuote(mainHeader, parts, []byte("a comment"), false)
+		next := sot + int(binary.BigEndian.Uint32(file[sot+6:]))
+		binary.BigEndian.PutUint32(file[sot+6:], uint32(next-sot)+binary.BigEndian.Uint32(file[next+6:]))
+		without := tpJoin(mainHeader, append(append([]tpPart{}, parts[:4]...), parts[6:]...))
+		checkHeaderVerdict(t, name, file, sot, "tile 4: the header of tile-part 0", without, "1 of the 9 tiles are not in the codestream (tile 5)")
+		var rep Report
+		if _, err := DecodeFloatConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: &rep}); err != nil || len(rep.Tolerated) != 3 {
+			t.Errorf("%s: %v, and the report is %v, want the header, its tile and the one covered", name, err, rep.Tolerated)
+		}
+	}
+}
+
+// TestAQuoteBehindALostHeaderOfAWrongPsot holds what is not told apart: with a Psot
+// that leads nowhere as well, a tile-part that a comment quotes with an EOC marker
+// behind it reads as the last of the file. It is returned as the tile it names, and
+// the tiles behind the comment are listed as not there (the comment of Tolerant).
+func TestAQuoteBehindALostHeaderOfAWrongPsot(t *testing.T) {
+	for _, ht := range []bool{false, true} {
+		mainHeader, parts := headerCutFile(t, ht, 0, 2, false)
+		_, others := headerCutFile(t, ht, 0x5A, 2, false)
+		file, sot := lostQuote(mainHeader, parts, tpJoin(nil, others[8:]), true)
+		binary.BigEndian.PutUint32(file[sot+6:], uint32(len(file)+100000))
+		rest := tpJoin(mainHeader, append(append([]tpPart{}, parts[:4]...), others[8]))
+		checkHeaderVerdict(t, fmt.Sprintf("HT %v", ht), file, sot, "tile 4: the header of tile-part 0", rest,
+			"3 of the 9 tiles are not in the codestream (tile 5, 6, 7)")
+	}
+}

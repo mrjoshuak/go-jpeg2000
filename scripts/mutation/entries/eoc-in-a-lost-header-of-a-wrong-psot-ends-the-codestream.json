@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tfor e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {\n",
-      "new": "\t\tfor false {\n"
+      "old": "\tfor e >= 0 && s.marker(e, codestream.EOC) && s.inHeader(e+2) {\n",
+      "new": "\tfor false {\n"
     }
   ],
   "existing_tests": [
