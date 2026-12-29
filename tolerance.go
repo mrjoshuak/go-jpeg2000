@@ -43,7 +43,8 @@ const (
 	// goes on at the next SOP segment where the file has them, without that
 	// packet and the later packets of the precincts that lost one. An HT
 	// code-block whose coefficients need more bit-planes than this decoder
-	// has, or whose bytes are not those of a code-block, is left at zero. A
+	// has, or whose bytes are not those of a code-block, is left at zero;
+	// a ProgressiveDecoder, which has no Report, refuses it all the same. A
 	// tile-part whose length (Psot) is wrong ends at the next SOT or EOC marker,
 	// or before zeros in front of it, and its tile is left out unless it then
 	// has all its packets and they end there too. A tile ends at a tile-part whose
@@ -92,6 +93,10 @@ var defaultTolerant atomic.Bool
 // two packet functions take no Config either: under a tolerant default they
 // return the packets before the cut, and nothing says there was one. They refuse a
 // tile-part header that cannot be read as they do under Strict.
+//
+// A ProgressiveDecoder has the default too, and no report either.
+// Its Reconstruct says what it leaves out under a tolerant one, and which HT
+// code-blocks it refuses all the same.
 func SetDefaultTolerance(t Tolerance) {
 	defaultTolerant.Store(t == Tolerant)
 }

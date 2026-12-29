@@ -1,0 +1,31 @@
+{
+  "id": "progressive-refuses-an-nlt-of-no-float-width",
+  "codec": "progressive",
+  "description": "The progressive decoder refuses an NLT of type 3 over samples of a width that is no float's, as DecodeFloat does",
+  "spec": "The documentation of ProgressiveDecoder: it returns the integers an NLT maps from, and names an NLT of type 3 over signed samples of up to 24 bits that are not of 16 as the one thing it reads and DecodeFloat refuses (record 228).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "progressive.go",
+      "count": 1,
+      "old": "\treturn checkFloat32Depth(h, false)\n",
+      "new": "\tfor c := range h.ComponentInfo {\n\t\tif p, ok := h.NLTPrecision(c); ok && p != 16 && p != 32 {\n\t\t\treturn unsupportedf(\"NLT type 3 over %d bits\", p)\n\t\t}\n\t}\n\treturn checkFloat32Depth(h, false)\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestProgressiveDecoder_FullFeed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheProgressiveDecoderRefusesWhatItSaysItDoes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -17,6 +17,11 @@ type FloatImage struct {
 	// components differ; Metadata has those of each. ProgressiveDecoder returns
 	// integers for either and gives the first component's.
 	//
+	// An NLT can be of some components and not of others. DecodeFloat then gives 32
+	// and true for the image, whichever they are, with floating-point samples in
+	// those components and integers, as coded, in the others. Nothing in the image
+	// says which are which, and nothing in Metadata does.
+	//
 	// They are NOT inputs: EncodeFloat ignores whatever they hold.
 	//
 	// That is not an oversight but it was undocumented, which is worse. The

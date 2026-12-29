@@ -743,6 +743,28 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       Read by TestNLTTypesOtherThanThreeAreRefused, which holds both decodes
       to the source and then changes the segment a byte at a time.
 
+  float7x3-depth24.j2c                  HT, reversible, 7x3 floats kept to 24
+                                        bits, with an NLT segment
+  float9x6-nlt-on-1.j2c                 three components of 9x6 floats, the
+                                        first 16 bits of each binary32 word, with an NLT segment of the
+                                        second alone
+      python3 pfm.py 7 3 1 > g.pfm; python3 pfm.py 9 6 3 > c.pfm
+      ojph_compress -i g.pfm -o oracle/float7x3-depth24.j2c -reversible true -num_decomps 1 -signed true -bit_depth 24
+      ojph_compress -i c.pfm -o all.j2c -reversible true -num_decomps 2 -signed true -bit_depth 16
+      python3 -c "d=open('all.j2c','rb').read(); i=d.index(b'\xff\x76')+4; open('oracle/float9x6-nlt-on-1.j2c','wb').write(d[:i]+b'\0\1'+d[i+2:])"
+      pfm.py is
+        import struct, sys
+        w, h, n = map(int, sys.argv[1:])
+        sys.stdout.buffer.write(b"%s\n%d %d\n-1.0\n" % (b"PF" if n == 3 else b"Pf", w, h))
+        for y in range(h):
+            for x in range(w):
+                for c in range(n):
+                    sys.stdout.buffer.write(struct.pack("<f", ((x*3 + y*5 + c*7) % 11 - 5) / 4))
+      The last command changes Cnlt from 65535, every component, to 1. The
+      first file is one the progressive decoder reads and DecodeFloat does
+      not (TestTheProgressiveDecoderRefusesWhatItSaysItDoes); the second is
+      in TestFloatImageOfAnNLTOnSomeComponents.
+
   float24x16-lossy.j2c                  float24x16.pfm with the 9/7 transform
       ojph_compress -i oracle/float24x16.pfm -o oracle/float24x16-lossy.j2c -reversible false
       Read by TestOnlyAWholeLosslessDecodeReturnsInfinitiesAndNaNs.

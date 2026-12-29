@@ -38,13 +38,25 @@ type DecoderOption func(*ProgressiveDecoder)
 // It reconstructs integer samples. A codestream carrying an NLT point
 // transform comes back as the integers that transform maps from, not as the
 // floating-point values DecodeFloat returns. Until every packet has been fed
-// those are integers of finite values, as in DecodeFloat. It refuses, with an
-// error wrapping ErrUnsupportedFeature, everything the full decoder refuses,
-// and three things the full decoder reads: subsampled components, coefficients
-// wider than 32 bits, and packets a PacketAddress cannot tell apart. Like DecodeFloat, it refuses samples deeper
-// than the 24 bits float32 holds exactly, and unlike it, it refuses them under
-// an NLT too. A sample reconstructed outside its component's range is returned
-// as the nearest value in it, as DecodeFloat returns it.
+// those are integers of finite values, as in DecodeFloat. A sample
+// reconstructed outside its component's range is returned as the nearest value
+// in it, as DecodeFloat returns it.
+//
+// What it refuses with an error wrapping ErrUnsupportedFeature is what
+// DecodeFloat refuses with one, except for this. It reads one thing DecodeFloat
+// refuses: an NLT of type 3 over signed samples of up to 24 bits that are not of
+// 16, which DecodeFloat has no floating-point type for and this returns as the
+// integers they are. And it refuses four things DecodeFloat reads:
+//
+//   - subsampled components
+//   - coefficients wider than 32 bits, as lossless binary32 samples have
+//   - packets a PacketAddress cannot tell apart: those of more than 256
+//     components, or of more than 65,536 precincts of one resolution
+//   - samples deeper than 24 bits under an NLT; without one, both refuse them,
+//     since float32 does not hold them exactly
+//
+// Decode is not the measure. It refuses what no image.Image holds, such as
+// signed samples or two components, and this returns those.
 type ProgressiveDecoder struct {
 	header       *codestream.Header
 	receivedPkts map[PacketAddress][]byte
@@ -327,6 +339,12 @@ func (d *ProgressiveDecoder) Complete() bool {
 // packets give without the short packet and the later layers of its precinct,
 // which cannot be read without it. A packet longer than its header says is then
 // read by its header. Nothing reports that there was either.
+//
+// It is not the way to one where an HT code-block is damaged, or has
+// coefficients of more bit-planes than are held here. A tolerant decode leaves
+// such a block at zero and lists it in its Report. There is no report here, so
+// Reconstruct refuses the block whatever the default, with an error of the kind
+// a strict decode returns.
 func (d *ProgressiveDecoder) Reconstruct() (*FloatImage, error) {
 	h := d.header
 	numComp := int(h.NumComponents)
