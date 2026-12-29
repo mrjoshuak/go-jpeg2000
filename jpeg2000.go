@@ -1141,6 +1141,9 @@ func DecodeFloatConfig(r io.Reader, cfg *Config) (*FloatImage, error) {
 // It refuses a file whose image is not what its first codestream's header
 // describes; see ErrUnsupportedFeature. Of a JPX file that lists jp2 or jph as
 // compatible it describes the first codestream, which is what Decode returns.
+//
+// It has the tolerance SetDefaultTolerance sets, as Decode has, and then
+// describes the image Decode returns.
 func DecodeMetadata(r io.Reader) (*Metadata, error) {
 	d := newDecoder(r)
 	return d.readMetadata()

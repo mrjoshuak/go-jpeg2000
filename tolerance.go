@@ -61,7 +61,8 @@ var defaultTolerant atomic.Bool
 
 // SetDefaultTolerance sets the tolerance of every decode whose Config does not
 // choose one, which includes every decode through the standard library's
-// image.Decode, and that of BuildPacketIndex and ExtractPackets. Tolerant
+// image.Decode, that of the two that read the headers alone, DecodeMetadata and
+// image.DecodeConfig, and that of BuildPacketIndex and ExtractPackets. Tolerant
 // makes that default tolerant; any other value, the zero value included, makes
 // it Strict again. It is safe for concurrent use, and it changes the default
 // for the whole program, every package in it included.
@@ -69,6 +70,8 @@ var defaultTolerant atomic.Bool
 // A decode through image.Decode cannot be given a Config, so under a tolerant
 // default it returns a partial image with a nil error and no report of what
 // was missing. A caller that has to know uses DecodeConfig with a Report. The
+// two that read the headers have no report either: they describe the image such a
+// decode returns, with no color where the box that gives it could not be read. The
 // two packet functions take no Config either: under a tolerant default they
 // return the packets before the cut, and nothing says there was one.
 func SetDefaultTolerance(t Tolerance) {

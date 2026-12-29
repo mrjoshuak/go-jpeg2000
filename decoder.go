@@ -115,10 +115,13 @@ type decoder struct {
 	leftOut bool
 }
 
-// newDecoder creates a new decoder.
+// newDecoder creates a new decoder, with the program's default tolerance: what
+// reads the headers alone takes no Config, and is to have the verdict on a file
+// that a decode without one has (defect 206).
 func newDecoder(r io.Reader) *decoder {
 	return &decoder{
-		r: bufio.NewReader(r),
+		r:        bufio.NewReader(r),
+		tolerant: tolerant(nil),
 	}
 }
 
