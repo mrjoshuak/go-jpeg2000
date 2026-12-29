@@ -18,8 +18,11 @@ import (
 //
 // This library does not hold a file to the table where it reads it right anyway.
 // A segment in a header that does not allow it, or one too many, is stepped over
-// or replaces the one before it, as OpenJPH reads it, and OpenJPEG where it reads
-// it at all. Every row below that is not refused is therefore
+// or replaces the one before it. A segment out of its header is read so by
+// OpenJPH 0.33.0 and refused by opj_decompress 2.5.4 ("Marker is not compliant
+// with its position"). Of two the last is in force in OpenJPEG too; OpenJPH
+// refuses two COC or two QCC of one component, and reads no QCD or QCC of a
+// tile-part header at all. Every row below that is not refused is therefore
 //
 //	forbidden by Table A.2, tolerated: a reference decoder reads it
 //
