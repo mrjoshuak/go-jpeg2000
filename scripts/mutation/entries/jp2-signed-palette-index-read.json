@@ -1,0 +1,31 @@
+{
+  "id": "jp2-signed-palette-index-read",
+  "codec": "JP2",
+  "description": "a signed component is read as the index of a palette",
+  "spec": "T.800 I.5.3.4: the entries of a palette are numbered from 0, so a negative index has none. The decode is refused by name, as that of a signed channel is.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\t\tif used[c] && ci.IsSigned() {",
+      "new": "\t\tif direct[c] && ci.IsSigned() {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

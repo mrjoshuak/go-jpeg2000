@@ -1,0 +1,31 @@
+{
+  "id": "jp2-unused-signed-component-refused",
+  "codec": "JP2",
+  "description": "a palette file is refused for a signed component that no channel comes from",
+  "spec": "T.800 I.5.3.3: the depth of a channel is that of the palette column it is the output of, or of the component it is the direct output of. I.5.3.5: the channels are those the component mapping box lists, and it need not list every component. An image.Image has no place for signed samples, and those of a component no channel comes from are not in it. opj_decompress 2.5.4 returns the picture, and its samples are the test's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\t\tif used[c] && ci.IsSigned() {",
+      "new": "\t\tif ci.IsSigned() {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

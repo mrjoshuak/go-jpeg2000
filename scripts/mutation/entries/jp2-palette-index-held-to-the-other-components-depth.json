@@ -1,0 +1,31 @@
+{
+  "id": "jp2-palette-index-held-to-the-other-components-depth",
+  "codec": "JP2",
+  "description": "a palette file is refused where its index, or a component no channel uses, is not as deep as another",
+  "spec": "T.800 I.5.3.3: the depth of a channel is that of the palette column it is the output of, or of the component it is the direct output of. I.5.3.5: the channels are those the component mapping box lists, and it need not list every component. testdata/oracle/palette-thin-index.jp2 is an index of 3 bits through three columns of 8, beside two components of 8 bits no channel uses. opj_decompress 2.5.4 returns the picture, and its samples are the test's.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "\t\tif !direct[c] {\n",
+      "new": "\t\tif !direct[c] && c < 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPaletteIsApplied"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
