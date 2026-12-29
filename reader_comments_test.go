@@ -29,6 +29,9 @@ func TestTheProgressiveDecoderRefusesWhatItSaysItDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A checkout that converts line endings, which CI's Windows rows have, ends
+	// each line of the source with a carriage return as well.
+	source = bytes.ReplaceAll(source, []byte("\r\n"), []byte("\n"))
 	comment, _, found := strings.Cut(string(source), "\ntype ProgressiveDecoder struct {")
 	if at := strings.LastIndex(comment, "\n\n"); found && at >= 0 {
 		comment = strings.Join(strings.Fields(strings.ReplaceAll(comment[at:], "\n//", " ")), " ")
