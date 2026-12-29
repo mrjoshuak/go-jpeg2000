@@ -252,9 +252,6 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // resolutions of components between them. A missing tile is not set up, and its
 // packets are counted by arithmetic, so the budget does not count it.
 func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
-	if len(cs) == 0 {
-		return nil, fmt.Errorf("codestream is empty")
-	}
 	strict := !tolerant(nil)
 
 	// Parse main header

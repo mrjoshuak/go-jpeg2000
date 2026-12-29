@@ -281,17 +281,32 @@ func (d *decoder) readHeaders() error {
 }
 
 // readFormat detects the file format and reads file-level structures.
+//
+// It gives every reader of a stream its verdict on the first 12 bytes, which is
+// the length of a signature box. Of an input that has fewer:
+//
+//   - the reader failed with an error of its own: that error, whatever came. The
+//     file did not end, so it is not ErrTruncated.
+//   - it ended, and what came is the start of a signature box or of a
+//     codestream: ErrTruncated. No bytes at all are the start of either, and that
+//     error wraps io.EOF as well.
+//   - it ended, and what came is the start of neither: a file of another format.
 func (d *decoder) readFormat() error {
 	// Peek at first bytes to detect format
 	magic, err := d.r.Peek(12)
 	if err != nil {
-		// Fewer bytes than a JP2 signature box: the start of one, or of a
-		// codestream, is a file cut short.
-		if n := len(magic); n > 0 && (bytes.HasPrefix(jp2Signature, magic) ||
-			bytes.HasPrefix(magic, []byte{0xFF, 0x4F}) || bytes.Equal(magic, []byte{0xFF})) {
+		n := len(magic)
+		if err != io.EOF {
+			return fmt.Errorf("jpeg2000: reading the input failed %d bytes in: %w", n, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("jpeg2000: the file is empty: %w: %w", err, ErrTruncated)
+		}
+		if bytes.HasPrefix(jp2Signature, magic) ||
+			bytes.HasPrefix(magic, []byte{0xFF, 0x4F}) || bytes.Equal(magic, []byte{0xFF}) {
 			return fmt.Errorf("jpeg2000: the file ends %d bytes in: %w", n, ErrTruncated)
 		}
-		return err
+		return errUnrecognized
 	}
 
 	// Check for JP2 signature
@@ -318,8 +333,11 @@ func (d *decoder) readFormat() error {
 		return unsupportedf("an ISO base media file such as HEIF (brand %q, ISO/IEC 15444-16)", magic[8:12])
 	}
 
-	return fmt.Errorf("unrecognized file format")
+	return errUnrecognized
 }
+
+// errUnrecognized is of a file that starts as none this package reads.
+var errUnrecognized = errors.New("unrecognized file format")
 
 // jp2Signature is the JP2 signature box (ISO/IEC 15444-1 I.5.1).
 var jp2Signature = []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}

@@ -120,14 +120,24 @@ func SetDefaultTolerance(t Tolerance) {
 // not known. One that ends inside any other box there is read.
 //
 // Every read of a file returns it for one that ends in front of its codestream,
-// whatever the tolerance: inside its signature box or another box, inside the
-// length and type of one, or between two with no codestream box yet. Not so where
-// the last box says that it runs to the end of the file, since no more of the file
-// would then be a codestream box. A strict read returns it, by the same rule, for
-// such a JPX file that ends before an image header box has come: that may be behind
-// the codestream, and a file without one is not told from a file cut in front of
-// it. image.Decode and image.DecodeConfig do not know
-// a file of fewer than 12 bytes for one of this package's.
+// whatever the tolerance: with no byte in it, inside its signature box or another
+// box, inside the length and type of one, or between two with no codestream box
+// yet. Not so where the last box says that it runs to the end of the file, since no
+// more of the file would then be a codestream box. A strict read returns it, by the
+// same rule, for such a JPX file that ends before an image header box has come:
+// that may be behind the codestream, and a file without one is not told from a file
+// cut in front of it. BuildPacketIndex, ExtractPackets and
+// NewProgressiveDecoderFromCodestream return it for a codestream of no bytes.
+//
+// image.Decode and image.DecodeConfig know a raw codestream by its first 4 bytes
+// and a file of boxes by its first 12. Of fewer they return image.ErrFormat, whether
+// the input ended there or failed.
+//
+// An io.Reader that fails with an error of its own is not a file that ended: a read
+// that meets the error returns it, wrapped, and not this one. The exception is
+// io.ErrUnexpectedEOF, by which Go's own readers name an input that ended early.
+// Past the first 12 bytes, a read of a file of boxes, or DecodeMetadata inside a
+// codestream's main header, can take it for the end of the file and return this one.
 //
 // A decode also returns it for an HT code-block whose bytes cannot be those of
 // one, and for a codestream with no tile-part of a tile that holds samples. The

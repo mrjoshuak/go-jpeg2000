@@ -1,0 +1,31 @@
+{
+  "id": "first-bytes-reader-error-taken-for-the-end",
+  "codec": "decode",
+  "description": "An io.Reader that fails in the first 12 bytes of a file is taken for the end of the file",
+  "spec": "The documentation of ErrTruncated: a reader that fails with an error of its own is not a file that ended, and its error is returned (record 230).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\t\tif err != io.EOF {\n\t\t\treturn fmt.Errorf(\"jpeg2000: reading the input failed",
+      "new": "\t\tif false {\n\t\t\treturn fmt.Errorf(\"jpeg2000: reading the input failed"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileCutInFrontOfItsCodestreamIsNamed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderSaysTheSameOfTheFirstBytes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "first-bytes-none-is-not-cut-short",
+  "codec": "decode",
+  "description": "A file of no bytes is an error of no kind but io.EOF",
+  "spec": "The documentation of ErrTruncated: every read of a file returns it for one that ends in front of its codestream, and a file of no bytes does (record 230).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\"jpeg2000: the file is empty: %w: %w\", err, ErrTruncated)",
+      "new": "\"jpeg2000: the file is empty: %w\", err)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileCutInFrontOfItsCodestreamIsNamed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryReaderSaysTheSameOfTheFirstBytes"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
