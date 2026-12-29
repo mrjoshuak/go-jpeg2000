@@ -3,7 +3,11 @@ package box
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
+	"math"
+	"strings"
 	"testing"
 )
 
@@ -1291,17 +1295,48 @@ func TestParseJP2Header_UnknownBoxType(t *testing.T) {
 	}
 }
 
-func TestReader_ReadBox_TooLarge(t *testing.T) {
-	// Create a box header that claims the content is > 1GB
-	var buf bytes.Buffer
-	binary.Write(&buf, binary.BigEndian, uint32(1))                  // Extended length marker
-	binary.Write(&buf, binary.BigEndian, uint32(TypeContCodestream)) // Type
-	binary.Write(&buf, binary.BigEndian, uint64(0x50000000))         // Extended length: ~1.3GB
+// TestOnlyACodestreamBoxIsReadPastTheLimit gives a box of each kind lengths
+// about 2^30 bytes of contents and at the ends of the eight-byte form (T.800
+// Table I.1), over three bytes that are there. One within the limit, or the
+// codestream's, is cut short, with the three bytes; any other is refused by
+// name (defect 203).
+func TestOnlyACodestreamBoxIsReadPastTheLimit(t *testing.T) {
+	for _, typ := range []Type{TypeContCodestream, TypeUUID, TypeXML, TypeJP2Header} {
+		for _, contents := range []uint64{4, 1 << 30, 1<<30 + 1, 1 << 32, 1<<63 - 16, 1 << 63, math.MaxUint64 - 16} {
+			file := append(binary.BigEndian.AppendUint32([]byte{0, 0, 0, 1}, uint32(typ)), 0, 0, 0, 0, 0, 0, 0, 0, 'a', 'b', 'c')
+			binary.BigEndian.PutUint64(file[8:], contents+16)
+			b, err := NewReader(bytes.NewReader(file)).ReadBox()
+			var refusal *UnsupportedError
+			if typ != TypeContCodestream && contents > 1<<30 || contents > math.MaxInt && math.MaxInt < math.MaxInt64 {
+				if b != nil || !errors.As(err, &refusal) || !strings.Contains(err.Error(), fmt.Sprintf("a %s box of %d bytes", typ, contents)) {
+					t.Errorf("%s of %d bytes: %v and %v, want a refusal that names both", typ, contents, b, err)
+				}
+				continue
+			}
+			if b == nil || string(b.Contents) != "abc" || b.Length != contents+16 || !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Errorf("%s of %d bytes: %+v and %v, want the three bytes and io.ErrUnexpectedEOF", typ, contents, b, err)
+			}
+		}
+	}
+}
 
-	r := NewReader(&buf)
-	_, err := r.ReadBox()
-	if err == nil {
-		t.Error("ReadBox() expected error for box too large")
+// TestACodestreamBoxPastAnIntOf32BitsIsRefused asks of a target whose int is 32
+// bits on any: no slice holds the box, so it is refused before it is read.
+func TestACodestreamBoxPastAnIntOf32BitsIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		contents, maxInt uint64
+		refused          bool
+	}{
+		{math.MaxInt32, math.MaxInt32, false},
+		{math.MaxInt32 + 1, math.MaxInt32, true},
+		{math.MaxUint64 - 16, math.MaxInt32, true},
+		{math.MaxInt32 + 1, math.MaxInt64, false},
+		{math.MaxUint64 - 16, math.MaxInt64, false},
+	} {
+		err := checkHeld(TypeContCodestream, c.contents, c.maxInt)
+		if (err != nil) != c.refused || err != nil && !strings.Contains(err.Error(), "a jp2c box of") {
+			t.Errorf("%d bytes where an int holds up to %d: %v, want a refusal: %v", c.contents, c.maxInt, err, c.refused)
+		}
 	}
 }
 

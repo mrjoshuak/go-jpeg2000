@@ -345,7 +345,7 @@ func (d *decoder) readJP2() error {
 			return nil
 		}
 		if err != nil {
-			return err
+			return boxError(err)
 		}
 		if b.Type != box.TypeContCodestream {
 			if err := ext.check(b); err != nil {

@@ -123,9 +123,9 @@ func (r *Reader) ReadBoxOrOpen(open Type) (*Box, io.Reader, error) {
 		return b, r.r, nil // to the end of the file
 	}
 	if length < headerLen {
-		return nil, nil, fmt.Errorf("invalid box length: %d", length)
+		return nil, nil, shortLength(boxType, length, headerLen)
 	}
-	return b, io.LimitReader(r.r, int64(min(length-headerLen, math.MaxInt64))), nil
+	return b, io.LimitReader(r.r, clampInt64(length-headerLen)), nil
 }
 
 // ReadBoxIf returns the next box with its contents if want is true of its
@@ -145,9 +145,9 @@ func (r *Reader) ReadBoxIf(want func(Type) bool) (*Box, error) {
 		return b, err
 	}
 	if length < headerLen {
-		return nil, fmt.Errorf("invalid box length: %d", length)
+		return nil, shortLength(boxType, length, headerLen)
 	}
-	_, err = io.CopyN(io.Discard, r.r, int64(min(length-headerLen, math.MaxInt64)))
+	_, err = io.CopyN(io.Discard, r.r, clampInt64(length-headerLen))
 	if err == io.EOF {
 		err = io.ErrUnexpectedEOF
 	}
@@ -180,6 +180,44 @@ func (r *Reader) readHeader() (boxType Type, length, headerLen uint64, err error
 	return boxType, max(binary.BigEndian.Uint64(extLen), 1), 16, nil
 }
 
+// maxContents is the most bytes of contents a box may state and be read, but for
+// the codestream's, which is read whatever it states.
+const maxContents = 1 << 30
+
+// UnsupportedError is a box that T.800 I.4 allows and this library does not
+// hold: one with more contents than maxContents, or than an int counts.
+type UnsupportedError struct {
+	Feature string
+}
+
+func (e *UnsupportedError) Error() string { return e.Feature }
+
+// checkHeld refuses a box for the length of the contents it states, before any
+// of them is read. The codestream is the image, and its box is as long as the
+// image makes it: a raw codestream is read whatever its length, and so is one in
+// a box that states none (defect 203). A length that the file does not hold is
+// found by reading, and costs what the file holds. What is left to refuse is a
+// length past maxInt, the largest int of the target, where that is 32 bits:
+// no slice holds it. Where it is 64 bits no file holds it either.
+func checkHeld(boxType Type, contentLen, maxInt uint64) error {
+	if boxType != TypeContCodestream && contentLen > maxContents {
+		return &UnsupportedError{fmt.Sprintf("a %s box of %d bytes, past this library's limit of %d", boxType, contentLen, maxContents)}
+	}
+	if maxInt < math.MaxInt64 && contentLen > maxInt {
+		return &UnsupportedError{fmt.Sprintf("a %s box of %d bytes, on a target where an int holds up to %d", boxType, contentLen, maxInt)}
+	}
+	return nil
+}
+
+// shortLength is the error for a box that states a length shorter than the
+// header that states it. T.800 Table I.1 has no such length.
+func shortLength(boxType Type, length, headerLen uint64) error {
+	return fmt.Errorf("invalid box length: a %s box of %d bytes, and its header is %d", boxType, length, headerLen)
+}
+
+// clampInt64 is n, or the largest int64 where n is past it, which no file holds.
+func clampInt64(n uint64) int64 { return int64(min(n, math.MaxInt64)) }
+
 // readContents reads what follows a box's header.
 func (r *Reader) readContents(boxType Type, length, headerLen uint64) (*Box, error) {
 	if length == 0 {
@@ -197,32 +235,28 @@ func (r *Reader) readContents(boxType Type, length, headerLen uint64) (*Box, err
 	}
 
 	if length < headerLen {
-		return nil, fmt.Errorf("invalid box length: %d", length)
+		return nil, shortLength(boxType, length, headerLen)
 	}
 
-	// Read contents
 	contentLen := length - headerLen
-	if contentLen > 1<<30 { // 1GB limit
-		return nil, fmt.Errorf("box too large: %d bytes", contentLen)
+	if err := checkHeld(boxType, contentLen, math.MaxInt); err != nil {
+		return nil, err
 	}
 
 	// The declared length is four (or eight) bytes of attacker-controlled
-	// input. Growing a buffer as the bytes actually arrive means a box header
+	// input. Growing a slice as the bytes actually arrive means a box header
 	// claiming a gigabyte costs only as much memory as the file really holds,
-	// instead of committing the full amount up front.
-	var buf bytes.Buffer
-	n64, err := io.CopyN(&buf, r.r, int64(contentLen))
+	// instead of committing the full amount up front. io.ReadAll does that, and
+	// not a bytes.Buffer, which panics where an int is 32 bits when it has to
+	// grow past about 2^30 bytes.
+	contents, err := io.ReadAll(io.LimitReader(r.r, clampInt64(contentLen)))
 	if err != nil {
-		if err == io.EOF {
-			return &Box{Type: boxType, Length: length, Contents: buf.Bytes()},
-				fmt.Errorf("reading box contents: box declares %d bytes but only %d are present: %w",
-					contentLen, n64, io.ErrUnexpectedEOF)
-		}
 		return nil, fmt.Errorf("reading box contents: %w", err)
 	}
-	contents := buf.Bytes()
-	if contents == nil {
-		contents = []byte{}
+	if uint64(len(contents)) < contentLen {
+		return &Box{Type: boxType, Length: length, Contents: contents},
+			fmt.Errorf("reading box contents: box declares %d bytes but only %d are present: %w",
+				contentLen, len(contents), io.ErrUnexpectedEOF)
 	}
 
 	return &Box{

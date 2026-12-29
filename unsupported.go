@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
@@ -81,6 +82,16 @@ func extensionError(err error) error {
 		return unsupportedf("%s", ext.Feature)
 	}
 	return nil
+}
+
+// boxError is the error for a box that could not be read: a refusal where the
+// box is one the standard allows and this library does not hold.
+func boxError(err error) error {
+	var long *box.UnsupportedError
+	if errors.As(err, &long) {
+		return unsupportedf("%s,", long.Feature)
+	}
+	return err
 }
 
 // tilePartHeaderError is the error for a tile-part header of the given tile
