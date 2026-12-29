@@ -196,8 +196,8 @@ func (d *decoder) readMetadata() (*Metadata, error) {
 	}
 	if cp := d.codePoints(); cp != nil {
 		m.CodePoints = &ColorCodePoints{Primaries: cp.Primaries, Transfer: cp.Transfer, Matrix: cp.Matrix, FullRange: cp.FullRange}
-		// A file Decode refuses is not converted.
-		if plan, err := d.imagePlan(); err == nil {
+		// A file every decode refuses is not converted.
+		if plan, err := d.decodedPlan(); err == nil {
 			m.CodePoints.Converted = convertsCodePoints(cp, len(plan.sources), plan.precision)
 		}
 	}
@@ -2227,6 +2227,28 @@ func (d *decoder) imagePlan() (*channelPlan, error) {
 		return nil, err
 	}
 	return plan, plan.checkCount()
+}
+
+// decodedPlan is the plan of the image Decode returns, or an error where the file's
+// boxes and main header show that no decode returns an image of it. It asks what
+// decodeTiles asks of them before it reads the first packet, of the same functions.
+//
+// It leaves out what is asked of the request, the samples a decode may hold: an
+// area or a reduced resolution of a file too large to decode whole is returned
+// as Decode would return it. It leaves out what needs the bytes behind the main
+// header as well: the tile-part headers, where the codestream ends, and whether it
+// is long enough for its tiles (numTiles, checkResolutions).
+//
+// imagePlan is less than this, and image.DecodeConfig asks that: it gives the
+// Config of a file that uses a feature this decoder does not have.
+func (d *decoder) decodedPlan() (*channelPlan, error) {
+	h, err := imageHeader(d.header, scopeSamples)
+	if err != nil {
+		return nil, err
+	}
+	folded := *d
+	folded.header = h
+	return folded.imagePlan()
 }
 
 // imageComponentCount refuses a component count that createImage has no

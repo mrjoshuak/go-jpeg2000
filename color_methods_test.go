@@ -9,7 +9,10 @@ import (
 	"math"
 	"math/big"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // The color specification boxes here are laid out as ITU-T T.814 (06/2019)
@@ -462,6 +465,12 @@ func checkConverted(t *testing.T, file []byte, want bool) {
 
 // TestAFileDecodeRefusesIsNotConverted holds Converted of a file of signed
 // samples, which Decode refuses and DecodeInt16 returns as coded.
+//
+// It holds defect 223 as well: Converted was worked out from the channels alone,
+// and was true for a file that Decode refuses for its main header. There is a
+// file here for each kind of refusal that the boxes and the main header show,
+// each made from one that is converted. A file too large to decode whole is
+// converted, since an area of it is returned so.
 func TestAFileDecodeRefusesIsNotConverted(t *testing.T) {
 	src := &Int16Image{Width: 4, Height: 4, BitDepth: 12, Components: make([][]int16, 3)}
 	for c := range src.Components {
@@ -481,6 +490,145 @@ func TestAFileDecodeRefusesIsNotConverted(t *testing.T) {
 	m, err := DecodeInt16(bytes.NewReader(file))
 	if err != nil || !reflect.DeepEqual(m.Components, src.Components) {
 		t.Errorf("DecodeInt16 does not return the samples coded: %v", err)
+	}
+
+	t.Cleanup(func() { SetDefaultTolerance(0) })
+	part1, _ := colorMethodCodestream(t, 8, false)
+	ht, _ := colorMethodCodestream(t, 8, true)
+	full := parameterizedColr(1, 13, 1, true)
+	// The palette makes three planes beside the one of the component.
+	palette := func(t *testing.T, cs []byte) []byte {
+		pclr := pclrBody(256, []byte{7, 7, 7}, func(e, c int) uint64 { return uint64((e*(97+31*c) + 11*c) % 256) })
+		boxes := edits(withBox("pclr", pclr), withBox("cmap", cmapBody([3]int{0, 1, 0}, [3]int{0, 1, 1}, [3]int{0, 1, 2})))
+		return editJP2(t, colorFile(t, "jpx ", cs, full), boxes)
+	}
+	inFile := func(t *testing.T, cs []byte) []byte { return colorFile(t, "jpx ", cs, full) }
+	style := func(v byte) extEdit { return patched(codestream.COD, 8, v) }
+	coc := func(at int, by byte, comps ...uint8) extEdit {
+		return func(t *testing.T, cs []byte) []byte {
+			sp := append([]byte(nil), codSPcod(t, cs)...)
+			sp[at] ^= by
+			for _, c := range comps {
+				cs = inMainHeader(t, cs, cocFor(c, 0, sp...))
+			}
+			return cs
+		}
+	}
+	nlt := func(kind byte) extEdit { return addMain(codestream.NLT, 0xFF, 0xFF, 7, kind) }
+	// tiles makes the image one of n by n tiles, the first of which is the image
+	// that was there, or as much of it as a tile w by h has, and the others
+	// tile-parts of the given bytes.
+	tiles := func(n, w, h int, body ...byte) extEdit {
+		return func(t *testing.T, cs []byte) []byte {
+			u32 := func(a, b int) []byte {
+				return binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, uint32(a)), uint32(b))
+			}
+			cs = csEdits(patched(codestream.SIZ, 2, u32(n*w, n*h)...), patched(codestream.SIZ, 18, u32(w, h)...))(t, cs)
+			out := bytes.TrimSuffix(cs, []byte{0xFF, 0xD9})
+			for i := 1; i < n*n; i++ {
+				out = append(out, 0xFF, 0x90, 0, 10, byte(i>>8), byte(i), 0, 0, 0, byte(14+len(body)), 0, 1, 0xFF, 0x93)
+				out = append(out, body...)
+			}
+			return append(out, 0xFF, 0xD9)
+		}
+	}
+	// 3x4096 samples in a tile, and 1x1920: 160x160 and 256x256 tiles of them are
+	// more than 2^28, the second with its palette's planes.
+	// 172x172 tiles of 32x32 in six resolutions have 532,512 of them, and as many
+	// packets, over the 2^19 a decode sets up for a file with fewer bytes.
+	var large, deep bytes.Buffer
+	for b, size := range map[*bytes.Buffer][2]int{&large: {64, 1}, &deep: {32, 6}} {
+		m := deepRGB{size[0], size[0], func(x, y, c int) uint16 { return uint16(x*9973 + y*31337 + c*21001) }}
+		if err := Encode(b, m, &Options{Format: FormatJ2K, Lossless: true, NumResolutions: size[1], Precision: 8}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type refusal struct {
+		name string
+		base []byte
+		edit extEdit
+		file func(*testing.T, []byte) []byte
+		want string // what Decode says, or "" where it returns the image
+		// converted is what the headers show.
+		converted bool
+	}
+	gray := oracleFile(t, extGray)
+	for _, c := range []refusal{
+		{"as it is", part1, csEdits(), inFile, "", true},
+		{"HT as it is", ht, csEdits(), inFile, "", true},
+		{"a palette as it is", gray, csEdits(), palette, "", true},
+		// checkFeatures.
+		{"bypass", part1, style(0x01), inFile, "code-block style 0x01", false},
+		{"termination on each pass", part1, style(0x04), inFile, "code-block style 0x04", false},
+		{"the reserved style bit", part1, style(0x80), inFile, "code-block style 0x80", false},
+		{"HT and Part 1 mixed", ht, style(0xC0), inFile, "code-block style 0xC0", false},
+		{"PPM", part1, addMain(codestream.PPM, 0), inFile, "PPM (packet headers", false},
+		{"PPT in the main header", part1, addMain(codestream.PPT, 0), inFile, "PPT in the main header", false},
+		{"NLT type 0", part1, nlt(0), inFile, "NLT type 0", false},
+		{"NLT type 1", part1, nlt(1), inFile, "NLT type 1", false},
+		{"NLT type 2", part1, nlt(2), inFile, "NLT type 2", false},
+		{"a reserved NLT type", part1, nlt(7), inFile, "NLT type 7", false},
+		// foldComponents, and a COC on each component that says one thing.
+		{"a COC of other levels", part1, coc(0, 1, 1), inFile, "decomposition levels against", false},
+		{"a COC of another code-block size", part1, coc(1, 7, 1), inFile, "code-blocks against", false},
+		{"a COC of another wavelet", part1, coc(4, 1, 1), inFile, "wavelet transform", false},
+		{"COCs that say what the COD does", part1, coc(0, 0, 0, 1, 2), inFile, "", true},
+		// checkExtensions: by Rsiz, by a segment, by a field and by CAP.
+		{"Rsiz, a DC offset", part1, withRsiz(0x8001), inFile, "a variable DC offset (Rsiz 0x8001", false},
+		{"DCO", part1, addMain(codestream.DCO, 1, 0, 100, 0, 100, 0, 100), inFile, "a variable DC offset (DCO", false},
+		{"SEC", part1, afterSIZ(codestream.SEC, 0, 0x80, 0, 0, 0, 0, 0), inFile, "JPSEC protection", false},
+		{"a kernel of Part 2", part1, patched(codestream.COD, 9, 2), inFile, "an arbitrary wavelet kernel", false},
+		{"a code-block partition with an offset", part1, patched(codestream.COD, 0, 0x08), inFile, "a code-block partition with an offset", false},
+		{"a capability of Part 17", part1, csEdits(withRsiz(0x4000), afterSIZ(codestream.CAP, 0, 0, 0x80, 0, 0, 0)), inFile, "a capability of ISO/IEC 15444-17", false},
+		// planChannels. A signed channel is above.
+		{"components of two depths", part1, patched(codestream.SIZ, 36+3, 8), inFile, "components of different precisions", false},
+		// The samples a decode may hold, which an area of the file is within.
+		{"three planes past the limit", large.Bytes(), tiles(160, 64, 64, 0, 0, 0), inFile, "are more than the 268435456 samples", true},
+		{"a palette past the limit", gray, tiles(200, 48, 40, 0, 0, 0), palette, "1 component planes and 3 palette channels", true},
+		// What the headers do not show.
+		{"bypass in a tile-part header", part1, tileCOD(8, 0x01), inFile, "code-block style 0x01", true},
+		{"more tiles than its bytes hold", part1, patched(codestream.SIZ, 18, 0, 0, 0, 1, 0, 0, 0, 1), inFile, "needs 221 tiles, but a", true},
+		{"more resolutions than its bytes hold", deep.Bytes(), tiles(172, 32, 32, 0), inFile, "set up for a codestream that is not complete", true},
+		{"a codestream cut short", part1, func(_ *testing.T, cs []byte) []byte { return cs[:len(cs)-40] }, inFile, "is cut short", true},
+	} {
+		file := c.file(t, c.edit(t, c.base))
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			SetDefaultTolerance(tol)
+			t.Run(fmt.Sprintf("%s, %v", c.name, tol), func(t *testing.T) {
+				checkConverted(t, file, c.converted)
+				_, err := Decode(bytes.NewReader(file))
+				switch {
+				case c.want == "" || c.name == "a codestream cut short" && tol == Tolerant:
+					if err != nil {
+						t.Errorf("Decode: %v", err)
+					}
+				case err == nil || !strings.Contains(err.Error(), c.want):
+					t.Errorf("Decode: %v, want one that says %q", err, c.want)
+				}
+				if !strings.HasSuffix(c.name, "past the limit") {
+					return
+				}
+				// The first tile is the file it was made from.
+				area := image.Rect(5, 3, 37, 29)
+				got, err := DecodeConfig(bytes.NewReader(file), &Config{DecodeArea: &area})
+				if err != nil {
+					t.Fatalf("DecodeConfig of an area: %v", err)
+				}
+				small := c.file(t, c.base)
+				checkConverted(t, small, true)
+				want, err := DecodeConfig(bytes.NewReader(small), &Config{DecodeArea: &area})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Error("an area of the file is not that area of the image in its first tile")
+				}
+				asStored, err := DecodeConfig(bytes.NewReader(file), &Config{DecodeArea: &area, MatchOpenJPEG: true})
+				if err != nil || reflect.DeepEqual(got, asStored) {
+					t.Errorf("an area of the file is as stored, and not converted (%v)", err)
+				}
+			})
+		}
 	}
 }
 

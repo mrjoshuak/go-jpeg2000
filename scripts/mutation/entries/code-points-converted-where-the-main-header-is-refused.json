@@ -1,0 +1,31 @@
+{
+  "id": "code-points-converted-where-the-main-header-is-refused",
+  "codec": "metadata",
+  "description": "ColorCodePoints.Converted is worked out from the channels alone, and is true for a file Decode refuses for its main header",
+  "spec": "The documentation of ColorCodePoints.Converted: false where the headers show that Decode refuses the file. Defect 223: a JPX file with METH 5 and code-block style 0x01, which Decode refuses by name, was said to be converted.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "if plan, err := d.decodedPlan(); err == nil {",
+      "new": "if plan, err := d.imagePlan(); err == nil {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileDecodeRefusesIsNotConverted"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

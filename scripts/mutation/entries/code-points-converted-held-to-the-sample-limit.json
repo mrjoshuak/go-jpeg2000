@@ -1,0 +1,31 @@
+{
+  "id": "code-points-converted-held-to-the-sample-limit",
+  "codec": "metadata",
+  "description": "ColorCodePoints.Converted is false for an image of more samples than one decode holds, areas of which are returned converted",
+  "spec": "The documentation of ColorCodePoints.Converted: false where the headers show that a decode refuses the file whatever is asked for. The limit of 2^28 samples is the request's: DecodeConfig returns an area of such a file converted, and a caller told that it is not would convert it again.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tfolded.header = h\n\treturn folded.imagePlan()\n",
+      "new": "\tfolded.header = h\n\tplan, err := folded.imagePlan()\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn plan, plan.checkBudget(int(h.NumComponents), int(h.ImageWidth-h.ImageXOffset), int(h.ImageHeight-h.ImageYOffset), d.sampleLimit())\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestColorMethodsOfJPHAndJPX"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileDecodeRefusesIsNotConverted"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

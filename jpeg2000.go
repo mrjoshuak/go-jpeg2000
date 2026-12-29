@@ -1240,11 +1240,19 @@ type ColorCodePoints struct {
 	Matrix    uint16 // MatrixCoefficients: 0 for RGB, 1 for BT.709, 9 for BT.2020
 	FullRange bool   // VideoFullRangeFlag
 
-	// Converted reports whether Decode returns this file's samples converted
-	// to RGB. It is false where Decode returns them as stored, and where it
-	// refuses the file. It is of Decode without Config.MatchOpenJPEG, which
-	// converts nothing by code points. DecodeFloat, DecodeInt16 and DecodeHalf
-	// never convert.
+	// Converted reports whether Decode and DecodeConfig return this file's
+	// samples converted to RGB. It is false where they return them as stored,
+	// and where the file's headers show that they refuse it whatever is asked
+	// for. A file of more samples than one decode holds is not such a file:
+	// Decode refuses it, and DecodeConfig returns an area or a reduced
+	// resolution of it converted.
+	//
+	// A refusal for what lies behind the main header is not known here: for a
+	// tile-part header, for a codestream cut short, or for one with fewer bytes
+	// than its tiles, or the packets of a very large number of resolutions,
+	// take. It is of a decode without Config.MatchOpenJPEG, which converts
+	// nothing by code points. DecodeFloat, DecodeInt16 and DecodeHalf never
+	// convert.
 	Converted bool
 }
 
