@@ -8,14 +8,15 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// Six kinds of deviation are tolerated today: bytes that are not there or not
+// Seven kinds of deviation are tolerated today: bytes that are not there or not
 // what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
 // (ErrUnsupportedFeature), a tile-part whose header or PLT cannot be read,
 // whose length is wrong or whose tile the image does not have, a sample
 // that is no index of the file's palette, a box behind the codestream of a
-// JPX file whose length is no box's, and a JP2 header box with no image header
-// box.
+// JPX file whose length is no box's or that starts where the codestream has not
+// ended, and boxes that are not in the places and the numbers a file has them in
+// (checkPlace), or a file type or image header box that is not as its table says.
 
 import (
 	"errors"
@@ -49,10 +50,16 @@ const (
 	// read are read by their headers. A sample past the last entry of a palette
 	// takes that entry. Behind the codestream of a JPX file, a header box that the
 	// file ends inside, or a box whose length is no box's, ends the file: the
-	// boxes from there on are not used, and the color may be in one. A JP2 header
-	// box with no image header box in it gives the color it has. Nothing else this
-	// decoder does not implement is tolerated: that is refused with
-	// ErrUnsupportedFeature as by Strict.
+	// boxes from there on are not used, and the color may be in one. So does its
+	// codestream box where the codestream does not end where the box does. A JP2
+	// header box with no image header box in it gives the color it has, and an
+	// image header box that is not as T.800 Table I.5 says is passed over if every
+	// field is there. A second signature box is passed over. A file whose file type
+	// box is missing or not the second box is read by the rules of a JP2 file up to
+	// that box, and by those of the last one where there are several, which can
+	// lose the color of a JPH or JPX file. Nothing else this decoder does not
+	// implement is tolerated: that is refused with ErrUnsupportedFeature as by
+	// Strict.
 	Tolerant
 )
 
@@ -162,8 +169,14 @@ type Report struct {
 	//     lists none: its samples are not the file's own indices. Or a box behind
 	//     the codestream of a JPX file has a length shorter than its own header,
 	//     and it and the boxes behind it, the color among them if it is there,
-	//     are not used. Or the JP2 header box has no image header box, and the
-	//     image is what the codestream and the boxes that are there say.
+	//     are not used. Or the codestream box of a JPX file ends where its
+	//     codestream does not, and the boxes behind it are not used. Or the JP2 header
+	//     box has no image header box, or an image header box has another length, a
+	//     side of 0 or a number of components that is not 1 to 16,384, and the
+	//     image is what the codestream and the boxes that are there say. Or the
+	//     file has more than one signature box, or has its file type box missing,
+	//     out of its place, twice or with a list that ends inside an entry, and
+	//     the color may not be the one its own format gives it.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most
