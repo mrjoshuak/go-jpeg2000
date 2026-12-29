@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "err == nil && !bytes.HasSuffix(d.codestream, eoc) {",
+      "old": "err == nil && d.jp2Header == nil && !bytes.HasSuffix(d.codestream, eoc) {",
       "new": "err == nil && false {"
     }
   ],

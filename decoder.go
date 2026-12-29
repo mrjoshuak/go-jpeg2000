@@ -482,7 +482,13 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 // is where the codestream does: its box holds a complete one (T.800 I.5.4), whose
 // last marker is EOC (A.4.4). Where it does not end so, the box states another
 // length than it has, and nothing behind it can be read for what it is (defect
-// 208). One with nothing behind it is not asked: its codestream is read as a raw
+// 208). That is asked only of a file whose JP2 header box has not come in front of
+// the codestream, since what its picture is depends on what is behind. With the
+// header box in front, a codestream without an EOC marker, or with bytes behind
+// it in its box, is read as in a JP2 file, and what that gives up is a layer
+// header box, a second codestream or a second header box behind a codestream box
+// of a wrong length: it is not seen, and the picture is the one a JP2 reader
+// gives. A box with nothing behind it is not asked either: its codestream is read as a raw
 // one is, and a box of LBox 0 runs to the end of the file (I.4). Nor is one with
 // nothing in it, which the reader of the main header refuses.
 func (d *decoder) readRest(r *box.Reader) error {
@@ -497,7 +503,7 @@ func (d *decoder) readRest(r *box.Reader) error {
 	if err != nil && err != io.EOF {
 		return err
 	}
-	if err == nil && !bytes.HasSuffix(d.codestream, eoc) {
+	if err == nil && d.jp2Header == nil && !bytes.HasSuffix(d.codestream, eoc) {
 		d.ext.hidden = true
 		return d.goPast(fmt.Errorf("jpeg2000: the codestream box holds %d bytes that do not end with an EOC marker, and the file goes on behind it, "+
 			"so where the next box starts is not known; T.800 I.5.4 requires a complete codestream", len(d.codestream)))

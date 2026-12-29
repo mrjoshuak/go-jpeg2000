@@ -15,7 +15,7 @@ package jpeg2000
 // whose length is wrong or whose tile the image does not have, a sample
 // that is no index of the file's palette, a box behind the codestream of a
 // JPX file whose length is no box's or that starts where the codestream has not
-// ended, and boxes that are not in the places and the numbers a file has them in
+// ended, with the header box not in front of it, and boxes that are not in the places and the numbers a file has them in
 // (checkPlace), or a file type or image header box that is not as its table says.
 
 import (
@@ -51,7 +51,8 @@ const (
 	// takes that entry. Behind the codestream of a JPX file, a header box that the
 	// file ends inside, or a box whose length is no box's, ends the file: the
 	// boxes from there on are not used, and the color may be in one. So does its
-	// codestream box where the codestream does not end where the box does. A JP2
+	// codestream box where the codestream does not end where the box does and no
+	// header box is in front of it. A JP2
 	// header box with no image header box in it gives the color it has, a JPX file
 	// with no image header box anywhere is its codestream, without a color, and an
 	// image header box that is not as T.800 Table I.5 says is passed over if every
@@ -174,7 +175,8 @@ type Report struct {
 	//     the codestream of a JPX file has a length shorter than its own header,
 	//     and it and the boxes behind it, the color among them if it is there,
 	//     are not used. Or the codestream box of a JPX file ends where its
-	//     codestream does not, and the boxes behind it are not used. Or the JP2 header
+	//     codestream does not, with no JP2 header box in front of it, and the
+	//     boxes behind it are not used. Or the JP2 header
 	//     box has no image header box, or a JPX file has none anywhere, or an image header box has another length, a
 	//     side of 0 or a number of components that is not 1 to 16,384, and the
 	//     image is what the codestream and the boxes that are there say. Or the

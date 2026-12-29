@@ -1,0 +1,35 @@
+{
+  "id": "jpx-codestream-without-eoc-refused-behind-its-header-box",
+  "codec": "JP2",
+  "description": "A JPX file with its JP2 header box in front is refused where its codestream box does not end with an EOC marker and a box follows",
+  "spec": "The length of the box is right, and the box behind it is where that says. A codestream that ends after a whole tile-part without an EOC marker decodes (ErrTruncated), and opj_decompress 2.5.4 reads one with bytes behind its EOC marker (ISO/IEC 15444-1 A.4.4).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "err == nil && d.jp2Header == nil && !bytes.HasSuffix(d.codestream, eoc) {",
+      "new": "err == nil && !bytes.HasSuffix(d.codestream, eoc) {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
