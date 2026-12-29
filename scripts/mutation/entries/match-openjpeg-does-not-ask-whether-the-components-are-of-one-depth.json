@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "jp2_channels.go",
       "count": 1,
-      "old": "\th := d.header\n\tif err := checkImageComponents(h); err != nil {\n",
-      "new": "\th := d.header\n\tif err := checkImageComponents(h); err != nil && !(cfg != nil && cfg.MatchOpenJPEG) {\n"
+      "old": "\tif err := checkImageComponents(d.header, sources); err != nil {\n",
+      "new": "\tif err := checkImageComponents(d.header, sources); err != nil && !matchOpenJPEG {\n"
     }
   ],
   "existing_tests": [

@@ -580,38 +580,64 @@ func checkFloat32Depth(h *codestream.Header, nltExact bool) error {
 	return nil
 }
 
-// checkImageComponents refuses a component layout that Decode and DecodeConfig
-// cannot return as an image.Image.
+// checkImageComponents refuses components that Decode and DecodeConfig cannot
+// return as an image.Image whose channels, in the order the file numbers them,
+// come from sources. It is asked by planChannels, which every one of those
+// decodes and image.DecodeConfig pass.
 //
 // The image types of the standard library hold every channel at one depth, and
-// createImage scales every component by the precision of the first. Components
-// of different precisions therefore come back clamped or scaled against the
-// wrong range. DecodeFloat returns each component's samples as they are.
+// createImage scales every channel by one precision. Channels that are
+// components of different precisions would therefore come back clamped or
+// scaled against the wrong range. DecodeFloat returns each component's samples
+// as they are.
+//
+// It is the channels that have to be alike. Without a component mapping box
+// component i is channel i (T.800 I.5.3.5), and every component is asked. With
+// one, a component may index the palette, and the depth of the channel is then
+// the palette column's (I.5.3.3), or be mapped to no channel at all: neither
+// has to be as deep as another. checkDepths holds the columns, and the
+// components used as they are, to one depth.
 //
 // Their types are unsigned as well, and a signed component has no place in
 // them that keeps its negative samples. They used to be clamped to zero:
 // 2,621 of the 2,623 samples of a signed 12-bit file from OpenJPEG differed
 // from its own decode. A signed component is refused whatever the tolerance,
 // which is about files cut short, and the error names the decodes that return
-// its samples whole.
-func checkImageComponents(h *codestream.Header) error {
+// its samples whole. So is a signed index, whose negative values the palette
+// has no entry for. One that no channel comes from is not asked.
+//
+// A component deeper than the planes hold is refused whatever uses it, since
+// every component is decoded.
+func checkImageComponents(h *codestream.Header, sources []channelSource) error {
+	used := make([]bool, len(h.ComponentInfo))   // a channel comes from it
+	direct := make([]bool, len(h.ComponentInfo)) // a channel is it, with no palette between
+	for _, s := range sources {
+		used[s.comp] = true
+		direct[s.comp] = direct[s.comp] || s.column < 0
+	}
 	for c, ci := range h.ComponentInfo {
-		if ci.IsSigned() {
+		if used[c] && ci.IsSigned() {
 			return unsupportedf("returning signed samples as an image.Image (component %d is signed; "+
 				"DecodeInt16 returns signed samples of up to 16 bits as they are, "+
 				"and DecodeFloat those of up to 24 bits)", c)
 		}
 	}
-	p0 := h.ComponentInfo[0].Precision()
+	first := -1 // the first component a channel is
 	for c, ci := range h.ComponentInfo {
 		if p := ci.Precision(); p > maxSampleBits {
 			return unsupportedf("decoding integer samples deeper than %d bits (component %d has %d bits)",
 				maxSampleBits, c, p)
 		}
-		if ci.Precision() != p0 {
+		if !direct[c] {
+			continue
+		}
+		if first < 0 {
+			first = c
+		}
+		if p0 := h.ComponentInfo[first].Precision(); ci.Precision() != p0 {
 			return unsupportedf("returning components of different precisions as an image.Image "+
-				"(component %d has %d bits, component 0 has %d; DecodeFloat returns each as it is)",
-				c, ci.Precision(), p0)
+				"(component %d has %d bits, component %d has %d; DecodeFloat returns each as it is)",
+				c, ci.Precision(), first, p0)
 		}
 	}
 	return nil

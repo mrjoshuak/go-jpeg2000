@@ -8,8 +8,8 @@
     {
       "file": "unsupported.go",
       "count": 1,
-      "old": "if ci.Precision() != p0 {",
-      "new": "if ci.Precision() != p0 && c < 0 {"
+      "old": "ci.Precision() != p0 {",
+      "new": "ci.Precision() != p0 && c < 0 {"
     }
   ],
   "existing_tests": [

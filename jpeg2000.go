@@ -774,13 +774,17 @@ func DefaultOptions() *Options {
 //
 // A codestream that uses a part of the standard this decoder does not
 // implement is refused with an error that wraps ErrUnsupportedFeature and
-// names the feature; so are components of different precisions, which an
+// names the feature; so are channels of different precisions, which an
 // image.Image cannot hold and DecodeFloat returns as they are, and signed
-// components, whose negative samples it has no place for: DecodeInt16 returns
+// ones, whose negative samples it has no place for: DecodeInt16 returns
 // those of up to 16 bits as they are, and DecodeFloat those of up to 24. The
-// refusal of a feature holds for every Decode function in this package. Samples
-// deeper than 31 bits are refused as well, and no function here returns
-// integers that deep; those of 17 to 31 are scaled to 16.
+// channels are the components, except where a JP2 file has a palette. A
+// channel that comes through one has the precision of its column, whatever
+// that of its index, which may not be signed, and a component that no channel
+// comes from may have any precision and sign. The refusal of a feature holds
+// for every Decode function in this package. Samples deeper than 31 bits are
+// refused as well, in any component, and no function here returns integers
+// that deep; those of 17 to 31 are scaled to 16.
 //
 // A JPX file may hold several images. One that lists jp2 or jph as compatible
 // in its file type box is read as that format reads it: the first codestream
@@ -1262,7 +1266,7 @@ func init() {
 // decodeImageConfig is the function image.DecodeConfig calls for this format.
 // The Config's ColorModel is that of the image Decode returns for the file,
 // and a file Decode refuses because no image.Image holds its samples (a
-// signed component, components of different precisions, a component count
+// signed channel, channels of different precisions, a count of channels
 // other than one, three or four) is refused with the same error. It reads
 // the headers only. DecodeMetadata reports the dimensions of any file.
 func decodeImageConfig(r io.Reader) (image.Config, error) {

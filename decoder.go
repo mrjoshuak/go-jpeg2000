@@ -910,13 +910,12 @@ func (d *decoder) decodeTiles(cfg *Config) (image.Image, error) {
 	}
 	// Before the cut is looked at, so that a file no image.Image can hold is
 	// refused for that whatever the tolerance.
-	h := d.header
-	if err := checkImageComponents(h); err != nil {
-		return nil, err
-	}
+	//
 	// What a JP2 file's palette and channel definition boxes make of the
 	// components (jp2_channels.go), refused here when no image.Image holds
-	// it, the conversion of its colorspace included.
+	// it, the depths and signs of the components and the conversion of its
+	// colorspace included.
+	h := d.header
 	plan, err := d.planChannels(len(h.ComponentInfo), cfg != nil && cfg.MatchOpenJPEG)
 	if err != nil {
 		return nil, err
@@ -1803,8 +1802,9 @@ func clampBitPlanes(n int, wide bool) int {
 	return n
 }
 
-// createImage creates the output image from component data. Every component
-// is unsigned: checkImageComponents refuses a signed one before the decode.
+// createImage creates the output image from the planes of its channels, all of
+// one precision. Every channel is unsigned: planChannels refuses a signed one
+// before the decode.
 func (d *decoder) createImage(
 	componentData [][]int32,
 	width, height int,
@@ -2035,9 +2035,6 @@ func (d *decoder) imageConfig() (image.Config, error) {
 // imagePlan is the plan of the image Decode returns, from the headers alone,
 // or the error with which Decode refuses a file no image.Image holds.
 func (d *decoder) imagePlan() (*channelPlan, error) {
-	if err := checkImageComponents(d.header); err != nil {
-		return nil, err
-	}
 	plan, err := d.planChannels(len(d.header.ComponentInfo), false)
 	if err != nil {
 		return nil, err

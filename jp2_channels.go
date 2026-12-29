@@ -65,19 +65,29 @@ type channelPlan struct {
 	// (plansYCC).
 	ycc bool
 	// precision is the depth of every channel, which an image of the
-	// standard library holds at one depth. Every component is unsigned:
-	// checkImageComponents refuses a signed one before the plan is made.
+	// standard library holds at one depth: a palette column's where the
+	// channel comes through one, and its component's where it does not. Every
+	// component a channel comes from is unsigned (checkImageComponents).
 	precision int
 }
 
 // planChannels reads the three boxes against a codestream of numComp
-// components, and refuses what cannot be returned as an image.Image. It
-// reads headers only, so Decode asks before the cut is looked at, and
-// image.DecodeConfig asks the same. matchOpenJPEG is Config.MatchOpenJPEG,
-// under which a colorspace OpenJPEG returns as stored is not refused, and
-// channels OpenJPEG converts by their shape are read as it reads them
-// (readAs).
+// components, and refuses what cannot be returned as an image.Image, the
+// components themselves included (checkImageComponents). It reads headers only,
+// so Decode asks before the cut is looked at, and image.DecodeConfig asks the
+// same. matchOpenJPEG is Config.MatchOpenJPEG, under which a colorspace
+// OpenJPEG returns as stored is not refused, and channels OpenJPEG converts by
+// their shape are read as it reads them (readAs).
 func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, error) {
+	// Which components the channels come from, and through what, is known first:
+	// it says which components have to be alike.
+	sources, pal, err := d.mappedChannels(numComp)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkImageComponents(d.header, sources); err != nil {
+		return nil, err
+	}
 	// YCCK (EnumCS 13) is not among the colorspaces T.800 defines for a JP2
 	// file (Table I.10), and OpenJPEG converts none: there is nothing to hold
 	// a conversion to RGB to, and its four channels as they are would come
@@ -89,10 +99,6 @@ func (d *decoder) planChannels(numComp int, matchOpenJPEG bool) (*channelPlan, e
 	if d.getColorSpace() == ColorSpaceYCCK {
 		return nil, unsupportedf("YCCK (EnumCS 13) as an image.Image, whose conversion to RGB neither " +
 			"T.800 nor OpenJPEG defines")
-	}
-	sources, pal, err := d.mappedChannels(numComp)
-	if err != nil {
-		return nil, err
 	}
 	order, colors, opacity, err := d.definedChannels(len(sources), matchOpenJPEG)
 	if err != nil {
