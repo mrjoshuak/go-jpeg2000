@@ -1,0 +1,11 @@
+id: 205
+title: A JP2 header box with no image header box in it is read with no error
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: e702005
+fixed-in: unreleased
+tests: TestAHeaderBoxWithoutAnImageHeaderIsMalformed
+note: T.800 I.5.3.1 requires the box, and OpenJPEG refuses a file without it ("no 'ihdr' box");
+    v1.5.12 reads it too. Malformed by name now, and a tolerant decode reads on and lists it. A
+    JPX file that has the box in its codestream header box is read (T.801 M.11.6).

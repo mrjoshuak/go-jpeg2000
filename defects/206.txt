@@ -1,0 +1,11 @@
+id: 206
+title: Under a tolerant default, image.DecodeConfig and DecodeMetadata refuse a file image.Decode reads
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: b8c5029
+fixed-in: unreleased
+tests: TestTheReadersOfHeadersFollowTheDefaultTolerance
+note: After SetDefaultTolerance(Tolerant), a JPX file whose header box behind the codestream is cut
+    short gave a picture from image.Decode and ErrTruncated from the two readers of headers. They
+    take the program's default now, and describe the picture a decode without a Config returns.

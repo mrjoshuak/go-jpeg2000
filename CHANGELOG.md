@@ -628,6 +628,24 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A JP2 file whose codestream box holds more than 2^30 bytes is read** (defect 203). Every
+  full decode said "box too large" of a 1.19 GB file that `opj_decompress` reads, and read the
+  same codestream raw. A length the file does not hold is a file cut short, as it was. Any
+  other box at the top level of a file that states more than 2^30 bytes is refused by its
+  type with `ErrUnsupportedFeature`.
+- **What stops the reading behind a JPX file's codestream is named** (defect 204). A header
+  box there whose length could not be read, or behind a box whose length could not, was lost
+  with no error: a palette file came back as its indices. Now a length shorter than its
+  header is malformed, and a box that is read and cut short is `ErrTruncated`; a tolerant
+  decode returns the picture and lists it, with every sample the codestream's own. Stray
+  bytes behind the last box, and a file that ends inside a box nobody reads, decode as before.
+- **A JP2 header box with no image header box is malformed** (defect 205), as OpenJPEG has it.
+  Such a file was read with no error. A tolerant decode reads on and lists it. A header box
+  whose image header box is not first, or that has no colr box, is read, as OpenJPEG reads
+  it, and so is a JPX file that has the image header box in its codestream header box.
+- **`image.DecodeConfig` and `DecodeMetadata` follow `SetDefaultTolerance`** (defect 206).
+  Under a tolerant default they refused files that `image.Decode` read. They have no report,
+  as it has none, and describe the picture it returns.
 - **A type 3 NLT segment whose depth or sign is not its component's is malformed** (defect 199).
   ISO/IEC 15444-2 K.2.3 has the two equal. The decodes refused such a file as an unsupported
   feature, and `DecodeMetadata`, `BuildPacketIndex` and `ExtractPackets` read it. Every reader

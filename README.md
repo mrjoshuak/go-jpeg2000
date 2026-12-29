@@ -125,8 +125,8 @@ not describe the image, as with a multiple component transform.
 A codestream cut short, one that ends before its own markers say, is refused
 with an error that wraps `ErrTruncated`. A truncation the standard allows, with
 the tile-part lengths saying what remains, decodes. To get what a cut file
-holds, ask for it, for one decode or for the program (which `image.Decode`
-follows, with no report):
+holds, ask for it, for one decode or for the program (which `image.Decode`,
+`image.DecodeConfig` and `DecodeMetadata` follow, with no report):
 
 <!-- checkdocs: fragment file io.Reader -->
 ```go

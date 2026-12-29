@@ -1,0 +1,12 @@
+id: 203
+title: A JP2 file whose codestream box holds more than 2^30 bytes is refused by every full decode
+kind: refusal
+status: fixed
+found: 2026-12-28
+fixed-by: 3084360
+fixed-in: unreleased
+tests: TestACodestreamBoxOfAnyLengthIsRead,
+    TestOnlyACodestreamBoxIsReadPastTheLimit
+note: A 1.19 GB lossless file of opj_compress was "box too large", and decoded raw or with the box's
+    length left open; opj_decompress reads it. Read now whatever length the box states. Another
+    top-level box past 2^30 is unsupported by type. v1.5.12 has the limit, in image.DecodeConfig.

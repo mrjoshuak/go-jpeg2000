@@ -1,0 +1,13 @@
+id: 204
+title: A JPX file's header box behind the codestream is lost with no error where a length is unreadable
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: ab16e85
+fixed-in: unreleased
+tests: TestWhatStopsTheWalkBehindACodestreamIsNamed,
+    TestAColorBehindTheCodestreamIsNotLostInSilence,
+    TestATolerantDecodeOfAWholeCodestreamIsExact
+note: 167's sibling. Its length, or a box's in front of it, shorter than a header or past 2^30: the
+    walk ended in silence, and the conformance palette file came back as gray indices. Named now.
+    Cut short, a tolerant float decode had held Inf and NaN to finite values; it is exact now.
