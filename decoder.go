@@ -26,6 +26,7 @@ type decoder struct {
 	header     *codestream.Header
 	jp2Header  *box.JP2Header
 	ftyp       *box.FileTypeBox // nil without one
+	ext        *extendedFile    // nil for a file a JP2 or JPH reader reads
 	codestream []byte
 	// jp2Colors has the color of a JPH or JPX file read as a JP2 file's is,
 	// which is how OpenJPEG reads it: Config.MatchOpenJPEG.
@@ -316,12 +317,12 @@ var jp2Signature = []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A
 // readJP2 reads a JP2 file.
 func (d *decoder) readJP2() error {
 	boxReader := box.NewReader(d.r)
-	var ext *extendedFile
+	var before box.Type
 
 	for {
 		var b *box.Box
 		var err error
-		if d.headersOnly && ext == nil {
+		if d.headersOnly && d.ext == nil {
 			b, d.opened, err = boxReader.ReadBoxOrOpen(box.TypeContCodestream)
 		} else {
 			b, err = boxReader.ReadBox()
@@ -329,10 +330,11 @@ func (d *decoder) readJP2() error {
 		if err == io.EOF {
 			break
 		}
-		// A JPX file may have its header box behind the codestream, or none
-		// (T.801 M.11.5). A file for a JP2 or JPH reader may not.
-		if b != nil && b.Type == box.TypeContCodestream && ext == nil && d.jp2Header == nil {
-			return fmt.Errorf("jpeg2000: no JP2 header box (jp2h) comes before the codestream; T.800 I.5.3 requires one there")
+		if b != nil {
+			if err := d.checkPlace(b.Type, before); err != nil {
+				return err
+			}
+			before = b.Type
 		}
 		if d.opened != nil {
 			return nil
@@ -351,7 +353,7 @@ func (d *decoder) readJP2() error {
 			return boxError(err)
 		}
 		if b.Type != box.TypeContCodestream {
-			if err := ext.check(b); err != nil {
+			if err := d.ext.check(b); err != nil {
 				return err
 			}
 		}
@@ -371,7 +373,7 @@ func (d *decoder) readJP2() error {
 			if err := ftyp.Parse(b.Contents); err != nil {
 				return err
 			}
-			if ext, err = newExtendedFile(ftyp); err != nil {
+			if d.ext, err = newExtendedFile(ftyp); err != nil {
 				return err
 			}
 			d.ftyp = ftyp
@@ -380,16 +382,11 @@ func (d *decoder) readJP2() error {
 			if err := d.readHeaderBox(b); err != nil {
 				return err
 			}
-			if ext == nil {
-				if err := d.checkImageHeader(nil); err != nil {
-					return err
-				}
-			}
 
 		case box.TypeContCodestream:
 			// Store codestream for later parsing
 			d.codestream = b.Contents
-			return d.readRest(boxReader, ext)
+			return d.readRest(boxReader)
 		}
 	}
 
@@ -399,13 +396,8 @@ func (d *decoder) readJP2() error {
 	return nil
 }
 
-// readHeaderBox reads the JP2 header box. There shall be "one and only one"
-// (T.800 I.5.3). T.801 M.11.5 lets a JPX file have none and does not provide
-// for two, and nothing says which of two to believe.
+// readHeaderBox reads the JP2 header box.
 func (d *decoder) readHeaderBox(b *box.Box) error {
-	if d.jp2Header != nil {
-		return fmt.Errorf("jpeg2000: the file holds more than one JP2 header box (jp2h); T.800 I.5.3 allows one")
-	}
 	var methods []uint8
 	if !d.jp2Colors {
 		methods = d.ftyp.ColorMethods()
@@ -418,28 +410,31 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 	return nil
 }
 
-// readRest reads the boxes behind the first codestream of a file that ext
+// readRest reads the boxes behind the first codestream of a file that d.ext
 // judges: they may say that the file is more than one image, and the JP2
-// header box may be among them. It reads nothing where ext is nil. A file that
+// header box may be among them. It reads nothing where d.ext is nil. A file that
 // ends inside a box that is stepped over ends there, and so does one with bytes
 // behind its last box that are too few for the length and type of another: the
 // codestream is whole, and what is left names nothing. Whatever else stops the
 // walk does name something, or hides what would, and is an error (defect 204);
 // see restError.
-func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
-	if ext == nil {
+func (d *decoder) readRest(r *box.Reader) error {
+	if d.ext == nil {
 		return nil
 	}
 	for {
-		b, err := r.ReadBoxIf(ext.wants)
-		wanted := b != nil && ext.wants(b.Type)
+		b, err := r.ReadBoxIf(d.ext.wants)
+		wanted := b != nil && d.ext.wants(b.Type)
 		if b != nil && (err == nil || !wanted) {
-			if err := ext.check(b); err != nil {
+			if err := d.checkPlace(b.Type, box.TypeContCodestream); err != nil {
+				return err
+			}
+			if err := d.ext.check(b); err != nil {
 				return err
 			}
 		}
 		if ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF); ended && !wanted {
-			return d.checkImageHeader(ext)
+			return d.checkImageHeader()
 		}
 		if err != nil {
 			return d.restError(b, err)
@@ -473,17 +468,18 @@ func (d *decoder) restError(b *box.Box, err error) error {
 	return d.goPast(err)
 }
 
-// checkImageHeader refuses a file whose JP2 header box has no image header box:
-// "The contents of the JP2 Header box shall start with an Image Header box"
-// (T.800 I.5.3.1). One that has it and does not start with it is read, as
-// OpenJPEG reads it. In a file that ext judges the image header box may be in
-// the codestream header box in its place (T.801 M.11.6), so such a file is asked
-// once every box of it has been read.
-func (d *decoder) checkImageHeader(ext *extendedFile) error {
-	if d.jp2Header == nil || d.jp2Header.ImageHeader != nil || ext != nil && ext.imageHeader {
+// checkImageHeader refuses a file that d.ext judges and whose JP2 header box has
+// no image header box: "The contents of the JP2 Header box shall start with an
+// Image Header box" (T.800 I.5.3.1). One that has it and does not start with it
+// is read, as OpenJPEG reads it. In such a file the image header box may be in
+// the codestream header box in its place (T.801 M.11.6), so it is asked once
+// every box has been read. Any other file is asked at its codestream; see
+// checkPlace.
+func (d *decoder) checkImageHeader() error {
+	if d.jp2Header == nil || d.jp2Header.ImageHeader != nil || d.ext.imageHeader {
 		return nil
 	}
-	return d.goPast(fmt.Errorf("jpeg2000: the JP2 header box (jp2h) holds no image header box (ihdr); T.800 I.5.3.1 requires one"))
+	return d.goPast(errors.New("jpeg2000: " + noImageHeader))
 }
 
 // readJ2K reads a raw J2K codestream.

@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "jp2_places.go",
       "count": 1,
-      "old": "\tif d.jp2Header != nil {\n\t\treturn fmt.Errorf(\"jpeg2000: the file holds more",
-      "new": "\tif d.jp2Header != nil && d.r == nil {\n\t\treturn fmt.Errorf(\"jpeg2000: the file holds more"
+      "old": "{t == box.TypeJP2Header && d.jp2Header != nil, true,",
+      "new": "{false, true,"
     }
   ],
   "existing_tests": [

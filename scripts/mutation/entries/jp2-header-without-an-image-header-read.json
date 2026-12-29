@@ -6,6 +6,12 @@
   "symmetric": false,
   "edits": [
     {
+      "file": "jp2_places.go",
+      "count": 1,
+      "old": "{first && d.jp2Header != nil && d.jp2Header.ImageHeader == nil, false, noImageHeader},",
+      "new": "{false, false, noImageHeader},"
+    },
+    {
       "file": "decoder.go",
       "count": 1,
       "old": "\tif d.jp2Header == nil || d.jp2Header.ImageHeader != nil ||",

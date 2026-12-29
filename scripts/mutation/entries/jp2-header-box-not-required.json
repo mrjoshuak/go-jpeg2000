@@ -6,10 +6,10 @@
   "symmetric": false,
   "edits": [
     {
-      "file": "decoder.go",
+      "file": "jp2_places.go",
       "count": 1,
-      "old": "ext == nil && d.jp2Header == nil {",
-      "new": "ext == nil && d.jp2Header == nil && d.r == nil {"
+      "old": "{first && d.jp2Header == nil, true,",
+      "new": "{false, true,"
     }
   ],
   "existing_tests": [

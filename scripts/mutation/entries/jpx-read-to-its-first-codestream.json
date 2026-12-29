@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\t\treturn d.readRest(boxReader, ext)\n",
+      "old": "\t\t\treturn d.readRest(boxReader)\n",
       "new": "\t\t\treturn nil\n"
     }
   ],

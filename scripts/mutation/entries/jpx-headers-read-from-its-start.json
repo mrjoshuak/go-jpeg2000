@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\tif d.headersOnly && ext == nil {",
+      "old": "\t\tif d.headersOnly && d.ext == nil {",
       "new": "\t\tif d.headersOnly {"
     }
   ],

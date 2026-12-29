@@ -1,0 +1,205 @@
+package jpeg2000
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// boxForm is a file with its boxes in one form, and what every reader makes of
+// it. A form with nothing in says is read, as reads is. Any other is refused by
+// each strict reader with one error, which says that and wraps kind, or neither
+// ErrTruncated nor ErrUnsupportedFeature where kind is nil. A tolerant one lists
+// what listed says, in that order and no more, and returns what reads holds; or,
+// where listed is empty, it refuses the file as a strict one does.
+type boxForm struct {
+	name   string
+	file   []byte
+	says   string
+	kind   error
+	listed []string
+	reads  []byte // a file every strict reader reads
+}
+
+// boxBase is the boxes of a file that the forms are made of.
+type boxBase struct {
+	name                string
+	jp2, jpx, hdr, code jp2Child
+	entries             []areaEntry // the decodes that read its samples
+}
+
+// boxBases are a palette file, whose picture is another one without its header
+// box, and one of signed samples, for DecodeInt16.
+func boxBases(t *testing.T) []boxBase {
+	t.Helper()
+	pal := boxBase{name: "a palette file", entries: []areaEntry{areaImage, areaCost, areaFloat}}
+	for _, c := range splitJP2(t, readOracle(t, "pclr.jp2")) {
+		switch c.typ {
+		case "jp2h":
+			pal.hdr = c
+		case "jp2c":
+			pal.code = c
+		}
+	}
+	cs := readOracleBytes(t, "testdata/int16/opj_s12.j2k")
+	signed := boxBase{name: "a file of signed samples", hdr: jp2hBox(t, cs), code: jp2Child{"jp2c", cs}, entries: []areaEntry{areaFloat, areaInt16}}
+	bases := []boxBase{pal, signed}
+	for i := range bases {
+		bases[i].jp2, bases[i].jpx = ftypBox("jp2 ", "jp2 "), ftypBox("jpx ", "jpx ")
+	}
+	return bases
+}
+
+// checkForms holds every reader to one verdict on each form: every decode, whole,
+// reduced and in an area, the two that read the headers alone, by Config and by
+// the program's default.
+func checkForms(t *testing.T, forms func(b boxBase) []boxForm) {
+	t.Helper()
+	t.Cleanup(func() { SetDefaultTolerance(0) })
+	for _, base := range boxBases(t) {
+		for _, f := range forms(base) {
+			t.Run(base.name+"/"+f.name, func(t *testing.T) { f.check(t, base) })
+		}
+	}
+}
+
+func (f boxForm) check(t *testing.T, base boxBase) {
+	// The image package knows a file by its signature box.
+	sniffed := bytes.HasPrefix(f.file, jp2Signature)
+	text := ""
+	refused := func(how string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), f.says) ||
+			errors.Is(err, ErrTruncated) != (f.kind == ErrTruncated) || errors.Is(err, ErrUnsupportedFeature) != (f.kind == ErrUnsupportedFeature) {
+			t.Errorf("%s: %v, want one that says %q and wraps %v", how, err, f.says, f.kind)
+			return
+		}
+		said := strings.TrimPrefix(err.Error(), "reading format: ")
+		if text == "" {
+			text = said
+		}
+		if said != text {
+			t.Errorf("%s says %q, and another reader %q", how, said, text)
+		}
+	}
+
+	SetDefaultTolerance(Strict)
+	for _, e := range fileDecodes {
+		if e.name == "image.DecodeConfig" && !sniffed {
+			continue
+		}
+		err := e.run(f.file)
+		if f.says != "" {
+			refused(e.name, err)
+			continue
+		}
+		// Some do not return the samples of this base, whatever its boxes.
+		if want := e.run(f.reads); (err == nil) != (want == nil) {
+			t.Errorf("%s: %v, and of the file it is to be read as: %v", e.name, err, want)
+		}
+	}
+
+	area := image.Rect(0, 0, 8, 8)
+	for _, e := range base.entries {
+		for how, cfg := range map[string]Config{"whole": {}, "reduced": {ReduceResolution: 1}, "an area": {DecodeArea: &area}} {
+			how = e.name + ", " + how
+			var want areaPlanes
+			if f.reads != nil {
+				var err error
+				if want, err = e.decode(f.reads, &cfg); err != nil {
+					t.Fatalf("%s, the file it is to be read as: %v", how, err)
+				}
+			}
+			strict, tolerant := cfg, cfg
+			strict.Tolerance = Strict
+			got, err := e.decode(f.file, &strict)
+			if f.says != "" {
+				refused(how, err)
+			} else if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: %v, or not the samples of the file it is to be read as", how, err)
+			}
+
+			var report Report
+			tolerant.Tolerance, tolerant.Report = Tolerant, &report
+			got, err = e.decode(f.file, &tolerant)
+			how += ", tolerant"
+			if f.says != "" && len(f.listed) == 0 {
+				refused(how, err)
+				continue
+			}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: %v, or not the samples of the file it is to be read as", how, err)
+			}
+			said := len(report.Tolerated) == len(f.listed)
+			for i := 0; said && i < len(f.listed); i++ {
+				said = strings.Contains(report.Tolerated[i].Error(), f.listed[i])
+			}
+			if !said {
+				t.Errorf("%s: the report holds %q, want %q", how, report.Tolerated, f.listed)
+			}
+		}
+	}
+
+	SetDefaultTolerance(Tolerant)
+	defer SetDefaultTolerance(Strict)
+	for name, read := range map[string]func([]byte) (any, error){
+		"image.Decode": func(b []byte) (any, error) { img, _, err := image.Decode(bytes.NewReader(b)); return img, err },
+		"image.DecodeConfig": func(b []byte) (any, error) {
+			c, _, err := image.DecodeConfig(bytes.NewReader(b))
+			return [3]any{c.Width, c.Height, reflect.TypeOf(c.ColorModel)}, err
+		},
+		"DecodeMetadata": func(b []byte) (any, error) { return DecodeMetadata(bytes.NewReader(b)) },
+	} {
+		if name != "DecodeMetadata" && !sniffed {
+			continue
+		}
+		got, err := read(f.file)
+		name += " under a tolerant default"
+		if f.says != "" && len(f.listed) == 0 {
+			refused(name, err)
+			continue
+		}
+		want, wantErr := read(f.reads)
+		if (err == nil) != (wantErr == nil) || err == nil && !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v and %v, or not what it says of the file it is to be read as", name, err, wantErr)
+		}
+	}
+}
+
+// signatureBox is the box every file starts with.
+var signatureBox = jp2Child{"jP  ", []byte("\r\n\x87\n")}
+
+// TestASecondSignatureBoxIsMalformed: "all files shall contain one and only one
+// JPEG 2000 Signature box" (T.800 I.5.1). opj_decompress 2.5.4 refuses a second
+// one wherever it is. Only a file that ext judges, a JPX file, is read behind its
+// codestream, so only there is one behind it refused.
+func TestASecondSignatureBoxIsMalformed(t *testing.T) {
+	const second = "jpeg2000: the file holds more than one signature box (jP); T.800 I.5.1 allows one"
+	sig := signatureBox
+	checkForms(t, func(b boxBase) []boxForm {
+		var forms []boxForm
+		for _, ftyp := range []jp2Child{b.jp2, b.jpx} {
+			whole := jp2File(ftyp, b.hdr, b.code)
+			brand := string(ftyp.body[:3])
+			refused := func(name string, faults int, boxes ...jp2Child) {
+				forms = append(forms, boxForm{name: name + " in a " + brand + " file", file: jp2File(boxes...), says: second,
+					listed: []string{second, second}[:faults], reads: whole})
+			}
+			refused("directly behind the first", 1, sig, ftyp, b.hdr, b.code)
+			refused("behind the file type box", 1, ftyp, sig, b.hdr, b.code)
+			refused("in front of the codestream", 1, ftyp, b.hdr, sig, b.code)
+			refused("two more", 2, ftyp, sig, b.hdr, sig, b.code)
+			behind := jp2File(ftyp, b.hdr, b.code, sig)
+			if brand == "jpx" {
+				refused("behind the codestream", 1, ftyp, b.hdr, b.code, sig)
+			} else {
+				forms = append(forms, boxForm{name: "behind the codestream, which is not read, in a jp2 file", file: behind, reads: whole})
+			}
+			forms = append(forms, boxForm{name: "one, in a " + brand + " file", file: whole, reads: whole})
+		}
+		return forms
+	})
+}

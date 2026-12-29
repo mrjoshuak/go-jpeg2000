@@ -1,0 +1,35 @@
+{
+  "id": "jp2-second-signature-box-read",
+  "codec": "JP2",
+  "description": "A second signature box in front of the codestream is read with no error",
+  "spec": "ISO/IEC 15444-1 I.5.1: 'all files shall contain one and only one JPEG 2000 Signature box.' opj_decompress 2.5.4 refuses such a file: 'The signature box must be the first box in the file.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_places.go",
+      "count": 1,
+      "old": "{t == box.TypeJP2Signature && before != 0, false,",
+      "new": "{false, false,"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestASecondSignatureBoxIsMalformed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
