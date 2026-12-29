@@ -1,0 +1,39 @@
+{
+  "id": "jp2-without-a-signature-called-heif",
+  "codec": "JP2",
+  "description": "A file of the JP2 family without its signature box is called an ISO base media file, and unsupported",
+  "spec": "ISO/IEC 15444-1 I.5.1: 'The JPEG 2000 Signature box shall be the first box in the file'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "case \"jp2 \", \"jpx \", \"jph \":",
+      "new": "case \"none\":"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    },
+    {
+      "pkg": "./",
+      "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileWithoutItsSignatureBoxIsMalformed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

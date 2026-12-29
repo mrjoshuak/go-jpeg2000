@@ -535,3 +535,22 @@ func TestAFileCutInFrontOfItsCodestreamIsNamed(t *testing.T) {
 		return forms
 	})
 }
+
+// TestAFileWithoutItsSignatureBoxIsMalformed: the signature box "shall be the
+// first box in the file" (T.800 I.5.1). A file that starts with a file type box of
+// a brand this package reads is one that has lost it, and was called an ISO base
+// media file such as HEIF, and unsupported. A file of any other brand still is.
+func TestAFileWithoutItsSignatureBoxIsMalformed(t *testing.T) {
+	checkForms(t, func(b boxBase) []boxForm {
+		var forms []boxForm
+		for _, brand := range []string{"jp2 ", "jpx ", "jph "} {
+			forms = append(forms, boxForm{name: brand, file: joinJP2([]jp2Child{ftypBox(brand, brand), b.hdr, b.code}),
+				says: fmt.Sprintf("jpeg2000: the file starts with its file type box (ftyp, brand %q) and has no signature box (jP) in front of it; T.800 I.5.1", brand)})
+		}
+		for _, brand := range []string{"heic", "avif", "j2ki"} {
+			forms = append(forms, boxForm{name: brand, file: joinJP2([]jp2Child{ftypBox(brand, brand), b.hdr, b.code}),
+				says: fmt.Sprintf("an ISO base media file such as HEIF (brand %q", brand), kind: ErrUnsupportedFeature})
+		}
+		return forms
+	})
+}

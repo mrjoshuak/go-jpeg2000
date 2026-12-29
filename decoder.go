@@ -303,8 +303,13 @@ func (d *decoder) readFormat() error {
 		return d.readJ2K()
 	}
 
-	// A file type box and no signature box in front of it.
+	// A file type box and no signature box in front of it: a file of another
+	// family, unless its brand is of this one.
 	if string(magic[4:8]) == "ftyp" {
+		switch brand := string(magic[8:12]); brand {
+		case "jp2 ", "jpx ", "jph ":
+			return fmt.Errorf("jpeg2000: the file starts with its file type box (ftyp, brand %q) and has no signature box (jP) in front of it; T.800 I.5.1 requires one", brand)
+		}
 		return unsupportedf("an ISO base media file such as HEIF (brand %q, ISO/IEC 15444-16)", magic[8:12])
 	}
 
