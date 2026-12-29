@@ -422,7 +422,7 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 // judges: they may say that the file is more than one image, and the JP2
 // header box may be among them. It reads nothing where ext is nil. A file that
 // ends inside a box that is stepped over ends there, and so does one with bytes
-// behind its last box that are too few for the header of another: the
+// behind its last box that are too few for the length and type of another: the
 // codestream is whole, and what is left names nothing. Whatever else stops the
 // walk does name something, or hides what would, and is an error (defect 204);
 // see restError.
@@ -454,8 +454,8 @@ func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
 }
 
 // restError is what a decode does with the error that stopped readRest, in the
-// box b if its header was read. A box whose contents ext reads and that the
-// file ends inside is cut short, and what it says of the image is not known.
+// box b if its type was read. A box whose contents ext reads and that the file
+// ends inside, in them or in its extended length, is cut short, and what it says of the image is not known.
 // Behind a box whose length is no length there is no telling where the next one
 // starts, and it may be the header box. The codestream is whole in both, so a
 // tolerant decode returns its image, by the boxes that were read, and lists the

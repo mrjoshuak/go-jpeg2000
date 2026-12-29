@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"math"
@@ -69,8 +70,8 @@ func restCases(t *testing.T, hdr, code jp2Child) []restCase {
 		{"a second codestream cut short", true, short("jp2c"), "more than one codestream", ErrUnsupportedFeature, false},
 
 		// What names nothing: the file ends there, as record 167 has it.
-		{name: "an extended length cut short", front: true, rest: []byte("\x00\x00\x00\x01uuid\x00\x00")},
-		{name: "an extended length not there", front: true, rest: []byte("\x00\x00\x00\x01uuid")},
+		{name: "a stepped over box, its extended length cut short", front: true, rest: []byte("\x00\x00\x00\x01uuid\x00\x00")},
+		{name: "a stepped over box, its extended length not there", front: true, rest: []byte("\x00\x00\x00\x01uuid")},
 		{name: "a stepped over box of 2^64-1", front: true, rest: []byte("\x00\x00\x00\x01uuid\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF0123")},
 	}
 	for n := 1; n < 8; n++ {
@@ -81,6 +82,15 @@ func restCases(t *testing.T, hdr, code jp2Child) []restCase {
 	}
 	for _, typ := range []string{"rreq", "jpch", "jplh"} {
 		cases = append(cases, restCase{typ + " cut short", true, short(typ), `inside its "` + typ + `" box`, ErrTruncated, true})
+	}
+	// The type is there, and the file ends in the length behind it.
+	for _, typ := range []string{"rreq", "jpch", "jplh", "jp2h"} {
+		for _, xl := range []string{"", "\x00", "\x00\x00\x00\x00\x00\x00\x00"} {
+			cases = append(cases, restCase{fmt.Sprintf("%s with %d bytes of its extended length", typ, len(xl)), typ != "jp2h", []byte("\x00\x00\x00\x01" + typ + xl), `inside its "` + typ + `" box`, ErrTruncated, true})
+		}
+	}
+	for _, xl := range []string{"", "\x00"} {
+		cases = append(cases, restCase{fmt.Sprintf("a second codestream with %d bytes of its extended length", len(xl)), true, []byte("\x00\x00\x00\x01jp2c" + xl), "more than one codestream", ErrUnsupportedFeature, false})
 	}
 	return cases
 }
@@ -114,8 +124,8 @@ func (c restCase) check(t *testing.T, what string, err error) {
 // the file ended inside, was taken for the end of the file: the image came back
 // without its color, or was one the file is refused for, with no error and
 // nothing listed. The walk ends in silence only where a box does, or at what
-// names nothing: a box that is stepped over, or too few bytes for the header of
-// one. Every reader has the same verdict, and a tolerant decode returns the samples of the
+// names nothing: a box that is stepped over, or too few bytes for the length and
+// type of one. Every reader has the same verdict, and a tolerant decode returns the samples of the
 // codestream, which is whole, and lists the one error a strict one returns.
 func TestWhatStopsTheWalkBehindACodestreamIsNamed(t *testing.T) {
 	gray := oracleFile(t, extGray)
@@ -247,7 +257,7 @@ func TestAReaderThatFailsBehindTheCodestreamIsReturned(t *testing.T) {
 	hdr, code := jp2hBox(t, cs), jp2Child{"jp2c", cs}
 	failed := errors.New("the disk is gone")
 	for name, rest := range map[string]string{
-		"at a box": "", "in a box's header": "\x00\x00", "in a box stepped over": "\x00\x00\x00\x28uuid", "in a box to the end of the file": "\x00\x00\x00\x00uuid", "in a header box": "\x00\x00\x00\x28jp2h",
+		"at a box": "", "in a box's header": "\x00\x00", "in an extended length": "\x00\x00\x00\x01uuid\x00", "in a box stepped over": "\x00\x00\x00\x28uuid", "in a box to the end of the file": "\x00\x00\x00\x00uuid", "in a header box": "\x00\x00\x00\x28jp2h",
 	} {
 		file := append(jp2File(ftypBox("jpx ", "jpx "), code), rest...)
 		if name != "in a header box" {

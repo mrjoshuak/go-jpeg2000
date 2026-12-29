@@ -130,9 +130,13 @@ func (r *Reader) ReadBoxOrOpen(open Type) (*Box, io.Reader, error) {
 
 // ReadBoxIf returns the next box with its contents if want is true of its
 // type, and otherwise steps over them, whatever they hold and however many
-// there are, and returns the box without.
+// there are, and returns the box without. A box whose header ends behind its
+// type is returned too, with that alone and the error.
 func (r *Reader) ReadBoxIf(want func(Type) bool) (*Box, error) {
 	boxType, length, headerLen, err := r.readHeader()
+	if err != nil && headerLen > 0 {
+		return &Box{Type: boxType}, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +159,8 @@ func (r *Reader) ReadBoxIf(want func(Type) bool) (*Box, error) {
 }
 
 // readHeader reads a box's type and its length as declared, which is 0 for a
-// box that runs to the end of the file, and says how long the header was.
+// box that runs to the end of the file, and says how long the header was. With
+// an error, headerLen is 0 unless the type was read and the length was not.
 func (r *Reader) readHeader() (boxType Type, length, headerLen uint64, err error) {
 	header := make([]byte, 8)
 	n, err := io.ReadFull(r.r, header)
@@ -173,7 +178,10 @@ func (r *Reader) readHeader() (boxType Type, length, headerLen uint64, err error
 	}
 	extLen := make([]byte, 8)
 	if _, err := io.ReadFull(r.r, extLen); err != nil {
-		return 0, 0, 0, fmt.Errorf("reading extended length: %w", err)
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF // LBox says that it is there
+		}
+		return boxType, 0, 16, fmt.Errorf("reading extended length: %w", err)
 	}
 	// Only the four-byte length says "to the end of the file" with a zero;
 	// 1 is no length of a box, and is refused as one.
