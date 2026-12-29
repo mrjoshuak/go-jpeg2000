@@ -314,8 +314,18 @@ func (d *decoder) readFormat() error {
 // jp2Signature is the JP2 signature box (ISO/IEC 15444-1 I.5.1).
 var jp2Signature = []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}
 
-// readJP2 reads a JP2 file.
+// readJP2 reads a file of the JP2 family. One that d.ext judges is asked for its
+// image header box behind its last box, wherever and for whatever its boxes
+// end; any other is asked at its codestream (checkPlace).
 func (d *decoder) readJP2() error {
+	if err := d.readBoxes(); err != nil || d.ext == nil {
+		return err
+	}
+	return d.checkImageHeader()
+}
+
+// readBoxes reads the boxes of a file as far as they are needed.
+func (d *decoder) readBoxes() error {
 	boxReader := box.NewReader(d.r)
 	var before box.Type
 
@@ -443,7 +453,7 @@ func (d *decoder) readRest(r *box.Reader) error {
 			}
 		}
 		if ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF); ended && !wanted {
-			return d.checkImageHeader()
+			return nil
 		}
 		if err != nil {
 			return d.restError(b, err)
@@ -482,8 +492,7 @@ func (d *decoder) restError(b *box.Box, err error) error {
 // Image Header box" (T.800 I.5.3.1). One that has it and does not start with it
 // is read, as OpenJPEG reads it. In such a file the image header box may be in
 // the codestream header box in its place (T.801 M.11.6), so it is asked once
-// every box has been read. Any other file is asked at its codestream; see
-// checkPlace.
+// every box has been read (readJP2).
 func (d *decoder) checkImageHeader() error {
 	if d.jp2Header == nil || d.jp2Header.ImageHeader != nil || d.ext.imageHeader {
 		return nil

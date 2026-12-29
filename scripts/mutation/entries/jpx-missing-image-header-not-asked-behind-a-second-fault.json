@@ -1,0 +1,39 @@
+{
+  "id": "jpx-missing-image-header-not-asked-behind-a-second-fault",
+  "codec": "JP2",
+  "description": "A JPX file is not asked for its image header box where another fault ends the walk over its boxes",
+  "spec": "ISO/IEC 15444-1 I.5.3.1: 'The contents of the JP2 Header box shall start with an Image Header box.' A tolerant decode listed the second fault alone.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "err != nil || d.ext == nil {",
+      "new": "err != nil || d.ext == nil || d.report != nil && len(d.report.Tolerated) > 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

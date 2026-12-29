@@ -287,3 +287,33 @@ func TestTheFileTypeBoxIsTheSecondAndTheOnlyOne(t *testing.T) {
 	boxForm{name: "a JPH file without its own", file: joinJP2(append(boxes[:1:1], boxes[2:]...)), says: notSecond, listed: []string{notSecond}, reads: asJP2}.check(t, base)
 	boxForm{name: "a JPH file, then one of a JP2 file", file: joinJP2(append(append(boxes[:2:2], ftypBox("jp2 ", "jp2 ")), boxes[2:]...)), says: second, listed: []string{second}, reads: asJP2}.check(t, base)
 }
+
+// TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox: a JPX file whose JP2 header
+// box has no image header box (T.800 I.5.3.1) has that fault whatever else is
+// wrong with it, and a tolerant decode lists both, as it does of a JP2 file. A
+// strict one returns the one it comes to first: the image header box may be
+// behind the codestream (T.801 M.11.6), so what is wrong there comes before.
+func TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox(t *testing.T) {
+	const none = "jpeg2000: " + noImageHeader
+	checkForms(t, func(b boxBase) []boxForm {
+		inner := splitJP2(t, b.hdr.body)
+		ihdr := jp2Child{"jpch", joinJP2(inner[:1])}
+		bare := jp2Child{"jp2h", joinJP2(inner[1:])}
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		whole := jp2File(b.jpx, b.hdr, b.code)
+		short := []byte("\x00\x00\x00\x04uuid")
+		cut := func(file []byte) []byte { return file[:len(file)-3] }
+		const box, long = `behind the codestream: invalid box length: a "uuid" box of 4 bytes`, `the file ends inside its "jplh" box`
+		return []boxForm{
+			{name: "the end of the file", file: jp2File(b.jpx, bare, b.code), says: none, listed: []string{none}, reads: whole},
+			{name: "a box cut short that is stepped over", file: cut(jp2File(b.jpx, bare, b.code, uuid)), says: none, listed: []string{none}, reads: whole},
+			{name: "a codestream to the end of the file", file: statedLength(t, jp2File(b.jpx, bare, b.code), "jp2c", 0, false), says: none, listed: []string{none}, reads: whole},
+			{name: "a box of LBox 4", file: append(jp2File(b.jpx, bare, b.code), short...), says: box, listed: []string{box, none}, reads: whole},
+			{name: "a box cut short that is read", file: cut(jp2File(b.jpx, bare, b.code, jp2Child{"jplh", make([]byte, 16)})), says: long, kind: ErrTruncated, listed: []string{long, none}, reads: whole},
+			{name: "a codestream box past the end of the file", file: statedLength(t, jp2File(b.jpx, bare, b.code), "jp2c", uint64(len(b.code.body)+9), false),
+				says: "the codestream box is", kind: ErrTruncated, listed: []string{"the codestream box is", none}, reads: whole},
+			{name: "a box of LBox 4, and one in the codestream header box", file: append(jp2File(b.jpx, bare, ihdr, b.code), short...), says: box, listed: []string{box}, reads: whole},
+			{name: "one in the codestream header box behind", file: jp2File(b.jpx, bare, b.code, ihdr), reads: whole},
+		}
+	})
+}
