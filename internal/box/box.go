@@ -201,10 +201,10 @@ func (e *UnsupportedError) Error() string { return e.Feature }
 // no slice holds it. Where it is 64 bits no file holds it either.
 func checkHeld(boxType Type, contentLen, maxInt uint64) error {
 	if boxType != TypeContCodestream && contentLen > maxContents {
-		return &UnsupportedError{fmt.Sprintf("a %s box of %d bytes, past this library's limit of %d", boxType, contentLen, maxContents)}
+		return &UnsupportedError{fmt.Sprintf("a %q box of %d bytes, past this library's limit of %d", boxType, contentLen, maxContents)}
 	}
 	if maxInt < math.MaxInt64 && contentLen > maxInt {
-		return &UnsupportedError{fmt.Sprintf("a %s box of %d bytes, on a target where an int holds up to %d", boxType, contentLen, maxInt)}
+		return &UnsupportedError{fmt.Sprintf("a %q box of %d bytes, on a target where an int holds up to %d", boxType, contentLen, maxInt)}
 	}
 	return nil
 }
@@ -212,7 +212,7 @@ func checkHeld(boxType Type, contentLen, maxInt uint64) error {
 // shortLength is the error for a box that states a length shorter than the
 // header that states it. T.800 Table I.1 has no such length.
 func shortLength(boxType Type, length, headerLen uint64) error {
-	return fmt.Errorf("invalid box length: a %s box of %d bytes, and its header is %d", boxType, length, headerLen)
+	return fmt.Errorf("invalid box length: a %q box of %d bytes, and its header is %d", boxType, length, headerLen)
 }
 
 // clampInt64 is n, or the largest int64 where n is past it, which no file holds.

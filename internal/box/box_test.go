@@ -1308,7 +1308,7 @@ func TestOnlyACodestreamBoxIsReadPastTheLimit(t *testing.T) {
 			b, err := NewReader(bytes.NewReader(file)).ReadBox()
 			var refusal *UnsupportedError
 			if typ != TypeContCodestream && contents > 1<<30 || contents > math.MaxInt && math.MaxInt < math.MaxInt64 {
-				if b != nil || !errors.As(err, &refusal) || !strings.Contains(err.Error(), fmt.Sprintf("a %s box of %d bytes", typ, contents)) {
+				if b != nil || !errors.As(err, &refusal) || !strings.Contains(err.Error(), fmt.Sprintf("a %q box of %d bytes", typ, contents)) {
 					t.Errorf("%s of %d bytes: %v and %v, want a refusal that names both", typ, contents, b, err)
 				}
 				continue
@@ -1334,7 +1334,7 @@ func TestACodestreamBoxPastAnIntOf32BitsIsRefused(t *testing.T) {
 		{math.MaxUint64 - 16, math.MaxInt64, false},
 	} {
 		err := checkHeld(TypeContCodestream, c.contents, c.maxInt)
-		if (err != nil) != c.refused || err != nil && !strings.Contains(err.Error(), "a jp2c box of") {
+		if (err != nil) != c.refused || err != nil && !strings.Contains(err.Error(), `a "jp2c" box of`) {
 			t.Errorf("%d bytes where an int holds up to %d: %v, want a refusal: %v", c.contents, c.maxInt, err, c.refused)
 		}
 	}

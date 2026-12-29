@@ -87,8 +87,8 @@ func TestACodestreamBoxOfAnyLengthIsRead(t *testing.T) {
 					_, strictErr := e.decode(edited, &strict)
 					got, err := e.decode(edited, &tolerant)
 					if pastInt(c.n, c.long) {
-						checkRefusal(t, what, strictErr, "a jp2c box of")
-						checkRefusal(t, what+", tolerant", err, "a jp2c box of")
+						checkRefusal(t, what, strictErr, `a "jp2c" box of`)
+						checkRefusal(t, what+", tolerant", err, `a "jp2c" box of`)
 						continue
 					}
 					if !errors.Is(strictErr, ErrTruncated) {
@@ -125,7 +125,7 @@ func TestACodestreamBoxOfAnyLengthIsRead(t *testing.T) {
 						t.Errorf("%s: %v", what, err)
 					}
 				case pastInt(c.n, c.long):
-					checkRefusal(t, what, err, "a jp2c box of")
+					checkRefusal(t, what, err, `a "jp2c" box of`)
 				case !errors.Is(err, ErrTruncated):
 					t.Errorf("%s: %v, want ErrTruncated", what, err)
 				}
@@ -146,9 +146,9 @@ func TestABoxShorterThanItsHeaderIsMalformed(t *testing.T) {
 			long bool
 			want string
 		}{
-			{7, false, "a jp2c box of 7 bytes"},
-			{15, true, "a jp2c box of 15 bytes"},
-			{1, true, "a jp2c box of 1 bytes"},
+			{7, false, `a "jp2c" box of 7 bytes`},
+			{15, true, `a "jp2c" box of 15 bytes`},
+			{1, true, `a "jp2c" box of 1 bytes`},
 			{16, true, "ends inside its main header"},
 		} {
 			edited := statedLength(t, file, "jp2c", c.n, c.long)
@@ -177,7 +177,7 @@ func TestAnotherBoxPastTheLimitIsRefusedByName(t *testing.T) {
 		}{{1<<30 + 9, false}, {1<<30 + 17, true}, {math.MaxUint64, true}} {
 			edited := statedLength(t, file, typ, c.n, c.long)
 			for _, e := range append(append([]entryPoint(nil), fileDecodes...), tolerantDecode) {
-				checkRefusal(t, fmt.Sprintf("%s, a box of %d bytes", e.name, c.n), e.run(edited), "a "+typ+" box of")
+				checkRefusal(t, fmt.Sprintf("%s, a box of %d bytes", e.name, c.n), e.run(edited), fmt.Sprintf("a %q box of", typ))
 				checkRefusal(t, fmt.Sprintf("%s, a box of %d bytes", e.name, c.n), e.run(edited), "past this library's limit of 1073741824")
 			}
 		}
