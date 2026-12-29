@@ -37,14 +37,19 @@ func restCases(t *testing.T, hdr, code jp2Child) []restCase {
 	four := []byte("\x00\x00\x00\x04uuid0123")
 	override := joinJP2([]jp2Child{{"jplh", joinJP2([]jp2Child{{"cgrp", joinJP2([]jp2Child{{"colr", enumColr(16)}})}})}})
 	uuid, xml, free := jp2Child{"uuid", make([]byte, 20)}, jp2Child{"xml ", []byte("<a/>")}, jp2Child{"free", nil}
+	jpch := jp2Child{"jpch", joinJP2(splitJP2(t, hdr.body)[:1])}
 	const limit = "past this library's limit of 1073741824"
 
 	cases := []restCase{
-		// T.801 M.11.5 lets the header box be anywhere, or not be there.
+		// T.801 M.11.5 lets the header box be anywhere, or be left out, and then the
+		// image header box is in a codestream header box (M.11.6): Table M.13
+		// requires it of every JPX file.
 		{name: "the header box", rest: whole},
 		{name: "the header box among others", rest: joinJP2([]jp2Child{uuid, xml, hdr, free, uuid})},
-		{name: "nothing and no header box"},
-		{name: "whole boxes and no header box", rest: joinJP2([]jp2Child{uuid, xml, free})},
+		{"nothing and no header box", false, nil, noHeaderBoxes, ErrTruncated, true},
+		{"whole boxes and no header box", false, joinJP2([]jp2Child{uuid, xml, free}), noHeaderBoxes, ErrTruncated, true},
+		{name: "a codestream header box and no header box", rest: joinJP2([]jp2Child{jpch})},
+		{name: "a codestream header box among whole boxes and no header box", rest: joinJP2([]jp2Child{uuid, xml, jpch, free})},
 		{name: "whole boxes", front: true, rest: joinJP2([]jp2Child{uuid, xml, free})},
 		{name: "a box to the end of the file", front: true, rest: []byte("\x00\x00\x00\x00uuid0123")},
 

@@ -1,0 +1,39 @@
+{
+  "id": "jpx-cut-in-front-of-its-image-header-not-named",
+  "codec": "JP2",
+  "description": "A JPX file that ends before its image header box has come is refused with no error a caller can test for",
+  "spec": "ITU-T T.801 M.11.5: the JP2 header box may be behind the codestream, so a file that ends in front of it was cut short as far as a reader can tell.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "return d.goPast(notCome(d.ext.last, noHeaderBoxes))",
+      "new": "return d.goPast(errors.New(\"jpeg2000: \" + noHeaderBoxes))"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileHasAnImageHeaderBox"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileCutAnywhereIsCutShortOrRead"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

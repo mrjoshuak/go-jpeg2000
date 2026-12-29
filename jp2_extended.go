@@ -28,9 +28,11 @@ import (
 // extendedFile judges the boxes of a file that does not say a JP2 or JPH
 // reader can read it. A nil one judges nothing.
 type extendedFile struct {
-	kind        string // what to call the file
-	layers      int    // compositing layer header boxes so far
-	imageHeader bool   // a codestream header box holds an image header box
+	kind        string   // what to call the file
+	layers      int      // compositing layer header boxes so far
+	imageHeader bool     // a codestream header box holds an image header box
+	hidden      bool     // a fault with a name of its own ended the walk, and header boxes may be behind it
+	last        *box.Box // the last box, from the codestream's on, that the file holds all of
 
 	goPast func(error) error // the decoder's: what it does with a fault it can go past
 }

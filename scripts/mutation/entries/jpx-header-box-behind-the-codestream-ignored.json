@@ -15,10 +15,6 @@
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestFilesOfOneImageAreRead"
-    },
-    {
-      "pkg": "./",
       "run": "TestFilesOfMoreThanOneImageAreRefusedByName"
     }
   ],

@@ -318,6 +318,122 @@ func TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox(t *testing.T) {
 	})
 }
 
+// TestAJPXFileHasAnImageHeaderBox holds defect 207. A JPX file may leave out its
+// JP2 header box (T.801 M.11.5), and its image header box is in a codestream
+// header box then (M.11.6, Table M.13). One with neither was read with no error,
+// and that is what is left of a file whose header box is behind its codestream
+// and lost: a palette file came back as its indices, in gray. Bytes too few for
+// the length and type of a box end the file in silence, and so does a box that is
+// stepped over, as long as the file has its image header box. A fault that is
+// named and may hide it is the only one listed.
+func TestAJPXFileHasAnImageHeaderBox(t *testing.T) {
+	checkForms(t, func(b boxBase) []boxForm {
+		inner := splitJP2(t, b.hdr.body)
+		jpch := jp2Child{"jpch", joinJP2(inner[:1])}
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		alone, behind := jp2File(b.jpx, b.code), jp2File(b.jpx, b.code, b.hdr)
+		front := jp2File(b.jpx, b.hdr, b.code)
+		// The samples of the codestream, with no color. The size is in the file
+		// twice, and the codestream's is what is used.
+		bare := jp2File(b.jpx, jp2Child{"jp2h", joinJP2(inner[:1])}, b.code)
+		one := []string{noHeaderBoxes}
+		const four, cut = `a "uuid" box of 4 bytes`, "the codestream box is"
+		short := []byte("\x00\x00\x00\x04uuid")
+		inUUID := statedLength(t, jp2File(b.jpx, b.code, uuid, b.hdr), "uuid", uint64(len(uuid.body)+16), false)
+		forms := []boxForm{
+			{name: "none", file: alone, says: noHeaderBoxes, kind: ErrTruncated, listed: one, reads: bare},
+			{name: "a codestream header box without one", file: jp2File(b.jpx, jp2Child{"jpch", joinJP2([]jp2Child{{"lbl ", []byte("one")}})}, b.code), says: noHeaderBoxes, kind: ErrTruncated, listed: one, reads: bare},
+			{name: "one in a codestream header box", file: jp2File(b.jpx, jpch, b.code), reads: bare},
+			{name: "one in a codestream header box behind", file: jp2File(b.jpx, b.code, uuid, jpch), reads: bare},
+			{name: "one in a codestream header box, and stray bytes", file: append(jp2File(b.jpx, jpch, b.code), 0, 0, 0), reads: bare},
+			{name: "the header box behind a box that is 8 bytes too long", file: inUUID, says: noHeaderBoxes, kind: ErrTruncated, listed: one, reads: bare},
+			// No more of the file would be a header box, so it is not cut short.
+			{name: "a box to the end of the file", file: append(jp2File(b.jpx, b.code), "\x00\x00\x00\x00uuid0123"...), says: noHeaderBoxes, listed: one, reads: bare},
+			{name: "a box of LBox 4", file: append(jp2File(b.jpx, b.code), short...), says: four, listed: []string{four}, reads: bare},
+			{name: "a codestream box past the end of the file", file: statedLength(t, alone, "jp2c", uint64(len(b.code.body)+9), false), says: cut, kind: ErrTruncated, listed: []string{cut}, reads: bare},
+			{name: "the file ends behind the length and type of its header box", file: behind[:len(alone)+8], says: `inside its "jp2h" box`, kind: ErrTruncated, listed: []string{`inside its "jp2h" box`}, reads: bare},
+		}
+		for n := 1; n < 8; n++ {
+			header := behind[len(alone) : len(alone)+n]
+			forms = append(forms,
+				boxForm{name: fmt.Sprintf("the file ends %d bytes into its header box", n), file: behind[:len(alone)+n], says: noHeaderBoxes, kind: ErrTruncated, listed: one, reads: bare},
+				boxForm{name: fmt.Sprintf("the file ends %d bytes into a box behind its header box", n), file: append(front[:len(front):len(front)], header...), reads: front})
+		}
+		return forms
+	})
+}
+
+// TestAFileCutAnywhereIsCutShortOrRead: a file that ends before a box it must have
+// is cut short as far as a reader can tell, so a caller that waits for more of
+// the file on ErrTruncated comes to the whole of it from any byte. Every proper
+// prefix of a JP2 file, and of a JPX file whose only header box is behind its
+// codestream, is that in every strict reader, or it has all that is required and
+// is read as the whole file is. The two that read the headers alone come to that
+// in a JP2 file at the end of the codestream's main header (defect 123). The image
+// package does not know a file by fewer than its first 12 bytes.
+func TestAFileCutAnywhereIsCutShortOrRead(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for i := range src.Pix {
+		src.Pix[i] = byte(i * 37)
+		if i%4 == 3 {
+			src.Pix[i] = 255
+		}
+	}
+	var cs bytes.Buffer
+	if err := Encode(&cs, src, &Options{Format: FormatJ2K, Lossless: true}); err != nil {
+		t.Fatal(err)
+	}
+	inner := splitJP2(t, colorFile(t, "jp2 ", cs.Bytes(), enumColr(18))) // sYCC
+	hdr, code := inner[2], inner[3]
+	uuid := jp2Child{"uuid", make([]byte, 16)}
+	picture := func(f []byte) (any, error) { return Decode(bytes.NewReader(f)) }
+	if stored, err := picture(code.body); err != nil {
+		t.Fatal(err)
+	} else if converted, err := picture(jp2File(ftypBox("jp2 ", "jp2 "), hdr, code)); err != nil || reflect.DeepEqual(stored, converted) {
+		t.Fatalf("the header box changes nothing, so a prefix cannot show that it was read (%v)", err)
+	}
+
+	for name, c := range map[string]struct {
+		boxes    []jp2Child
+		required int // the boxes up to the last one that is required
+	}{
+		"a JP2 file": {[]jp2Child{ftypBox("jp2 ", "jp2 "), uuid, hdr, uuid, code, uuid}, 5},
+		"a JPX file": {[]jp2Child{ftypBox("jpx ", "jpx "), uuid, code, uuid, hdr, uuid}, 5},
+	} {
+		whole, required := jp2File(c.boxes...), len(jp2File(c.boxes[:c.required]...))
+		type reader struct {
+			name string
+			read func(f []byte) (any, error)
+		}
+		readers := []reader{
+			{"the picture", picture},
+			{"DecodeMetadata", func(f []byte) (any, error) { return DecodeMetadata(bytes.NewReader(f)) }},
+			{"image.DecodeConfig", func(f []byte) (any, error) {
+				c, _, err := image.DecodeConfig(bytes.NewReader(f))
+				return [2]int{c.Width, c.Height}, err
+			}},
+		}
+		for _, e := range fileDecodes {
+			run := e.run
+			readers = append(readers, reader{e.name, func(f []byte) (any, error) { return nil, run(f) }})
+		}
+		for _, r := range readers {
+			want, wantErr := r.read(whole)
+			headers := name == "a JP2 file" && (r.name == "DecodeMetadata" || r.name == "image.DecodeConfig")
+			for n := 1; n < len(whole); n++ {
+				got, err := r.read(whole[:n])
+				switch {
+				case n < 12 && err == image.ErrFormat:
+				case errors.Is(err, ErrTruncated) && n < required:
+				case (n >= required || headers && err == nil) && fmt.Sprint(err) == fmt.Sprint(wantErr) && reflect.DeepEqual(got, want):
+				default:
+					t.Errorf("%s, the first %d of %d bytes, %d of them required, %s: %v, or not what the whole file gives", name, n, len(whole), required, r.name, err)
+				}
+			}
+		}
+	}
+}
+
 // TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown holds defect 208. In a JPX
 // file whose codestream box states a length a little off, the box behind was read
 // from the wrong byte, as one of a type nobody knows that the file ends inside,
@@ -348,7 +464,10 @@ func TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown(t *testing.T) {
 			{name: "LBox a byte more in a jp2 file", file: states(jp2File(b.jp2, b.hdr, b.code, uuid), n+1, false), reads: front},
 			// Nothing is behind a box that runs to the end of the file (I.4).
 			{name: "LBox 0 and the header box in front", file: states(jp2File(b.jpx, b.hdr, b.code), 0, false), reads: front},
-			{name: "LBox 0 and the header box behind, which is in it", file: states(behind, 0, false), reads: bare},
+			// It is the end of the file, so its codestream is not asked for an EOC
+			// marker. The header box is in it, so the file has no image header box
+			// (T.801 M.11.6), and it is refused for that.
+			{name: "LBox 0 and the header box behind, which is in it", file: states(behind, 0, false), says: noHeaderBoxes, listed: []string{noHeaderBoxes}, reads: bare},
 			{name: "LBox 0 and a box behind", file: states(jp2File(b.jpx, b.hdr, b.code, uuid), 0, false), reads: front},
 		}
 		for _, long := range []bool{false, true} {
@@ -528,7 +647,7 @@ func TestAFileCutInFrontOfItsCodestreamIsNamed(t *testing.T) {
 			forms = append(forms,
 				boxForm{name: string(ftyp.body[:3]) + ", in an extended length", file: long, says: `the length and type of the box behind its "jp2h" box`, kind: ErrTruncated},
 				boxForm{name: string(ftyp.body[:3]) + ", a box to the end of the file", file: toEnd,
-					says: `jpeg2000: the file holds no codestream box (jp2c), and its "uuid" box has length 0`},
+					says: `jpeg2000: the file ends with its "uuid" box, which has length 0 and takes all there is, and no codestream box (jp2c) has come`},
 				boxForm{name: string(ftyp.body[:3]) + ", a box of LBox 4", file: append(jp2File(ftyp, b.hdr), "\x00\x00\x00\x04uuid"...),
 					says: `invalid box length: a "uuid" box of 4 bytes`})
 		}

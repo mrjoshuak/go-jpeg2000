@@ -14,8 +14,8 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\tif d.jp2Header == nil || d.jp2Header.ImageHeader != nil ||",
-      "new": "\tif d.jp2Header == nil || d.jp2Header != nil ||"
+      "old": "d.ext.imageHeader || d.jp2Header != nil && d.jp2Header.ImageHeader != nil:",
+      "new": "d.ext.imageHeader || d.jp2Header != nil:"
     }
   ],
   "existing_tests": [

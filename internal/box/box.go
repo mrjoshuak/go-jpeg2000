@@ -144,7 +144,7 @@ func (r *Reader) ReadBoxIf(want func(Type) bool) (*Box, error) {
 	if want(boxType) {
 		return r.readContents(boxType, length, headerLen)
 	}
-	b := &Box{Type: boxType, Length: length}
+	b := &Box{Type: boxType, Length: length, ToEnd: length == 0}
 	if length == 0 {
 		_, err = io.Copy(io.Discard, r.r)
 		return b, err

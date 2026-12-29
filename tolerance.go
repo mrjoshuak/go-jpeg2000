@@ -52,7 +52,8 @@ const (
 	// file ends inside, or a box whose length is no box's, ends the file: the
 	// boxes from there on are not used, and the color may be in one. So does its
 	// codestream box where the codestream does not end where the box does. A JP2
-	// header box with no image header box in it gives the color it has, and an
+	// header box with no image header box in it gives the color it has, a JPX file
+	// with no image header box anywhere is its codestream, without a color, and an
 	// image header box that is not as T.800 Table I.5 says is passed over if every
 	// field is there. A second signature box is passed over. A file whose file type
 	// box is missing or not the second box is read by the rules of a JP2 file up to
@@ -107,7 +108,10 @@ func SetDefaultTolerance(t Tolerance) {
 // whatever the tolerance: inside its signature box or another box, inside the
 // length and type of one, or between two with no codestream box yet. Not so where
 // the last box says that it runs to the end of the file, since no more of the file
-// would then be a codestream box. image.Decode and image.DecodeConfig do not know
+// would then be a codestream box. A strict read returns it, by the same rule, for
+// such a JPX file that ends before an image header box has come: that may be behind
+// the codestream, and a file without one is not told from a file cut in front of
+// it. image.Decode and image.DecodeConfig do not know
 // a file of fewer than 12 bytes for one of this package's.
 //
 // A decode also returns it for an HT code-block whose bytes cannot be those of
@@ -171,7 +175,7 @@ type Report struct {
 	//     and it and the boxes behind it, the color among them if it is there,
 	//     are not used. Or the codestream box of a JPX file ends where its
 	//     codestream does not, and the boxes behind it are not used. Or the JP2 header
-	//     box has no image header box, or an image header box has another length, a
+	//     box has no image header box, or a JPX file has none anywhere, or an image header box has another length, a
 	//     side of 0 or a number of components that is not 1 to 16,384, and the
 	//     image is what the codestream and the boxes that are there say. Or the
 	//     file has more than one signature box, or has its file type box missing,

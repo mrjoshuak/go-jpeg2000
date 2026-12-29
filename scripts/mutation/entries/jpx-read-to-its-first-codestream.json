@@ -16,10 +16,6 @@
     {
       "pkg": "./",
       "run": "TestChannelDefinitionOrderIsApplied"
-    },
-    {
-      "pkg": "./",
-      "run": "TestFilesOfOneImageAreRead"
     }
   ],
   "added_tests": [

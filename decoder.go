@@ -343,7 +343,7 @@ func (d *decoder) readBoxes() error {
 			b, err = boxReader.ReadBox()
 		}
 		if err == io.EOF {
-			return noCodestream(last)
+			return notCome(last, noCodestreamBox)
 		}
 		if b != nil {
 			if err := d.checkPlace(b.Type, last.Type); err != nil {
@@ -362,6 +362,9 @@ func (d *decoder) readBoxes() error {
 				return err
 			}
 			d.codestream = b.Contents
+			if d.ext != nil {
+				d.ext.hidden = true
+			}
 			return nil
 		}
 		if errors.Is(err, io.ErrUnexpectedEOF) {
@@ -413,6 +416,9 @@ func (d *decoder) readBoxes() error {
 		case box.TypeContCodestream:
 			// Store codestream for later parsing
 			d.codestream = b.Contents
+			if d.ext != nil {
+				d.ext.last = b
+			}
 			return d.readRest(boxReader)
 		}
 	}
@@ -430,14 +436,17 @@ func cutInFront(b, last *box.Box) error {
 		b.Type, b.Length, len(b.Contents), ErrTruncated)
 }
 
-// noCodestream is the error for a file that ends behind the box last and has no
-// codestream box. More of the file may have one, but for a box that runs to the
-// end of it: that one takes whatever comes.
-func noCodestream(last *box.Box) error {
+// notCome is the error for a file that ends before a box it must have: the
+// codestream or, in a JPX file, the image header. fault says which, and last is
+// the last box there is all of. A file that never had the box and one that was cut
+// in front of it are the same bytes, so as far as a reader can tell the file is
+// cut short, and the error is ErrTruncated. It is not where last runs to the end
+// of the file: more of the file would be more of that box, and never another one.
+func notCome(last *box.Box, fault string) error {
 	if last.ToEnd {
-		return fmt.Errorf("jpeg2000: the file holds no codestream box (jp2c), and its %q box has length 0 and runs to the end of the file; T.800 Table I.2 requires one", last.Type)
+		return fmt.Errorf("jpeg2000: the file ends with its %q box, which has length 0 and takes all there is, and %s", last.Type, fault)
 	}
-	return fmt.Errorf("jpeg2000: the file ends behind its %q box, and no codestream box (jp2c) has come: %w", last.Type, ErrTruncated)
+	return fmt.Errorf("jpeg2000: the file ends behind its %q box, and %s: %w", last.Type, fault, ErrTruncated)
 }
 
 // readHeaderBox reads the JP2 header box.
@@ -477,7 +486,11 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 // one is, and a box of LBox 0 runs to the end of the file (I.4). Nor is one with
 // nothing in it, which the reader of the main header refuses.
 func (d *decoder) readRest(r *box.Reader) error {
-	if d.ext == nil || len(d.codestream) == 0 {
+	if d.ext == nil {
+		return nil
+	}
+	if len(d.codestream) == 0 {
+		d.ext.hidden = true
 		return nil
 	}
 	_, err := d.r.Peek(1)
@@ -485,6 +498,7 @@ func (d *decoder) readRest(r *box.Reader) error {
 		return err
 	}
 	if err == nil && !bytes.HasSuffix(d.codestream, eoc) {
+		d.ext.hidden = true
 		return d.goPast(fmt.Errorf("jpeg2000: the codestream box holds %d bytes that do not end with an EOC marker, and the file goes on behind it, "+
 			"so where the next box starts is not known; T.800 I.5.4 requires a complete codestream", len(d.codestream)))
 	}
@@ -505,6 +519,7 @@ func (d *decoder) readRest(r *box.Reader) error {
 		if err != nil {
 			return d.restError(b, err)
 		}
+		d.ext.last = b
 		if b.Type != box.TypeJP2Header {
 			continue
 		}
@@ -526,6 +541,7 @@ var eoc = []byte{0xFF, 0xD9}
 // error. Any other error is the decode's: a box this library does not hold, or a
 // reader that failed.
 func (d *decoder) restError(b *box.Box, err error) error {
+	d.ext.hidden = true
 	switch {
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		err = fmt.Errorf("jpeg2000: the file ends inside its %q box behind the codestream: %w", b.Type, ErrTruncated)
@@ -537,15 +553,29 @@ func (d *decoder) restError(b *box.Box, err error) error {
 	return d.goPast(err)
 }
 
-// checkImageHeader refuses a file that d.ext judges and whose JP2 header box has
-// no image header box: "The contents of the JP2 Header box shall start with an
-// Image Header box" (T.800 I.5.3.1). One that has it and does not start with it
-// is read, as OpenJPEG reads it. In such a file the image header box may be in
-// the codestream header box in its place (T.801 M.11.6), so it is asked once
-// every box has been read (readJP2).
+// checkImageHeader refuses a file that d.ext judges and that has no image header
+// box, which Table M.13 of T.801 requires. It is in the JP2 header box, whose
+// contents "shall start with an Image Header box" (T.800 I.5.3.1), or in a
+// codestream header box (T.801 M.11.6), so it is asked once every box has been
+// read (readJP2). The JP2 header box may be left out (M.11.5), and then the
+// codestream header box has it: a file with neither has none (defect 207). A JP2
+// header box that has it and does not start with it is read, as OpenJPEG reads it.
+//
+// A file may have this fault and another, which ended the walk over its boxes: it
+// ends inside one, a length is no box's, or its codestream does not end where its
+// box does. Where a JP2 header box was read and has no image header box, this
+// fault is there whatever the other one is, and is listed beside it. Where none
+// was read, it may be behind the place where the walk ended, and what is there is
+// not known, so the other fault is the only one. What ends the walk in silence
+// (readRest) hides nothing: the file ends there, before the box (notCome).
 func (d *decoder) checkImageHeader() error {
-	if d.jp2Header == nil || d.jp2Header.ImageHeader != nil || d.ext.imageHeader {
+	switch {
+	case d.ext.imageHeader || d.jp2Header != nil && d.jp2Header.ImageHeader != nil:
 		return nil
+	case d.jp2Header == nil && d.ext.hidden:
+		return nil
+	case d.jp2Header == nil:
+		return d.goPast(notCome(d.ext.last, noHeaderBoxes))
 	}
 	return d.goPast(errors.New("jpeg2000: " + noImageHeader))
 }

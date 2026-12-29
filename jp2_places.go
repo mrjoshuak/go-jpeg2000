@@ -11,6 +11,12 @@ import (
 // box; see checkImageHeader.
 const noImageHeader = "the JP2 header box (jp2h) holds no image header box (ihdr); T.800 I.5.3.1 requires one"
 
+// What a file must have and may end before; see notCome.
+const (
+	noCodestreamBox = "no codestream box (jp2c) has come; T.800 Table I.2 requires one"
+	noHeaderBoxes   = "no image header box (ihdr) has come, in a JP2 header box (jp2h) or in a codestream header box (jpch); T.801 M.11.6 requires one"
+)
+
 // checkPlace holds a box of type t at the top level of a file to the rules of
 // where it may be and how many of it there are. before is the type of the box in
 // front of it, 0 for none. It is asked for each box as it is come to, before

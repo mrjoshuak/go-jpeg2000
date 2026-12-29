@@ -1,0 +1,39 @@
+{
+  "id": "jp2-ended-by-a-box-of-length-0-called-cut-short",
+  "codec": "JP2",
+  "description": "A file that lacks a required box is called cut short though its last box runs to the end of the file",
+  "spec": "ISO/IEC 15444-1 I.4: a box of length 0 'contains all bytes up to the end of the file', so more of the file would not be another box.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif last.ToEnd {\n",
+      "new": "\tif last.ToEnd && false {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileHasAnImageHeaderBox"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileCutInFrontOfItsCodestreamIsNamed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

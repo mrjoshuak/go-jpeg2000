@@ -485,7 +485,10 @@ func TestChannelDefinitionsAreFaultsOrUnsupported(t *testing.T) {
 // unconverted with no error. T.800 I.5.3 has "one and only one", "before the
 // Contiguous Codestream box", so a file for a JP2 or JPH reader that has not
 // is malformed, for every read and in every mode. T.801 M.11.5 lets a JPX file
-// have it anywhere, where it is read, or not have it.
+// have it anywhere, where it is read, or leave it out, and then the image header
+// box, which every JPX file has (Table M.13), is in its codestream header box
+// (M.11.6). One with neither is malformed (defect 207), and a tolerant decode
+// returns its samples as stored and lists that.
 func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 	var hdr, code jp2Child
 	for _, c := range splitJP2(t, readOracle(t, "sycc.jp2")) {
@@ -498,6 +501,7 @@ func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 	}
 	srgb := jp2Child{"jp2h", joinJP2(replacedBox("colr", enumColr(16))(splitJP2(t, hdr.body)))}
 	xml := jp2Child{"xml ", []byte("<a/>")}
+	jpch := jp2Child{"jpch", joinJP2(splitJP2(t, hdr.body)[:1])}
 	const second, none = "more than one JP2 header box (jp2h); T.800 I.5.3", "no JP2 header box (jp2h) comes before the codestream; T.800 I.5.3"
 	reads := append(append([]entryPoint(nil), fileDecodes...),
 		entryPoint{"DecodeConfig, Tolerant", func(f []byte) error {
@@ -534,7 +538,9 @@ func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 			{"behind the codestream", []jp2Child{code, hdr}, none, "", want},
 			{"behind the codestream and another box", []jp2Child{code, xml, hdr, xml}, none, "", want},
 			{"two behind the codestream", []jp2Child{code, hdr, srgb}, none, second, nil},
-			{"none", []jp2Child{code}, none, "", stored},
+			{"none", []jp2Child{code}, none, noHeaderBoxes, stored},
+			{"none, and an image header box in a codestream header box", []jp2Child{jpch, code}, none, "", stored},
+			{"none, and an image header box in a codestream header box behind", []jp2Child{code, jpch}, none, "", stored},
 			// A JP2 file is read as far as its first codestream, which is what
 			// lets its metadata be had from its start (defect 123).
 			{"a second behind the codestream", []jp2Child{hdr, code, srgb}, "", second, want},
@@ -556,12 +562,27 @@ func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 					if _, err := DecodeMetadata(bytes.NewReader(file)); err != nil {
 						t.Error(err)
 					}
+					report := &Report{}
+					if _, err := DecodeConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: report}); err != nil || len(report.Tolerated) != 0 {
+						t.Errorf("Tolerant: %v, tolerated %v", err, report.Tolerated)
+					}
 					return
 				}
 				for _, e := range reads {
+					if fault == noHeaderBoxes && e.name == "DecodeConfig, Tolerant" {
+						report := &Report{}
+						img, err := DecodeConfig(bytes.NewReader(file), &Config{Tolerance: Tolerant, Report: report})
+						if err != nil || !reflect.DeepEqual(img, c.img) || len(report.Tolerated) != 1 || !strings.Contains(report.Tolerated[0].Error(), fault) {
+							t.Errorf("%s: %v, tolerated %v, or not the samples as stored", e.name, err, report.Tolerated)
+						}
+						continue
+					}
 					err := e.run(file)
 					if err == nil || errors.Is(err, ErrUnsupportedFeature) || !strings.Contains(err.Error(), fault) {
 						t.Errorf("%s: %v; want a fault of the file, %q", e.name, err, fault)
+					}
+					if fault == noHeaderBoxes && !errors.Is(err, ErrTruncated) {
+						t.Errorf("%s: %v; want ErrTruncated: the file may go on", e.name, err)
 					}
 				}
 			})

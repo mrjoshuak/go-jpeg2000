@@ -1,0 +1,39 @@
+{
+  "id": "jpx-without-an-image-header-box-read",
+  "codec": "JP2",
+  "description": "A JPX file with no image header box, in a JP2 header box or in a codestream header box, is read with no error",
+  "spec": "ITU-T T.801 Table M.13: the image header box is required, and M.11: such a box 'shall exist within all conforming JPX files'. A palette file whose JP2 header box was lost behind its codestream came back as gray indices.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "return d.goPast(notCome(d.ext.last, noHeaderBoxes))",
+      "new": "return nil"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileHasAnImageHeaderBox"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileCutAnywhereIsCutShortOrRead"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

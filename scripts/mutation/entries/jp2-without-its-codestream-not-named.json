@@ -8,7 +8,7 @@
     {
       "file": "decoder.go",
       "count": 1,
-      "old": "\t\t\treturn noCodestream(last)\n",
+      "old": "\t\t\treturn notCome(last, noCodestreamBox)\n",
       "new": "\t\t\treturn errors.New(\"no codestream found\")\n"
     }
   ],

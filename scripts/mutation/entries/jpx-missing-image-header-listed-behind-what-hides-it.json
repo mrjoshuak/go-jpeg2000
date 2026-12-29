@@ -1,0 +1,39 @@
+{
+  "id": "jpx-missing-image-header-listed-behind-what-hides-it",
+  "codec": "JP2",
+  "description": "A tolerant decode lists that a JPX file has no image header box where its walk ended at another fault and one may be behind that",
+  "spec": "ITU-T T.801 M.11.5: the JP2 header box may be anywhere behind the file type box, so what is behind a fault that ends the walk is not known.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tcase d.jp2Header == nil && d.ext.hidden:\n",
+      "new": "\tcase d.jp2Header == nil && d.ext.hidden && false:\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    },
+    {
+      "pkg": "./",
+      "run": "TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAJPXFileHasAnImageHeaderBox"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
