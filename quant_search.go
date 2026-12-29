@@ -487,13 +487,19 @@ const rangeLines = 32
 
 // inRanges is a dwt.Share that uses as many goroutines as GOMAXPROCS allows
 // and n is worth.
+//
+// The ranges are as even as whole numbers let them be, the longer ones first. No
+// product here is larger than n: i*n is past an int of 32 bits for a long image
+// on many processors.
 func inRanges(n int, f func(from, to int)) {
 	ranges := min((n+rangeLines-1)/rangeLines, runtime.GOMAXPROCS(0))
 	if ranges <= 1 {
 		f(0, n)
 		return
 	}
-	inParallel(ranges, func(i int) { f(i*n/ranges, (i+1)*n/ranges) })
+	size, longer := n/ranges, n%ranges
+	start := func(i int) int { return i*size + min(i, longer) }
+	inParallel(ranges, func(i int) { f(start(i), start(i+1)) })
 }
 
 // inParallel calls f for 0 to n-1 and returns when every call has, on as many

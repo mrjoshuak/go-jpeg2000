@@ -1,0 +1,36 @@
+{
+  "id": "quality-ranges-multiplied-in-an-int",
+  "codec": "encode",
+  "description": "The rows and columns of the forward 9-7 are divided among goroutines by multiplying their number by the number of a range",
+  "spec": "ISO/IEC 15444-1 F.4.8 transforms every column and then every row of a level, so the ranges have to cover each once. A width or height times the number of ranges, which is at most GOMAXPROCS, is 2^31 for 67,108,864 columns on 32 processors. An int is 32 bits on 386 and arm, and there the end of a range came out negative and its columns were left as they were, in a file written with no error, or the start did and a goroutine panicked, which ends the process. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\tsize, longer := n/ranges, n%ranges\n\tstart := func(i int) int { return i*size + min(i, longer) }\n",
+      "new": "\tstart := func(i int) int { return i * n / ranges }\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestInRangesCoversEveryLineOnce"
+    },
+    {
+      "pkg": "./",
+      "run": "TestResultsAreTheSameOnEveryPlatform"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestInRangesCoversEveryLineOnce",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

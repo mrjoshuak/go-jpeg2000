@@ -2,6 +2,8 @@ package jpeg2000
 
 import (
 	"fmt"
+	"runtime"
+	"sort"
 	"testing"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
@@ -54,6 +56,57 @@ func TestMeterFindsTheOneSampleOverInAnyBlock(t *testing.T) {
 			}
 			if m.hot.n != 1 || m.hot.r != c.patch {
 				t.Errorf("the samples looked at first the next time are %v, want %v", m.hot.r, c.patch)
+			}
+		})
+	}
+}
+
+// TestInRangesCoversEveryLineOnce asks for the ranges of as many rows or columns
+// as an image can have on up to 2,048 processors, where their product is 2^31, 2^32
+// and more. The ranges have to be in order, each hold a line, and cover 0 to n once:
+// a line left out is one the wavelet transform does not reach.
+func TestInRangesCoversEveryLineOnce(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
+	for _, c := range []struct{ n, procs, ranges int }{
+		{0, 4, 1},
+		{1, 4, 1},
+		{32, 4, 1},
+		{33, 4, 2},
+		{100, 4, 4},
+		{1000, 7, 7},
+		{1<<26 - 1, 32, 32},
+		{1 << 26, 32, 32}, // 2^31
+		{1 << 20, 2048, 2048},
+		{1 << 26, 64, 64}, // 2^32
+		{1<<26 + 1, 64, 64},
+		{1 << 28, 256, 256}, // 2^36
+		{1<<28 - 1, 2048, 2048},
+	} {
+		t.Run(fmt.Sprintf("%d on %d", c.n, c.procs), func(t *testing.T) {
+			runtime.GOMAXPROCS(c.procs)
+			calls := make(chan [2]int, c.ranges+1)
+			inRanges(c.n, func(from, to int) { calls <- [2]int{from, to} })
+			close(calls)
+			var got [][2]int
+			for r := range calls {
+				got = append(got, r)
+			}
+			if len(got) != c.ranges {
+				t.Fatalf("%d ranges, want %d", len(got), c.ranges)
+			}
+			sort.Slice(got, func(i, j int) bool { return got[i][0] < got[j][0] })
+			next := 0
+			for i, r := range got {
+				if r[0] != next || r[1] <= r[0] && c.n > 0 {
+					t.Fatalf("range %d is %d to %d, and the lines before it end at %d", i, r[0], r[1], next)
+				}
+				if lines := r[1] - r[0]; lines != c.n/c.ranges && lines != c.n/c.ranges+1 {
+					t.Fatalf("range %d has %d lines of %d in %d ranges", i, lines, c.n, c.ranges)
+				}
+				next = r[1]
+			}
+			if next != c.n {
+				t.Fatalf("the ranges end at %d, want %d", next, c.n)
 			}
 		})
 	}
