@@ -1,0 +1,12 @@
+id: 216
+title: A palette file whose index is not as deep as its other components is refused as an image
+kind: refusal
+status: fixed
+found: 2026-12-28
+fixed-by: ac51642
+fixed-in: unreleased
+tests: TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents,
+    TestThePaletteDepthPicturesAreOpenJPEGs
+note: A 3-bit index through three 8-bit columns, beside two 8-bit components no channel uses, was
+    "components of different precisions"; opj_decompress reads it. The channels are held to one
+    depth now, not the components, and the picture is OpenJPEG's. DecodeFloat read it before.

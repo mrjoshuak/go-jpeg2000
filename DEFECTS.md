@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**195 defects: 5 open, 165 fixed, 24 refused, 1 held. 190 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**196 defects: 5 open, 166 fixed, 24 refused, 1 held. 191 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -171,6 +171,7 @@ without the fix.
 | [195](defects/195.txt) | refusal    | A palette file is refused where a decoded index is past the palette's last entry                    | [0d98d7f] | `TestAPaletteIndexPastTheLastEntryIsOpenJPEGsPicture`, `TestEveryReaderGivesAPaletteIndexPastTheLastEntryOneVerdict`, `TestAnAreaOfAPaletteFileIsThatPartOfTheWhole`                                                                                              |
 | [199](defects/199.txt) | refusal    | An NLT depth that is not the component's is called unsupported, and a valid float file is refused   | [bf1913d] | `TestAnNLTDepthOtherThanTheComponentsIsMalformed`, `TestOfTwoNLTSegmentsForOneComponentTheLastIsUsed`                                                                                                                                                             |
 | [203](defects/203.txt) | refusal    | A JP2 file whose codestream box holds more than 2^30 bytes is refused by every full decode          | [3084360] | `TestACodestreamBoxOfAnyLengthIsRead`, `TestOnlyACodestreamBoxIsReadPastTheLimit`                                                                                                                                                                                 |
+| [216](defects/216.txt) | refusal    | A palette file whose index is not as deep as its other components is refused as an image            | [ac51642] | `TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents`, `TestThePaletteDepthPicturesAreOpenJPEGs`                                                                                                                                                                 |
 | [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution was within one count, not exact                  | [b153e13] | `TestOneResolutionColorIsExactAtQuality100`, `TestNoSampleIsFurtherThanQualityAllows`                                                                                                                                                                             |
 | [24](defects/024.txt)  | other      | The PLT writer dropped packet lengths past its 256th segment, with no error                         | [0f7911b] | `TestGeneratePLTRefusesWhatItCannotWrite`                                                                                                                                                                                                                         |
 | [28](defects/028.txt)  | other      | EncodeFloat wrote Lossless = true into the caller's Options                                         | [aa8b126] | `TestAuditEncodeFloatLeavesOptionsAlone`                                                                                                                                                                                                                          |
@@ -368,6 +369,7 @@ still there.
 [aa25bdb]: https://github.com/mrjoshuak/go-jpeg2000/commit/aa25bdb
 [aa8b126]: https://github.com/mrjoshuak/go-jpeg2000/commit/aa8b126
 [ab16e85]: https://github.com/mrjoshuak/go-jpeg2000/commit/ab16e85
+[ac51642]: https://github.com/mrjoshuak/go-jpeg2000/commit/ac51642
 [ad066ff]: https://github.com/mrjoshuak/go-jpeg2000/commit/ad066ff
 [ae5d9d5]: https://github.com/mrjoshuak/go-jpeg2000/commit/ae5d9d5
 [af31664]: https://github.com/mrjoshuak/go-jpeg2000/commit/af31664

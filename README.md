@@ -628,7 +628,7 @@ This implementation aims to conform to:
   - a lossy HT code-block whose coefficients need more than 31 magnitude bit-planes
     <!-- held-by: TestHTBlocksPastTheCoefficientWordAreRefused -->
 - `Decode` returns an `image.Image`, whose channels share one depth, and
-  refuses components of different precisions; `DecodeFloat` returns them
+  refuses channels of different precisions; `DecodeFloat` returns them
   <!-- held-by: TestDecodeRefusesMixedPrecisionAsAnImage -->
 - Progression order changes (POC), quantization declared per tile or per
   component (QCC), scalar derived quantization, and the

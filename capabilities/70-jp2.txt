@@ -882,6 +882,9 @@ remark: Decode applies the palette through the component mapping box and returns
     (TestAPaletteEntryDeeperThanItsColumnIsRefused). A sample past the last entry is refused in a whole
     decode, by an error that names the index and the box; a tolerant decode takes the last entry and
     lists it, and jp2.pclr.openjpeg, jp2.pclr.reduce and jp2.pclr.layers take it as OpenJPEG does.
+    An index that is not as deep as the file's other components is read, since the channels are
+    the columns; until defect 216 it was refused
+    (TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents).
 
 id: jp2.pclr.reduce
 what: A palette applied at a reduced resolution, where the low band passes the last entry

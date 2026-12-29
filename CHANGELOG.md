@@ -628,6 +628,12 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A palette whose index is not as deep as the file's other components is read** (defect
+  216). Every decode that returns an `image.Image`, and `image.DecodeConfig`, refused such a
+  file as "components of different precisions", though its channels, the palette's columns,
+  are of one depth; OpenJPEG reads it. What has to agree is the depth of the channels: a
+  column's where a channel comes through the palette, and the component's where it does not.
+  A signed index is refused by name, and a component that no channel uses is not asked.
 - **A JP2 file whose codestream box holds more than 2^30 bytes is read** (defect 203). Every
   full decode said "box too large" of a 1.19 GB file that `opj_decompress` reads, and read the
   same codestream raw. A length the file does not hold is a file cut short, as it was. Any
