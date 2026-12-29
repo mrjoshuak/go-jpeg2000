@@ -367,3 +367,49 @@ func TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown(t *testing.T) {
 		return forms
 	})
 }
+
+// TestABoxOfLength0InASuperBoxIsMalformed: a box of length 0 runs to the end of
+// the file, so the super-box around it has length 0 too (T.800 I.4). In one that
+// has not, the boxes behind it were taken for its contents: a palette was lost,
+// and its indices came back as gray. opj_decompress 2.5.4 refuses it: "Cannot
+// handle box of undefined sizes". Nothing says what the boxes behind it are, so a
+// tolerant decode refuses it as it does a box longer than its super-box.
+func TestABoxOfLength0InASuperBoxIsMalformed(t *testing.T) {
+	says := func(super, typ string) string {
+		return fmt.Sprintf("jpeg2000: %s box: box of length 0: a %q box, inside one that does not run to the end of the file; T.800 I.4", super, typ)
+	}
+	// toEnd is the boxes with 0 for the length of the one at i.
+	toEnd := func(i int, boxes ...jp2Child) []byte {
+		out := joinJP2(boxes)
+		copy(out[len(joinJP2(boxes[:i])):], []byte{0, 0, 0, 0})
+		return out
+	}
+	checkForms(t, func(b boxBase) []boxForm {
+		inner := splitJP2(t, b.hdr.body)
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		label := jp2Child{"lbl ", []byte("one")}
+		whole := jp2File(b.jp2, b.hdr, b.code)
+		withUUID := append(append(inner[:1:1], uuid), inner[1:]...)
+		zeros := jp2Child{"jp2h", append(append([]byte(nil), b.hdr.body...), make([]byte, 8)...)}
+		forms := []boxForm{
+			{name: "none", file: jp2File(b.jp2, jp2Child{"jp2h", joinJP2(withUUID)}, b.code), reads: whole},
+			{name: "eight bytes of zeros", file: jp2File(b.jp2, zeros, b.code), says: says("jp2h", "\x00\x00\x00\x00")},
+			// jpch and jplh are walked as jp2h is.
+			{name: "in a codestream header box", file: jp2File(b.jpx, b.hdr, jp2Child{"jpch", toEnd(0, label)}, b.code), says: says("jpch", "lbl ")},
+			{name: "in a layer header box behind", file: jp2File(b.jpx, b.hdr, b.code, jp2Child{"jplh", toEnd(0, label)}), says: says("jplh", "lbl ")},
+			{name: "in a codestream header box that runs to the end of the file",
+				file: append(jp2File(b.jpx, b.hdr, b.code), toEnd(0, jp2Child{"jpch", toEnd(0, label)})...), reads: whole},
+			{name: "in a header box that runs to the end of the file",
+				file: append(jp2File(b.jpx, b.code), toEnd(0, jp2Child{"jp2h", toEnd(len(inner), append(inner[:len(inner):len(inner)], uuid)...)})...), reads: whole},
+		}
+		for i := range withUUID {
+			hdr := jp2Child{"jp2h", toEnd(i, withUUID...)}
+			name := fmt.Sprintf("the %s box, %d of %d,", withUUID[i].typ, i+1, len(withUUID))
+			for _, ftyp := range []jp2Child{b.jp2, b.jpx} {
+				forms = append(forms, boxForm{name: name + " in a " + string(ftyp.body[:3]) + " file", file: jp2File(ftyp, hdr, b.code), says: says("jp2h", withUUID[i].typ)})
+			}
+			forms = append(forms, boxForm{name: name + " behind the codestream", file: jp2File(b.jpx, b.code, hdr), says: says("jp2h", withUUID[i].typ)})
+		}
+		return forms
+	})
+}

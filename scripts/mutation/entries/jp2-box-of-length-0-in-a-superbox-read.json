@@ -1,0 +1,35 @@
+{
+  "id": "jp2-box-of-length-0-in-a-superbox-read",
+  "codec": "JP2",
+  "description": "A box of length 0 inside a super-box takes the boxes behind it for its contents, with no error",
+  "spec": "ISO/IEC 15444-1 I.4: 'If a box of length 0 is contained within another box (its superbox), then the length of that superbox shall also be 0.' A palette behind one was lost, and the indices came back as gray. opj_decompress 2.5.4: 'Cannot handle box of undefined sizes'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/extended.go",
+      "count": 1,
+      "old": "\t\tif b.ToEnd {\n",
+      "new": "\t\tif b.ToEnd && false {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestABoxOfLength0InASuperBoxIsMalformed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

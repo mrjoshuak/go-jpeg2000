@@ -422,7 +422,7 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 		methods = d.ftyp.ColorMethods()
 	}
 	h, err := box.ParseJP2Header(b.Contents, methods...)
-	if err != nil {
+	if err := superBoxError(b, err); err != nil {
 		return err
 	}
 	d.jp2Header = h

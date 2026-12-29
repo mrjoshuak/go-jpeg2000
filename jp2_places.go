@@ -2,6 +2,7 @@ package jpeg2000
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/mrjoshuak/go-jpeg2000/internal/box"
 )
@@ -56,4 +57,19 @@ func (d *decoder) checkPlace(t, before box.Type) error {
 		}
 	}
 	return nil
+}
+
+// superBoxError is the error for err, met in the boxes inside super. A box of
+// length 0 among them is none where super runs to the end of the file as well
+// (T.800 I.4). Anywhere else it is refused whatever the tolerance, as a box is
+// that is longer than what is left of its super-box: the boxes that were behind
+// it are in it.
+func superBoxError(super *box.Box, err error) error {
+	if err == nil {
+		return nil
+	}
+	if super.ToEnd && errors.Is(err, box.ErrToEnd) {
+		return nil
+	}
+	return fmt.Errorf("jpeg2000: %s box: %w", super.Type, err)
 }

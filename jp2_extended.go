@@ -99,8 +99,8 @@ func (f *extendedFile) check(b *box.Box) error {
 // patterns that DecodeFloat returns.
 func (f *extendedFile) checkHeaderBoxes(super *box.Box, overrides ...box.Type) error {
 	boxes, err := box.SubBoxes(super.Contents)
-	if err != nil {
-		return fmt.Errorf("jpeg2000: %s box: %w", super.Type, err)
+	if err := superBoxError(super, err); err != nil {
+		return err
 	}
 	for _, b := range boxes {
 		for _, t := range overrides {

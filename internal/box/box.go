@@ -58,6 +58,7 @@ type Box struct {
 	Type     Type
 	Length   uint64 // Total box length including header
 	Contents []byte // Box contents (excluding header)
+	ToEnd    bool   // read from a box that states 0 for its length: it runs to the end of the file, and Length is what that came to
 }
 
 // Header returns the box header bytes.
@@ -243,6 +244,7 @@ func (r *Reader) readContents(boxType Type, length, headerLen uint64) (*Box, err
 			Type:     boxType,
 			Length:   totalLen,
 			Contents: contents,
+			ToEnd:    true,
 		}, nil
 	}
 
@@ -517,20 +519,16 @@ func (b *FileTypeBox) Bytes() []byte {
 
 // ParseJP2Header parses a JP2 header super-box. extended is the methods of a
 // color specification box, beyond a JP2 file's 1 and 2, that the file's
-// format defines: FileTypeBox.ColorMethods.
+// format defines: FileTypeBox.ColorMethods. A header comes with the error that
+// wraps ErrToEnd, as the boxes of SubBoxes do.
 func ParseJP2Header(data []byte, extended ...uint8) (*JP2Header, error) {
 	h := &JP2Header{}
-	r := NewReader(&byteReader{data: data})
+	boxes, toEnd := SubBoxes(data)
+	if toEnd != nil && !errors.Is(toEnd, ErrToEnd) {
+		return nil, toEnd
+	}
 
-	for {
-		box, err := r.ReadBox()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
+	for _, box := range boxes {
 		switch box.Type {
 		case TypeImageHeader:
 			h.ImageHeader = &ImageHeaderBox{}
@@ -577,7 +575,7 @@ func ParseJP2Header(data []byte, extended ...uint8) (*JP2Header, error) {
 		// among them.
 	}
 
-	return h, nil
+	return h, toEnd
 }
 
 // byteReader wraps a byte slice as an io.Reader.

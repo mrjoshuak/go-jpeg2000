@@ -3,6 +3,7 @@ package box
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 )
 
@@ -121,7 +122,14 @@ func (b *FileTypeBox) Lists(brand Type) bool {
 	return false
 }
 
-// SubBoxes returns the boxes inside a super-box with the given contents.
+// ErrToEnd is wrapped by the error for a box of length 0 inside a super-box. Its
+// contents are all that is behind it, which is right only where the super-box
+// runs to the end of the file too (T.800 I.4): Box.ToEnd.
+var ErrToEnd = errors.New("box of length 0")
+
+// SubBoxes returns the boxes inside a super-box with the given contents. Where
+// the last of them states 0 for its length they come with an error that wraps
+// ErrToEnd, since the contents do not say whether the super-box does.
 func SubBoxes(contents []byte) ([]*Box, error) {
 	r := NewReader(&byteReader{data: contents})
 	var boxes []*Box
@@ -134,6 +142,9 @@ func SubBoxes(contents []byte) ([]*Box, error) {
 			return nil, err
 		}
 		boxes = append(boxes, b)
+		if b.ToEnd {
+			return boxes, fmt.Errorf("%w: a %q box, inside one that does not run to the end of the file; T.800 I.4 requires that one's length to be 0 too", ErrToEnd, b.Type)
+		}
 	}
 }
 

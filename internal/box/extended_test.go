@@ -178,3 +178,18 @@ func TestColorMethodsFollowTheFormat(t *testing.T) {
 		})
 	}
 }
+
+// TestABoxOfLength0InASuperBoxIsNamed: the boxes come with the error, since only
+// the reader of the super-box knows whether it runs to the end of the file too
+// (T.800 I.4).
+func TestABoxOfLength0InASuperBoxIsNamed(t *testing.T) {
+	contents := []byte("\x00\x00\x00\x08free\x00\x00\x00\x00colr\x01\x00\x00\x00\x00\x00\x10")
+	got, err := SubBoxes(contents)
+	if !errors.Is(err, ErrToEnd) || len(got) != 2 || got[0].ToEnd || !got[1].ToEnd || len(got[1].Contents) != 7 {
+		t.Errorf("SubBoxes = %v, %v", got, err)
+	}
+	h, err := ParseJP2Header(contents)
+	if !errors.Is(err, ErrToEnd) || h == nil || h.ColorSpec == nil || h.ColorSpec.EnumeratedColorspace != CSSRGB {
+		t.Errorf("ParseJP2Header = %+v, %v", h, err)
+	}
+}
