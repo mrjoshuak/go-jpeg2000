@@ -489,6 +489,41 @@ func TestPOCFromOpenJPEG(t *testing.T) {
 	}
 }
 
+// inTwoParts cuts the one tile-part of a file in two in front of packet k, puts
+// the POC in the header of one of them, and sets the COD to another order. With plt
+// each has the PLT of its packets.
+func inTwoParts(t *testing.T, cs []byte, k int, cod ProgressionOrder, where headerPlace, poc []byte, plt bool) []byte {
+	t.Helper()
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sot := firstSOT(cs)
+	out := append([]byte(nil), withCODProgression(t, cs, cod)[:sot]...)
+	for i, part := range [][]packetEntry{idx.entries[:k], idx.entries[k:]} {
+		var segments, data []byte
+		var lengths []int
+		for _, e := range part {
+			data, lengths = append(data, e.data...), append(lengths, len(e.data))
+		}
+		if where == [2]headerPlace{firstTilePart, laterTilePart}[i] {
+			segments = segment(codestream.POC, poc...)
+		}
+		if plt {
+			list, err := generatePLT(lengths)
+			if err != nil {
+				t.Fatal(err)
+			}
+			segments = append(segments, list...)
+		}
+		head := joined(cs[sot:sot+12], segments, []byte{0xFF, 0x93})
+		binary.BigEndian.PutUint32(head[6:], uint32(len(head)+len(data)))
+		head[10], head[11] = byte(i), 2
+		out = joined(out, head, data)
+	}
+	return joined(out, eocMarker)
+}
+
 // TestAPOCBehindPacketsIsIndexedByNoReader: A.6.6 has the first POC of a tile in
 // its first tile-part header. A decode has every header of a tile before it reads a
 // packet and reads a file with it in the second, as opj_decompress 2.5.4 does. The
@@ -526,11 +561,26 @@ func TestAPOCBehindPacketsIsIndexedByNoReader(t *testing.T) {
 		p += int(binary.BigEndian.Uint32(behindNone[p+6:]))
 	}
 
+	// Six packets of three components in two resolutions. In front of the last,
+	// the order of the COD has others of the same form: the progressive decoder
+	// returned 562 of 576 samples wrong and no error. The first is the same in both
+	// orders, so with that alone in front the index was right, and the file is as
+	// much at odds with A.6.6.
+	rgb := oracleFile(t, "depth5-rgb.j2k")
+	whole := pocEntry(0, 0, 1, 33, 255, LRCP)
+	split := func(k int, where headerPlace, plt bool) []byte { return inTwoParts(t, rgb, k, CPRL, where, whole, plt) }
+
 	for _, c := range []struct {
 		name     string
 		of, file []byte
 		refused  bool
 	}{
+		{"packets of the same form", rgb, split(5, laterTilePart, false), true},
+		{"packets of the same form, with PLT", rgb, split(5, laterTilePart, true), true},
+		{"a packet that is first in both orders", rgb, split(1, laterTilePart, false), true},
+		{"a packet that is first in both orders, with PLT", rgb, split(1, laterTilePart, true), true},
+		{"in two tile-parts, the POC in the first", rgb, split(5, firstTilePart, false), false},
+		{"in two tile-parts with PLT, the POC in the first", rgb, split(5, firstTilePart, true), false},
 		{"the POC in the second tile-part header", poc, in(bare, laterTilePart, entries...), true},
 		{"the first progression in the main header", sops, in(in(sops, mainHeader, inOrder...), laterTilePart, inOrder...), true},
 		{"packets misread before the POC", sops, in(miscoded, laterTilePart, inOrder...), true},

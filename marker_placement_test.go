@@ -350,6 +350,21 @@ func TestADelimiterInATilePartHeaderIsNamed(t *testing.T) {
 		}
 	}
 
+	// In a tile-part of more than 64 KB the length read behind the marker leads to
+	// bytes of the data, and what was found there was the error.
+	large := refusalEncode(t, refusalGray(400, 300), Options{Lossless: true})
+	if len(large) < 80_000 {
+		t.Fatalf("%d bytes, too few to hold the length", len(large))
+	}
+	for _, m := range []codestream.Marker{codestream.SOC, codestream.EOC, codestream.EPH} {
+		want := fmt.Sprintf("the header of tile-part 0: %v marker in a tile-part header", m)
+		for reader, err := range everyReader(inTilePartHeader(t, large, 0, []byte{byte(m >> 8), byte(m)})) {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%v in a large tile-part: %s: %v, want %q", m, reader, err, want)
+			}
+		}
+	}
+
 	// The answer kept for a place in a header is of what stands from there on.
 	header := joined([]byte{0xFF, 0x92, 0, 4, 0, 0}, []byte{0xFF, 0x64, 0xFF, 0xFF, 0, 1})
 	for _, order := range [][]int{{0, 6}, {6, 0}} {
