@@ -313,8 +313,7 @@ var errTileHeaderBudget = errors.New("jpeg2000: tile-part headers past what a re
 // bytes whatever the component count, so the count of them times the
 // components is the cost, and neither alone. 16,384 tiles of 16,384
 // components each with such a header, 557 KB, took a decode 4.1 s and 300
-// MiB; the packet index applies them at every tile-part, and 1,020 tile-parts
-// in 137 KB churned through 1.1 GiB.
+// MiB, and the packet index applies them at every tile-part.
 //
 // The budget is the one the tile set-up has, maxDecodedResolutions, and the
 // same exemption: a codestream that holds a byte for each component of each

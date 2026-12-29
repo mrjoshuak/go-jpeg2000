@@ -266,9 +266,15 @@ func TestADecodeAppliesTileHeadersWithinABudget(t *testing.T) {
 
 // TestTheIndexAppliesTileHeadersWithinABudget: the packet index applies a
 // tile's tile-part headers again at each tile-part, over every component.
-// 1,020 tile-parts of tiles of 4,096 components, each with a QCC, in 137 KB
-// churned through 1.1 GiB. Here they are 2,295 in nine tiles of 256, which is
-// as many components as a packet's address tells apart.
+// Here they are 2,295 in nine tiles of 256, which is as many components as a
+// packet's address tells apart.
+//
+// 1,020 tile-parts of tiles of 16,384 components, each with a QCC, in 137 KB
+// churned through 1.1 GiB before the budget. That was not the headers: with a
+// comment segment in place of each QCC the index churned through as much,
+// before the budget and after it, making each component's place in the
+// progression at each tile-part. An index of more than 256 components is
+// refused since.
 func TestTheIndexAppliesTileHeadersWithinABudget(t *testing.T) {
 	cs := tileHeaderCodestream(256, 9, 255, 4, false)
 	for _, entry := range []struct {
