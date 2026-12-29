@@ -8,8 +8,8 @@
     {
       "file": "internal/codestream/parser.go",
       "count": 1,
-      "old": "p.header.Comment = DecodeLatin9(data)",
-      "new": "p.header.Comment = string(data)"
+      "old": "p.header.Comment, p.hasComment = DecodeLatin9(data), true",
+      "new": "p.header.Comment, p.hasComment = string(data), true"
     }
   ],
   "existing_tests": [

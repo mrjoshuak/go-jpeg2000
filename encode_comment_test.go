@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/mrjoshuak/go-jpeg2000/internal/codestream"
 )
 
 // TestCommentIsStoredUnderATrueLabel holds the COM marker segment to ISO/IEC
@@ -48,4 +50,42 @@ func TestCommentIsStoredUnderATrueLabel(t *testing.T) {
 		{"one character too long in UTF-8", "Comment takes 65532 bytes", func(o *Options) { o.Comment = strings.Repeat("日", 21844) }},
 		{"not UTF-8", "Comment is not valid UTF-8", func(o *Options) { o.Comment = "\xE9" }},
 	})
+}
+
+// TestACommentOfNoTextIsAComment holds defect 224 through DecodeMetadata: a COM
+// marker segment of no bytes counts as the last text or the first binary one.
+// Each file is read by every decode as it is without the segments.
+func TestACommentOfNoTextIsAComment(t *testing.T) {
+	const binary, text = 0, 1
+	com := func(kind byte, s string) []byte { return segment(codestream.COM, append([]byte{0, kind}, s...)...) }
+	for _, name := range []string{extGray, extHT} {
+		base := oracleFile(t, name)
+		pos, n := mainSegment(t, base, codestream.COM)
+		base = splice(base, pos, n, nil)
+		want := planes(t, base)
+		for _, c := range []struct {
+			first, second []byte
+			want          string
+		}{
+			{com(text, ""), com(binary, "bin"), ""},
+			{com(binary, ""), com(binary, "second"), ""},
+			{com(text, "t"), com(binary, "bin"), "t"},
+			{com(binary, "first"), com(binary, "second"), "first"},
+			{com(binary, "bin"), com(text, ""), ""},
+			{com(binary, ""), com(text, "t"), "t"},
+		} {
+			cs := inMainHeader(t, inMainHeader(t, base, c.first), c.second)
+			m, err := DecodeMetadata(bytes.NewReader(cs))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Comment != c.want {
+				t.Errorf("%s, COM % x then % x: comment %q, want %q", name, c.first, c.second, m.Comment, c.want)
+			}
+			requireSame(t, name, planes(t, cs), want)
+			if _, err := Decode(bytes.NewReader(cs)); err != nil {
+				t.Errorf("%s: Decode: %v", name, err)
+			}
+		}
+	}
 }

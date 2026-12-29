@@ -1,0 +1,35 @@
+{
+  "id": "comment-of-no-text-does-not-count",
+  "codec": "metadata",
+  "description": "A COM marker segment of no bytes is taken for no comment, and a binary one behind it for the first",
+  "spec": "The documentation of Metadata.Comment: the last comment labeled as text, or, where there is none, the first binary one that is valid UTF-8. Defect 224: a text COM of no bytes before a binary one gave the binary one's. ISO/IEC 15444-1 Table A.43 has Lcom from 5; opj_decompress 2.5.4 reads such a file with no message.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/codestream/parser.go",
+      "count": 1,
+      "old": "!p.hasComment && utf8.Valid(data)",
+      "new": "p.header.Comment == \"\" && utf8.Valid(data)"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestCommentIsStoredUnderATrueLabel"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./internal/codestream",
+      "run": "TestCOM_HandAssembled"
+    },
+    {
+      "pkg": "./",
+      "run": "TestACommentOfNoTextIsAComment"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

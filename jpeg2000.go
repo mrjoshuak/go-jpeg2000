@@ -1214,7 +1214,8 @@ type Metadata struct {
 
 	// Comment is the comment of the main header, if any, as UTF-8: the last one
 	// labeled as text, which is ISO/IEC 8859-15, or, where there is none, the
-	// first one labeled as binary data whose bytes are valid UTF-8.
+	// first one labeled as binary data whose bytes are valid UTF-8. One that
+	// holds no text counts, and Comment is then empty.
 	Comment string
 }
 

@@ -765,6 +765,14 @@ func TestCOM_HandAssembled(t *testing.T) {
 		{"binary UTF-8", "ff64 0007 0000 e6 97 a5", "日", 0},
 		{"text before binary", "ff64 0005 0001 41 ff64 0005 0000 42", "A", 0},
 		{"binary before text", "ff64 0005 0000 42 ff64 0005 0001 41", "A", 1},
+		{"the last of two texts", "ff64 0005 0001 41 ff64 0005 0001 42", "B", 1},
+		{"the first of two binaries", "ff64 0005 0000 41 ff64 0005 0000 42", "A", 0},
+		{"binary that is not UTF-8 before one that is", "ff64 0005 0000 ff ff64 0005 0000 42", "B", 0},
+		// A segment of no bytes is one of them (defect 224).
+		{"empty text before binary", "ff64 0004 0001 ff64 0005 0000 42", "", 0},
+		{"empty binary before binary", "ff64 0004 0000 ff64 0005 0000 42", "", 0},
+		{"empty text after text", "ff64 0005 0001 41 ff64 0004 0001", "", 1},
+		{"empty binary before text", "ff64 0004 0000 ff64 0005 0001 41", "A", 1},
 	}
 	for _, c := range cases {
 		// A segment follows the comment: reading one byte too many or too few

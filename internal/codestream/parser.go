@@ -17,6 +17,9 @@ type Parser struct {
 	// hasCOD and hasQCD say that the header has had these segments, which a
 	// main header has to have.
 	hasCOD, hasQCD bool
+	// hasComment says that header.Comment has been read, which a segment of
+	// no text leaves empty.
+	hasComment bool
 	// tlm holds the entries of each TLM segment read so far under its Ztlm,
 	// for joining in that order (see readTLM). A segment that is there is
 	// not nil, whatever it holds.
@@ -600,12 +603,13 @@ func (p *Parser) readCOM() error {
 	p.header.CommentType = rcom
 
 	// Binary data is a comment only if it reads as text, and gives way to a
-	// segment that is labeled as text.
+	// segment that is labeled as text. One of no bytes, which Table A.43 does not
+	// have (Lcom is 5 or more) and OpenJPEG reads, is a comment like another.
 	switch data := s.b; {
 	case rcom == CommentLatin9:
-		p.header.Comment = DecodeLatin9(data)
-	case rcom == CommentBinary && p.header.Comment == "" && utf8.Valid(data):
-		p.header.Comment = string(data)
+		p.header.Comment, p.hasComment = DecodeLatin9(data), true
+	case rcom == CommentBinary && !p.hasComment && utf8.Valid(data):
+		p.header.Comment, p.hasComment = string(data), true
 	}
 	return nil
 }
