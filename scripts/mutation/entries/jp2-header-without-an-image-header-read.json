@@ -1,0 +1,35 @@
+{
+  "id": "jp2-header-without-an-image-header-read",
+  "codec": "JP2",
+  "description": "A JP2 header box with no image header box in it, or with nothing in it, is read with no error",
+  "spec": "ISO/IEC 15444-1 I.5.3.1: 'The contents of the JP2 Header box shall start with an Image Header box.' opj_decompress 2.5.4 refuses such a file: \"no 'ihdr' box\".",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "\tif d.jp2Header == nil || d.jp2Header.ImageHeader != nil ||",
+      "new": "\tif d.jp2Header == nil || d.jp2Header != nil ||"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    },
+    {
+      "pkg": "./internal/box/",
+      "run": "TestParseJP2Header"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderBoxWithoutAnImageHeaderIsMalformed"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
