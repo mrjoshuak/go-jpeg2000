@@ -1,0 +1,31 @@
+{
+  "id": "lost-header-with-a-wrong-psot-taken-for-a-cut",
+  "codec": "decode",
+  "description": "A tile-part header with something wrong in it is taken for one the codestream ends inside wherever its Psot leads past the end",
+  "spec": "Defect 227; A.4.2: a header is cut where a segment of it goes on past the last byte. One with a segment of 1 byte or no SOD was not.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif fault.ranOut && (past || tp.psot == 0) && s.limit == len(cs) {\n",
+      "new": "\t\tif (past || tp.psot == 0) && s.limit == len(cs) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestACutHeaderIsIndexedForWhatTheCodestreamHolds|TestATileEndsAtAHeaderThatCannotBeRead|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

@@ -372,8 +372,9 @@ func TestADelimiterInATilePartHeaderIsNamed(t *testing.T) {
 		for _, p := range order {
 			_, fault := s.header(p)
 			want := map[int]string{0: "EPH marker in a tile-part header", 6: "the marker segment at offset 6 declares 65535 bytes"}[p]
-			if fault == nil || !fault.ranOut || !strings.Contains(fault.err.Error(), want) {
-				t.Errorf("from %d of the header, in the order %v: %+v, want %q", p, order, fault, want)
+			ranOut := p == 6 // a delimiter is wrong where it stands
+			if fault == nil || fault.ranOut != ranOut || !strings.Contains(fault.err.Error(), want) {
+				t.Errorf("from %d of the header, in the order %v: %+v, want %q, and ranOut %v", p, order, fault, want, ranOut)
 			}
 		}
 	}

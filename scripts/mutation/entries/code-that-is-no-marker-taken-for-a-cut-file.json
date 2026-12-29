@@ -8,8 +8,8 @@
     {
       "file": "tile_parts.go",
       "count": 1,
-      "old": "\t\tif past || fault.ranOut &&",
-      "new": "\t\tif true || fault.ranOut &&"
+      "old": "\t\tif fault.ranOut && (past || tp.psot == 0) && s.limit == len(cs) {\n",
+      "new": "\t\tif s.limit == len(cs) || true {\n"
     }
   ],
   "existing_tests": [

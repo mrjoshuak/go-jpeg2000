@@ -1,0 +1,35 @@
+{
+  "id": "delimiter-in-a-header-taken-for-a-cut",
+  "codec": "decode",
+  "description": "A tile-part header with an SOC, EOC or EPH marker in it is taken for one the codestream ends inside, by the length read from the two bytes behind the marker",
+  "spec": "Defect 227; ISO/IEC 15444-1 Table A.2: a delimiter has no length, so what is behind one says nothing of where the header goes on.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\"a tile-part header\"), false}",
+      "new": "\"a tile-part header\"), fault.ranOut}"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestACutHeaderIsIndexedForWhatTheCodestreamHolds|TestATileEndsAtAHeaderThatCannotBeRead|TestAnEOCInATilePartHeaderEndsNothing|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt"
+    },
+    {
+      "pkg": "./",
+      "run": "TestADelimiterInATilePartHeaderIsNamed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

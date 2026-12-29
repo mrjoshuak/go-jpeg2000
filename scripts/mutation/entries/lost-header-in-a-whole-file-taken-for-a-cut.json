@@ -1,0 +1,31 @@
+{
+  "id": "lost-header-in-a-whole-file-taken-for-a-cut",
+  "codec": "decode",
+  "description": "A tile-part header that cannot be read, with a Psot past the end, is taken for the end of the codestream though an EOC marker ends the file, and the packet index leaves out what is behind it with no error",
+  "spec": "Defect 227; A.4.4: EOC is the last marker of a codestream, so one that ends with it was not cut inside a tile-part header.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif fault.ranOut && (past || tp.psot == 0) && s.limit == len(cs) {\n",
+      "new": "\t\tif fault.ranOut && (past || tp.psot == 0 && s.limit == len(cs)) {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestACutHeaderIsIndexedForWhatTheCodestreamHolds|TestATileEndsAtAHeaderThatCannotBeRead|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt|TestACommentTooLongInAWholeFileIsNotACut"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

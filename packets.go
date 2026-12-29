@@ -204,7 +204,9 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 //
 // So is one with a tile-part header that cannot be read, whatever the tolerance. A
 // tolerant decode passes over the tile-part and lists it in its Report, and the
-// index has no report.
+// index has no report. A header that a marker segment takes past the end of the
+// codestream is one that the codestream stops inside, and not such a one, where the
+// length of its tile-part does too or is 0 and there is no EOC marker at the end.
 //
 // One that has no tile-part of a tile, or not the last of the tile-parts a tile
 // declares, is not refused for that, whatever the tolerance and though a decode
@@ -292,7 +294,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	tiles := int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles))
 	_, err = walkTileParts(cs, mainHeader.Length, tiles, false, func(tp *tilePart) error {
 		if tp.cut && !strict {
-			return errStopWalk // the codestream ends inside this header
+			return nil // the codestream ends inside this header, and the walk with it
 		}
 		if tp.err != nil {
 			return tp.err
@@ -453,7 +455,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 		}
 		return nil
 	})
-	if err != nil && err != errStopWalk {
+	if err != nil {
 		return nil, err
 	}
 

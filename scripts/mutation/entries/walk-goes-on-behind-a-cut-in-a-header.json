@@ -1,0 +1,31 @@
+{
+  "id": "walk-goes-on-behind-a-cut-in-a-header",
+  "codec": "decode",
+  "description": "The walk of the tile-parts goes on behind a header the codestream ends inside, and takes what a comment there quotes for tile-parts",
+  "spec": "Defect 227; A.9.2: the data of a comment is any bytes. Those behind the length of a segment that goes on past the end are its data.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\tif tp.cut {\n\t\t\tpos = -1\n\t\t} else if tp.err != nil {\n",
+      "new": "\t\tif tp.err != nil {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestACutHeaderIsIndexedForWhatTheCodestreamHolds|TestATileEndsAtAHeaderThatCannotBeRead|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACutInACommentEndsTheCodestream"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

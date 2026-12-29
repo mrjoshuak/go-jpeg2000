@@ -47,7 +47,9 @@ const (
 	// a ProgressiveDecoder, which has no Report, refuses it all the same. A
 	// tile-part whose length (Psot) is wrong ends at the next SOT or EOC marker,
 	// or before zeros in front of it, and its tile is left out unless it then
-	// has all its packets and they end there too. A tile ends at a tile-part whose
+	// has all its packets and they end there too. A codestream that stops inside a
+	// tile-part header (ErrTruncated) ends in front of that tile-part, whatever the
+	// bytes of the header hold. Otherwise a tile ends at a tile-part whose
 	// header cannot be read: its tile-parts in front of that one are used, and that
 	// one and those behind it are not. An EOC marker in such a header does not end
 	// the codestream. OpenJPH's resilient mode differs, as measured with the fault in
@@ -104,17 +106,20 @@ func SetDefaultTolerance(t Tolerance) {
 // ErrTruncated is wrapped by the error a decode, BuildPacketIndex or
 // ExtractPackets returns for a codestream that ends before its own markers say
 // it does: a tile-part shorter than its Psot declares, whether the codestream
-// ends there or another tile-part begins, a tile-part header or
-// marker segment the data stops inside, a packet the data stops inside where
-// the tile-part runs to an EOC marker that is not there or the tile has another
-// tile-part after it, packets missing before a tile-part by the count of its
-// SOP segment or the PLT of the one before, or a JP2 codestream box shorter
-// than its length. So is that for a tile whose SOP segments are not where its
-// packets end, which is what damage to a packet header or to a segment looks
-// like; the two packet functions do not look where PLT places the packets. A
-// decode returns it too where a packet's header and the PLT marker segments give
-// the packet two lengths, since the file then contradicts itself. And so does a
-// decode, and DecodeMetadata, for a JPX file that lists neither jp2 nor jph as
+// ends there or another tile-part begins, a tile-part header or marker segment
+// the data stops inside, a packet the data stops inside where the tile-part
+// runs to an EOC marker that is not there or the tile has another tile-part
+// after it, packets missing before a tile-part by the count of its SOP segment
+// or the PLT of the one before, or a JP2 codestream box shorter than its
+// length. A codestream whose last two bytes are those of an EOC marker is not
+// taken to stop inside a marker segment of a tile-part header: that header
+// cannot be read, and the error for it does not wrap ErrTruncated. This is
+// wrapped too for a tile whose SOP segments are not where its packets end,
+// which is what damage to a packet header or to a segment looks like; the two
+// packet functions do not look where PLT places the packets. A decode returns
+// it too where a packet's header and the PLT marker segments give the packet
+// two lengths, since the file then contradicts itself. And so does a decode,
+// and DecodeMetadata, for a JPX file that lists neither jp2 nor jph as
 // compatible and ends inside a header box behind its codestream (jp2h, jpch,
 // jplh or rreq): the codestream is whole, and what the box says of the image is
 // not known. One that ends inside any other box there is read.

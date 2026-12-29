@@ -1423,12 +1423,10 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 	type unusedParts struct{ tile, first, n int }
 	var unused []unusedParts
 	unusedOf := map[int]int{}
-	cutIn := map[int]bool{} // a cut one is in the codestream too, if more come behind it
 	d.ended, _ = walkTileParts(d.codestream, d.header.Length, tiles, d.tolerant, func(tp *tilePart) error {
 		if tp.err != nil {
 			if tp.cut {
 				d.cuts = append(d.cuts, tp.err)
-				cutIn[tp.tile] = true
 			} else {
 				d.malformed = append(d.malformed, tp.err)
 				if tp.tile < 0 {
@@ -1445,9 +1443,6 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 				i = len(unused)
 				unusedOf[tp.tile] = i
 				unused = append(unused, unusedParts{tile: tp.tile, first: tp.index})
-				if cutIn[tp.tile] {
-					d.passedOver[tp.tile]++
-				}
 			}
 			unused[i].n++
 			d.passedOver[tp.tile]++
@@ -1575,7 +1570,8 @@ func packetsMissingError(tile, part int) error {
 // No byte pair inside a packet can be 0xFFD9, since a byte after 0xFF is below
 // 0x90 in a packet header and in a code-block's bytes alike. The number of an
 // SOP segment can be, and a codestream cut just after that one is taken for one
-// that ends with the marker: the two are the same bytes.
+// that ends with the marker: the two are the same bytes. So can two bytes of a
+// tile-part header, in a comment above all.
 func lastTilePartEnd(cs []byte) int {
 	if n := len(cs); n >= 2 && cs[n-2] == 0xFF && cs[n-1] == 0xD9 {
 		return n - 2

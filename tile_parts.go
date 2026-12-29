@@ -40,8 +40,9 @@ type tilePart struct {
 	unused bool
 
 	// err is why there is no tile-part here, and cut says it is that the
-	// codestream ends inside its header. Of the other fields only pos and tile are
-	// set then, and tile is -1 where the SOT segment cannot be read either.
+	// codestream ends inside its header, and it is then the last. Of the other
+	// fields only pos and tile are set, and tile is -1 where the SOT segment cannot
+	// be read either.
 	err error
 	cut bool
 }
@@ -67,6 +68,16 @@ type tilePart struct {
 //
 // No two tile-parts overlap, and where a header cannot be read visit is given its
 // err, after which the search for the next SOT goes on. visit does not keep tp.
+//
+// A codestream cut inside a tile-part header ends there for every reader. A header
+// is taken for one that was cut where a segment of it goes on past the last byte,
+// its Psot leads past it too or is 0, and that byte is not the end of an EOC marker.
+// What stands behind it is not looked at: a comment may quote whole tile-parts, as
+// one of the conformance codestream p1_04 does, and nothing in them says that they
+// are no part of the file. With an EOC marker last the codestream is whole and the
+// header is one that cannot be read. So is a codestream cut just behind an EOC
+// marker that a comment quotes, or behind two bytes that read as one, taken to be:
+// see lastTilePartEnd.
 //
 // tolerant is the walk of a decode that goes on past such a header: it says which
 // tile-parts are not used for it (partOrder), and takes the lost one to end where
@@ -193,7 +204,9 @@ func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended boo
 		}
 		tp = s.at(pos)
 		pos = tp.next
-		if tp.err != nil {
+		if tp.cut {
+			pos = -1
+		} else if tp.err != nil {
 			pos = s.resume(&tp)
 		}
 		if s.tolerant {
@@ -290,7 +303,7 @@ func (s *tilePartScan) at(pos int) tilePart {
 	sod, fault := s.header(pos + 12)
 	if fault != nil {
 		tp.err = fmt.Errorf("jpeg2000: malformed codestream: tile %d: the header of tile-part %d: %w", tp.tile, tp.index, fault.err)
-		if past || fault.ranOut && tp.psot == 0 && s.limit == len(cs) {
+		if fault.ranOut && (past || tp.psot == 0) && s.limit == len(cs) {
 			tp.err, tp.cut = tilePartCutError(cs, pos), true
 		}
 		return tp
@@ -433,13 +446,13 @@ func (s *tilePartScan) header(p int) (sod int, fault *headerFault) {
 	if s.ends == nil {
 		s.ends = map[int]*headerFault{}
 	}
-	// A delimiter has no segment, and what was read behind it is no length. Where
-	// the walk stepped on one and came to no SOD, that is what is wrong with the
-	// header from there and from every place before it.
+	// A delimiter has no segment, and what was read behind it is no length, so a
+	// walk past one did not run out. Where it stepped on one and came to no SOD,
+	// that is what is wrong with the header from there and every place before it.
 	for i := len(s.walked) - 1; i >= 0; i-- {
 		q := s.walked[i]
 		if q+2 <= s.limit && codestream.Marker(binary.BigEndian.Uint16(cs[q:])).IsDelimiter() {
-			fault = &headerFault{codestream.DelimiterError(codestream.Marker(binary.BigEndian.Uint16(cs[q:])), "a tile-part header"), fault.ranOut}
+			fault = &headerFault{codestream.DelimiterError(codestream.Marker(binary.BigEndian.Uint16(cs[q:])), "a tile-part header"), false}
 		}
 		s.ends[q] = fault
 	}
