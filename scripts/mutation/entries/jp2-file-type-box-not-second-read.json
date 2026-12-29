@@ -1,0 +1,35 @@
+{
+  "id": "jp2-file-type-box-not-second-read",
+  "codec": "JP2",
+  "description": "A file with no file type box, or with another box in front of it, is read with no error",
+  "spec": "ISO/IEC 15444-1 I.5.2: 'This box shall immediately follow the JPEG 2000 Signature box.' A JPH file loses its METH 5 color without it, and came back as another picture. opj_decompress 2.5.4 refuses such a file.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_places.go",
+      "count": 1,
+      "old": "{behindSignature && t != box.TypeFileType, false,",
+      "new": "{false && behindSignature, false,"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFileTypeBoxIsTheSecondAndTheOnlyOne"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

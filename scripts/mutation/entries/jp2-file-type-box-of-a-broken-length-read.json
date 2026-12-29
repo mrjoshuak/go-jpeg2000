@@ -1,0 +1,35 @@
+{
+  "id": "jp2-file-type-box-of-a-broken-length-read",
+  "codec": "JP2",
+  "description": "A file type box whose compatibility list ends inside an entry is read with no error",
+  "spec": "ISO/IEC 15444-1 I.5.2 and Table I.4: BR, MinV and each CLi are of four bytes. opj_decompress 2.5.4 refuses such a file: 'Error with FTYP signature Box size'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "n < 8 || n%4 != 0 {",
+      "new": "n < 8 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFileTypeBoxIsTheSecondAndTheOnlyOne"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

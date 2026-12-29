@@ -26,6 +26,7 @@ const noImageHeader = "the JP2 header box (jp2h) holds no image header box (ihdr
 // two JP2 header boxes to believe, or what the color of a file without one is.
 func (d *decoder) checkPlace(t, before box.Type) error {
 	first := t == box.TypeContCodestream && d.ext == nil // the end of what is read
+	behindSignature := before == box.TypeJP2Signature && t != before && d.ftyp == nil
 	for _, rule := range []struct {
 		broken  bool
 		refused bool
@@ -33,6 +34,10 @@ func (d *decoder) checkPlace(t, before box.Type) error {
 	}{
 		{t == box.TypeJP2Signature && before != 0, false,
 			"the file holds more than one signature box (jP); T.800 I.5.1 allows one, the first box"},
+		{behindSignature && t != box.TypeFileType, false,
+			"the box behind the signature box is not the file type box (ftyp); T.800 I.5.2 requires it there"},
+		{t == box.TypeFileType && d.ftyp != nil, false,
+			"the file holds more than one file type box (ftyp); T.800 I.5.2 allows one"},
 		{t == box.TypeJP2Header && d.jp2Header != nil, true,
 			"the file holds more than one JP2 header box (jp2h); T.800 I.5.3 allows one"},
 		{first && d.jp2Header == nil, true,

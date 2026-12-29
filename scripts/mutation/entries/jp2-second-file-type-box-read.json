@@ -1,0 +1,35 @@
+{
+  "id": "jp2-second-file-type-box-read",
+  "codec": "JP2",
+  "description": "A second file type box replaces the first with no error",
+  "spec": "ISO/IEC 15444-1 I.5.2: 'All files shall contain one and only one File Type box.' opj_decompress 2.5.4 refuses such a file: 'The ftyp box must be the second box in the file.'",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_places.go",
+      "count": 1,
+      "old": "{t == box.TypeFileType && d.ftyp != nil, false,",
+      "new": "{false, false,"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestTheFileTypeBoxIsTheSecondAndTheOnlyOne"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

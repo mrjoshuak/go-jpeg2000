@@ -370,6 +370,15 @@ func (d *decoder) readJP2() error {
 		case box.TypeFileType:
 			// Parse file type box
 			ftyp := &box.FileTypeBox{}
+			if n := len(b.Contents); n < 8 || n%4 != 0 {
+				err := fmt.Errorf("jpeg2000: the file type box (ftyp) has %d bytes of contents; T.800 I.5.2 requires 8, and 4 for each entry of its list", n)
+				if n < 8 {
+					return err // the brand and the version are not all there
+				}
+				if err := d.goPast(err); err != nil {
+					return err
+				}
+			}
 			if err := ftyp.Parse(b.Contents); err != nil {
 				return err
 			}

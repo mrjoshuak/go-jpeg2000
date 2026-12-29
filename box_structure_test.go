@@ -3,6 +3,7 @@ package jpeg2000
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"reflect"
 	"strings"
@@ -202,4 +203,87 @@ func TestASecondSignatureBoxIsMalformed(t *testing.T) {
 		}
 		return forms
 	})
+}
+
+// TestTheFileTypeBoxIsTheSecondAndTheOnlyOne: the file type box "shall
+// immediately follow the JPEG 2000 Signature box", there is "one and only one",
+// and it is two fields and a list, each of four bytes (T.800 I.5.2, Table I.4).
+// opj_decompress 2.5.4 refuses a file that has it otherwise. A file read without
+// its own is read by the rules of a JP2 file, so a JPH file loses the color that
+// only its format has, and its picture is another one. Only a file that ext
+// judges is read behind its codestream, so only there is a second one refused.
+func TestTheFileTypeBoxIsTheSecondAndTheOnlyOne(t *testing.T) {
+	const (
+		notSecond = "jpeg2000: the box behind the signature box is not the file type box (ftyp); T.800 I.5.2 requires it there"
+		second    = "jpeg2000: the file holds more than one file type box (ftyp); T.800 I.5.2 allows one"
+		length    = "bytes of contents; T.800 I.5.2 requires 8, and 4 for each entry of its list"
+	)
+	checkForms(t, func(b boxBase) []boxForm {
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		whole := jp2File(b.jp2, b.hdr, b.code)
+		var forms []boxForm
+		refused := func(name string, reads []byte, listed []string, boxes ...jp2Child) {
+			says := listed[0]
+			if reads == nil {
+				listed = nil
+			}
+			forms = append(forms, boxForm{name: name, file: jp2File(boxes...), says: says, listed: listed, reads: reads})
+		}
+		one := func(s string) []string { return []string{s} }
+		refused("missing", whole, one(notSecond), b.hdr, b.code)
+		refused("behind the header box", whole, one(notSecond), b.hdr, b.jp2, b.code)
+		refused("behind the header box, in a jpx file", whole, one(notSecond), b.hdr, b.jpx, b.code)
+		refused("behind another box, in a jpx file", whole, one(notSecond), uuid, b.jpx, b.code, b.hdr)
+		refused("behind the codestream", whole, one(notSecond), b.hdr, b.code, b.jp2)
+		refused("twice", whole, one(second), b.jp2, b.jp2, b.hdr, b.code)
+		refused("three times", whole, []string{second, second}, b.jp2, b.jp2, b.hdr, b.jp2, b.code)
+		refused("behind another box and twice", whole, []string{notSecond, second}, uuid, b.jp2, b.jp2, b.hdr, b.code)
+		refused("again behind the codestream of a jpx file", whole, one(second), b.jpx, b.hdr, b.code, b.jpx)
+		for _, ftyp := range []jp2Child{b.jp2, b.jpx} {
+			for _, n := range []int{0, 4, 7, 9, 11, 13, 15} {
+				reads := whole
+				if n < 8 {
+					reads = nil
+				}
+				cut := append(append([]byte(nil), ftyp.body...), 0, 0, 0)[:n]
+				refused(fmt.Sprintf("%s, of %d bytes", ftyp.body[:3], n), reads, one(length), jp2Child{"ftyp", cut}, b.hdr, b.code)
+			}
+		}
+		read := func(name string, boxes ...jp2Child) {
+			forms = append(forms, boxForm{name: name, file: jp2File(boxes...), reads: whole})
+		}
+		read("in its place", b.jp2, uuid, b.hdr, b.code)
+		read("in its place, in a jpx file", b.jpx, uuid, b.hdr, b.code)
+		read("with no list", jp2Child{"ftyp", b.jp2.body[:8]}, b.hdr, b.code)
+		read("with a long list", ftypBox("jp2 ", "jp2 ", "J2P0", "abcd"), b.hdr, b.code)
+		read("again behind the codestream of a jp2 file, which is not read", b.jp2, b.hdr, b.code, b.jp2)
+		return forms
+	})
+
+	// The rules of a JP2 file ignore a color of METH 5 (T.800 Table I.9), as if
+	// the box were not there.
+	var cs []byte
+	for _, c := range splitJP2(t, readOracle(t, "sycc.jp2")) {
+		if c.typ == "jp2c" {
+			cs = c.body
+		}
+	}
+	points := parameterizedColr(1, 13, 5, true)
+	jph := colorFile(t, "jph ", cs, points)
+	asJP2 := colorFile(t, "jp2 ", cs, points)
+	own, err := Decode(bytes.NewReader(jph))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := Decode(bytes.NewReader(asJP2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reflect.DeepEqual(own, other) {
+		t.Fatal("the two formats give one picture, so the file below shows nothing")
+	}
+	boxes := splitJP2(t, jph)
+	base := boxBase{entries: []areaEntry{areaImage, areaCost, areaFloat}}
+	boxForm{name: "a JPH file without its own", file: joinJP2(append(boxes[:1:1], boxes[2:]...)), says: notSecond, listed: []string{notSecond}, reads: asJP2}.check(t, base)
+	boxForm{name: "a JPH file, then one of a JP2 file", file: joinJP2(append(append(boxes[:2:2], ftypBox("jp2 ", "jp2 ")), boxes[2:]...)), says: second, listed: []string{second}, reads: asJP2}.check(t, base)
 }
