@@ -1,0 +1,12 @@
+id: 207
+title: A JPX file with no image header box anywhere is read, as its codestream without a color
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: 3e1641b
+fixed-in: unreleased
+tests: TestAJPXFileHasAnImageHeaderBox,
+    TestAFileCutAnywhereIsCutShortOrRead
+note: Its jp2h lost behind a box of a wrong length, or left out, the conformance palette file was gray
+    indices with no error. T.801 Table M.13 requires the box, in jp2h or in a jpch (M.11.6), so
+    167's "or have none" was wrong. ErrTruncated now, naming it; a tolerant decode lists it.

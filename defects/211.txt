@@ -1,0 +1,10 @@
+id: 211
+title: A file with a second signature box is read
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: 36f61f6
+fixed-in: unreleased
+tests: TestASecondSignatureBoxIsMalformed
+note: T.800 I.5.1 has one, the first box of the file. OpenJPEG: "The signature box must be the first
+    box in the file." Malformed by name now, and a tolerant decode reads on and lists it.

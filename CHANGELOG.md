@@ -628,6 +628,24 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **The boxes of a file are held to their places and their tables** (defects 207 to 215), as
+  T.800 Annex I and T.801 M.11 have them and as OpenJPEG refuses them. Each of these was read
+  with no error, and three gave a palette file back as gray indices:
+  - a JPX file with no image header box anywhere (207), which is now `ErrTruncated`, since
+    the box may be behind the codestream and a file cut in front of it is the same bytes;
+  - a JPX file whose JP2 header box is behind a codestream box that does not end with its
+    codestream (208);
+  - a box of length 0 inside a JP2 header, codestream header or compositing layer header
+    box (209), refused whatever the tolerance, zero bytes left at the box's end among them;
+  - a file type box that is missing, not the second box, repeated or of a broken length
+    (210), a second signature box (211), and an image header box with no components, more
+    than 16384, a side of 0 or more than 14 bytes (212).
+
+  A tolerant decode reads each but 209 and lists it, once, wherever the file's boxes end
+  (213). A file that ends anywhere in front of its codestream is `ErrTruncated` and says
+  behind or inside which box (214); a cut inside a box or at the end of one was an untyped
+  error. A file of this family without its signature box is malformed, and no longer
+  called HEIF (215).
 - **A palette whose index is not as deep as the file's other components is read** (defect
   216). Every decode that returns an `image.Image`, and `image.DecodeConfig`, refused such a
   file as "components of different precisions", though its channels, the palette's columns,

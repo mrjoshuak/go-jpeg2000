@@ -1,0 +1,11 @@
+id: 208
+title: A JPX codestream box that states a wrong length loses the header box behind it with no error
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: ffdfc9e
+fixed-in: unreleased
+tests: TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown
+note: One or eight bytes too many and the walk behind began inside the next box: a palette file was
+    gray indices. Where no jp2h has come in front, a codestream box that does not end with EOC
+    (T.800 I.5.4) and has more of the file behind it is named; a tolerant decode lists it.

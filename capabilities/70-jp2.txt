@@ -33,8 +33,9 @@ write-note: OpenJPEG decodes it exactly
 evidence: TestAFileHasOneHeaderBoxInFrontOfItsCodestream
 remark: The JP2 header box that holds it has to be there once and in front of the codestream (T.800
     I.5.3), and a JP2 or JPH file where it is not is refused as malformed by every read. A JPX file
-    that lists neither, nor `jpxb` or `jhxb`, may have it anywhere at its top level or not at all
-    (T.801 M.11.5, M.9.2.7), and it is read where it is, in a file that lists those too. Until
+    that lists neither, nor `jpxb` or `jhxb`, may have it anywhere at its top level, or not at all
+    where a codestream header box has the image header box (T.801 M.11.5, M.11.6, M.9.2.7; defect
+    207), and it is read where it is, in a file that lists those too. Until
     defect 167 the last of two was used, and one behind the codestream was not read, so the color of
     the file was not converted.
 

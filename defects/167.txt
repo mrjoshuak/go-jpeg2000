@@ -8,4 +8,4 @@ fixed-in: unreleased
 tests: TestAFileHasOneHeaderBoxInFrontOfItsCodestream
 note: The last of two was used, and one behind the codestream was not read: an sYCC file came back
     unconverted. T.800 I.5.3 has one, in front: a JP2 or JPH file without it is refused by every
-    read. T.801 M.11.5 lets a JPX file have it anywhere, where it is now read, or have none.
+    read. T.801 M.11.5 lets a JPX file have it anywhere, where it is now read (none: see 207).

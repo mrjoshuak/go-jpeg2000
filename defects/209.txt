@@ -1,0 +1,12 @@
+id: 209
+title: A box of length 0 inside the JP2 header box takes the boxes behind it, and a palette is lost
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: f9054f1
+fixed-in: unreleased
+tests: TestABoxOfLength0InASuperBoxIsMalformed,
+    TestABoxOfLength0InASuperBoxIsNamed
+note: A uuid of LBox 0 in front of pclr: gray indices, no error. T.800 I.4 has that length for the
+    file's last box alone, and OpenJPEG refuses it ("Cannot handle box of undefined sizes").
+    Refused whatever the tolerance, in jp2h, jpch and jplh; zero bytes left at the end are one.

@@ -1,0 +1,11 @@
+id: 210
+title: A file whose file type box is missing, not second, repeated or of a broken length is read
+kind: wrong-data
+status: fixed
+found: 2026-12-28
+fixed-by: 803a932
+fixed-in: unreleased
+tests: TestTheFileTypeBoxIsTheSecondAndTheOnlyOne
+note: A JPH file without it, or with a second that says jp2, decoded to other samples (a colr of
+    METH 5). T.800 I.5.2: one, the second box, 8 bytes and 4 for each entry. OpenJPEG refuses each
+    ("The ftyp box must be the second box in the file."). Named; a tolerant decode lists it.

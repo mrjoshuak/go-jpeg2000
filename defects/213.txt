@@ -1,0 +1,11 @@
+id: 213
+title: A tolerant decode of a JPX file lists a missing image header box on some ways out, not others
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: 07eefa7
+fixed-in: unreleased
+tests: TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox
+note: With the codestream box cut it listed the cut twice and not the box; with a box of a wrong
+    length behind, one fault of two; 205's note said it was listed. The file is asked wherever its
+    boxes end now, and each fault is listed once.

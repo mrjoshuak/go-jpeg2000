@@ -1,0 +1,12 @@
+id: 214
+title: A file cut in front of its codestream gets one of three errors, and one is ErrTruncated
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: e48c610
+fixed-in: unreleased
+tests: TestAFileCutInFrontOfItsCodestreamIsNamed,
+    TestAFileCutAnywhereIsCutShortOrRead
+note: At a box's end it was "no codestream found", inside a box an untyped "unexpected EOF", in the
+    first 12 bytes ErrTruncated. ErrTruncated now for each, saying behind or inside which box the
+    file ends. A file ended by a box of length 0 is not cut short: named without it.

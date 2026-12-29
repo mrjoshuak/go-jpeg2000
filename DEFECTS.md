@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**196 defects: 5 open, 166 fixed, 24 refused, 1 held. 191 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**205 defects: 5 open, 175 fixed, 24 refused, 1 held. 200 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -132,6 +132,10 @@ without the fix.
 | [198](defects/198.txt) | wrong-data | An HT code-block given a coding pass and no bytes is read as a block of zeros, with no error        | [ed6b9af] | `TestTheFirstHTCleanupSegmentHasTwoBytes`, `TestAnHTBlockOfNoBytesIsNotBlankedInAPicture`, `TestHTPassesWithNoBytesBeforeTheLastLayerAreNotCalledMalformed`                                                                                                       |
 | [202](defects/202.txt) | wrong-data | A tile whose tile-parts are out of order decoded to a wrong image with no error                     | [e943d2c] | `TestDecodeRefusesTilePartsOutOfOrder`                                                                                                                                                                                                                            |
 | [204](defects/204.txt) | wrong-data | A JPX file's header box behind the codestream is lost with no error where a length is unreadable    | [ab16e85] | `TestWhatStopsTheWalkBehindACodestreamIsNamed`, `TestAColorBehindTheCodestreamIsNotLostInSilence`, `TestATolerantDecodeOfAWholeCodestreamIsExact`                                                                                                                 |
+| [207](defects/207.txt) | wrong-data | A JPX file with no image header box anywhere is read, as its codestream without a color             | [3e1641b] | `TestAJPXFileHasAnImageHeaderBox`, `TestAFileCutAnywhereIsCutShortOrRead`                                                                                                                                                                                         |
+| [208](defects/208.txt) | wrong-data | A JPX codestream box that states a wrong length loses the header box behind it with no error        | [ffdfc9e] | `TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown`                                                                                                                                                                                                             |
+| [209](defects/209.txt) | wrong-data | A box of length 0 inside the JP2 header box takes the boxes behind it, and a palette is lost        | [f9054f1] | `TestABoxOfLength0InASuperBoxIsMalformed`, `TestABoxOfLength0InASuperBoxIsNamed`                                                                                                                                                                                  |
+| [210](defects/210.txt) | wrong-data | A file whose file type box is missing, not second, repeated or of a broken length is read           | [803a932] | `TestTheFileTypeBoxIsTheSecondAndTheOnlyOne`                                                                                                                                                                                                                      |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                                                           |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                                                                   |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                                                           |
@@ -200,6 +204,11 @@ without the fix.
 | [200](defects/200.txt) | other      | A header with several components at fault is refused with another error from run to run             | [852222e] | `TestTheLowestComponentIsTheOneNamed`, `TestTheLowestComponentOutOfRangeIsTheOneNamed`                                                                                                                                                                            |
 | [205](defects/205.txt) | other      | A JP2 header box with no image header box in it is read with no error                               | [e702005] | `TestAHeaderBoxWithoutAnImageHeaderIsMalformed`                                                                                                                                                                                                                   |
 | [206](defects/206.txt) | other      | Under a tolerant default, image.DecodeConfig and DecodeMetadata refuse a file image.Decode reads    | [b8c5029] | `TestTheReadersOfHeadersFollowTheDefaultTolerance`                                                                                                                                                                                                                |
+| [211](defects/211.txt) | other      | A file with a second signature box is read                                                          | [36f61f6] | `TestASecondSignatureBoxIsMalformed`                                                                                                                                                                                                                              |
+| [212](defects/212.txt) | other      | An image header box with no components, too many, a side of 0 or more than 14 bytes is read         | [eee1ba7] | `TestAnImageHeaderBoxIsHeldToItsTable`, `TestAnImageHeaderBoxIsCheckedAgainstItsTable`                                                                                                                                                                            |
+| [213](defects/213.txt) | other      | A tolerant decode of a JPX file lists a missing image header box on some ways out, not others       | [07eefa7] | `TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox`                                                                                                                                                                                                                |
+| [214](defects/214.txt) | other      | A file cut in front of its codestream gets one of three errors, and one is ErrTruncated             | [e48c610] | `TestAFileCutInFrontOfItsCodestreamIsNamed`, `TestAFileCutAnywhereIsCutShortOrRead`                                                                                                                                                                               |
+| [215](defects/215.txt) | other      | A JP2 file without its signature box is called an ISO base media file such as HEIF                  | [ba047cb] | `TestAFileWithoutItsSignatureBoxIsMalformed`                                                                                                                                                                                                                      |
 
 ## Fixed, by release
 
@@ -281,6 +290,7 @@ still there.
 [048295d]: https://github.com/mrjoshuak/go-jpeg2000/commit/048295d
 [0538ae5]: https://github.com/mrjoshuak/go-jpeg2000/commit/0538ae5
 [0643e4d]: https://github.com/mrjoshuak/go-jpeg2000/commit/0643e4d
+[07eefa7]: https://github.com/mrjoshuak/go-jpeg2000/commit/07eefa7
 [086c063]: https://github.com/mrjoshuak/go-jpeg2000/commit/086c063
 [0ba43d8]: https://github.com/mrjoshuak/go-jpeg2000/commit/0ba43d8
 [0d98d7f]: https://github.com/mrjoshuak/go-jpeg2000/commit/0d98d7f
@@ -304,10 +314,12 @@ still there.
 [30e7642]: https://github.com/mrjoshuak/go-jpeg2000/commit/30e7642
 [3197cc4]: https://github.com/mrjoshuak/go-jpeg2000/commit/3197cc4
 [3234bff]: https://github.com/mrjoshuak/go-jpeg2000/commit/3234bff
+[36f61f6]: https://github.com/mrjoshuak/go-jpeg2000/commit/36f61f6
 [38c2ccd]: https://github.com/mrjoshuak/go-jpeg2000/commit/38c2ccd
 [3a40359]: https://github.com/mrjoshuak/go-jpeg2000/commit/3a40359
 [3c2e108]: https://github.com/mrjoshuak/go-jpeg2000/commit/3c2e108
 [3cd6f06]: https://github.com/mrjoshuak/go-jpeg2000/commit/3cd6f06
+[3e1641b]: https://github.com/mrjoshuak/go-jpeg2000/commit/3e1641b
 [3eaf0bf]: https://github.com/mrjoshuak/go-jpeg2000/commit/3eaf0bf
 [3ef1924]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef1924
 [3ef3100]: https://github.com/mrjoshuak/go-jpeg2000/commit/3ef3100
@@ -346,6 +358,7 @@ still there.
 [7cd2a0e]: https://github.com/mrjoshuak/go-jpeg2000/commit/7cd2a0e
 [7cd4895]: https://github.com/mrjoshuak/go-jpeg2000/commit/7cd4895
 [7e30cf7]: https://github.com/mrjoshuak/go-jpeg2000/commit/7e30cf7
+[803a932]: https://github.com/mrjoshuak/go-jpeg2000/commit/803a932
 [820e03b]: https://github.com/mrjoshuak/go-jpeg2000/commit/820e03b
 [83ba670]: https://github.com/mrjoshuak/go-jpeg2000/commit/83ba670
 [841ff1a]: https://github.com/mrjoshuak/go-jpeg2000/commit/841ff1a
@@ -383,6 +396,7 @@ still there.
 [b8c5029]: https://github.com/mrjoshuak/go-jpeg2000/commit/b8c5029
 [b8faf34]: https://github.com/mrjoshuak/go-jpeg2000/commit/b8faf34
 [b9a6a12]: https://github.com/mrjoshuak/go-jpeg2000/commit/b9a6a12
+[ba047cb]: https://github.com/mrjoshuak/go-jpeg2000/commit/ba047cb
 [ba1e655]: https://github.com/mrjoshuak/go-jpeg2000/commit/ba1e655
 [baed434]: https://github.com/mrjoshuak/go-jpeg2000/commit/baed434
 [bf1913d]: https://github.com/mrjoshuak/go-jpeg2000/commit/bf1913d
@@ -415,6 +429,7 @@ still there.
 [df8fb81]: https://github.com/mrjoshuak/go-jpeg2000/commit/df8fb81
 [e127a45]: https://github.com/mrjoshuak/go-jpeg2000/commit/e127a45
 [e384ae9]: https://github.com/mrjoshuak/go-jpeg2000/commit/e384ae9
+[e48c610]: https://github.com/mrjoshuak/go-jpeg2000/commit/e48c610
 [e558e45]: https://github.com/mrjoshuak/go-jpeg2000/commit/e558e45
 [e57ad77]: https://github.com/mrjoshuak/go-jpeg2000/commit/e57ad77
 [e702005]: https://github.com/mrjoshuak/go-jpeg2000/commit/e702005
@@ -424,11 +439,14 @@ still there.
 [ed22563]: https://github.com/mrjoshuak/go-jpeg2000/commit/ed22563
 [ed6b9af]: https://github.com/mrjoshuak/go-jpeg2000/commit/ed6b9af
 [ee63846]: https://github.com/mrjoshuak/go-jpeg2000/commit/ee63846
+[eee1ba7]: https://github.com/mrjoshuak/go-jpeg2000/commit/eee1ba7
 [ef83c29]: https://github.com/mrjoshuak/go-jpeg2000/commit/ef83c29
 [f0b0d25]: https://github.com/mrjoshuak/go-jpeg2000/commit/f0b0d25
 [f37ed1f]: https://github.com/mrjoshuak/go-jpeg2000/commit/f37ed1f
 [f861637]: https://github.com/mrjoshuak/go-jpeg2000/commit/f861637
+[f9054f1]: https://github.com/mrjoshuak/go-jpeg2000/commit/f9054f1
 [f9a3cea]: https://github.com/mrjoshuak/go-jpeg2000/commit/f9a3cea
 [fb4e940]: https://github.com/mrjoshuak/go-jpeg2000/commit/fb4e940
 [fba38e3]: https://github.com/mrjoshuak/go-jpeg2000/commit/fba38e3
 [ff546b1]: https://github.com/mrjoshuak/go-jpeg2000/commit/ff546b1
+[ffdfc9e]: https://github.com/mrjoshuak/go-jpeg2000/commit/ffdfc9e

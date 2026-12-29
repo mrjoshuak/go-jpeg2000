@@ -8,4 +8,4 @@ fixed-in: unreleased
 tests: TestAHeaderBoxWithoutAnImageHeaderIsMalformed
 note: T.800 I.5.3.1 requires the box, and OpenJPEG refuses a file without it ("no 'ihdr' box");
     v1.5.12 reads it too. Malformed by name now, and a tolerant decode reads on and lists it. A
-    JPX file that has the box in its codestream header box is read (T.801 M.11.6).
+    JPX file with the box in a jpch is read (T.801 M.11.6); one with none anywhere is 207's.

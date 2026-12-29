@@ -1,0 +1,12 @@
+id: 212
+title: An image header box with no components, too many, a side of 0 or more than 14 bytes is read
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: eee1ba7
+fixed-in: unreleased
+tests: TestAnImageHeaderBoxIsHeldToItsTable,
+    TestAnImageHeaderBoxIsCheckedAgainstItsTable
+note: T.800 Table I.5: NC 1 to 16384, HEIGHT and WIDTH from 1, 14 bytes. OpenJPEG refuses each
+    ("Invalid number of components (ihdr)"). Malformed by name, in jp2h and in a jpch; a tolerant
+    decode lists it and goes by the codestream. Whether ihdr agrees with SIZ stays with 191.

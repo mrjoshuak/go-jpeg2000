@@ -1,0 +1,11 @@
+id: 215
+title: A JP2 file without its signature box is called an ISO base media file such as HEIF
+kind: other
+status: fixed
+found: 2026-12-28
+fixed-by: ba047cb
+fixed-in: unreleased
+tests: TestAFileWithoutItsSignatureBoxIsMalformed
+note: A file that starts with an ftyp of brand jp2, jpx or jph was ErrUnsupportedFeature, as HEIF is.
+    It is a file of this family without the box T.800 I.5.1 requires: malformed by name now. An
+    ftyp of another brand is unsupported, as before.
