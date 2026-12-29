@@ -1,0 +1,31 @@
+{
+  "id": "one-bit-under-an-nlt-not-held-to-its-range",
+  "codec": "progressive",
+  "description": "Samples of one signed bit under an NLT of type 3 are not held to their range, so the progressive decoder returns 7 for 0",
+  "spec": "ISO/IEC 15444-1 Table A.11 allows a component of 1 bit, whose signed range is -1 to 0. The documentation of ProgressiveDecoder: a sample reconstructed outside its component's range is returned as the nearest value in it (record 231).",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "floatwords.go",
+      "count": 1,
+      "old": "\t\tif !ok || precision < 1 || precision > 32 {\n",
+      "new": "\t\tif !ok || precision < 2 || precision > 32 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestNLTOverEachSignAndDepth"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestSamplesUnderAnNLTAreHeldToTheirRange"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

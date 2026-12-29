@@ -137,3 +137,70 @@ func TestNLTOverEachSignAndDepth(t *testing.T) {
 		}
 	}
 }
+
+// TestSamplesUnderAnNLTAreHeldToTheirRange has the progressive decoder return every
+// sample of a component inside its range, as its comment says, at each width it
+// reads under an NLT segment of type 3, from coefficients that pass both ends. Of
+// one signed bit it returned 7 and -8 for 0 and -1 (record 231).
+//
+// They are the samples of the file without the segment, which DecodeFloat returns
+// too, but for the signed ones of 16 bits: those are the words of halves, and one
+// past the range is that of the largest finite half and not the end of the width.
+func TestSamplesUnderAnNLTAreHeldToTheirRange(t *testing.T) {
+	const finite = 0x7BFF // 65504
+	for bits := 1; bits <= 24; bits++ {
+		half := int32(1) << uint(bits-1)
+		ends := []int32{0, -1, half - 1, half, half + 1, 2*half - 1, 2 * half, 5 * half, -half + 1, -half, -half - 1, -half - 2, -2 * half, -2*half - 1, -5 * half, 1}
+		steps := []int32{0, 1, -1, 2, -2, 3, -3, 63, -63, 64, -64, 100, -100, 127, -127, 10} // of 2^(bits-1)
+		for _, signed := range []bool{false, true} {
+			for _, f := range []struct {
+				name string
+				cs   []byte
+			}{
+				{"5/3", rangeSpec{prec: bits, signed: signed, guard: 2, bands: [][][]int32{{ends}}}.codestream(nil)},
+				{"9/7", rangeSpec{prec: bits, signed: signed, guard: 7, bands: [][][]int32{{steps}}}.codestream([]uint16{1 << 11})},
+			} {
+				name := fmt.Sprintf("%s, %d bits, signed %v", f.name, bits, signed)
+				ssiz, lo, hi := byte(bits-1), float32(0), float32(2*half-1)
+				if signed {
+					ssiz, lo, hi = ssiz|0x80, float32(-half), float32(half-1)
+				}
+				want, err := DecodeFloat(bytes.NewReader(f.cs))
+				if err != nil {
+					t.Fatalf("%s, without the segment: DecodeFloat: %v", name, err)
+				}
+				plain, err := progressiveWhole(f.cs)
+				if err != nil {
+					t.Fatalf("%s, without the segment: %v", name, err)
+				}
+				if !sameImage(plain, want) {
+					t.Errorf("%s, without the segment: the progressive decoder has %v and DecodeFloat %v", name, plain.Components[0], want.Components[0])
+				}
+				got, err := progressiveWhole(inMainHeader(t, f.cs, segment(codestream.NLT, 0xFF, 0xFF, ssiz, 3)))
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got.BitDepth != bits || got.Signed != signed {
+					t.Errorf("%s: the image is of %d bits, signed %v", name, got.BitDepth, got.Signed)
+				}
+				low, high := false, false // samples at the ends of the range
+				for i, v := range got.Components[0] {
+					w := want.Components[0][i]
+					low, high = low || w == lo, high || w == hi
+					if signed && bits == 16 {
+						// A whole lossless decode keeps a word of the width.
+						if kept := f.name == "5/3" && ends[i] >= -half && ends[i] < half; !kept {
+							w = max(-finite-1, min(w, finite))
+						}
+					}
+					if v != w || v < lo || v > hi {
+						t.Errorf("%s: sample %d is %v, want %v, in %v to %v", name, i, v, w, lo, hi)
+					}
+				}
+				if !low || !high {
+					t.Errorf("%s: the file reaches the low end %v and the high end %v, want both", name, low, high)
+				}
+			}
+		}
+	}
+}

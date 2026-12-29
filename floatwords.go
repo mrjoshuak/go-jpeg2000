@@ -81,10 +81,12 @@ func (w floatWords) hold(v int64) int64 {
 
 // holdFloatWords holds the words of every component with an NLT point
 // transform to their range, after the color transform and before inverseNLT.
+// One bit has a range too, -1 and 0: the progressive decoder returns samples of any
+// width, and not only those of a float.
 func holdFloatWords(h *codestream.Header, componentData [][]int32, approx bool) {
 	for c := range componentData {
 		precision, ok := h.NLTPrecision(c)
-		if !ok || precision < 2 || precision > 32 {
+		if !ok || precision < 1 || precision > 32 {
 			continue
 		}
 		w := newFloatWords(precision, approx)
