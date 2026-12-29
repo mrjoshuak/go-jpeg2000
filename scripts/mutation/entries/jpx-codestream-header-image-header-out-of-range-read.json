@@ -1,0 +1,35 @@
+{
+  "id": "jpx-codestream-header-image-header-out-of-range-read",
+  "codec": "JP2",
+  "description": "An image header box in the codestream header box of a JPX file is not held to Table I.5",
+  "spec": "ITU-T T.801 M.11.5.1: 'The format and structure of the Image Header box is identical to that defined in clause I.5.3.1', in the JP2 header box or in a codestream header box.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "jp2_extended.go",
+      "count": 1,
+      "old": "if err := ihdr.Check(); err != nil && super.Type == box.TypeCodestreamH {",
+      "new": "if err := ihdr.Check(); err != nil && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageHeaderBoxIsHeldToItsTable"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

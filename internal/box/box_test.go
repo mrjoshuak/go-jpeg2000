@@ -1380,3 +1380,27 @@ func TestBoxTypesAreTheStandardsFourCharacterCodes(t *testing.T) {
 		}
 	}
 }
+
+// TestAnImageHeaderBoxIsCheckedAgainstItsTable holds Check to the ends of each
+// range of T.800 Table I.5, and Parse to the box that has every field.
+func TestAnImageHeaderBoxIsCheckedAgainstItsTable(t *testing.T) {
+	for _, c := range []struct {
+		height, width uint32
+		nc            uint16
+		size          int
+		ok            bool
+	}{
+		{1, 1, 1, 14, true}, {1<<32 - 1, 1<<32 - 1, 16384, 14, true},
+		{0, 1, 1, 14, false}, {1, 0, 1, 14, false}, {1, 1, 0, 14, false}, {1, 1, 16385, 14, false},
+		{1, 1, 1, 13, false}, {1, 1, 1, 15, false},
+	} {
+		whole := (&ImageHeaderBox{Height: c.height, Width: c.width, NumComponents: c.nc}).Bytes()
+		var b ImageHeaderBox
+		if err := b.Parse(append(whole, 0)[:c.size]); (err == nil) != (c.size >= 14) {
+			t.Errorf("Parse of %+v: %v", c, err)
+		}
+		if err := b.Check(); (err == nil) != c.ok {
+			t.Errorf("Check of %+v: %v", c, err)
+		}
+	}
+}

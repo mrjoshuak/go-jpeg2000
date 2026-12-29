@@ -31,12 +31,14 @@ type extendedFile struct {
 	kind        string // what to call the file
 	layers      int    // compositing layer header boxes so far
 	imageHeader bool   // a codestream header box holds an image header box
+
+	goPast func(error) error // the decoder's: what it does with a fault it can go past
 }
 
 // newExtendedFile returns the judge of a file with the given file type box:
 // nil for one a JP2 or JPH reader reads, and an error for a format that is
 // never a single image.
-func newExtendedFile(ftyp *box.FileTypeBox) (*extendedFile, error) {
+func newExtendedFile(ftyp *box.FileTypeBox, goPast func(error) error) (*extendedFile, error) {
 	switch {
 	case ftyp.Lists(box.BrandJP2), ftyp.Lists(box.BrandJPH):
 		return nil, nil
@@ -45,9 +47,9 @@ func newExtendedFile(ftyp *box.FileTypeBox) (*extendedFile, error) {
 	case ftyp.Lists(box.BrandMJ2), ftyp.Lists(box.BrandMJS):
 		return nil, unsupportedf("a Motion JPEG 2000 file (ISO/IEC 15444-3)")
 	case ftyp.Lists(box.BrandJPX):
-		return &extendedFile{kind: "a JPX file"}, nil
+		return &extendedFile{kind: "a JPX file", goPast: goPast}, nil
 	}
-	return &extendedFile{kind: fmt.Sprintf("a file of brand %q", ftyp.Brand.String())}, nil
+	return &extendedFile{kind: fmt.Sprintf("a file of brand %q", ftyp.Brand.String()), goPast: goPast}, nil
 }
 
 // wants reports whether check looks inside a box of the given type.
@@ -116,7 +118,14 @@ func (f *extendedFile) checkHeaderBoxes(super *box.Box, overrides ...box.Type) e
 			f.imageHeader = f.imageHeader || super.Type == box.TypeCodestreamH
 			ihdr := &box.ImageHeaderBox{}
 			if err := ihdr.Parse(b.Contents); err != nil {
-				return err
+				return superBoxError(super, err)
+			}
+			// The one in the JP2 header box is held to the table with the rest
+			// of that box; see readHeaderBox.
+			if err := ihdr.Check(); err != nil && super.Type == box.TypeCodestreamH {
+				if err := f.goPast(superBoxError(super, err)); err != nil {
+					return err
+				}
 			}
 			if ihdr.CompressionType != 7 {
 				return unsupportedf("%s of compression type %d (ihdr box; JPEG 2000 is 7)", f.kind, ihdr.CompressionType)

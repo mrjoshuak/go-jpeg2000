@@ -413,3 +413,79 @@ func TestABoxOfLength0InASuperBoxIsMalformed(t *testing.T) {
 		return forms
 	})
 }
+
+// TestAnImageHeaderBoxIsHeldToItsTable: an image header box has 14 bytes of
+// contents, a height and a width of 1 or more, and 1 to 16,384 components (T.800
+// I.5.3.1, Table I.5). opj_decompress 2.5.4 refuses one that has not. The
+// codestream says all of it again, so a tolerant decode returns the image. That
+// the two disagree is another question, and such a file is read.
+func TestAnImageHeaderBoxIsHeldToItsTable(t *testing.T) {
+	const (
+		size  = "bytes of contents; T.800 I.5.3.1 requires 14"
+		side  = "T.800 Table I.5 requires 1 or more"
+		count = "components (NC); T.800 Table I.5 requires 1 to 16384"
+	)
+	put := func(at int, v ...byte) func([]byte) []byte {
+		return func(b []byte) []byte { copy(b[at:], v); return b }
+	}
+	resized := func(n int) func([]byte) []byte {
+		return func(b []byte) []byte { return append(b, make([]byte, 100)...)[:n] }
+	}
+	checkForms(t, func(b boxBase) []boxForm {
+		inner := splitJP2(t, b.hdr.body)
+		whole := jp2File(b.jp2, b.hdr, b.code)
+		var forms []boxForm
+		for _, c := range []struct {
+			name string
+			edit func([]byte) []byte
+			says string
+			lost bool // not every field is there
+		}{
+			{"unedited", resized(14), "", false},
+			{"of 0 bytes", resized(0), size, true},
+			{"of 13 bytes", resized(13), size, true},
+			{"of 15 bytes", resized(15), size, false},
+			{"of 100 bytes", resized(100), size, false},
+			{"HEIGHT 0", put(0, 0, 0, 0, 0), side, false},
+			{"WIDTH 0", put(4, 0, 0, 0, 0), side, false},
+			{"HEIGHT 1", put(0, 0, 0, 0, 1), "", false},
+			{"HEIGHT 2^32-1", put(0, 255, 255, 255, 255), "", false},
+			{"WIDTH 1", put(4, 0, 0, 0, 1), "", false},
+			{"WIDTH 2^32-1", put(4, 255, 255, 255, 255), "", false},
+			{"NC 0", put(8, 0, 0), count, false},
+			{"NC 16385", put(8, 0x40, 1), count, false},
+			{"NC 65535", put(8, 0xFF, 0xFF), count, false},
+			{"NC 1", put(8, 0, 1), "", false},
+			{"NC 16384", put(8, 0x40, 0), "", false},
+		} {
+			ihdr := jp2Child{"ihdr", c.edit(append([]byte(nil), inner[0].body...))}
+			hdr := jp2Child{"jp2h", joinJP2(append([]jp2Child{ihdr}, inner[1:]...))}
+			jpch := jp2Child{"jpch", joinJP2([]jp2Child{ihdr})}
+			add := func(where, super string, boxes ...jp2Child) {
+				f := boxForm{name: c.name + ", " + where, file: jp2File(boxes...), reads: whole}
+				if c.says != "" {
+					f.says = "jpeg2000: " + super + " box: the image header box (ihdr) has "
+					f.listed = []string{c.says}
+				}
+				if c.lost {
+					f.reads, f.listed = nil, nil
+				}
+				forms = append(forms, f)
+				if c.says != "" {
+					f.says = c.says
+					forms = append(forms, f)
+				}
+			}
+			add("in a jp2 file", "jp2h", b.jp2, hdr, b.code)
+			add("in a jpx file", "jp2h", b.jpx, hdr, b.code)
+			add("behind the codestream", "jp2h", b.jpx, b.code, hdr)
+			add("in the codestream header box", "jpch", b.jpx, b.hdr, jpch, b.code)
+			add("in the codestream header box behind", "jpch", b.jpx, b.hdr, b.code, jpch)
+		}
+		// opj_decompress 2.5.4 ignores a second one, with a warning.
+		second := jp2Child{"ihdr", put(8, 0, 0)(append([]byte(nil), inner[0].body...))}
+		forms = append(forms, boxForm{name: "a second one of no components, which is ignored", reads: whole,
+			file: jp2File(b.jp2, jp2Child{"jp2h", joinJP2(append(append(inner[:1:1], second), inner[1:]...))}, b.code)})
+		return forms
+	})
+}

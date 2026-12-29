@@ -392,7 +392,7 @@ func (d *decoder) readBoxes() error {
 			if err := ftyp.Parse(b.Contents); err != nil {
 				return err
 			}
-			if d.ext, err = newExtendedFile(ftyp); err != nil {
+			if d.ext, err = newExtendedFile(ftyp, d.goPast); err != nil {
 				return err
 			}
 			d.ftyp = ftyp
@@ -426,6 +426,12 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 		return err
 	}
 	d.jp2Header = h
+	if h.ImageHeader == nil {
+		return nil // see checkPlace and checkImageHeader
+	}
+	if err := h.ImageHeader.Check(); err != nil {
+		return d.goPast(superBoxError(b, err))
+	}
 	return nil
 }
 

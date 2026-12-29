@@ -336,12 +336,36 @@ type ImageHeaderBox struct {
 	CompressionType   uint8 // Always 7 for JP2
 	UnknownColorspace uint8
 	IPR               uint8
+	size              int // of the contents it was parsed from
 }
 
-// Parse parses the image header box contents.
+// imageHeaderSize is the size of the contents of an image header box: "The
+// length of the Image Header box shall be 22 bytes, including the box length and
+// type fields" (T.800 I.5.3.1).
+const imageHeaderSize = 14
+
+// Check returns what the box that b was parsed from has that T.800 I.5.3.1 and
+// Table I.5 do not: another length, a side of 0, or a number of components that
+// is not 1 to 16,384. The rest of the table is not looked at, nor whether the
+// codestream says the same.
+func (b *ImageHeaderBox) Check() error {
+	switch {
+	case b.size != imageHeaderSize:
+		return fmt.Errorf("the image header box (ihdr) has %d bytes of contents; T.800 I.5.3.1 requires %d", b.size, imageHeaderSize)
+	case b.Height == 0 || b.Width == 0:
+		return fmt.Errorf("the image header box (ihdr) has a HEIGHT of %d and a WIDTH of %d; T.800 Table I.5 requires 1 or more", b.Height, b.Width)
+	case b.NumComponents == 0 || b.NumComponents > 16384:
+		return fmt.Errorf("the image header box (ihdr) has %d components (NC); T.800 Table I.5 requires 1 to 16384", b.NumComponents)
+	}
+	return nil
+}
+
+// Parse parses the image header box contents. It refuses only those that do not
+// have every field; see Check.
 func (b *ImageHeaderBox) Parse(data []byte) error {
-	if len(data) < 14 {
-		return errors.New("image header box too short")
+	b.size = len(data)
+	if b.size < imageHeaderSize {
+		return b.Check()
 	}
 	b.Height = binary.BigEndian.Uint32(data[0:4])
 	b.Width = binary.BigEndian.Uint32(data[4:8])
@@ -531,9 +555,14 @@ func ParseJP2Header(data []byte, extended ...uint8) (*JP2Header, error) {
 	for _, box := range boxes {
 		switch box.Type {
 		case TypeImageHeader:
-			h.ImageHeader = &ImageHeaderBox{}
-			if err := h.ImageHeader.Parse(box.Contents); err != nil {
+			ihdr := &ImageHeaderBox{}
+			if err := ihdr.Parse(box.Contents); err != nil {
 				return nil, err
+			}
+			// T.800 I.5.3.1: instances of the box in other places "shall be
+			// ignored".
+			if h.ImageHeader == nil {
+				h.ImageHeader = ihdr
 			}
 		case TypeBitsPerComp:
 			h.BitsPerComp = &BitsPerCompBox{}

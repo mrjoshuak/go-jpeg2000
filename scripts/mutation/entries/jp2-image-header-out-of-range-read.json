@@ -1,0 +1,35 @@
+{
+  "id": "jp2-image-header-out-of-range-read",
+  "codec": "JP2",
+  "description": "An image header box of another length, or with a size or a number of components that Table I.5 does not have, is read with no error",
+  "spec": "ISO/IEC 15444-1 I.5.3.1: 'The length of the Image Header box shall be 22 bytes', and Table I.5: HEIGHT and WIDTH 1 to 2^32-1, NC 1 to 16 384. opj_decompress 2.5.4 refuses each.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "if err := h.ImageHeader.Check(); err != nil {",
+      "new": "if err := h.ImageHeader.Check(); false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAnImageHeaderBoxIsHeldToItsTable"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
