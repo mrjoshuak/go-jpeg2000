@@ -2,7 +2,7 @@
   "id": "progressive-resolution-without-precincts-awaited",
   "codec": "decode",
   "description": "The progressive decoder waits for a packet of a resolution that has no precinct in any tile, and so never leaves the lowest resolution of a file with nothing there",
-  "spec": "ISO/IEC 15444-1 B.6: a resolution of a tile-component that holds no samples has no precinct, and a packet is the contribution of one precinct, so that resolution has no packet. testdata/oracle/few-packets.j2k is one sample at (1,1), which only the highest of its six resolutions holds. A resolution that is empty in some tiles and not in others is not awaited either way, since one packet of it is enough.",
+  "spec": "ISO/IEC 15444-1 B.6: a resolution of a tile-component that holds no samples has no precinct, and a packet is the contribution of one precinct, so that resolution has no packet. testdata/oracle/last-column-tile.j2c is 34 columns in tiles of 33: its second tile is the column x = 33, which only the highest of its three resolutions holds (Equation B-14: ceil(33/2) = ceil(34/2)), where the first tile has samples in each. With the packets of the second tile alone the image is at full size. A file whose lower resolutions are empty in the whole image, as testdata/oracle/few-packets.j2k, does not show it: mostReduction lets no reader leave out so many that nothing is left.",
   "symmetric": false,
   "edits": [
     {

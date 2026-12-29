@@ -1145,6 +1145,17 @@ sys.stdout.buffer.write(bytes(out))" > n.raw
       Only the highest resolution holds the sample, so there are 72 packets
       and not 432, which is more than the file has bytes.
 
+  last-column-tile.j2c                  34x5 in tiles of 33x5, three
+                                        resolutions
+      python3 -c "import sys; sys.stdout.buffer.write(b'P5 34 5 255\n'+bytes((x*7+y*53+x*y%13*5+20)%256 for y in range(5) for x in range(34)))" > c.pgm
+      ojph_compress -i c.pgm -o oracle/last-column-tile.j2c -num_decomps 2 -reversible true -tile_size "{33,5}"
+      The second tile is the column x = 33, which has a sample only at the
+      highest resolution, where the first tile has some at each. With the
+      packets of the second alone the progressive decoder's image is of
+      full size and has that column. ojph_expand and opj_decompress write
+      c.pgm of the file. It is not opj_compress's, which does not keep
+      that column: its own decoder has other values in all five rows.
+
   lowest-empty.j2k                      31x31 at (1, 1), five levels: none of
   lowest-empty-s12.j2k                  its samples is at a multiple of 32, so
   lowest-empty-ht.j2c                   the lowest resolution is empty. 8 bits,

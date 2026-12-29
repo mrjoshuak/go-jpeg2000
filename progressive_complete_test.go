@@ -187,6 +187,10 @@ func TestAnyPrecinctOfAResolutionBringsTheImageToIt(t *testing.T) {
 // counted a packet for each, and refused the files for having more packets than
 // bytes: OpenJPEG's, 1x1 at (1,1) in four components, six resolutions and 18
 // layers, and this library's own, 1x32 in tiles of 1x3 and 33 resolutions.
+//
+// A third has such a tile beside one with samples at every resolution, and the
+// progressive decoder is given the packets of that tile alone: it does not wait
+// for the resolutions that are empty there, which the image has.
 func TestTheIndexAndTheProgressiveDecoderReadWhatADecodeReads(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 1, 32))
 	for i := range img.Pix {
@@ -220,6 +224,40 @@ func TestTheIndexAndTheProgressiveDecoderReadWhatADecodeReads(t *testing.T) {
 		want, err := DecodeFloat(bytes.NewReader(f.cs))
 		if err != nil || !sameImage(got, want) {
 			t.Errorf("%s: fed packet by packet it is not the decode (%v)", f.name, err)
+		}
+	}
+
+	column := readOracle(t, "last-column-tile.j2c")
+	packets, err := ExtractPackets(column)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last []Packet
+	resolutions := map[uint16]map[int]bool{0: {}, 1: {}}
+	for _, p := range packets {
+		resolutions[p.Address.Tile][int(p.Address.Resolution)] = true
+		if p.Address.Tile == 1 {
+			last = append(last, p)
+		}
+	}
+	if len(resolutions[0]) != 3 || len(resolutions[1]) != 1 || !resolutions[1][2] {
+		t.Fatalf("the resolutions with packets are %v, want all three of tile 0 and the highest of tile 1", resolutions)
+	}
+	got, err := feedInto(t, column, last).Reconstruct()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := DecodeFloat(bytes.NewReader(column))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Width != 34 || got.Height != 5 {
+		t.Fatalf("the packets of the last column's tile give %dx%d, want 34x5", got.Width, got.Height)
+	}
+	for y := 0; y < 5; y++ {
+		source := float32((33*7 + y*53 + 33*y%13*5 + 20) % 256)
+		if at := y*34 + 33; got.Components[0][at] != source || want.Components[0][at] != source {
+			t.Errorf("row %d of the last column is %v, DecodeFloat has %v and the source %v", y, got.Components[0][at], want.Components[0][at], source)
 		}
 	}
 }

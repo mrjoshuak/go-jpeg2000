@@ -9,19 +9,23 @@
       "file": "decoder.go",
       "count": 1,
       "old": " ||\n\t\t\tfirstSample(h.ImageYOffset, dy, levels) >= firstSample(h.ImageHeight, dy, levels)) {",
-      "new": ") {"
+      "new": " ||\n\t\t\tdy == 0) {"
     }
   ],
   "existing_tests": [
     {
       "pkg": "./",
-      "run": "TestMetadataGivesTheResolutionsADecodeHas"
+      "run": "TestReductionIsHeldToTheFewestLevels"
     }
   ],
   "added_tests": [
     {
       "pkg": "./",
       "run": "TestMostReductionKeepsASampleInEachDirection"
+    },
+    {
+      "pkg": "./",
+      "run": "TestMetadataGivesTheResolutionsADecodeHas"
     }
   ],
   "expect": {
