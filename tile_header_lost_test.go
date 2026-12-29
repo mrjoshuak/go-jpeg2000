@@ -379,11 +379,18 @@ func checkLost(t *testing.T, name string, b lostBase, file []byte, tile, k int, 
 // and the last tile-part of a tile: of the first one where the tile-parts of a
 // tile are together, and of the second where those of the tiles are interleaved.
 func TestATileEndsAtAHeaderThatCannotBeRead(t *testing.T) {
+	tried := 0
 	for _, b := range lostBases(t) {
 		for tile, b := range []lostBase{b, b.interleaved()} {
 			t.Run(b.name, func(t *testing.T) {
 				for _, f := range headerFaults {
 					for k := 0; k < b.parts[0].count; k++ {
+						// Every reader of every file took three minutes under the race detector,
+						// which is given one case in thirteen: six of the seven faults, over
+						// the bases and the places.
+						if tried++; underRaceDetector && tried%13 != 1 {
+							continue
+						}
 						name := fmt.Sprintf("%s in tile-part %d of tile %d", f.name, k, tile)
 						checkLost(t, name, b, b.file(func(p tpPart, raw []byte) []byte {
 							if p.tile == tile && p.index == k {
@@ -513,12 +520,17 @@ func TestEveryLostHeaderIsListed(t *testing.T) {
 // that cannot be read too.
 func TestAnEOCInATilePartHeaderEndsNothing(t *testing.T) {
 	com := []byte{0xFF, 0x64, 0, 5, 0, 1, 'x'}
+	tried := 0
 	for _, b := range lostBases(t) {
 		for tile, b := range []lostBase{b, b.interleaved()} {
 			t.Run(b.name, func(t *testing.T) {
 				for name, ins := range map[string][]byte{"last": eocMarker, "in front of a COM": joined(eocMarker, com), "behind a COM": joined(com, eocMarker)} {
 					for _, wrong := range []uint32{0, 1} { // what its Psot is short by
 						for k := 0; k < b.parts[0].count; k++ {
+							// One case in thirteen under the race detector, as above.
+							if tried++; underRaceDetector && tried%13 != 1 {
+								continue
+							}
 							at := fmt.Sprintf("an EOC %s in tile-part %d of tile %d, Psot short by %d", name, k, tile, wrong)
 							checkLost(t, at, b, b.file(func(p tpPart, raw []byte) []byte {
 								if p.tile != tile || p.index != k {
