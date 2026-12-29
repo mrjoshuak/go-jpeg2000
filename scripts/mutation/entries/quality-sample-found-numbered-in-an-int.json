@@ -1,0 +1,54 @@
+{
+  "id": "quality-sample-found-numbered-in-an-int",
+  "codec": "encode",
+  "description": "The error meter keeps the block and the sample it found over the limit as one number, and takes them out of it in an int",
+  "spec": "Options.Quality promises the largest error of a sample, and a step size is kept only when every sample is within it. A block of the meter is 64 by 64 samples, and an image one row high has one for each 64 columns, so 33,554,432 columns are 2^19 of them. Their number times 4,096 is 2^31 there, which an int of 32 bits, as on 386 and arm, has as a negative number: the index panicked out of Encode. At block 2^20 it is 2^32, which such an int has as 0, and 0 stood for no sample found, so a step size over the limit was kept. The test that kills it is pinned to GOARCH 386: the amd64 CI runner executes it natively. On a 64-bit host the same test passes with the mutation in place, which is why it is also listed as surviving.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\ttype sample struct{ block, at int }\n\tvar found atomic.Pointer[sample] // nil while there is none\n",
+      "new": "\tvar found atomic.Int64\n"
+    },
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\tif found.Load() != nil {\n",
+      "new": "\t\tif found.Load() != 0 {\n"
+    },
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\t\t\tfound.CompareAndSwap(nil, &sample{front + i, at})\n",
+      "new": "\t\t\tfound.CompareAndSwap(0, int64(front+i)*errorBlockSize*errorBlockSize+int64(at))\n"
+    },
+    {
+      "file": "quant_search.go",
+      "count": 1,
+      "old": "\tif v := found.Load(); v != nil {\n\t\tm.toFront(v.block, v.at)\n",
+      "new": "\tif v := int(found.Load()); v != 0 {\n\t\tm.toFront(v/(errorBlockSize*errorBlockSize), v%(errorBlockSize*errorBlockSize))\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMeterFindsTheOneSampleOverInAnyBlock"
+    },
+    {
+      "pkg": "./",
+      "run": "TestReplayIsLeftOutOnlyWhereItCannotMatter"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestMeterFindsTheOneSampleOverInAnyBlock",
+      "goarch": "386"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

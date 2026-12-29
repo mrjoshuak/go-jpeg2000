@@ -395,17 +395,20 @@ func (m *errorMeter) over(steps []codestream.StepSize, limit float64) bool {
 			return true
 		}
 	}
-	var found atomic.Int64
+	// The block and the sample are kept apart: a number made of both passes
+	// what an int of 32 bits holds at block 2^19.
+	type sample struct{ block, at int }
+	var found atomic.Pointer[sample] // nil while there is none
 	inParallel(len(m.blocks)-front, func(i int) {
-		if found.Load() != 0 {
+		if found.Load() != nil {
 			return
 		}
 		if at := m.firstOver(&m.blocks[front+i], deltas, limit); at >= 0 {
-			found.CompareAndSwap(0, int64(front+i)*errorBlockSize*errorBlockSize+int64(at))
+			found.CompareAndSwap(nil, &sample{front + i, at})
 		}
 	})
-	if v := int(found.Load()); v != 0 {
-		m.toFront(v/(errorBlockSize*errorBlockSize), v%(errorBlockSize*errorBlockSize))
+	if v := found.Load(); v != nil {
+		m.toFront(v.block, v.at)
 		return true
 	}
 	return false
