@@ -35,9 +35,13 @@ type tilePart struct {
 	misstated bool
 	// stray says the image has no tile of that number; see isotError.
 	stray bool
+	// unused says a tolerant read does not use it, because of a header in front
+	// of it that cannot be read; see partOrder.
+	unused bool
 
 	// err is why there is no tile-part here, and cut says it is that the
-	// codestream ends inside its header. The other fields are not set then.
+	// codestream ends inside its header. Of the other fields only pos and tile are
+	// set then, and tile is -1 where the SOT segment cannot be read either.
 	err error
 	cut bool
 }
@@ -63,10 +67,16 @@ type tilePart struct {
 // No two tile-parts overlap, and where a header cannot be read visit is given its
 // err, after which the search for the next SOT goes on. visit does not keep tp.
 //
+// tolerant is the walk of a decode that goes on past such a header: it says which
+// tile-parts are not used for it (partOrder), and takes the lost one to end where
+// its Psot says if a marker is there. The others refuse the file for the first
+// such header, the packet index and the progressive decoder among them whatever
+// the tolerance, and need neither.
+//
 // The tile-parts are gone through more than once and not listed: 14 bytes of a
 // file make one, and a list of them took 40 times the size of the file.
-func walkTileParts(cs []byte, first, tiles int, visit func(tp *tilePart) error) (ended bool, err error) {
-	s := tilePartScan{cs: cs, limit: lastTilePartEnd(cs), tiles: tiles}
+func walkTileParts(cs []byte, first, tiles int, tolerant bool, visit func(tp *tilePart) error) (ended bool, err error) {
+	s := tilePartScan{cs: cs, limit: lastTilePartEnd(cs), tiles: tiles, tolerant: tolerant}
 	counts := s.count(first)
 	if partsMissing(counts, tiles) {
 		s.look = true
@@ -93,7 +103,7 @@ func (s *tilePartScan) count(first int) map[int]partCount {
 	counts := map[int]partCount{}
 	_, _ = s.all(first, func(tp *tilePart) error {
 		c := counts[tp.tile]
-		if tp.err != nil || tp.stray || tp.index != c.held {
+		if tp.err != nil || tp.stray || tp.unused || tp.index != c.held {
 			return nil // one out of its order is refused for that
 		}
 		c.held++
@@ -121,12 +131,40 @@ func partsMissing(counts map[int]partCount, tiles int) bool {
 	return len(counts) < tiles
 }
 
+// partOrder says which tile-parts a tolerant read uses once it has gone past a
+// header that cannot be read. A tile ends at such a tile-part, since nothing says
+// how many packets it held: those in front of it are used and those behind it are
+// not. One can be lost without its tile being known, where the SOT segment itself
+// cannot be read or the length in front of it is wrong too, and a tile then ends
+// at the first gap behind it. With no such header in front, a gap is a file
+// whose tile-parts are out of order, which is refused (tilePartOrderError).
+type partOrder struct {
+	held   map[int]int  // how many of the tile's are used
+	ended  map[int]bool // the tiles that ended so
+	passed bool         // a header was gone past
+}
+
+func (o *partOrder) put(tp *tilePart) {
+	switch {
+	case tp.err != nil:
+		o.passed, o.ended[tp.tile] = true, true
+	case tp.stray:
+	case o.ended[tp.tile] || o.passed && tp.index > o.held[tp.tile]:
+		tp.unused, o.ended[tp.tile] = true, true
+	case tp.index == o.held[tp.tile]:
+		o.held[tp.tile]++
+	}
+}
+
 // tilePartScan finds the tile-parts of a codestream one after another.
 type tilePartScan struct {
 	cs    []byte
 	limit int  // lastTilePartEnd
 	tiles int  // how many the image has
 	look  bool // look for SOT markers inside the length a Psot gives
+	// tolerant says the read goes on past a header that cannot be read; see
+	// walkTileParts.
+	tolerant bool
 
 	// ends holds, for each marker segment a walk that reached no SOD stepped
 	// on, how that walk ended. The chain from a position is fixed by the
@@ -147,6 +185,7 @@ type headerFault struct {
 
 func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended bool, err error) {
 	var tp tilePart
+	order := partOrder{held: map[int]int{}, ended: map[int]bool{}}
 	for pos := first; pos < len(s.cs); {
 		if s.marker(pos, codestream.EOC) {
 			return true, nil
@@ -154,7 +193,10 @@ func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended boo
 		tp = s.at(pos)
 		pos = tp.next
 		if tp.err != nil {
-			pos = s.next(tp.pos+2, s.limit)
+			pos = s.resume(&tp)
+		}
+		if s.tolerant {
+			order.put(&tp)
 		}
 		if err := visit(&tp); err != nil {
 			return false, err
@@ -166,10 +208,37 @@ func (s *tilePartScan) all(first int, visit func(tp *tilePart) error) (ended boo
 	return false, nil
 }
 
+// resume is where the walk goes on behind a tile-part whose header cannot be
+// read. Where its Psot leads to a marker that is where it ends, unless another
+// begins before that.
+func (s *tilePartScan) resume(tp *tilePart) int {
+	end := s.led(tp.pos)
+	if !s.tolerant || end < 0 {
+		return s.next(tp.pos+2, s.limit)
+	}
+	if q := s.next(tp.pos+2, end); q >= 0 {
+		return q
+	}
+	return end
+}
+
+// led is where the Psot of the SOT segment at pos says that its tile-part ends,
+// if a tile-part can end there, and -1 if not.
+func (s *tilePartScan) led(pos int) int {
+	if pos+12 > len(s.cs) || binary.BigEndian.Uint16(s.cs[pos+2:]) != 10 {
+		return -1
+	}
+	psot := binary.BigEndian.Uint32(s.cs[pos+6:])
+	if psot < 12 || uint64(pos)+uint64(psot) > uint64(len(s.cs)) || !s.boundary(pos+int(psot)) {
+		return -1
+	}
+	return pos + int(psot)
+}
+
 // at reads the tile-part that has to begin at pos.
 func (s *tilePartScan) at(pos int) tilePart {
 	cs := s.cs
-	tp := tilePart{pos: pos}
+	tp := tilePart{pos: pos, tile: -1}
 	// Less than the smallest tile-part header, an SOT segment and SOD.
 	if pos+14 > len(cs) {
 		tp.err, tp.cut = tilePartCutError(cs, pos), true
@@ -260,7 +329,8 @@ func (s *tilePartScan) boundary(pos int) bool {
 
 // next returns where the next tile-part begins, or the EOC marker is, from from
 // up to to, or -1. A tile-part is an SOT segment followed by marker segments
-// that end in SOD.
+// that end in SOD. A tolerant read takes one for it too whose Psot leads to a
+// marker, so that a header that cannot be read is found, and listed, wherever it is.
 func (s *tilePartScan) next(from, to int) int {
 	for p := from; p < to; {
 		i := bytes.IndexByte(s.cs[p:to], 0xFF)
@@ -275,6 +345,9 @@ func (s *tilePartScan) next(from, to int) int {
 		case s.marker(p, codestream.EOC):
 			return p
 		case s.marker(p, codestream.SOT) && p+14 <= len(s.cs) && binary.BigEndian.Uint16(s.cs[p+2:]) == 10:
+			if s.tolerant && s.led(p) >= 0 {
+				return p
+			}
 			if _, fault := s.header(p + 12); fault == nil {
 				return p
 			}
@@ -392,6 +465,13 @@ func (tp *tilePart) psotError() error {
 	}
 	return fmt.Errorf("jpeg2000: malformed codestream: tile %d: tile-part %d declares %d bytes (Psot), which do not end at an "+
 		"SOT or EOC marker (ISO/IEC 15444-1 A.4.2): the next is after %d", tp.tile, tp.index, tp.psot, held)
+}
+
+// unusedPartsError is the entry of a report for the n tile-parts of a tile, from
+// number first on, that are unused.
+func unusedPartsError(tile, first, n int) error {
+	return fmt.Errorf("jpeg2000: malformed codestream: tile %d: %d tile-part(s), from tile-part %d on, are not used: a tile-part header "+
+		"in front of them cannot be read, and nothing says which packets they go on from", tile, n, first)
 }
 
 // packetsAdriftError is the error for a tile with a misstated tile-part that does

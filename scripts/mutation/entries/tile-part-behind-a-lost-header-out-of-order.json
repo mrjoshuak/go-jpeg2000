@@ -1,0 +1,31 @@
+{
+  "id": "tile-part-behind-a-lost-header-out-of-order",
+  "codec": "decode",
+  "description": "A tolerant decode takes the tile-part behind one whose header cannot be read for one out of its order, and refuses the file",
+  "spec": "A.4.2: the tile-parts of a tile are in the order of their TPsot. One that was passed over is why the next does not follow.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\ttp.unused, o.ended[tp.tile] = true, true\n",
+      "new": "\t\to.ended[tp.tile] = true\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesTilePartsOutOfOrder|TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestAMissingTileIsAnError|TestMissingTilePartsAreAnErrorWhereTheyAreNeeded|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestATileEndsAtAHeaderThatCannotBeRead"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}

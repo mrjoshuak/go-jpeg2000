@@ -103,6 +103,11 @@ type decoder struct {
 	misstated map[int]bool
 	cuts      []error
 	openTile  int
+	// passedOver is how many tile-parts of each tile the codestream has and the
+	// decode does not use, for a header that cannot be read, and nameless how many
+	// more it has whose tile cannot be read. Both are of a tolerant decode.
+	passedOver map[int]int
+	nameless   int
 	// partsDeclared is the number of tile-parts each tile says it has, for
 	// those that say (TNsot, A.4.2), and ended says that an EOC marker follows
 	// the last tile-part. indexTileParts finds both. short is the tiles without
@@ -1379,18 +1384,46 @@ func (d *decoder) findTileData(tileIdx int) []byte {
 //
 // A tile's tile-parts must arrive in TPsot order (A.4.2). One that does not is
 // an error, reported when its tile is decoded, rather than a tile silently
-// built from whichever parts happened to be in sequence.
+// built from whichever parts happened to be in sequence. A tolerant decode has a
+// tile end at a tile-part whose header cannot be read, and lists the ones behind
+// it as not used; which they are is walkTileParts's to say too.
 func (d *decoder) indexTileParts() map[int][][2]int {
 	out := map[int][][2]int{}
 	d.malformed, d.cuts, d.openTile, d.partsDeclared, d.ended = nil, nil, -1, nil, false
+	d.passedOver, d.nameless = map[int]int{}, 0
 	tiles := int(min(uint64(d.header.NumTilesX)*uint64(d.header.NumTilesY), codestream.MaxTiles))
-	d.ended, _ = walkTileParts(d.codestream, d.header.Length, tiles, func(tp *tilePart) error {
+	// The unused tile-parts are listed once for a tile, with how many they are.
+	type unusedParts struct{ tile, first, n int }
+	var unused []unusedParts
+	unusedOf := map[int]int{}
+	cutIn := map[int]bool{} // a cut one is in the codestream too, if more come behind it
+	d.ended, _ = walkTileParts(d.codestream, d.header.Length, tiles, d.tolerant, func(tp *tilePart) error {
 		if tp.err != nil {
 			if tp.cut {
 				d.cuts = append(d.cuts, tp.err)
+				cutIn[tp.tile] = true
 			} else {
 				d.malformed = append(d.malformed, tp.err)
+				if tp.tile < 0 {
+					d.nameless++
+				} else {
+					d.passedOver[tp.tile]++
+				}
 			}
+			return nil
+		}
+		if tp.unused {
+			i, ok := unusedOf[tp.tile]
+			if !ok {
+				i = len(unused)
+				unusedOf[tp.tile] = i
+				unused = append(unused, unusedParts{tile: tp.tile, first: tp.index})
+				if cutIn[tp.tile] {
+					d.passedOver[tp.tile]++
+				}
+			}
+			unused[i].n++
+			d.passedOver[tp.tile]++
 			return nil
 		}
 		if tp.stray {
@@ -1451,6 +1484,9 @@ func (d *decoder) indexTileParts() map[int][][2]int {
 		}
 		return nil
 	})
+	for _, u := range unused {
+		d.malformed = append(d.malformed, unusedPartsError(u.tile, u.first, u.n))
+	}
 	return out
 }
 
@@ -1608,10 +1644,22 @@ func (d *decoder) checkMissing() error {
 	if err != nil {
 		return nil // the grid is refused for itself, where the tiles are decoded
 	}
-	var gone listed
+	// A tile that has a tile-part, or may, which was gone past for its header is
+	// not said to have none.
+	var gone, lost listed
 	for t := 0; t < tiles; t++ {
 		if len(d.tileParts[t]) == 0 && d.tilePartErr[t] == nil && d.tileHasSamples(t) {
-			gone.add("%d", t)
+			if d.passedOver[t]+d.nameless > 0 {
+				lost.add("%d", t)
+			} else {
+				gone.add("%d", t)
+			}
+		}
+	}
+	if lost.n > 0 {
+		if err := d.tolerate(fmt.Errorf("jpeg2000: %d of the %d tiles have no tile-part that can be used, in a codestream with "+
+			"tile-part headers that cannot be read (tile %s): %w", lost.n, tiles, lost.String(), ErrTruncated)); err != nil {
+			return err
 		}
 	}
 	if gone.n == 0 {
@@ -1643,6 +1691,9 @@ type packetAt struct{ layer, res int }
 // listShort.
 func (d *decoder) checkParts(h *codestream.Header, tile, layers int, next *packetAt) error {
 	held, declared := len(d.tileParts[tile]), d.partsDeclared[tile]
+	if held > 0 {
+		held += d.passedOver[tile] + d.nameless // they are there, and listed
+	}
 	if held == 0 || held >= declared {
 		return nil
 	}

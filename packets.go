@@ -135,7 +135,8 @@ func (idx *PacketIndex) IndexCost() (read, total int, fromPLT bool) {
 // BuildPacketIndex does. SetDefaultTolerance(Tolerant), which is for the whole
 // program, is the way to have the packets before the cut; nothing then reports
 // that there was one. A missing tile, or missing tile-parts, are not an error
-// either way: their packets are in the list without Data.
+// either way: their packets are in the list without Data. A tile-part header that
+// cannot be read is one either way, as it is for BuildPacketIndex.
 //
 // That is a Packet for each, whatever the codestream holds, so it refuses a
 // codestream that cannot be complete and describes more than 2^22 packets. A
@@ -200,6 +201,10 @@ func ExtractPackets(cs []byte) ([]Packet, error) {
 // packet that may have been misread. Where the packets are placed by PLT they
 // are not read, and damage to one is not seen; nor is damage that leaves every
 // packet as long as it was.
+//
+// So is one with a tile-part header that cannot be read, whatever the tolerance. A
+// tolerant decode passes over the tile-part and lists it in its Report, and the
+// index has no report.
 //
 // One that has no tile-part of a tile, or not the last of the tile-parts a tile
 // declares, is not refused for that, whatever the tolerance and though a decode
@@ -288,7 +293,7 @@ func BuildPacketIndex(cs []byte) (*PacketIndex, error) {
 	folds := 0
 	openTile := -1
 	tiles := int(min(uint64(header.NumTilesX)*uint64(header.NumTilesY), codestream.MaxTiles))
-	_, err = walkTileParts(cs, mainHeader.Length, tiles, func(tp *tilePart) error {
+	_, err = walkTileParts(cs, mainHeader.Length, tiles, false, func(tp *tilePart) error {
 		if tp.cut && !strict {
 			return errStopWalk // the codestream ends inside this header
 		}
@@ -517,7 +522,7 @@ func progressionLateError(tile, part int) error {
 // have a POC, or 0. It is asked once, of a codestream that is refused either way.
 func laterProgression(cs []byte, main *codestream.Header, tp *tilePart, tiles int) int {
 	part, tile := 0, tp.tile
-	_, _ = walkTileParts(cs, tp.next, tiles, func(tp *tilePart) error {
+	_, _ = walkTileParts(cs, tp.next, tiles, false, func(tp *tilePart) error {
 		if tp.err != nil || tp.tile != tile {
 			return nil
 		}

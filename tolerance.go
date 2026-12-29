@@ -46,10 +46,12 @@ const (
 	// has, or whose bytes are not those of a code-block, is left at zero. A
 	// tile-part whose length (Psot) is wrong ends at the next SOT or EOC marker,
 	// or before zeros in front of it, and its tile is left out unless it then
-	// has all its packets and they end there too. A tile-part of a tile the image
-	// does not have is passed over. Packets whose PLT marker segments cannot be
-	// read are read by their headers. A sample past the last entry of a palette
-	// takes that entry. Behind the codestream of a JPX file, a header box that the
+	// has all its packets and they end there too. A tile ends at a tile-part whose
+	// header cannot be read: its tile-parts in front of that one are used, and that
+	// one and those behind it are not. A tile-part of a tile the image does not have
+	// is passed over. Packets whose PLT marker segments cannot be read are read by
+	// their headers. A sample past the last entry of a palette takes that entry.
+	// Behind the codestream of a JPX file, a header box that the
 	// file ends inside, or a box whose length is no box's, ends the file: the
 	// boxes from there on are not used, and the color may be in one. So does its
 	// codestream box where the codestream does not end where the box does and no
@@ -83,7 +85,8 @@ var defaultTolerant atomic.Bool
 // two that read the headers have no report either: they describe the image such a
 // decode returns, with no color where the box that gives it could not be read. The
 // two packet functions take no Config either: under a tolerant default they
-// return the packets before the cut, and nothing says there was one.
+// return the packets before the cut, and nothing says there was one. They refuse a
+// tile-part header that cannot be read as they do under Strict.
 func SetDefaultTolerance(t Tolerance) {
 	defaultTolerant.Store(t == Tolerant)
 }
@@ -162,7 +165,9 @@ type Report struct {
 	//     samples it reaches are wrong and the others are as they should be.
 	//     Damage inside a block can look like this too.
 	//   - neither: a tile-part has a header that cannot be read, and what it
-	//     held is missing; or a length (Psot) that is less than it has, or 0
+	//     held is missing; or tile-parts of a tile come behind such a header and
+	//     are not used, listed once for the tile with how many they are; or a
+	//     tile-part has a length (Psot) that is less than it has, or 0
 	//     where it is not the last, listed once for a tile. After a wrong length with no other entry for its tile, the
 	//     tile has all its packets, and they ended where its data does. Or a
 	//     tile-part is of a tile the image does not have (Isot), listed once for

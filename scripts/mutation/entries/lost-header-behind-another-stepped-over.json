@@ -1,0 +1,31 @@
+{
+  "id": "lost-header-behind-another-stepped-over",
+  "codec": "decode",
+  "description": "The search behind a tile-part goes over a header that cannot be read, which is then in no report",
+  "spec": "A.4.2: a tile-part begins with its SOT segment, and Psot says where it ends, whatever is between.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "tile_parts.go",
+      "count": 1,
+      "old": "\t\t\tif s.tolerant && s.led(p) >= 0 {\n",
+      "new": "\t\t\tif false && s.led(p) >= 0 {\n"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestDecodeRefusesTilePartsOutOfOrder|TestATilePartHeaderThatCannotBeReadIsNamed|TestADelimiterInATilePartHeaderIsNamed|TestEveryReaderTakesATilePartToEndInOnePlace|TestATilePartThatRunsToTheEndDoesNotHoldTheEOCMarker|TestAMissingTileIsAnError|TestMissingTilePartsAreAnErrorWhereTheyAreNeeded|TestNoReaderGoesPastEOC"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestEveryLostHeaderIsListed"
+    }
+  ],
+  "expect": {
+    "added": "killed",
+    "existing": "survived"
+  }
+}
