@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: ba1e655
 fixed-in: unreleased
+releases: v1.5.5 to v1.6.0-beta.1
 tests: TestTheTilePartScanWalksASegmentOnce
 note: Each SOT candidate inside a run of marker segments that reaches no SOD walked the rest of the
     run. 192 KB took 0.19 s and each fourfold length 16 times as long; 1.1 MB about 7 s. A walk now

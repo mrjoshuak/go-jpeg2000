@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-27
 fixed-by: 0ec3992
 fixed-in: unreleased
+releases: v1.6.0-beta.3 to v1.6.0-beta.4
 tests: TestEveryOneSampleAreaIsDecodedOrRefused
 note: A divide by zero, for an area that holds no sample at the reduction asked for: 192 of the 256
     one-pixel areas of a 16x16 image at one level. In v1.6.0-beta.3 and beta.4 only; v1.5.12

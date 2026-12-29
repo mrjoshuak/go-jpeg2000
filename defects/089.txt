@@ -5,7 +5,8 @@ status: fixed
 found: 2026-12-22
 fixed-by: 3c2e108
 fixed-in: unreleased
+releases: v1.6.0-beta.1
 tests: TestADecodeAppliesTileHeadersWithinABudget, TestTheIndexAppliesTileHeadersWithinABudget
 note: Each is a pass over every component and a header kept for its tile. 16,384 tiles of 16,384
-    components, 557 KB: a decode took 4.1 s and 300 MiB before refusing it; the index applied them
-    again at each tile-part, 1.1 GiB for 137 KB. Now held to 2^19 unless the bytes are there.
+    components, 557 KB: a decode took 4.1 s and 300 MiB before refusing it. Held to 2^19 unless
+    the bytes are there. The index's 1.1 GiB for 137 KB was its own set-up, QCC or none: see 117.

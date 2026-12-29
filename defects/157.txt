@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-27
 fixed-by: 83ba670
 fixed-in: unreleased
+releases: v1.6.0-beta.1 to v1.6.0-beta.5
 tests: TestListingAbsentPacketsCostsWhatItLists,
     TestProgressionsAreGoneThroughOnceForAllTiles
 note: A 29 KB file whose header has thousands of progression order changes kept AllAddresses busy

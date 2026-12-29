@@ -2,7 +2,8 @@
 
 ## Supported Versions
 
-Security fixes are made to the latest release.
+Security fixes are made to the latest release. [DEFECTS.md](DEFECTS.md) lists each
+security defect by the releases that have it.
 
 ## Reporting a Vulnerability
 

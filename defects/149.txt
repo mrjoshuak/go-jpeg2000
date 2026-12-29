@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-27
 fixed-by: 002440f
 fixed-in: unreleased
+releases: v1.2.0 to v1.6.0-beta.5
 tests: TestAnEncodeRefusesASizeItCannotHold
 note: EncodeFloat, EncodeHalf and EncodeInt16 multiplied width by height unchecked: 2^32 by 2^32
     with an empty plane passed, asked for 32 or 64 GiB and panicked, as 2^16 by 2^16 does where

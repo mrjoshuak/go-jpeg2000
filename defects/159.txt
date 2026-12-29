@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-27
 fixed-by: d86b1cd
 fixed-in: unreleased
+releases: none
 tests: TestFeedingAPacketLooksForNoOther,
     TestFeedingATileWithItsOwnProgressionsCostsAsMuch,
     TestReconstructingLooksThroughNoProgressions

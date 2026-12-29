@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: df8fb81
 fixed-in: unreleased
+releases: v1.6.0-beta.1
 tests: TestCountingTheResolutionsStopsAtTheRefusal
 note: The resolution budget (defect 65) summed components times resolutions over every tile with
     data before deciding. 4,096 tiles of one sample, 16,384 components and 33 resolutions, 110 KB:

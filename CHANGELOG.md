@@ -8,6 +8,10 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
 ## [Unreleased]
 
 ### Added
+- **`DEFECTS.md` lists each security defect by the releases that have it**, from v1.0.0 on, each
+  measured by running the record's own file or call on that release. 14 are in v1.5.12 and are
+  fixed or held here; the other 12 were in a beta at most. A record's `releases` line holds it,
+  and `scripts/defects.py --check` holds the line to the tags.
 - **`POLICY.md`**: what the library holds itself to, and where each part of it can be checked.
   `SECURITY.md` says what counts as a security defect here, and no longer speaks of disclosure
   timing or tells users to expect excessive memory use from a malformed file.

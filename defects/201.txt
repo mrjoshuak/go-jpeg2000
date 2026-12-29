@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: c3a1610
 fixed-in: unreleased
+releases: none
 tests: TestAProgressionOrderChangeOverAHugePartitionIsGoneThroughAtOnce
 note: With a POC segment, BuildPacketIndex and ExtractPackets went through every precinct of a
     resolution before asking whether there were too many, and the header gives the number.

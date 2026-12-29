@@ -203,6 +203,40 @@ which becomes the release unchanged.
 
 None.
 
+## Security defects, by the releases that have them
+
+The releases are measured: they are the tags whose code has the defect. `none` means that it came
+and went between tags.
+
+| #                      | What was wrong                                                                                | Releases that have it          | Fixed in   |
+| ---------------------- | --------------------------------------------------------------------------------------------- | ------------------------------ | ---------- |
+| [53](defects/053.txt)  | The Part 1 block encoder could write past its output buffer and panic                         | v1.0.0 to v1.5.12              | unreleased |
+| [56](defects/056.txt)  | A small file made BuildPacketIndex allocate without limit                                     | v1.1.0 to v1.5.12              | unreleased |
+| [57](defects/057.txt)  | A header of 210 bytes made every decode entry point allocate 10.5 GiB                         | v1.5.1 to v1.5.12              | unreleased |
+| [58](defects/058.txt)  | ProgressiveDecoder took 20 seconds to reconstruct a valid 128x128 image                       | v1.5.1 to v1.5.12              | unreleased |
+| [59](defects/059.txt)  | A few bytes naming one large precinct made the packet index or a reduced decode use gigabytes | v1.4.0 to v1.5.12              | unreleased |
+| [60](defects/060.txt)  | A 103-byte file kept a decode walking packets for six seconds                                 | v1.5.1 to v1.5.12              | unreleased |
+| [64](defects/064.txt)  | Decode refused a component count it cannot return only after decoding the whole image         | v1.0.0 to v1.5.12              | unreleased |
+| [65](defects/065.txt)  | A small file can make a reader set up many tiles of many components before a packet arrives   | v1.0.0 to v1.5.12              | held       |
+| [67](defects/067.txt)  | A PCRL or CPRL file of under 100 bytes took seconds to list its packets                       | v1.5.1 to v1.5.12              | unreleased |
+| [87](defects/087.txt)  | The decoder's search for tile-parts took the square of the time in some files                 | v1.5.5 to v1.6.0-beta.1        | unreleased |
+| [139](defects/139.txt) | Encode can panic on an image value                                                            | v1.0.0 to v1.6.0-beta.5        | unreleased |
+| [149](defects/149.txt) | An encode from samples can panic or ask for memory without bound                              | v1.2.0 to v1.6.0-beta.5        | unreleased |
+| [163](defects/163.txt) | Decoding or indexing a small file can take a very long time                                   | v1.5.0 to v1.6.0-beta.5        | unreleased |
+| [178](defects/178.txt) | Reconstructing a small file with the progressive decoder can take a very long time            | v1.1.0 to v1.6.0-beta.5        | unreleased |
+| [85](defects/085.txt)  | A TLM segment shorter than its own fixed fields crashed every reader                          | v1.6.0-beta.1                  | unreleased |
+| [86](defects/086.txt)  | Many TLM segments cost the parser over a hundred times what they hold                         | v1.6.0-beta.1                  | unreleased |
+| [88](defects/088.txt)  | A decode counted every tile in full before refusing a file that declares too much             | v1.6.0-beta.1                  | unreleased |
+| [89](defects/089.txt)  | Tile-part headers were applied over every component with no budget                            | v1.6.0-beta.1                  | unreleased |
+| [90](defects/090.txt)  | Progression order changes that name nothing cost a reader time for every component            | v1.6.0-beta.1                  | unreleased |
+| [116](defects/116.txt) | DecodeConfig panicked on a small decode area with a resolution reduction                      | v1.6.0-beta.3 to v1.6.0-beta.4 | unreleased |
+| [157](defects/157.txt) | Listing the packets of a small file can take a very long time                                 | v1.6.0-beta.1 to v1.6.0-beta.5 | unreleased |
+| [158](defects/158.txt) | A small file can make BuildPacketIndex use far more memory than the stated bound              | v1.6.0-beta.1 to v1.6.0-beta.5 | unreleased |
+| [171](defects/171.txt) | Indexing or decoding a file of about a megabyte can take most of a minute                     | v1.6.0-beta.1 to v1.6.0-beta.5 | unreleased |
+| [5](defects/005.txt)   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB           | none                           | unreleased |
+| [159](defects/159.txt) | Feeding one packet of a small file to the progressive decoder can take a very long time       | none                           | unreleased |
+| [201](defects/201.txt) | A small file with a progression order change kept the packet index from returning             | none                           | unreleased |
+
 ## Refused or held
 
 **Refused**: the library returns an error that names the case, where it returned a wrong result;

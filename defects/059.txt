@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: 5b08b58
 fixed-in: unreleased
+releases: v1.4.0 to v1.5.12
 tests: TestAPacketHeaderReadDownTheTreeIsTheOneReadAlongTheGrid, TestAPacketCostsWhatItIncludes,
     TestAPacketThatIncludesNothingIsReadInNoTime, TestHeaderExtremesCostNoMoreThanTheyDeclare
 note: Code-block state was set up with its precinct, 96 bytes each, and every packet read looked at

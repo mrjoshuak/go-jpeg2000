@@ -5,6 +5,7 @@ status: held
 found: 2026-12-22
 fixed-by: 0643e4d
 fixed-in: unreleased
+releases: v1.0.0 to v1.5.12
 tests: TestAnIncompleteCodestreamIsHeldToTheResolutionBudget,
     TestACompleteCodestreamIsNotHeldToTheResolutionBudget
 note: A tile is set up when it has data, 74 to 320 bytes for each resolution of each component. 50 KB,

@@ -53,7 +53,8 @@ on the same documents.
    `defects/`.
 2. **When the branch's head has passed CI**, a maintainer adds one
    documentation-only commit on top: the defect record's new status, its
-   `fixed-by` naming the commit CI validated, the tests it names,
+   `fixed-by` naming the commit CI validated, the tests it names, for a
+   security defect the `releases` that were measured to have it,
    `DEFECTS.md` regenerated with `scripts/defects.py --write`, and a
    changelog line only if a user must read it. A branch that is rebased is
    validated again, and the record names its new head. A record cannot be

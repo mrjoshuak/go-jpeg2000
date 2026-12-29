@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-19
 fixed-by: e943d2c
 fixed-in: unreleased
+releases: none
 tests: TestDecodeTilePartsNeverOverlap,
     TestDecodeSurvivesAnOverstatedPsot
 note: 256 tile-part headers each claiming the rest of the file in Psot. Tile-parts cannot overlap now,

@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: 2e581fb
 fixed-in: unreleased
+releases: v1.6.0-beta.1
 tests: TestAProgressionEntryThatNamesNothingCostsNothing, TestThePacketsDescribedAreCountedAsLayersOfSays
 note: A POC entry with no resolution in its range was charged nothing to pocBudget while each tile's
     walk went through its components, and the index asked every entry again for each component and

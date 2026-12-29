@@ -5,6 +5,7 @@ status: fixed
 found: 2026-12-22
 fixed-by: 0643e4d
 fixed-in: unreleased
+releases: v1.5.1 to v1.5.12
 tests: TestAHeaderWithNoPacketsSetsUpNoPrecinct,
     TestAPacketSetsUpItsOwnPrecinctAndNoOther
 note: Every precinct a header describes was built before a packet was read, about 2 KB each: 4096x4096

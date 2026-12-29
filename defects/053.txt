@@ -5,9 +5,10 @@ status: fixed
 found: 2026-12-22
 fixed-by: dab8852
 fixed-in: unreleased
+releases: v1.0.0 to v1.5.12
 tests: TestEncodeBlockPastTheEstimate,
     TestEncodeAdversarialBlock,
     TestEncodeBlockGrowsItsBuffer
 note: The MQ coder's buffer held two bytes a coefficient and never grew. The block coder called
-    directly, 64x64 noise in 30 bit-planes: index out of range [16384]. Whether an image reaches it
-    through the public API was not established.
+    directly, 64x64 noise in 30 bit-planes: index out of range [16384]. Encode of 16-bit gray
+    noise reaches it up to v1.1.0, EncodeFloat of noise in v1.2.0 to v1.3.0; no call found since.
