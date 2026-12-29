@@ -1,0 +1,14 @@
+id: 227
+title: A file cut inside a tile-part header is read on past the cut, and a comment there as tile-parts
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 18beb85
+fixed-in: unreleased
+tests: TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt,
+    TestACutInACommentEndsTheCodestream,
+    TestACommentTooLongInAWholeFileIsNotACut,
+    TestACutInTheCommentOfP104
+note: Cut in a header's comment that quotes a tile-part, a tolerant decode returned the quote as a
+    tile at 118 of 219 cuts. Where a header runs out of a file with no EOC and its Psot leads
+    nowhere, every reader ends there now. In a whole file the index refuses it, tolerant or not.

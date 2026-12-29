@@ -1,0 +1,11 @@
+id: 231
+title: The progressive decoder returns samples outside the range of a 1-bit component under an NLT
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: d21e20e
+fixed-in: unreleased
+tests: TestSamplesUnderAnNLTAreHeldToTheirRange
+note: A file of 1 signed bit with an NLT of type 3 and coefficients of 4 bits came back 3, -4, 0, where
+    the range is -1 to 0; opj_decompress writes 0, -1, 0. Samples were held to their range from 2
+    bits up. They are from 1 now. DecodeFloat refuses the file, as it did.

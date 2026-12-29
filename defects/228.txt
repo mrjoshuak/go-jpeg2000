@@ -1,0 +1,13 @@
+id: 228
+title: Comments of ProgressiveDecoder, Reconstruct, Tolerant and FloatImage.BitDepth say what is not so
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: 2d0126e
+fixed-in: unreleased
+tests: TestTheProgressiveDecoderRefusesWhatItSaysItDoes,
+    TestReconstructRefusesAnHTBlockWhateverTheDefault,
+    TestFloatImageOfAnNLTOnSomeComponents
+note: The progressive decoder was measured against Decode, which returns less; Reconstruct refuses a
+    damaged HT block whatever the default, where Tolerant said it is left out; BitDepth is 32
+    with an NLT on some components, and nothing says which. No behavior changed; each has a test.

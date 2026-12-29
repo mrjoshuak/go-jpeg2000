@@ -628,6 +628,27 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A codestream cut inside a tile-part header ends there for every reader** (defect 227). Where
+  the header's comment held bytes that read as tile-parts, a tolerant decode returned them as
+  picture. A tolerant decode now returns the tiles in front and lists the rest. A header that
+  cannot be read in a whole file is not a cut: `BuildPacketIndex` and `ExtractPackets` refuse it
+  by name, tolerant or not, where a tolerant index stopped there with no error.
+- **A tile-part whose header cannot be read ends where its Psot leads** (defect 232). A tolerant
+  decode searched inside it and could take a tile-part quoted in a comment for the file's own.
+  Where the Psot is wrong as well the search remains; the comment of `Tolerant` says what it
+  can take.
+- **A file is no longer refused for having more tiles than its bytes could carry** (defect 229).
+  A valid file whose missing tiles hold no sample was refused, and a many-tile file cut short
+  was refused under `Tolerant` and not named as cut short under `Strict`. It is `ErrTruncated`
+  now, and read with its missing tiles listed under `Tolerant`.
+- **A failing `io.Reader` is not reported as a file cut short** (defect 230). In the first 12
+  bytes its own error was lost. Input of no bytes is `ErrTruncated` from every reader, where it
+  was a bare `io.EOF` or "codestream is empty".
+- **The progressive decoder holds 1-bit samples under an NLT to their range** (defect 231), as it
+  holds every other width.
+- **Comments made true** (defect 228): which files `ProgressiveDecoder` and `DecodeFloat` differ
+  on; that `Reconstruct` refuses a damaged HT code-block whatever the default tolerance; what
+  `FloatImage.BitDepth` is where an NLT is on some components. No behavior changed.
 - **A tolerant decode ends a tile at a tile-part header it cannot read** (defect 220), and uses
   the tile-parts in front of it. A stray marker, a segment of no length or a missing SOD there
   made the tile's next tile-part "out of order", and the file was refused. The lost part and those

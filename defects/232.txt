@@ -1,0 +1,12 @@
+id: 232
+title: A tolerant decode takes a tile-part quoted in the comment of a damaged header for the file's own
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 4aeddb4
+fixed-in: unreleased
+tests: TestWhatALostTilePartHoldsIsNotTheFiles,
+    TestAQuoteBehindALostHeaderOfAWrongPsot
+note: A COM of a wrong length that holds another picture's tile-part and an EOC: the quote came back as
+    tile 8, and tiles 5 to 7 as missing. A tile-part whose header cannot be read now ends where
+    its Psot leads, and nothing in it is searched. Where the Psot leads nowhere it is still taken.

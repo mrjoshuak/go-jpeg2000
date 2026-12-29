@@ -123,7 +123,9 @@ if errors.Is(err, jpeg2000.ErrUnsupportedFeature) {
 not describe the image, as with a multiple component transform.
 
 A codestream cut short, one that ends before its own markers say, is refused
-with an error that wraps `ErrTruncated`. A truncation the standard allows, with
+with an error that wraps `ErrTruncated`, and so is a file with no bytes in it.
+Where the `io.Reader` itself fails in the first bytes, its own error comes
+back. A truncation the standard allows, with
 the tile-part lengths saying what remains, decodes. To get what a cut file
 holds, ask for it, for one decode or for the program (which `image.Decode`,
 `image.DecodeConfig` and `DecodeMetadata` follow, with no report):
@@ -271,13 +273,15 @@ fmt.Printf("Received %d packets, complete: %v\n",
     len(decoder.ReceivedPackets()), decoder.Complete())
 ```
 
-The progressive decoder refuses the codestream features `Decode` refuses, and
-four things `Decode` reads: subsampled components, integers deeper than 24
-bits, more than 65,536 precincts in a resolution, and coefficients wider than
-32 bits, which is what a lossless `EncodeFloat` codestream has. It reconstructs integer
-samples: a codestream carrying an NLT point transform comes back as the
-integers that transform maps from, not as the floating-point values
-`DecodeFloat` returns.
+The progressive decoder returns a `FloatImage`, and refuses what `DecodeFloat`
+refuses as unsupported. It also refuses four things `DecodeFloat` reads:
+subsampled components, coefficients wider than 32 bits (which lossless 32-bit
+floating-point samples have), more than 256 components or 65,536 precincts in
+a resolution, and samples deeper than 24 bits under an NLT point transform.
+It reconstructs integer samples: a codestream carrying an NLT point transform
+comes back as the integers that transform maps from, not as the
+floating-point values `DecodeFloat` returns. `Reconstruct` refuses a damaged
+HT code-block even under `SetDefaultTolerance(Tolerant)`.
 
 ### Packet Extraction (Server-Side)
 

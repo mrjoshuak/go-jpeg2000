@@ -1,0 +1,13 @@
+id: 229
+title: A file with more tiles than a fourteenth of its bytes is refused, whether it is whole or cut short
+kind: refusal
+status: fixed
+found: 2026-12-29
+fixed-by: a1d8de9
+fixed-in: unreleased
+tests: TestTilesWithNoSampleNeedNoTilePart,
+    TestACutFileOfManyTilesIsCutShort,
+    TestEveryReaderOfACutFileOfManyTiles
+note: A 186-byte file of 256 tiles, 4 of them holding a sample, was refused; opj_decompress and
+    ojph_expand read it. A 256-tile file cut to 136 bytes was refused, tolerant or not, and not
+    as cut short. A grid is refused only where it cannot be addressed; the cut is ErrTruncated.

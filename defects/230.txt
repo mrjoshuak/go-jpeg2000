@@ -1,0 +1,11 @@
+id: 230
+title: A reader's own error in a file's first 12 bytes comes back as ErrTruncated, and no bytes as EOF
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: 1af076a
+fixed-in: unreleased
+tests: TestEveryReaderSaysTheSameOfTheFirstBytes
+note: Decode, DecodeFloat and DecodeMetadata lost the reader's error at 1, 4 and 11 bytes. No bytes was
+    a bare EOF from them and "codestream is empty" from BuildPacketIndex and ExtractPackets. The
+    reader's error comes back now, and no bytes is ErrTruncated, with io.EOF, from every reader.

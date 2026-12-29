@@ -10,7 +10,7 @@ is not what the records generate or if a test one of them names is gone. To repo
 [open an issue](https://github.com/mrjoshuak/go-jpeg2000/issues) with the file or the call
 and what another decoder returns; a security problem goes through [SECURITY.md](SECURITY.md).
 
-**215 defects: 5 open, 185 fixed, 24 refused, 1 held. 210 of those fixed, refused or held are on `main` and in no release or candidate yet.**
+**221 defects: 5 open, 191 fixed, 24 refused, 1 held. 216 of those fixed, refused or held are on `main` and in no release or candidate yet.**
 
 Kind: **wrong-data** is a result that differs from the right one, with no error; **security** is a
 crafted or small input that crashes, hangs or exhausts memory or time; **refusal** is a valid
@@ -141,6 +141,9 @@ without the fix.
 | [222](defects/222.txt) | wrong-data | NumResolutions counts resolutions an image's offset leaves no sample, which a decode then refuses   | [7f63d62] | `TestMetadataGivesTheResolutionsADecodeHas`, `TestReductionPastTheLevelsIsRefused`, `TestMostReductionKeepsASampleInEachDirection`                                                                                                                                |
 | [223](defects/223.txt) | wrong-data | CodePoints.Converted is true for a file Decode refuses for its coding style, a COC or its Rsiz      | [3e1a772] | `TestAFileDecodeRefusesIsNotConverted`                                                                                                                                                                                                                            |
 | [226](defects/226.txt) | wrong-data | A reduction that leaves a subsampled component no sample returns it at the middle of its range      | [9f9cc87] | `TestReductionPastTheLevelsIsRefused`, `TestMetadataGivesTheResolutionsADecodeHas`                                                                                                                                                                                |
+| [227](defects/227.txt) | wrong-data | A file cut inside a tile-part header is read on past the cut, and a comment there as tile-parts     | [18beb85] | `TestAHeaderIsCutOnlyWhereTheCodestreamEndsInIt`, `TestACutInACommentEndsTheCodestream`, `TestACommentTooLongInAWholeFileIsNotACut`, `TestACutInTheCommentOfP104`                                                                                                 |
+| [231](defects/231.txt) | wrong-data | The progressive decoder returns samples outside the range of a 1-bit component under an NLT         | [d21e20e] | `TestSamplesUnderAnNLTAreHeldToTheirRange`                                                                                                                                                                                                                        |
+| [232](defects/232.txt) | wrong-data | A tolerant decode takes a tile-part quoted in the comment of a damaged header for the file's own    | [4aeddb4] | `TestWhatALostTilePartHoldsIsNotTheFiles`, `TestAQuoteBehindALostHeaderOfAWrongPsot`                                                                                                                                                                              |
 | [5](defects/005.txt)   | security   | A tile-part's stated length was trusted without limit: 4 MB of input allocated 1 GB                 | [e943d2c] | `TestDecodeTilePartsNeverOverlap`, `TestDecodeSurvivesAnOverstatedPsot`                                                                                                                                                                                           |
 | [53](defects/053.txt)  | security   | The Part 1 block encoder could write past its output buffer and panic                               | [dab8852] | `TestEncodeBlockPastTheEstimate`, `TestEncodeAdversarialBlock`, `TestEncodeBlockGrowsItsBuffer`                                                                                                                                                                   |
 | [56](defects/056.txt)  | security   | A small file made BuildPacketIndex allocate without limit                                           | [0643e4d] | `TestThePacketIndexCountsWhatAHeaderDescribesAndCostsWhatTheCodestreamHolds`, `TestTheIndexAnswersForThePacketsACodestreamDoesNotReach`                                                                                                                           |
@@ -182,6 +185,7 @@ without the fix.
 | [203](defects/203.txt) | refusal    | A JP2 file whose codestream box holds more than 2^30 bytes is refused by every full decode          | [3084360] | `TestACodestreamBoxOfAnyLengthIsRead`, `TestOnlyACodestreamBoxIsReadPastTheLimit`                                                                                                                                                                                 |
 | [216](defects/216.txt) | refusal    | A palette file whose index is not as deep as its other components is refused as an image            | [ac51642] | `TestAPaletteIndexNeedNotBeAsDeepAsTheOtherComponents`, `TestThePaletteDepthPicturesAreOpenJPEGs`                                                                                                                                                                 |
 | [220](defects/220.txt) | refusal    | A tolerant decode refuses a file for a tile-part header it cannot read, if the tile has more parts  | [0e58a21] | `TestATileEndsAtAHeaderThatCannotBeRead`, `TestEveryLostHeaderIsListed`                                                                                                                                                                                           |
+| [229](defects/229.txt) | refusal    | A file with more tiles than a fourteenth of its bytes is refused, whether it is whole or cut short  | [a1d8de9] | `TestTilesWithNoSampleNeedNoTilePart`, `TestACutFileOfManyTilesIsCutShort`, `TestEveryReaderOfACutFileOfManyTiles`                                                                                                                                                |
 | [21](defects/021.txt)  | other      | Lossy 8-bit RGB at Quality 100 with one resolution was within one count, not exact                  | [b153e13] | `TestOneResolutionColorIsExactAtQuality100`, `TestNoSampleIsFurtherThanQualityAllows`                                                                                                                                                                             |
 | [24](defects/024.txt)  | other      | The PLT writer dropped packet lengths past its 256th segment, with no error                         | [0f7911b] | `TestGeneratePLTRefusesWhatItCannotWrite`                                                                                                                                                                                                                         |
 | [28](defects/028.txt)  | other      | EncodeFloat wrote Lossless = true into the caller's Options                                         | [aa8b126] | `TestAuditEncodeFloatLeavesOptionsAlone`                                                                                                                                                                                                                          |
@@ -219,6 +223,8 @@ without the fix.
 | [221](defects/221.txt) | other      | An EOC marker in a tile-part header ends a tolerant decode, and every tile behind it is lost        | [b8e0f05] | `TestAnEOCInATilePartHeaderEndsNothing`                                                                                                                                                                                                                           |
 | [224](defects/224.txt) | other      | A comment segment of no bytes is passed over, and a binary one behind it is returned as the comment | [d9925fb] | `TestACommentOfNoTextIsAComment`                                                                                                                                                                                                                                  |
 | [225](defects/225.txt) | other      | Comments of Metadata, FormatJPX, Profile, ColorSpaceUnspecified and FloatImage say more than is so  | [9c843ef] | `TestMetadataFormatIsBoxesOrNone`, `TestMetadataOfAPaletteIsItsIndex`, `TestMetadataProfileIsRsizAsItIs`, `TestFloatImageSaysWhatItsSamplesAre`, `TestColorMethodsOfJPHAndJPX`                                                                                    |
+| [228](defects/228.txt) | other      | Comments of ProgressiveDecoder, Reconstruct, Tolerant and FloatImage.BitDepth say what is not so    | [2d0126e] | `TestTheProgressiveDecoderRefusesWhatItSaysItDoes`, `TestReconstructRefusesAnHTBlockWhateverTheDefault`, `TestFloatImageOfAnNLTOnSomeComponents`                                                                                                                  |
+| [230](defects/230.txt) | other      | A reader's own error in a file's first 12 bytes comes back as ErrTruncated, and no bytes as EOF     | [1af076a] | `TestEveryReaderSaysTheSameOfTheFirstBytes`                                                                                                                                                                                                                       |
 
 ## Fixed, by release
 
@@ -314,12 +320,15 @@ still there.
 [1233b6c]: https://github.com/mrjoshuak/go-jpeg2000/commit/1233b6c
 [15d1645]: https://github.com/mrjoshuak/go-jpeg2000/commit/15d1645
 [1705999]: https://github.com/mrjoshuak/go-jpeg2000/commit/1705999
+[18beb85]: https://github.com/mrjoshuak/go-jpeg2000/commit/18beb85
 [1997464]: https://github.com/mrjoshuak/go-jpeg2000/commit/1997464
 [1a5c34a]: https://github.com/mrjoshuak/go-jpeg2000/commit/1a5c34a
+[1af076a]: https://github.com/mrjoshuak/go-jpeg2000/commit/1af076a
 [1b34b6c]: https://github.com/mrjoshuak/go-jpeg2000/commit/1b34b6c
 [289a005]: https://github.com/mrjoshuak/go-jpeg2000/commit/289a005
 [2b74e87]: https://github.com/mrjoshuak/go-jpeg2000/commit/2b74e87
 [2c2f760]: https://github.com/mrjoshuak/go-jpeg2000/commit/2c2f760
+[2d0126e]: https://github.com/mrjoshuak/go-jpeg2000/commit/2d0126e
 [2d735b6]: https://github.com/mrjoshuak/go-jpeg2000/commit/2d735b6
 [2e581fb]: https://github.com/mrjoshuak/go-jpeg2000/commit/2e581fb
 [3084360]: https://github.com/mrjoshuak/go-jpeg2000/commit/3084360
@@ -345,6 +354,7 @@ still there.
 [47e20ac]: https://github.com/mrjoshuak/go-jpeg2000/commit/47e20ac
 [49c7269]: https://github.com/mrjoshuak/go-jpeg2000/commit/49c7269
 [4a01f4e]: https://github.com/mrjoshuak/go-jpeg2000/commit/4a01f4e
+[4aeddb4]: https://github.com/mrjoshuak/go-jpeg2000/commit/4aeddb4
 [4ed002b]: https://github.com/mrjoshuak/go-jpeg2000/commit/4ed002b
 [524afd2]: https://github.com/mrjoshuak/go-jpeg2000/commit/524afd2
 [5581ed6]: https://github.com/mrjoshuak/go-jpeg2000/commit/5581ed6
@@ -392,6 +402,7 @@ still there.
 [9fc1152]: https://github.com/mrjoshuak/go-jpeg2000/commit/9fc1152
 [9fd0e19]: https://github.com/mrjoshuak/go-jpeg2000/commit/9fd0e19
 [a00867c]: https://github.com/mrjoshuak/go-jpeg2000/commit/a00867c
+[a1d8de9]: https://github.com/mrjoshuak/go-jpeg2000/commit/a1d8de9
 [a395c43]: https://github.com/mrjoshuak/go-jpeg2000/commit/a395c43
 [a669933]: https://github.com/mrjoshuak/go-jpeg2000/commit/a669933
 [a774b29]: https://github.com/mrjoshuak/go-jpeg2000/commit/a774b29
@@ -434,6 +445,7 @@ still there.
 [cd4d6a1]: https://github.com/mrjoshuak/go-jpeg2000/commit/cd4d6a1
 [cdd88ca]: https://github.com/mrjoshuak/go-jpeg2000/commit/cdd88ca
 [d1425a3]: https://github.com/mrjoshuak/go-jpeg2000/commit/d1425a3
+[d21e20e]: https://github.com/mrjoshuak/go-jpeg2000/commit/d21e20e
 [d4a9064]: https://github.com/mrjoshuak/go-jpeg2000/commit/d4a9064
 [d4f713c]: https://github.com/mrjoshuak/go-jpeg2000/commit/d4f713c
 [d54fbcc]: https://github.com/mrjoshuak/go-jpeg2000/commit/d54fbcc

@@ -192,7 +192,10 @@ remark: A codestream cut short is one deviation Tolerant goes past, and Report l
     Tolerant has the others, a sample past the palette's last entry among them (jp2.pclr). Its decode of
     each cut in testdata/cut is OpenJPH's resilient decode and, but where OpenJPEG drops what earlier
     layers gave a code-block the cut packet names, OpenJPEG's partial decode. The packet index follows
-    SetDefaultTolerance and has no Report.
+    SetDefaultTolerance and has no Report. A codestream cut inside a tile-part header ends there
+    for every reader; a header that cannot be read in a whole one is refused by the index, tolerant
+    or not, and a tolerant decode goes on where its Psot leads (defects 227, 232). A file with
+    fewer tile-parts than tiles is read, its missing tiles listed (defect 229).
 
 id: resilience.strict
 what: Refuse a codestream that ends early (strict mode)
@@ -203,6 +206,8 @@ read: equivalent: Strict, ErrTruncated
 write: -
 evidence: TestACodestreamCutShortIsRefusedByDefault
 remark: The default, as in OpenJPEG: every decode refuses a codestream cut short with an error that
-    wraps ErrTruncated, and so do BuildPacketIndex and ExtractPackets. Strict holds a decode to
+    wraps ErrTruncated, and so do BuildPacketIndex and ExtractPackets. A file or a codestream of
+    no bytes is one cut short; where the io.Reader fails in a file's first bytes its own error
+    comes back and not this one (defect 230). Strict holds a decode to
     it whatever SetDefaultTolerance says. OpenJPH by default returns a picture for most cuts
     inside packet data and says the file ended early.
