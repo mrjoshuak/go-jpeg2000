@@ -30,6 +30,7 @@ held internal/entropy/mqc.go: RawEncoder.Flush  # the raw bit coder the arithmet
 held internal/box/box.go: byteReader.Read  # io.Reader: ParseJP2Header reads the boxes inside the JP2 header box through it
 held unsupported.go: unsupportedError.Error  # error: it is the text of every refusal
 held internal/codestream/extensions.go: UnsupportedError.Error  # error: ReadHeader and ParseTilePartHeader return one, and a caller prints it
+held internal/box/box.go: UnsupportedError.Error  # error: the reader returns one for a box past the limit, and of a box inside the header box a caller prints it
 held packet_values.go: packetValueError.Error  # error: the walks of a tile's packets tell it from a cut packet by its type, and a caller prints it
 held unsupported.go: unsupportedError.Unwrap  # the Unwrap method errors.Is and errors.As look for: it is what makes a refusal match ErrUnsupportedFeature
 
