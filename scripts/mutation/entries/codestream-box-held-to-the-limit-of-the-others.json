@@ -1,0 +1,39 @@
+{
+  "id": "codestream-box-held-to-the-limit-of-the-others",
+  "codec": "JP2",
+  "description": "A codestream box of more than 2^30 bytes of contents is refused, as any other box is, by every full decode of a file that a raw codestream of the same bytes decodes",
+  "spec": "ISO/IEC 15444-1 I.4 and Table I.1: LBox is 0, 1 or 8 to 2^32-1, and XLBox 16 to 2^64-1. opj_decompress 2.5.4 reads a JP2 file whose codestream box is 1,187,925,411 bytes long.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "internal/box/box.go",
+      "count": 1,
+      "old": "\tif boxType != TypeContCodestream && contentLen > maxContents {",
+      "new": "\tif contentLen > maxContents {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestHeadersAreReadFromTheStartOfAFile"
+    },
+    {
+      "pkg": "./",
+      "run": "TestDecode_JP2_BoxExtendsToEOF"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestACodestreamBoxOfAnyLengthIsRead"
+    },
+    {
+      "pkg": "./internal/box/",
+      "run": "TestOnlyACodestreamBoxIsReadPastTheLimit"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
