@@ -317,3 +317,53 @@ func TestEveryWayOutOfTheWalkAsksForTheImageHeaderBox(t *testing.T) {
 		}
 	})
 }
+
+// TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown holds defect 208. In a JPX
+// file whose codestream box states a length a little off, the box behind was read
+// from the wrong byte, as one of a type nobody knows that the file ends inside,
+// and that ends a file in silence: a palette there was lost, and its indices came
+// back as gray. The contents of the box are a complete codestream (T.800 I.5.4),
+// so where they do not end with an EOC marker (A.4.4) and the file goes on, where
+// it goes on is not known. A tolerant decode has the boxes in front.
+func TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown(t *testing.T) {
+	const lost = "bytes that do not end with an EOC marker, and the file goes on behind it, so where the next box starts is not known; T.800 I.5.4"
+	checkForms(t, func(b boxBase) []boxForm {
+		n := uint64(len(b.code.body) + 8)
+		uuid := jp2Child{"uuid", make([]byte, 16)}
+		front, behind := jp2File(b.jpx, b.hdr, b.code), jp2File(b.jpx, b.code, b.hdr)
+		// What is left of the image is the codestream's own, with no color. The
+		// size is in the file twice, and the codestream's is what is used.
+		inner := splitJP2(t, b.hdr.body)
+		bare := jp2File(b.jpx, jp2Child{"jp2h", joinJP2(inner[:1])}, b.code)
+		noEOC := jp2Child{"jp2c", b.code.body[:len(b.code.body)-2]}
+		states := func(file []byte, n uint64, long bool) []byte { return statedLength(t, file, "jp2c", n, long) }
+		forms := []boxForm{
+			{name: "the header box behind it", file: behind, reads: front},
+			{name: "a byte short of nothing behind it", file: jp2File(b.jpx, b.hdr, noEOC), reads: jp2File(b.jp2, b.hdr, noEOC)},
+			{name: "stray bytes behind it", file: append(jp2File(b.jpx, b.hdr, b.code), 0, 0, 0), reads: front},
+			{name: "a box cut short behind it", file: append(jp2File(b.jpx, b.hdr, b.code), "\x00\x00\x00\x20uuid0"...), reads: front},
+			{name: "no EOC and a box behind it", file: jp2File(b.jpx, b.hdr, noEOC, uuid), says: lost, listed: []string{lost}, reads: front},
+			{name: "no EOC and stray bytes behind it", file: append(jp2File(b.jpx, b.hdr, noEOC), 0, 0, 0), says: lost, listed: []string{lost}, reads: front},
+			{name: "no EOC in a jp2 file", file: jp2File(b.jp2, b.hdr, noEOC, uuid), reads: front},
+			{name: "LBox a byte more in a jp2 file", file: states(jp2File(b.jp2, b.hdr, b.code, uuid), n+1, false), reads: front},
+			// Nothing is behind a box that runs to the end of the file (I.4).
+			{name: "LBox 0 and the header box in front", file: states(jp2File(b.jpx, b.hdr, b.code), 0, false), reads: front},
+			{name: "LBox 0 and the header box behind, which is in it", file: states(behind, 0, false), reads: bare},
+			{name: "LBox 0 and a box behind", file: states(jp2File(b.jpx, b.hdr, b.code, uuid), 0, false), reads: front},
+		}
+		for _, long := range []bool{false, true} {
+			size, form := n, "LBox"
+			if long {
+				size, form = n+8, "XLBox"
+			}
+			for _, more := range []uint64{1, 7, 8, 9} {
+				forms = append(forms,
+					boxForm{name: fmt.Sprintf("%s %d more, the header box behind", form, more), file: states(behind, size+more, long), says: lost, listed: []string{lost}, reads: bare},
+					boxForm{name: fmt.Sprintf("%s %d more, the header box in front", form, more), file: states(jp2File(b.jpx, b.hdr, b.code, uuid), size+more, long), says: lost, listed: []string{lost}, reads: front})
+			}
+			forms = append(forms,
+				boxForm{name: form + " 2 less", file: states(behind, size-2, long), says: lost, listed: []string{lost}, reads: bare})
+		}
+		return forms
+	})
+}

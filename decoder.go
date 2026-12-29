@@ -437,9 +437,25 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 // codestream is whole, and what is left names nothing. Whatever else stops the
 // walk does name something, or hides what would, and is an error (defect 204);
 // see restError.
+//
+// A box behind the codestream starts where the codestream's box ends, and that
+// is where the codestream does: its box holds a complete one (T.800 I.5.4), whose
+// last marker is EOC (A.4.4). Where it does not end so, the box states another
+// length than it has, and nothing behind it can be read for what it is (defect
+// 208). One with nothing behind it is not asked: its codestream is read as a raw
+// one is, and a box of LBox 0 runs to the end of the file (I.4). Nor is one with
+// nothing in it, which the reader of the main header refuses.
 func (d *decoder) readRest(r *box.Reader) error {
-	if d.ext == nil {
+	if d.ext == nil || len(d.codestream) == 0 {
 		return nil
+	}
+	_, err := d.r.Peek(1)
+	if err != nil && err != io.EOF {
+		return err
+	}
+	if err == nil && !bytes.HasSuffix(d.codestream, eoc) {
+		return d.goPast(fmt.Errorf("jpeg2000: the codestream box holds %d bytes that do not end with an EOC marker, and the file goes on behind it, "+
+			"so where the next box starts is not known; T.800 I.5.4 requires a complete codestream", len(d.codestream)))
 	}
 	for {
 		b, err := r.ReadBoxIf(d.ext.wants)
@@ -466,6 +482,9 @@ func (d *decoder) readRest(r *box.Reader) error {
 		}
 	}
 }
+
+// eoc is the marker that ends a codestream (T.800 A.4.4).
+var eoc = []byte{0xFF, 0xD9}
 
 // restError is what a decode does with the error that stopped readRest, in the
 // box b if its type was read. A box whose contents ext reads and that the file

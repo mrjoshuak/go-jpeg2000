@@ -1,0 +1,35 @@
+{
+  "id": "jpx-box-behind-a-codestream-that-does-not-end-read",
+  "codec": "JP2",
+  "description": "The boxes of a JPX file are read from where its codestream box says that it ends, though its codestream does not end there",
+  "spec": "ISO/IEC 15444-1 I.5.4: the box 'contains a valid and complete JPEG 2000 codestream', and A.4.4: EOC 'Shall be the last marker in a codestream'. A palette or a color behind a box that states a byte too many was lost with no error.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "decoder.go",
+      "count": 1,
+      "old": "err == nil && !bytes.HasSuffix(d.codestream, eoc) {",
+      "new": "err == nil && false {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestFilesOfOneImageAreRead"
+    },
+    {
+      "pkg": "./",
+      "run": "TestAFileHasOneHeaderBoxInFrontOfItsCodestream"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestWhatIsBehindACodestreamThatDoesNotEndIsNotKnown"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}
