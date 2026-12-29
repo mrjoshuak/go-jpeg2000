@@ -119,6 +119,8 @@ func TestFilesOfOneImageAreRead(t *testing.T) {
 			jp2Child{"rreq", []byte{1, 0x80, 0x80, 0, 1, 0, 72, 0x80, 0, 0}}, hdr, code)},
 		{"JPX with integers named as integers", gray, jp2File(ftypBox("jpx ", "jpx "), jp2hBox(t, gray, jp2Child{"pxfm", []byte{0, 1, 0, 0, 0, 0}}), code)},
 		{"JPX with bytes behind its last box", gray, append(jp2File(ftypBox("jpx ", "jpx "), hdr, code), 0, 0, 0)},
+		{"JPX with whole boxes behind the codestream", gray, jp2File(ftypBox("jpx ", "jpx "), code, jp2Child{"uuid", make([]byte, 20)}, hdr,
+			jp2Child{"xml ", []byte("<a/>")}, jp2Child{"free", nil})},
 		{"JPX whose codestream runs to the end of the file", gray, func() []byte {
 			f := jp2File(ftypBox("jpx ", "jpx "), hdr, code)
 			copy(f[len(f)-len(gray)-8:], []byte{0, 0, 0, 0})
@@ -570,7 +572,7 @@ func TestAFileHasOneHeaderBoxInFrontOfItsCodestream(t *testing.T) {
 	file := jp2File(ftypBox("jpx ", "jpx "), code, hdr)
 	file = file[:len(file)-3]
 	for _, e := range fileDecodes {
-		if err := e.run(file); !errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "inside its JP2 header box") {
+		if err := e.run(file); !errors.Is(err, ErrTruncated) || !strings.Contains(err.Error(), "inside its \"jp2h\" box") {
 			t.Errorf("%s of a header box cut short: %v, want ErrTruncated", e.name, err)
 		}
 	}

@@ -209,10 +209,14 @@ func checkHeld(boxType Type, contentLen, maxInt uint64) error {
 	return nil
 }
 
+// ErrLength is wrapped by the error for a box whose length is no box's. Where
+// the next box starts is not known behind one.
+var ErrLength = errors.New("invalid box length")
+
 // shortLength is the error for a box that states a length shorter than the
 // header that states it. T.800 Table I.1 has no such length.
 func shortLength(boxType Type, length, headerLen uint64) error {
-	return fmt.Errorf("invalid box length: a %q box of %d bytes, and its header is %d", boxType, length, headerLen)
+	return fmt.Errorf("%w: a %q box of %d bytes, and its header is %d", ErrLength, boxType, length, headerLen)
 }
 
 // clampInt64 is n, or the largest int64 where n is past it, which no file holds.

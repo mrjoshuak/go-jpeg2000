@@ -8,12 +8,13 @@ package jpeg2000
 // for the program with SetDefaultTolerance, and learns from a Report what the
 // decode went past.
 //
-// Four kinds of deviation are tolerated today: bytes that are not there or not
+// Five kinds of deviation are tolerated today: bytes that are not there or not
 // what they were, as far as the codestream shows it (ErrTruncated), an HT
 // code-block whose coefficients do not fit the decoder's word
 // (ErrUnsupportedFeature), a tile-part whose header or PLT cannot be read,
-// whose length is wrong or whose tile the image does not have, and a sample
-// that is no index of the file's palette.
+// whose length is wrong or whose tile the image does not have, a sample
+// that is no index of the file's palette, and a box behind the codestream of a
+// JPX file whose length is no box's.
 
 import (
 	"errors"
@@ -45,7 +46,9 @@ const (
 	// has all its packets and they end there too. A tile-part of a tile the image
 	// does not have is passed over. Packets whose PLT marker segments cannot be
 	// read are read by their headers. A sample past the last entry of a palette
-	// takes that entry. Nothing else this decoder does not implement
+	// takes that entry. Behind the codestream of a JPX file, a header box that the
+	// file ends inside, or a box whose length is no box's, ends the file: the
+	// boxes from there on are not used, and the color may be in one. Nothing else this decoder does not implement
 	// is tolerated: that is refused with ErrUnsupportedFeature as by Strict.
 	Tolerant
 )
@@ -81,7 +84,11 @@ func SetDefaultTolerance(t Tolerance) {
 // packets end, which is what damage to a packet header or to a segment looks
 // like; the two packet functions do not look where PLT places the packets. A
 // decode returns it too where a packet's header and the PLT marker segments give
-// the packet two lengths, since the file then contradicts itself.
+// the packet two lengths, since the file then contradicts itself. And so does a
+// decode, and DecodeMetadata, for a JPX file that lists neither jp2 nor jph as
+// compatible and ends inside a header box behind its codestream (jp2h, jpch,
+// jplh or rreq): the codestream is whole, and what the box says of the image is
+// not known. One that ends inside any other box there is read.
 //
 // A decode also returns it for an HT code-block whose bytes cannot be those of
 // one, and for a codestream with no tile-part of a tile that holds samples. The
@@ -122,6 +129,8 @@ type Report struct {
 	//   - ErrTruncated: the file ended early, or lost or damaged packets. What
 	//     they held is missing from the image, a tile's detail or all of it.
 	//     Or an HT code-block is damaged, one entry for each, and is zero.
+	//     Or a JPX file ends inside a header box behind its codestream, and the
+	//     image is whole, but its color may be in what is missing.
 	//   - ErrUnsupportedFeature: the file holds an HT code-block this decoder
 	//     does not decode, one entry for each. The block is zero, so the
 	//     samples it reaches are wrong and the others are as they should be.
@@ -137,7 +146,10 @@ type Report struct {
 	//     ErrUnsupportedFeature. Or a component has samples past the last entry
 	//     of the palette, listed once for it with the first of them, and each
 	//     took the last entry. A decode at a reduced size or of fewer layers
-	//     lists none: its samples are not the file's own indices.
+	//     lists none: its samples are not the file's own indices. Or a box behind
+	//     the codestream of a JPX file has a length shorter than its own header,
+	//     and it and the boxes behind it, the color among them if it is there,
+	//     are not used.
 	//
 	// It is empty
 	// after a decode that went past nothing. After a strict one it has at most

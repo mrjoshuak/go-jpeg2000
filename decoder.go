@@ -413,27 +413,28 @@ func (d *decoder) readHeaderBox(b *box.Box) error {
 // readRest reads the boxes behind the first codestream of a file that ext
 // judges: they may say that the file is more than one image, and the JP2
 // header box may be among them. It reads nothing where ext is nil. A file that
-// ends inside a box ends there, and so does one with bytes behind its last box
-// that are not a box: the codestream is whole, and what is left names nothing.
-// The header box is the exception, since without the whole of it the color of
-// the image is not known.
+// ends inside a box that is stepped over ends there, and so does one with bytes
+// behind its last box that are too few for the header of another: the
+// codestream is whole, and what is left names nothing. Whatever else stops the
+// walk does name something, or hides what would, and is an error (defect 204);
+// see restError.
 func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
 	if ext == nil {
 		return nil
 	}
 	for {
 		b, err := r.ReadBoxIf(ext.wants)
-		if b != nil && b.Type == box.TypeJP2Header && err != nil {
-			return d.tolerate(fmt.Errorf("jpeg2000: the file ends inside its JP2 header box (jp2h), behind the "+
-				"codestream: %w", ErrTruncated))
-		}
-		if b != nil && (err == nil || !ext.wants(b.Type)) {
+		wanted := b != nil && ext.wants(b.Type)
+		if b != nil && (err == nil || !wanted) {
 			if err := ext.check(b); err != nil {
 				return err
 			}
 		}
-		if err != nil {
+		if ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF); ended && !wanted {
 			return nil
+		}
+		if err != nil {
+			return d.restError(b, err)
 		}
 		if b.Type != box.TypeJP2Header {
 			continue
@@ -442,6 +443,31 @@ func (d *decoder) readRest(r *box.Reader, ext *extendedFile) error {
 			return err
 		}
 	}
+}
+
+// restError is what a decode does with the error that stopped readRest, in the
+// box b if its header was read. A box whose contents ext reads and that the
+// file ends inside is cut short, and what it says of the image is not known.
+// Behind a box whose length is no length there is no telling
+// where the next one starts, and one may be the header box. The codestream is
+// whole in both, so a tolerant decode returns its image, by the boxes that were
+// read, and lists the error. It has left out none of the coded data, which is
+// why this is not tolerate. Any other error is the decode's: a box this library
+// does not hold, or a reader that failed.
+func (d *decoder) restError(b *box.Box, err error) error {
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		err = fmt.Errorf("jpeg2000: the file ends inside its %q box behind the codestream: %w", b.Type, ErrTruncated)
+	case errors.Is(err, box.ErrLength):
+		err = fmt.Errorf("jpeg2000: behind the codestream: %w", err)
+	default:
+		return boxError(err)
+	}
+	if !d.tolerant {
+		return err
+	}
+	d.list(err)
+	return nil
 }
 
 // readJ2K reads a raw J2K codestream.
