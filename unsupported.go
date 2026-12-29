@@ -251,6 +251,12 @@ func checkFeatures(h *codestream.Header, scope featureScope) error {
 	if h.HasPackedPacketHeaders {
 		return unsupportedf("PPM (packet headers packed into the main header)")
 	}
+	// Table A.2 has PPT in tile-part headers and PPM in the main header. Either
+	// holds packet headers in the other place too, and the tile data then has
+	// none, so it is not stepped over as other segments out of place are.
+	if h.HasPPT {
+		return unsupportedf("PPT in the main header (packet headers, which ISO/IEC 15444-1 Table A.2 has in a tile-part header)")
+	}
 	if err := checkCodeBlockStyle(h.CodingStyle.CodeBlockStyle); err != nil {
 		return err
 	}
@@ -356,6 +362,9 @@ func tileHeader(main, image *codestream.Header, tph *codestream.TilePartHeader, 
 	}
 	if tph.HasPackedPacketHeaders {
 		return nil, unsupportedf("PPT (packet headers packed into a tile-part header, tile %d)", tile)
+	}
+	if tph.HasPPM {
+		return nil, unsupportedf("PPM in a tile-part header (packet headers, which ISO/IEC 15444-1 Table A.2 has in the main header, tile %d)", tile)
 	}
 	// The non-linearity is undone over the whole image, by the main header. An
 	// NLT segment here was passed over, and a half file with its segments here

@@ -1,0 +1,31 @@
+{
+  "id": "ppt-in-the-main-header-stepped-over",
+  "codec": "T2",
+  "description": "A PPT in the main header is stepped over, and code-block bytes are read as packet headers",
+  "spec": "ISO/IEC 15444-1 Table A.2 and A.7.5: PPT is of tile-part headers, and the packet headers it holds are not in the tile data. opj_decompress 2.5.4 refuses such a file: 'Marker is not compliant with its position'.",
+  "symmetric": false,
+  "edits": [
+    {
+      "file": "unsupported.go",
+      "count": 1,
+      "old": "if h.HasPPT {",
+      "new": "if h.HasPPT && h.NumComponents == 0 {"
+    }
+  ],
+  "existing_tests": [
+    {
+      "pkg": "./",
+      "run": "TestAMarkerSegmentOutOfPlaceChangesNothing"
+    }
+  ],
+  "added_tests": [
+    {
+      "pkg": "./",
+      "run": "TestPackedPacketHeadersOutOfPlaceAreRefused"
+    }
+  ],
+  "expect": {
+    "existing": "survived",
+    "added": "killed"
+  }
+}

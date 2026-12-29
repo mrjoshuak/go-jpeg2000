@@ -96,6 +96,9 @@ func (p *Parser) readHeader() (*Header, error) {
 			data, err = p.readPackedHeaders("PPM")
 			p.header.HasPackedPacketHeaders = true
 			p.header.PackedPacketHeaders = append(p.header.PackedPacketHeaders, data...)
+		case PPT:
+			p.header.HasPPT = true
+			_, err = p.readPackedHeaders("PPT")
 		case RGN:
 			var comp uint16
 			var shift uint8
@@ -689,6 +692,10 @@ func (p *Parser) readTilePartSegment(tph *TilePartHeader, marker Marker) error {
 		data, err := p.readPackedHeaders("PPT")
 		tph.HasPackedPacketHeaders = true
 		tph.PackedPacketHeaders = append(tph.PackedPacketHeaders, data...)
+		return err
+	case PPM:
+		tph.HasPPM = true
+		_, err := p.readPackedHeaders("PPM")
 		return err
 	default:
 		// A reserved marker is two bytes with no segment behind it (A.1).

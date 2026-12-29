@@ -24,7 +24,8 @@ import (
 //
 // and is here so that each can be looked at, and turned over. What is refused is
 // a header read wrong: a delimiter taken for a segment, and a code that is no
-// marker, which are in headerCases.
+// marker, which are in headerCases, and packed packet headers in the wrong
+// header, which are in TestPackedPacketHeadersOutOfPlaceAreRefused.
 
 type headerPlace int
 
@@ -157,7 +158,7 @@ func TestAMarkerSegmentOutOfPlaceChangesNothing(t *testing.T) {
 			}
 			seg := segment(p.marker, p.body(t, cs)...)
 			for _, where := range []headerPlace{mainHeader, firstTilePart, laterTilePart} {
-				if p.where&where == 0 {
+				if p.where&where == 0 && !isPackedHeaders(p.marker) {
 					same(fmt.Sprintf("%v in %v", p.marker, where), putIn(t, cs, where, seg))
 				}
 			}
@@ -180,6 +181,134 @@ func TestAMarkerSegmentOutOfPlaceChangesNothing(t *testing.T) {
 		want, _ := DecodeFloat(bytes.NewReader(ht))
 		if err != nil || !reflect.DeepEqual(got.Components, want.Components) {
 			t.Errorf("CAP twice, %s: %v, or other samples", name, err)
+		}
+	}
+}
+
+func isPackedHeaders(m codestream.Marker) bool { return m == codestream.PPM || m == codestream.PPT }
+
+// packetHeadersOut takes the packet headers out of the data of a file whose
+// packets each have an SOP and an EPH marker, for a PPM or PPT segment to hold.
+// Nothing left in the data says that they are gone: the markers are taken out,
+// and the bits of Scod that allow them. inPlace is the file with its headers where
+// they were and no markers, and headers is those of each tile-part.
+func packetHeadersOut(t *testing.T, cs []byte) (inPlace, moved []byte, headers [][]byte) {
+	t.Helper()
+	idx, err := BuildPacketIndex(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scod, _ := mainSegment(t, cs, codestream.COD)
+	main := append([]byte(nil), cs[:firstSOT(cs)]...)
+	main[scod+4] &^= codestream.CodingStyleSOP | codestream.CodingStyleEPH
+	inPlace, moved = main, append([]byte(nil), main...)
+	next := 0
+	for p := firstSOT(cs); cs[p+1] == 0x90; {
+		end := p + int(binary.BigEndian.Uint32(cs[p+6:]))
+		sod := p + bytes.Index(cs[p:end], []byte{0xFF, 0x93}) + 2
+		var all, heads, bodies []byte
+		for ; next < len(idx.entries) && idx.entries[next].offset < end; next++ {
+			// No byte pair of a packet header is a marker (B.10.1).
+			head, body, ok := bytes.Cut(idx.entries[next].data[sopSegmentLen:], []byte{0xFF, 0x92})
+			if !ok {
+				t.Fatal("a packet has no EPH marker")
+			}
+			all, heads, bodies = joined(all, head, body), joined(heads, head), joined(bodies, body)
+		}
+		for out, data := range map[*[]byte][]byte{&inPlace: all, &moved: bodies} {
+			head := append([]byte(nil), cs[p:sod]...)
+			binary.BigEndian.PutUint32(head[6:], uint32(len(head)+len(data)))
+			*out = joined(*out, head, data)
+		}
+		headers = append(headers, heads)
+		p = end
+	}
+	return joined(inPlace, eocMarker), joined(moved, eocMarker), headers
+}
+
+// TestPackedPacketHeadersOutOfPlaceAreRefused: a PPM in a tile-part header and a
+// PPT in the main header are not of the rows above. A segment that is stepped
+// over is one the file reads right without, and the tile data of a file whose
+// packet headers are in one of these has none (A.7.4, A.7.5): the bytes of
+// code-blocks were read as headers, to other samples and no error. opj_decompress
+// 2.5.4 refuses both, "Marker is not compliant with its position". So does every
+// reader here that reads packets, as it refuses either in its own place.
+func TestPackedPacketHeadersOutOfPlaceAreRefused(t *testing.T) {
+	const inMainWords, inTileWords = "PPT in the main header (packet headers", "PPM in a tile-part header (packet headers"
+	refused := func(name string, cs []byte, want string) {
+		t.Helper()
+		for _, tol := range []Tolerance{Strict, Tolerant} {
+			func() {
+				SetDefaultTolerance(tol)
+				defer SetDefaultTolerance(0)
+				for reader, err := range everyReader(cs) {
+					checkRefusal(t, fmt.Sprintf("%s, %s, default %v", name, reader, tol), err, want)
+				}
+				for reader, err := range headerReaders(cs) {
+					checkRefusal(t, fmt.Sprintf("%s, %s, default %v", name, reader, tol), err, want)
+				}
+				// These read the main header, which describes the image.
+				_, metaErr := DecodeMetadata(bytes.NewReader(cs))
+				_, _, configErr := image.DecodeConfig(bytes.NewReader(cs))
+				if metaErr != nil || configErr != nil {
+					t.Errorf("%s: DecodeMetadata: %v, image.DecodeConfig: %v", name, metaErr, configErr)
+				}
+			}()
+			_, err := DecodeConfig(bytes.NewReader(cs), &Config{Tolerance: tol})
+			checkRefusal(t, fmt.Sprintf("%s, DecodeConfig, %v", name, tol), err, want)
+			_, err = DecodeFloatConfig(bytes.NewReader(cs), &Config{Tolerance: tol})
+			checkRefusal(t, fmt.Sprintf("%s, DecodeFloatConfig, %v", name, tol), err, want)
+		}
+	}
+
+	for _, base := range []string{"layers-tpr-RPCL.j2k", "tpr-tiles.j2c"} {
+		cs := oracleFile(t, base)
+		for _, p := range placements {
+			if !isPackedHeaders(p.marker) {
+				continue
+			}
+			for _, where := range []headerPlace{mainHeader, firstTilePart, laterTilePart} {
+				if p.where&where != 0 {
+					continue
+				}
+				want := map[codestream.Marker]string{codestream.PPT: inMainWords, codestream.PPM: inTileWords}[p.marker]
+				refused(fmt.Sprintf("%s, %v in %v", base, p.marker, where), putIn(t, cs, where, segment(p.marker, p.body(t, cs)...)), want)
+			}
+		}
+	}
+
+	// The same with every packet header of the file in the segment, in a file of
+	// one tile-part, which was read to other samples, and one of several.
+	for _, base := range []string{"layers-prec16-sop-eph.j2k", "layers-tpr-RPCL.j2k"} {
+		cs := oracleFile(t, base)
+		inPlace, moved, headers := packetHeadersOut(t, cs)
+		requireSame(t, base+", the headers in place, without SOP and EPH", planes(t, inPlace), planes(t, cs))
+		for _, e := range append(append([]entryPoint(nil), sampleEntryPoints...), layoutEntryPoints...) {
+			if err := e.run(inPlace); err != nil {
+				t.Errorf("%s, the headers in place: %s: %v", base, e.name, err)
+			}
+		}
+		ppt, ppm := []byte{0}, []byte{0} // Zppt and Zppm
+		for _, h := range headers {
+			ppt = append(ppt, h...)
+			ppm = append(binary.BigEndian.AppendUint32(ppm, uint32(len(h))), h...)
+		}
+		for _, c := range []struct {
+			marker codestream.Marker
+			body   []byte
+			where  headerPlace
+			want   string
+		}{
+			{codestream.PPT, ppt, firstTilePart, "PPT (packet headers packed into a tile-part header, tile 0)"},
+			{codestream.PPM, ppm, mainHeader, "PPM (packet headers packed into the main header)"},
+			{codestream.PPT, ppt, mainHeader, inMainWords},
+			{codestream.PPM, ppm, firstTilePart, inTileWords},
+			{codestream.PPM, ppm, laterTilePart, inTileWords},
+		} {
+			if c.where == laterTilePart && len(headers) == 1 {
+				continue
+			}
+			refused(fmt.Sprintf("%s, every packet header in a %v in %v", base, c.marker, c.where), putIn(t, moved, c.where, segment(c.marker, c.body...)), c.want)
 		}
 	}
 }

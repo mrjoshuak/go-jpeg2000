@@ -228,6 +228,19 @@ func TestParseTilePartHeader(t *testing.T) {
 		}
 	})
 
+	t.Run("PPM and PPT out of place are recorded", func(t *testing.T) {
+		tph := &TilePartHeader{}
+		if err := ParseTilePartHeader(main, seg(PPM, 0), tph); err != nil {
+			t.Fatal(err)
+		}
+		if !tph.HasPPM || tph.HasPackedPacketHeaders || !tph.Overrides() {
+			t.Errorf("a PPM in a tile-part header was not recorded: %+v", tph)
+		}
+		if h := specReadHeader(t, specStream(hexSIZ1, hexCOD, hexQCD, "ff61 0003 00")); !h.HasPPT || h.HasPackedPacketHeaders {
+			t.Error("a PPT in the main header was not recorded")
+		}
+	})
+
 	t.Run("malformed headers are errors", func(t *testing.T) {
 		for name, segs := range map[string][]byte{
 			"bytes that are not a marker":       {0x12, 0x34, 0x00, 0x02},

@@ -76,6 +76,11 @@ type Header struct {
 	// because a PPM segment may be empty.
 	HasPackedPacketHeaders bool
 
+	// HasPPT records a PPT marker segment in the main header, where Table A.2
+	// does not allow one. What it holds is packet headers wherever it stands
+	// (A.7.5), so they are not in the tile data.
+	HasPPT bool
+
 	// Extensions lists what the marker segments of the main header show of
 	// other parts of the standard; see UnsupportedExtension.
 	Extensions []Extension
@@ -387,6 +392,10 @@ type TilePartHeader struct {
 	// tile's packet headers out of its data (A.7.5).
 	HasPackedPacketHeaders bool
 
+	// HasPPM records a PPM marker segment, which Table A.2 allows in the main
+	// header alone. What it holds is packet headers wherever it stands (A.7.4).
+	HasPPM bool
+
 	// HasNLT records an NLT marker segment, which is in force for the tile in
 	// front of those of the main header (ISO/IEC 15444-2 A.3.10).
 	HasNLT bool
@@ -401,7 +410,7 @@ func (t *TilePartHeader) Overrides() bool {
 	return t.CodingStyle != nil || len(t.ComponentCodingStyles) > 0 ||
 		t.Quantization != nil || len(t.ComponentQuantization) > 0 ||
 		len(t.ProgressionOrderChanges) > 0 || len(t.ROIShift) > 0 ||
-		t.HasPackedPacketHeaders || t.HasNLT || len(t.Extensions) > 0
+		t.HasPackedPacketHeaders || t.HasPPM || t.HasNLT || len(t.Extensions) > 0
 }
 
 // CodingStyleFor returns the coding style in force for one component: the

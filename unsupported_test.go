@@ -413,6 +413,13 @@ func refusalCases() []refusalCase {
 		{"PPT", func(t *testing.T) []byte {
 			return inTilePartHeader(t, grayLossless(t), 0, segment(codestream.PPT, 0))
 		}, "PPT (packet headers packed into a tile-part header, tile 0) is not supported", true, false},
+		// Each in the header Table A.2 does not have it in.
+		{"PPT in the main header", func(t *testing.T) []byte {
+			return inMainHeader(t, grayLossless(t), segment(codestream.PPT, 0))
+		}, "PPT in the main header (packet headers, which ISO/IEC 15444-1 Table A.2 has in a tile-part header) is not supported", true, true},
+		{"PPM in a tile-part header", func(t *testing.T) []byte {
+			return inTilePartHeader(t, grayLossless(t), 0, segment(codestream.PPM, 0))
+		}, "PPM in a tile-part header (packet headers, which ISO/IEC 15444-1 Table A.2 has in the main header, tile 0) is not supported", true, false},
 
 		// RGN (A.6.3) over a codestream edited to hold bit-planes below the
 		// shift; see withRegionOfInterest. The headers do not show it — the
@@ -538,6 +545,8 @@ func TestHalfDecodeRefusesUnsupportedFeatures(t *testing.T) {
 	for name, cs := range map[string][]byte{
 		"PPM":              inMainHeader(t, base, segment(codestream.PPM, 0)),
 		"PPT":              inTilePartHeader(t, base, 0, segment(codestream.PPT, 0)),
+		"a PPT in main":    inMainHeader(t, base, segment(codestream.PPT, 0)),
+		"a PPM for a tile": inTilePartHeader(t, base, 0, segment(codestream.PPM, 0)),
 		"HT mixed":         withCodeBlockStyle(t, base, 0xC0),
 		"a COD for a tile": inTilePartHeader(t, base, 0, tileCOD),
 	} {
@@ -583,6 +592,8 @@ func TestInt16DecodeRefusesUnsupportedFeatures(t *testing.T) {
 	for name, cs := range map[string][]byte{
 		"PPM":                             inMainHeader(t, base, segment(codestream.PPM, 0)),
 		"PPT":                             inTilePartHeader(t, base, 0, segment(codestream.PPT, 0)),
+		"a PPT in the main header":        inMainHeader(t, base, segment(codestream.PPT, 0)),
+		"a PPM for a tile":                inTilePartHeader(t, base, 0, segment(codestream.PPM, 0)),
 		"termination on each coding pass": withCodeBlockStyle(t, base, 0x04),
 		"a COD for a tile":                inTilePartHeader(t, base, 0, tileCOD),
 	} {
