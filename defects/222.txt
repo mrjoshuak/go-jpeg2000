@@ -1,0 +1,13 @@
+id: 222
+title: NumResolutions counts resolutions an image's offset leaves no sample, which a decode then refuses
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 7f63d62
+fixed-in: unreleased
+tests: TestMetadataGivesTheResolutionsADecodeHas,
+    TestReductionPastTheLevelsIsRefused,
+    TestMostReductionKeepsASampleInEachDirection
+note: 31x31 at (1, 1) with 5 levels has no sample 5 levels down (B-14): NumResolutions said 6 and
+    ReduceResolution 5 was refused as 0x0. It says 5 now, from one function every reader asks; the
+    progressive decoder with no packet returns zeros, not an error. opj_decompress -r 5 exits 1.

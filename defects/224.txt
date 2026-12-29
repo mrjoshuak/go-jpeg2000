@@ -1,0 +1,11 @@
+id: 224
+title: A comment segment of no bytes is passed over, and a binary one behind it is returned as the comment
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: d9925fb
+fixed-in: unreleased
+tests: TestACommentOfNoTextIsAComment
+note: Comment is the last text comment, or with none the first binary one that is UTF-8. A segment
+    with Lcom 4 counted as neither: an empty text comment, then binary "bin2", gave "bin2". It is
+    empty now. opj_decompress reads the file with no message.

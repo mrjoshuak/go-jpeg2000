@@ -1,0 +1,12 @@
+id: 220
+title: A tolerant decode refuses a file for a tile-part header it cannot read, if the tile has more parts
+kind: refusal
+status: fixed
+found: 2026-12-29
+fixed-by: 0e58a21
+fixed-in: unreleased
+tests: TestATileEndsAtAHeaderThatCannotBeRead,
+    TestEveryLostHeaderIsListed
+note: A stray SOC or EPH marker, a segment length of 1 or no SOD in a tile-part header: the tile's next
+    part was refused as out of order, 12 of 12 files. The tile ends there now: the parts in front
+    are used, that one and those behind are listed. The packet index refuses the file, as it did.

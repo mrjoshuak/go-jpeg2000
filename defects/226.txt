@@ -1,0 +1,12 @@
+id: 226
+title: A reduction that leaves a subsampled component no sample returns it at the middle of its range
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 9f9cc87
+fixed-in: unreleased
+tests: TestReductionPastTheLevelsIsRefused,
+    TestMetadataGivesTheResolutionsADecodeHas
+note: 6x6 at (9, 9), color differences at 2x2: two levels down they have no sample, and came back 128
+    with no error. opj_decompress -r 2 exits 1. Refused by name now in every decode, with
+    MatchOpenJPEG as without; NumResolutions counts reductions that leave each component a sample.

@@ -1,0 +1,15 @@
+id: 225
+title: Comments of Metadata, FormatJPX, Profile, ColorSpaceUnspecified and FloatImage say more than is so
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: 9c843ef
+fixed-in: unreleased
+tests: TestMetadataFormatIsBoxesOrNone,
+    TestMetadataOfAPaletteIsItsIndex,
+    TestMetadataProfileIsRsizAsItIs,
+    TestFloatImageSaysWhatItsSamplesAre,
+    TestColorMethodsOfJPHAndJPX
+note: Format is JP2 for any file of boxes and never JPX; a palette file's components are its index;
+    BitDepth is 32 for floats of any width; METH 4 is not read; Profile is Rsiz as it is; the SLTE
+    profile is long-term storage (Table A.10). No behavior changed; each sentence has a test.

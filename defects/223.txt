@@ -1,0 +1,11 @@
+id: 223
+title: CodePoints.Converted is true for a file Decode refuses for its coding style, a COC or its Rsiz
+kind: wrong-data
+status: fixed
+found: 2026-12-29
+fixed-by: 3e1a772
+fixed-in: unreleased
+tests: TestAFileDecodeRefusesIsNotConverted
+note: It asked the channel plan alone. It is false now wherever the boxes and the main header show
+    that no decode returns an image. A file over the sample limit stays true: an area of it is
+    converted. What lies behind the main header, or the file's length, is not known to it.

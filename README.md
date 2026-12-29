@@ -425,7 +425,7 @@ and sublevel have to be added to the value by hand:
 | Cinema 4K        | `ProfileCinema4K`        | 4K Digital Cinema           |
 | Cinema S2K       | `ProfileCinemaS2K`       | 2K Scalable Cinema          |
 | Cinema S4K       | `ProfileCinemaS4K`       | 4K Scalable Cinema          |
-| Cinema SLTE      | `ProfileCinemaSLTE`      | Long-term extension         |
+| Cinema SLTE      | `ProfileCinemaSLTE`      | Long-term storage           |
 | Broadcast Single | `ProfileBroadcastSingle` | Single-tile broadcast       |
 | Broadcast Multi  | `ProfileBroadcastMulti`  | Multi-tile broadcast        |
 | IMF 2K/4K/8K     | `ProfileIMF2K/4K/8K`     | Interoperable Master Format |

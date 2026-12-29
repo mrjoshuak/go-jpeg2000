@@ -628,6 +628,31 @@ and versions follow the rules in [RELEASING.md](RELEASING.md#versions).
   the four signatures and from every call.
 
 ### Fixed
+- **A tolerant decode ends a tile at a tile-part header it cannot read** (defect 220), and uses
+  the tile-parts in front of it. A stray marker, a segment of no length or a missing SOD there
+  made the tile's next tile-part "out of order", and the file was refused. The lost part and those
+  behind it are in `Config.Report`. `BuildPacketIndex` and `ExtractPackets` refuse such a file,
+  tolerant or not, as they did.
+- **An EOC marker in a tile-part header no longer ends a tolerant decode** (defect 221). Every
+  tile behind it was reported as not in the codestream. One where a tile-part may begin still
+  ends the codestream.
+- **`Metadata.NumResolutions` counts only the resolutions that have a sample** (defect 222). An
+  image placed by an offset can have none at its lowest ones (T.800 Equation B-14): the count
+  promised a `ReduceResolution` that the decode then refused. The refusal names the most the
+  file allows, and a `ProgressiveDecoder` with no packet returns that image at zero, where it
+  returned an error.
+- **A reduction that leaves a component no sample is refused** (defect 226), as OpenJPEG refuses
+  it. A subsampled component came back at the middle of its range, with no error, where the
+  image's offset left it nothing at that resolution. `Config.MatchOpenJPEG` returned such an
+  image in gray; it refuses it too.
+- **`CodePoints.Converted` is false for a file no decode returns an image of** (defect 223): one
+  refused for its code-block style, a COC, its Rsiz or its channels. It was true.
+- **A comment segment with no bytes counts as a comment** (defect 224). `Metadata.Comment`
+  returned a binary comment that came behind an empty one.
+- **Comments made true** (defect 225): `Metadata.Format` is `FormatJP2` for any file of boxes
+  and never `FormatJPX`; a palette file's `NumComponents` and `BitsPerComponent` are its
+  index's; `FloatImage.BitDepth` is 32 for float samples of any stored width; `ProfileCinemaSLTE`
+  is the long-term storage profile. No behavior changed.
 - **Packet headers packed into the other header are refused, not stepped over** (defect 217). A
   PPT segment in the main header or a PPM segment in a tile-part header, where Table A.2 does
   not have them, was passed over, and a file whose packet headers were in it decoded to other

@@ -1,0 +1,11 @@
+id: 221
+title: An EOC marker in a tile-part header ends a tolerant decode, and every tile behind it is lost
+kind: other
+status: fixed
+found: 2026-12-29
+fixed-by: b8e0f05
+fixed-in: unreleased
+tests: TestAnEOCInATilePartHeaderEndsNothing
+note: It was taken for the end of the codestream: 1 of 9 tiles came back whole, the rest listed as not
+    in the codestream. The scan goes on behind it now, as behind an SOC or EPH there, and 8 of 9
+    come back whole. An EOC where a tile-part may begin still ends the codestream.

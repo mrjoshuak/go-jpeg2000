@@ -172,8 +172,7 @@ remark: OpenJPH writes sixteen-bit float files of another kind: ojph_compress -b
     for IEEE binary16 and widens each value, so on the same file 380 of its 384 samples differ from
     ojph_expand's. Nothing in the codestream says which was meant; someone coming from OpenJPH's
     tools will see other numbers from DecodeFloat. OpenEXR's HTJ2K codec (3.5.5) writes IEEE
-    binary16, and two files of its own came back bit for bit. OpenEXR's HTJ2K codec (3.5.5) writes
-    IEEE binary16, and two files of its own came back bit for bit.
+    binary16, and two files of its own came back bit for bit.
 
 id: api.decode.float
 what: Decode 32-bit float samples, bit for bit, three components

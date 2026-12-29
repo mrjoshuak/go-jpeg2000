@@ -572,11 +572,11 @@ remark: opj_decompress writes one image of three channels whose second and third
     converted with 0, with a neighbor's sample or with one of an earlier row, and the option does
     the same (jp2.colr.chroma.openjpeg.reduce). Three decodes are not OpenJPEG's, which has no
     picture of the file there. A reduced one where its loops read past the chroma they decoded is
-    refused by name (jp2.colr.chroma.openjpeg.past). An area or a resolution with no row or no
-    column of the color differences the option converts with the sample over each pixel, or with
-    the middle of the range where the resolution has none; opj_decompress writes nothing of most
-    such decodes and one row of a few, which the option is not held to
-    (jp2.colr.chroma.openjpeg.nochroma). The option pairs in the planes of the decode and holds no
+    refused by name (jp2.colr.chroma.openjpeg.past). An area with no row or no column of the
+    color differences the option converts with the sample over each pixel; opj_decompress writes
+    nothing of most such decodes and one row of a few, which the option is not held to
+    (jp2.colr.chroma.openjpeg.nochroma). A resolution at which a component has no sample at all
+    is refused, with the option as without it (defect 226). The option pairs in the planes of the decode and holds no
     memory of its own. Of HT code-blocks
     opj_decompress -d 2.5.4 returns the middle of the range for each tile the area holds a part
     of, and the option pairs such an area as it pairs one of a Part 1 codestream, which is held
@@ -665,11 +665,11 @@ write: -
 defect: 193
 evidence: TestMatchOpenJPEGWithNoChromaSampleReturnsItsImageWhateverOpenJPEGWrites
     TestMatchOpenJPEGConvertsWhereOpenJPEGDecodesNoChroma
-remark: A decode area between two samples of the color differences, or a resolution at which they
-    have none, has a luma sample and no row or no column of them. The option has no pairing for it
-    and returns the image a decode without the option has, converted with OpenJPEG's arithmetic:
-    each pixel with the sample over it, or with the middle of the range where the component has
-    none at that resolution. That is not graded as OpenJPEG's picture. opj_decompress 2.5.4 writes
+remark: A decode area between two samples of the color differences has a luma sample and no row
+    or no column of them. The option has no pairing for it and returns the image a decode without
+    the option has, converted with OpenJPEG's arithmetic: each pixel with the sample over it. A
+    resolution at which they have no sample in the whole image is refused, with the option as
+    without it, as opj_decompress refuses it (defect 226). That is not graded as OpenJPEG's picture. opj_decompress 2.5.4 writes
     nothing of such a decode, saying "Failed to decode component 1" or "failed to decode image!",
     but for some areas of 4:2:0, a resolution or more down, that have a column of the color
     differences and no row. Of those it writes one row: the luma converted with a Cb and Cr of 0,
